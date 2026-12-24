@@ -35,6 +35,11 @@ export interface PeerSummary {
    */
   minimum_key_negotiation_mode: ProtectionMode | null
   last_handshake_age_seconds: number | null
+  /**
+   * The gateway's verdict on that handshake, the one its tunnel state follows.
+   * Optional: a gateway that does not serve it, or did not judge this peer.
+   */
+  handshake_fresh?: boolean
   endpoint: string | null
   rx_bytes: number | null
   tx_bytes: number | null

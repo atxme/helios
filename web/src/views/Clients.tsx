@@ -372,15 +372,23 @@ function RevokeDialog({
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [warning, setWarning] = useState<string | null>(null)
+
+  // The warning belongs to the peer just revoked: closing clears it.
+  const close = () => {
+    setWarning(null)
+    onClose()
+  }
 
   const submit = async () => {
     if (!peer) return
     setBusy(true)
     setError(null)
     try {
-      await revokePeer(peer.name)
+      const removed = await revokePeer(peer.name)
       onRevoked()
-      onClose()
+      if (removed.warning) setWarning(removed.warning)
+      else close()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
@@ -389,7 +397,7 @@ function RevokeDialog({
   }
 
   return (
-    <Dialog open={peer !== null} onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
+    <Dialog open={peer !== null} onClose={busy ? undefined : close} fullWidth maxWidth="xs">
       <DialogTitle sx={{ pb: 1 }}>Révoquer {peer?.name} ?</DialogTitle>
       <DialogContent>
         <Stack spacing={2}>
@@ -403,15 +411,28 @@ function RevokeDialog({
               {error}
             </KnownLimit>
           )}
+          {warning && (
+            <KnownLimit register="danger" title="Retiré, à vérifier">
+              {warning}
+            </KnownLimit>
+          )}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5 }}>
-        <Button color="inherit" onClick={onClose} disabled={busy} sx={{ color: 'text.secondary' }}>
-          Annuler
-        </Button>
-        <Button variant="contained" color="error" onClick={() => void submit()} disabled={busy}>
-          {busy ? 'Révocation…' : 'Révoquer'}
-        </Button>
+        {warning ? (
+          <Button variant="contained" onClick={close}>
+            Fermer
+          </Button>
+        ) : (
+          <>
+            <Button color="inherit" onClick={close} disabled={busy} sx={{ color: 'text.secondary' }}>
+              Annuler
+            </Button>
+            <Button variant="contained" color="error" onClick={() => void submit()} disabled={busy}>
+              {busy ? 'Révocation…' : 'Révoquer'}
+            </Button>
+          </>
+        )}
       </DialogActions>
     </Dialog>
   )
@@ -449,7 +470,7 @@ export function ClientsView({ status, refresh, admitOpen, onAdmitOpenChange }: P
           value={String(online)}
           icon={Wifi}
           accent={online > 0 ? 'state.up.main' : undefined}
-          hint={`Handshake de moins de ${staleAfter} s — le même seuil que celui qui décide de la levée du kill-switch.`}
+          hint={`Handshake jugé frais par la passerelle (seuil de ${staleAfter} s), le jugement qui décide de la levée du kill-switch.`}
         />
         <Metric
           label="Trafic reçu"

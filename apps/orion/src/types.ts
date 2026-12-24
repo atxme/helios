@@ -1071,6 +1071,8 @@ export interface OperatorStatus {
   automatic?: boolean
   /** Le poste d'une révocation est coupé à sa gateway : toute raison suivante le dit. */
   peer_cut?: boolean
+  /** La gateway a coupé le poste mais dit, dans ses mots, ce qui peut défaire ce retrait. */
+  cut_warning?: string
   /** La gateway a repris une demande qu'elle avait déjà préparée pour cette époque : dit avant les clés. */
   request_reused?: boolean
   /** La phrase du plan pour une étape de chaîne refusée, avec `chain_step_refused` seul. */

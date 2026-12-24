@@ -165,6 +165,16 @@ fn record_state(clock: &std::sync::Mutex<Option<(TunnelState, Instant)>>, state:
     }
 }
 
+/// The backend [`run`] writes peers through. Every write of a peer goes
+/// through it, so the guard of an unread static-PSK table sits there.
+pub(crate) fn guarded_wireguard(
+    backend: Arc<dyn WireguardBackend>,
+    network: &NetworkConfig,
+    table: &std::path::Path,
+) -> Arc<dyn WireguardBackend> {
+    crate::static_psk::withhold_unkeyed(backend, table, network.wg_private_key.expose(), network)
+}
+
 /// Daemon's main loop.
 ///
 /// Many parameters, but each is a distinct dependency injected once from
@@ -195,6 +205,8 @@ pub async fn run(
     // WireGuard backend and must not, so the runtime reaches it the same way
     // the tunnel state does.
     shared_peers: Arc<RwLock<Vec<PeerStatus>>>,
+    // The poller's verdict on each peer of that snapshot.
+    shared_freshness: helios_api::PeerFreshness,
     // What the last bring-up did with IPv6, published for the API like the
     // snapshot above. Every later projection of the peers also reads it, so a
     // PSK installation or a reload never puts back an IPv6 `/128` the
@@ -227,8 +239,12 @@ pub async fn run(
 
     let fw = firewall_backend(dry_run, firewall_mode)?;
     let wg: Arc<dyn WireguardBackend> = {
-        let ifname = shared_network.read().await.wg_iface.clone();
-        Arc::from(wireguard_backend(dry_run, &ifname)?)
+        let network = shared_network.read().await;
+        guarded_wireguard(
+            Arc::from(wireguard_backend(dry_run, &network.wg_iface)?),
+            &network,
+            &crate::static_psk::default_path(),
+        )
     };
     let (internal_tx, mut internal_rx) = mpsc::channel::<OrchestratorCmd>(8);
 
@@ -283,6 +299,7 @@ pub async fn run(
         Arc::clone(&shared_state),
         Arc::clone(&shared_network),
         Arc::clone(&shared_peers),
+        shared_freshness,
         event_tx.clone(),
         internal_tx.clone(),
     );

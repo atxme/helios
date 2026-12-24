@@ -1726,6 +1726,43 @@ Les priorités sont normatives :
    redémarrage.
    L'ajout d'une épingle à un pair ne purge pas son entrée, qui est reprise au
    redémarrage : ce point reste ouvert.
+   La table a plusieurs écrivains : `heliosd peer remove`, l'adoption des PSK
+   au démarrage, la rotation d'identité (API et `init-identity --rotate`) et la
+   purge du démon. Chacun tient, de sa lecture à son écriture, un verrou
+   consultatif (`flock`) sur le fichier voisin `static-psk.hvlt.lock`, en 0600,
+   ouvert sans suivre de lien, jamais supprimé ni renommé. L'attente est bornée
+   à deux secondes ; à l'échéance la table n'est pas écrite : la purge est
+   journalisée en erreur et retentée, la rotation refusée, `peer remove` retire
+   le pair de `network.toml` et sort en erreur, et l'adoption est journalisée
+   en erreur : les PSK du fichier y restent, et la table, lue sans verrou,
+   fournit les autres ; aucun pair statique n'est posé sans PSK pour un verrou
+   refusé ou une écriture refusée. La révocation dans `network.toml` n'attend
+   jamais ce verrou.
+   Quand la table existe et que l'identité présente au démarrage ne l'ouvre
+   pas (corrompue, autre identité, identité absente), la gateway démarre mais
+   ne sait pas quels pairs doivent un PSK : tout pair sans PSK en mémoire est
+   posé sous une clé aléatoire que personne ne détient, jamais sous la clé
+   nulle. Il reste injoignable jusqu'à la pose d'un PSK (négocié ou fourni) ou
+   jusqu'au redémarrage sur une table lisible.
+   L'API ne retire jamais de `network.toml` un `preshared_key` que le fichier
+   porte pour un pair gardé sous la même identité d'admission : il peut n'être
+   attesté nulle part ailleurs. Seule l'adoption au démarrage le retire, après
+   avoir écrit la table. L'API n'y écrit aucun PSK tenu en mémoire.
+   Ce PSK du fichier l'emporte au redémarrage sur la table, même après un autre
+   PSK fourni par l'API ; retirer la ligne à la main après un tel
+   remplacement.
+   La rotation d'identité ré-enveloppe la table, vide comprise. La table
+   ré-enveloppée est d'abord écrite à côté (`static-psk.hvlt.next`), puis
+   l'identité est scellée, puis ce fichier prend la place de la table. Après un
+   échec ou un arrêt entre ces écritures, la table reste ainsi lisible sous
+   l'identité en vigueur : au démarrage, ou à la purge ou rotation suivante, le
+   fichier à côté remplace une table que l'identité n'ouvre pas ; au démarrage,
+   il est supprimé si la table s'ouvre. `init-identity` refuse de créer ou de
+   remplacer une identité quand une table existe qu'aucune identité présente
+   n'ouvre.
+   Limite connue : `init-identity --rotate` lancé démon en marche change
+   l'identité scellée sous lui ; jusqu'à son redémarrage ses purges échouent,
+   et ce redémarrage ne les rejoue pas.
    Limites connues : la table ne porte ni admission ni épingle. Un retrait ou
    un changement d'épingle fait démon arrêté n'est pas purgé, et un pair
    réadmis retrouve son ancien PSK au démarrage ; de même si un retrait et une
@@ -1927,16 +1964,44 @@ veilleur l'applique.
 
 Le commit tient la configuration courante en écriture pendant cette lecture et
 ce renommage, et l'API la tient en lecture pendant qu'elle écrit le fichier :
-les deux s'excluent. Limite connue : la CLI est un autre processus et aucun
-verrou de fichier ne la couvre. Un retrait qu'elle écrit entre la lecture et le
-renommage du commit est écrasé : le fichier porte de nouveau le pair, et si le
-veilleur avait déjà appliqué le retrait, il peut le **réadmettre**. Une
-écriture de la CLI préparée avant un relèvement peut aussi remettre l'ancien
-plancher dans le fichier. Tout autre changement écrit par la CLI dans cette
-fenêtre (ajout de pair, préfixe IPv6) est perdu.
+les deux s'excluent.
 
-Deux requêtes API concurrentes ne s'excluent pas entre elles : la dernière
-écriture gagne et peut remettre dans le fichier un pair que l'autre retirait.
+Entre processus, les écrivains de `network.toml` (le commit, l'API, la
+migration du plancher et le retrait des `preshared_key` au démarrage,
+`peer add`, `peer remove`, `init-ipv6-prefix`) tiennent aussi, de la lecture à
+l'écriture, un verrou consultatif (`flock`) sur le fichier voisin
+`network.toml.lock`, avec les mêmes propriétés que celui de la table
+([§11.1](#111-états-gateway)). Une écriture de la CLI n'est donc plus écrasée
+par un commit préparé avant elle, ni un plancher relevé par une écriture de la
+CLI. L'attente est bornée à deux secondes ; à l'échéance rien n'est écrit : le
+commit est refusé (`internal`), la requête d'API échoue, la commande sort en
+erreur, et le démarrage s'arrête s'il avait une migration à écrire. Si seul le
+retrait des `preshared_key` au démarrage est refusé, les PSK restent dans le
+fichier et en mémoire. Aucun chemin ne tient les deux verrous à la fois ; un
+chemin qui le devrait prendrait d'abord celui de `network.toml`.
+
+La révocation fait exception : `peer remove` et `POST /api/peers/revoke`
+retirent le pair même sans le verrou, à l'échéance ou s'il ne peut pas être
+pris. La révocation prime sur l'ordre des écritures : le détenteur du verrou
+peut réécrire le pair. La commande sort alors en erreur, et la réponse de
+l'API porte un champ `warning` en gardant son code de succès : arrêter le
+détenteur, vérifier la liste des pairs et retirer de nouveau le pair s'il y
+figure.
+
+Le commit et l'API prennent le verrou du fichier avant celui de la
+configuration courante : l'ordre inverse tiendrait la configuration pendant
+l'attente du fichier, et un détenteur suspendu bloquerait tous ses lecteurs.
+Limite connue : ils tiennent donc le verrou du fichier pendant qu'ils attendent
+la configuration (et, pour le commit, pendant la relecture de la confiance) ;
+une attente longue peut faire dépasser les deux secondes à un autre écrivain.
+
+Limites connues : le verrou ordonne les écritures, non leur contenu. L'API
+écrit la copie de la configuration courante et peut écraser un changement de la
+CLI (retrait, ajout, préfixe IPv6) non encore relu ; un retrait ainsi écrasé
+peut **réadmettre** le pair. Deux requêtes API concurrentes partent de la même
+vue et la dernière écriture gagne. Une édition à la main ou un script (dont
+`scripts/network-bootstrap.sh` et `scripts/key-negotiation-setup.sh`) ne prend
+pas le verrou.
 
 La persistance du plancher précède la signature, et c'est délibéré. Un plancher
 qui monte alors que le client ne verra jamais le commit reste **exact** : le
@@ -1979,7 +2044,8 @@ transaction entre-temps, le rollback est un no-op
 La restauration réinstalle le PSK précédent ou vide le slot ; elle réécrit le
 PSK précédent que la pose du candidat ait commencé ou non. La pose comme la
 restauration n'écrivent que le pair concerné (`configure_peer`), et un slot
-vidé écrit une clé nulle, seule forme que le noyau lit comme un effacement.
+vidé écrit une clé nulle, seule forme que le noyau lit comme un effacement
+(sauf table non lue, §11.1 : clé aléatoire).
 Après un rollback survenu une fois l'installation du candidat tentée, que la
 pose ait abouti, échoué ou été annulée, le pair entre dans la période de repos
 de dix secondes de §4.5 avant d'accepter une nouvelle pose.
@@ -1988,9 +2054,10 @@ Sur échec de l'écriture du PSK d'un pair, l'orchestrateur ne tente pas de
 seconde écriture de lui-même et l'état du plan de données est incertain. Quand
 c'est la pose d'un candidat qui échoue, il remet le PSK de sa configuration en
 mémoire à la valeur d'avant la pose, puis la transaction réécrit le PSK
-précédent. Si cette restauration échoue aussi, la sortie de la connexion peut la
-redemander aussitôt ; si aucune demande n'aboutit, la limite connue ci-dessous
-s'applique.
+précédent. Si cette restauration échoue aussi, la sortie de la connexion la
+redemande une fois ([§13](#13-déroulement-nominal), étape 4), sauf si la
+connexion est détruite quand le processus n'a plus de runtime pour l'exécuter
+(arrêt) ; si elle échoue encore, la limite connue ci-dessous s'applique.
 
 La demande de restauration est marquée comme telle. Quand son écriture est
 refusée, la configuration en mémoire de la gateway porte le PSK demandé, le
@@ -2287,8 +2354,8 @@ départ et retire le slot committé à 100 % du temps ou du volume, dans la bouc
 qui applique déjà les 24 heures. Si le compteur courant est inférieur au point
 de départ (pair recréé), le point de départ prend la valeur courante. Ces
 limites ne visent jamais un candidat `preparing`. Le journal nomme la cause :
-durée ou volume. Orion applique la même règle de point de départ ; à 80 % du
-temps, il retient l'échéance la plus proche des horloges monotone et murale.
+durée ou volume. Orion applique la même règle de point de départ ; son âge est
+défini ci-dessous.
 
 La gateway mesure les 24 heures depuis la pose du candidat avec une source de
 temps écoulé monotone qui inclut la suspension du système (`CLOCK_BOOTTIME`
@@ -2298,9 +2365,17 @@ d'hyperviseur peut n'être comptée par aucune horloge monotone. Un recul de
 l'horloge murale ne prolonge donc jamais un slot. En contrepartie, un saut avant
 d'au moins 24 heures de cette horloge retire le PSK, même d'un pair présent.
 Sans la primitive, le temps monotone et le temps mural sont combinés de même.
-Orion mesure depuis sa propre pose et retient la plus précoce des échéances
-monotone et murale ; il n'emploie aucune source propre à la plateforme pour
-inclure la veille (limite connue, D-88).
+Orion mesure depuis sa propre pose et retient, à 80 % comme à 100 %, l'âge le
+plus long que donnent le temps monotone (`Instant`), l'horloge murale et, sur
+les plateformes suivantes, une source qui inclut la veille : `CLOCK_BOOTTIME`
+sous Linux, `GetTickCount64` sous Windows. Un recul de l'horloge murale pendant
+ou après une veille n'y prolonge donc pas un PSK. Aucune autre plateforme n'est
+une cible d'Orion : aucune source n'y est lue. Sans lecture, à la pose ou
+ensuite, les horloges monotone et murale décident seules, et l'absence est
+journalisée une fois : la veille n'est alors comptée que par l'horloge murale,
+sauf si `Instant` la compte. Une pause d'hyperviseur que ni ces sources ni
+l'horloge murale ne voient n'est pas comptée. Le comportement après une veille
+réelle reste à valider sur les systèmes cibles.
 `psk_lifetime_secs = 86400`, signé dans la réponse `ml_kem`, interdit aux deux
 bouts de diverger silencieusement sur la politique.
 
@@ -2527,6 +2602,12 @@ concurrent : il en ajoute un **second, plus long**, pour une question
 différente. À 150 secondes la gateway cesse de compter le pair comme connecté ;
 à 300 secondes elle détruit son secret. Une ressource ne se libère pas au même
 instant où l'on cesse de croire à une présence.
+
+Ces 150 secondes se comptent avec l'horloge qui inclut la veille : un saut
+avant de l'horloge murale ne périme pas un handshake que la gateway a vu
+changer ; pour une valeur seulement trouvée, l'horloge murale compte aussi. Un
+handshake daté après l'horloge murale, ou une horloge incluant la veille
+illisible, ne prouve aucune présence.
 
 #### Ce qui reste en deçà de la v4
 

@@ -672,6 +672,11 @@ impl NegotiationHandler for GatewayHandler {
             }
         }
 
+        // The wait for the lock of `network.toml` comes before the check below.
+        // A lock that could not be taken is reported after it, so that a client
+        // whose trust is gone is refused as such.
+        let floor_file = self.floor_lock(&public_key, mode).await;
+
         // §11.2, step 4: the client's trust is read again at the instant of
         // the commit, after the proof wait and before any durable effect. The
         // request evaluated it once, and a certificate that expired or was
@@ -711,7 +716,8 @@ impl NegotiationHandler for GatewayHandler {
             return Err(PublicError::Rejected);
         }
 
-        self.raise_security_floor(&public_key, mode).await?;
+        self.raise_security_floor(floor_file?, &public_key, mode)
+            .await?;
 
         // The signature is the point of no return (§11.2, step 5), so it is
         // produced under the lock that records the transition, after the

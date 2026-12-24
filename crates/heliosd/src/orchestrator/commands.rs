@@ -67,7 +67,7 @@ fn repinned_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec<Str
 /// A failure does not undo the removal: it is reported, and the keys stay in
 /// `unpurged`, in memory only, until a later publication writes the table,
 /// whether or not their peers have been admitted again.
-fn purge_retired_static_psks(
+async fn purge_retired_static_psks(
     retired: Vec<String>,
     gateway_private_key: &str,
     unpurged: &mut HashSet<String>,
@@ -77,11 +77,20 @@ fn purge_retired_static_psks(
     if unpurged.is_empty() {
         return;
     }
-    match crate::static_psk::purge(
-        &crate::static_psk::default_path(),
-        gateway_private_key,
-        |public_key| !unpurged.contains(public_key),
-    ) {
+    let table = crate::static_psk::default_path();
+    // Without a table there is nothing to purge, and nothing to wait for.
+    if !crate::static_psk::exists(&table) {
+        unpurged.clear();
+        return;
+    }
+    let purged = crate::static_psk::lock_off_the_runtime(table.clone())
+        .await
+        .and_then(|held| {
+            crate::static_psk::purge(&held, &table, gateway_private_key, |public_key| {
+                !unpurged.contains(public_key)
+            })
+        });
+    match purged {
         Ok(dropped) => {
             unpurged.clear();
             for public_key in dropped {
@@ -337,12 +346,19 @@ pub(super) async fn handle_external_cmd(
             // Identity rotation: seal first, apply only afterwards. Sealing
             // after bringing up the interface would leave a window where the
             // key in effect would not be the one that survives a restart.
-            match crate::gateway_key::update_sealed(
+            // The table's lock first, waited for off the runtime and before
+            // the configuration is held.
+            let table_lock =
+                crate::static_psk::lock_off_the_runtime(crate::static_psk::default_path()).await;
+            let rotation = crate::gateway_key::update_sealed(
                 &*shared_network.read().await,
                 boot,
                 new_key.expose(),
                 tpm,
-            ) {
+                &table_lock,
+            );
+            drop(table_lock);
+            match rotation {
                 Err(e) => {
                     warn!("WireGuard key rotation refused: {e}");
                     emit_log(event_tx, "error", &format!("Rotation refused: {e}"));
@@ -671,7 +687,8 @@ pub(super) async fn handle_external_cmd(
                 identity.expose(),
                 unpurged_psks,
                 event_tx,
-            );
+            )
+            .await;
             retired.extend(reidentified.iter().cloned());
             {
                 // Lock order: network, then the epoch table and the retirement

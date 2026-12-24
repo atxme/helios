@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::secret::SecretString;
 
 use crate::error::{HeliosError, Result};
+use crate::file_lock::FileLock;
 use crate::net::{
     format_vip_v6, parse_vip_v4, parse_vip_v6, AddressError, PeerVips, TunnelPrefixV6,
 };
@@ -376,6 +377,20 @@ impl From<&NordvpnMeshnetConfig> for NordvpnMeshnetPolicy {
     }
 }
 
+/// The right to write `network.toml` ([`crate::file_lock`]): every writer of
+/// the file holds it from the read its write is built from to the write. The
+/// writes are its methods, and those of [`NetworkConfig`] that take it
+/// themselves.
+///
+/// It orders writers, not what they write: two publications the API built from
+/// the same view, or a `running` copy written over a CLI removal the daemon has
+/// not read yet, still lose a change.
+pub struct NetworkConfigLock {
+    path: PathBuf,
+    /// `None` only for a revocation past the bound of a kept lock.
+    _lock: Option<FileLock>,
+}
+
 /// What [`NetworkConfig::remove_peer_on_disk`] took out of `network.toml`.
 pub struct DiskRemoval {
     /// The names of every entry taken out: the one asked for, then those of
@@ -389,6 +404,188 @@ pub struct DiskRemoval {
     pub identity: SecretString,
     /// Why [`NetworkConfig::load`] still refuses the edited file, if it does.
     pub still_refused: Option<String>,
+    /// Why the file was written without its lock, if it was.
+    pub unlocked: Option<String>,
+}
+
+impl NetworkConfigLock {
+    /// [`NetworkConfig::save`] under this lock.
+    pub fn save(&self, config: &NetworkConfig) -> Result<()> {
+        config.refuse_runtime_secrets()?;
+        self.write(config, false, false)
+    }
+
+    /// [`NetworkConfig::save_redacted`] under this lock.
+    pub fn save_redacted(&self, config: &NetworkConfig) -> Result<()> {
+        self.write(config, false, true)
+    }
+
+    /// [`NetworkConfig::save_for_development`] under this lock.
+    pub fn save_for_development(&self, config: &NetworkConfig) -> Result<()> {
+        self.write(config, true, true)
+    }
+
+    /// [`NetworkConfig::save_preserving_legacy_identity`] under this lock.
+    pub fn save_preserving_legacy_identity(&self, config: &NetworkConfig) -> Result<()> {
+        self.write(config, true, false)
+    }
+
+    /// `keep_file_psks`: a `preshared_key` the file still holds may be attested
+    /// nowhere else (the static-PSK table was not written), so it stays for a
+    /// peer kept under the same admission identity. Only the file's own value
+    /// is written back, never one held in memory.
+    fn write(
+        &self,
+        config: &NetworkConfig,
+        include_development_identity: bool,
+        keep_file_psks: bool,
+    ) -> Result<()> {
+        config.validate()?;
+        let path = &self.path;
+        let persisted = PersistedNetworkConfig::new(config, include_development_identity);
+        let serialized = |e: toml::ser::Error| HeliosError::Config(e.to_string());
+        let kept = if keep_file_psks {
+            Self::file_psks(path, config)?
+        } else {
+            Vec::new()
+        };
+        let raw = zeroize::Zeroizing::new(if kept.is_empty() {
+            toml::to_string_pretty(&persisted).map_err(serialized)?
+        } else {
+            let mut document = toml::Value::try_from(&persisted).map_err(serialized)?;
+            let peers = document
+                .get_mut("peers")
+                .and_then(toml::Value::as_array_mut)
+                .into_iter()
+                .flatten()
+                .filter_map(toml::Value::as_table_mut);
+            for peer in peers {
+                let key = peer.get("public_key").and_then(toml::Value::as_str);
+                if let Some((_, psk)) = kept.iter().find(|(known, _)| Some(known.as_str()) == key) {
+                    let psk = toml::Value::String(psk.expose().to_owned());
+                    peer.insert("preshared_key".into(), psk);
+                }
+            }
+            toml::to_string_pretty(&document).map_err(serialized)?
+        });
+        if let Some(parent) = path.parent() {
+            // 0700, so the mode of the file it holds is not the only barrier.
+            crate::private_file::create_private_dir(parent)
+                .map_err(|e| HeliosError::Config(format!("creating directory: {e}")))?;
+        }
+        // 0600 from creation, not a `chmod` afterwards: see `private_file`. A
+        // plain write here handed the file back to the umask on every save,
+        // undoing the install-time hardening (ADR-006).
+        crate::private_file::write_private_atomic(path, raw.as_bytes())
+            .map_err(|e| HeliosError::Config(format!("private atomic write: {e}")))?;
+        Ok(())
+    }
+
+    /// The `preshared_key` the file holds for each peer `config` keeps under
+    /// the same admission identity, by public key. Read from the document, so
+    /// that a value the typed read refuses elsewhere in the file costs no
+    /// peer its PSK. A file that is not TOML holds none that can be told.
+    fn file_psks(
+        path: &std::path::Path,
+        config: &NetworkConfig,
+    ) -> Result<Vec<(String, SecretString)>> {
+        let Some(raw) = NetworkConfig::read_file(path)? else {
+            return Ok(Vec::new());
+        };
+        let Ok(document) = toml::from_str::<toml::Value>(&raw) else {
+            return Ok(Vec::new());
+        };
+        fn text<'a>(held: &'a toml::Value, key: &str) -> Option<&'a str> {
+            held.get(key).and_then(toml::Value::as_str)
+        }
+        Ok(document
+            .get("peers")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|held| {
+                let public_key = text(held, "public_key")?;
+                let psk = text(held, "preshared_key").filter(|psk| !psk.is_empty())?;
+                config
+                    .peers
+                    .iter()
+                    .any(|peer| {
+                        peer.public_key == public_key
+                            && peer.key_negotiation_certificate_sha256.as_deref()
+                                == text(held, "key_negotiation_certificate_sha256")
+                            && peer.key_negotiation_pq_certificate_sha256.as_deref()
+                                == text(held, PQ_IDENTITY_KEY)
+                    })
+                    .then(|| (public_key.to_string(), SecretString::from(psk)))
+            })
+            .collect())
+    }
+
+    /// Raises the mode floor of one peer in `network.toml`, editing the
+    /// document on disk. `false`, with nothing written, when the file holds no
+    /// negotiating peer of that key: none, or one without a PQ identity, on
+    /// which a floor would make the whole file invalid.
+    ///
+    /// The running configuration is never written here: while a publication is
+    /// being applied it is older than the file, and persisting it would bring
+    /// back a peer that publication removed. Every other value of the file is
+    /// kept, a PSK the daemon has not read included; like the migration above,
+    /// the TOML is re-serialized from its parsed form. A floor is never
+    /// lowered, and a file already at or above `mode` is not written.
+    ///
+    /// Only the TOML syntax and the edited peer are checked, not the typed
+    /// validation of [`Self::load`]: a file it refuses for another reason is
+    /// still edited and stays refused. A file whose only fault was this peer's
+    /// missing floor becomes valid again, and the watcher applies it. The edit
+    /// adds or removes no peer and only raises a floor, while the daemon runs
+    /// on its in-memory configuration; refusing would block every such commit
+    /// on an unrelated error.
+    ///
+    /// Errors never quote the file: it may hold secrets.
+    pub fn raise_peer_floor(
+        &self,
+        public_key: &str,
+        mode: crate::key_negotiation::ProtectionMode,
+    ) -> Result<bool> {
+        let path = &self.path;
+        let Some(raw) = NetworkConfig::read_file(path)? else {
+            return Ok(false);
+        };
+        let mut document: toml::Value = toml::from_str(&raw).map_err(|e: toml::de::Error| {
+            let refusal = crate::error::toml_error_without_content(&raw, &e);
+            HeliosError::Config(format!("parsing {}: {refusal}", path.display()))
+        })?;
+        let Some(peer) = document
+            .get_mut("peers")
+            .and_then(toml::Value::as_array_mut)
+            .and_then(|peers| {
+                peers
+                    .iter_mut()
+                    .filter_map(toml::Value::as_table_mut)
+                    .find(|peer| {
+                        peer.get("public_key").and_then(toml::Value::as_str) == Some(public_key)
+                    })
+            })
+        else {
+            return Ok(false);
+        };
+        if !peer.contains_key(PQ_IDENTITY_KEY) {
+            return Ok(false);
+        }
+        if let Some(written) = peer.get(MINIMUM_MODE_KEY) {
+            let written: crate::key_negotiation::ProtectionMode =
+                written.clone().try_into().map_err(|_| {
+                    HeliosError::Config(format!("{}: unknown {MINIMUM_MODE_KEY}", path.display()))
+                })?;
+            if written.satisfies(mode) {
+                return Ok(true);
+            }
+        }
+        let floor = toml::Value::try_from(mode).map_err(|e| HeliosError::Config(e.to_string()))?;
+        peer.insert(MINIMUM_MODE_KEY.into(), floor);
+        NetworkConfig::write_document(path, &document)?;
+        Ok(true)
+    }
 }
 
 /// Serde default for the flags that are open unless the operator closes them.
@@ -973,8 +1170,25 @@ impl NetworkConfig {
     /// legacy value. A missing file is an empty migration.
     pub fn migrate_legacy_classic_floor() -> Result<Vec<LegacyFloorMigration>> {
         let path = Self::path();
-        let Some(raw) = Self::read_file(&path)? else {
+        // A file with nothing to migrate is not written, and waits for nobody.
+        if Self::migrated_floors(&path)?.is_none() {
             return Ok(Vec::new());
+        }
+        let _lock = Self::lock()?;
+        let Some((document, migrated)) = Self::migrated_floors(&path)? else {
+            return Ok(Vec::new());
+        };
+        Self::write_document(&path, &document)?;
+        Ok(migrated)
+    }
+
+    /// The migrated document of `path` and what changed in it, `None` when
+    /// there is nothing to write.
+    fn migrated_floors(
+        path: &std::path::Path,
+    ) -> Result<Option<(toml::Value, Vec<LegacyFloorMigration>)>> {
+        let Some(raw) = Self::read_file(path)? else {
+            return Ok(None);
         };
         let mut document: toml::Value = toml::from_str(&raw)
             .map_err(|e| HeliosError::Config(crate::error::toml_error_without_content(&raw, &e)))?;
@@ -1012,84 +1226,7 @@ impl NetworkConfig {
                 migrated.push(LegacyFloorMigration { peer: name, floor });
             }
         }
-        if migrated.is_empty() {
-            return Ok(migrated);
-        }
-        Self::write_document(&path, &document)?;
-        Ok(migrated)
-    }
-
-    /// Raises the mode floor of one peer in `network.toml`, editing the
-    /// document on disk. `false`, with nothing written, when the file holds no
-    /// negotiating peer of that key: none, or one without a PQ identity, on
-    /// which a floor would make the whole file invalid.
-    ///
-    /// The running configuration is never written here: while a publication is
-    /// being applied it is older than the file, and persisting it would bring
-    /// back a peer that publication removed. Every other value of the file is
-    /// kept, a PSK the daemon has not read included; like the migration above,
-    /// the TOML is re-serialized from its parsed form. A floor is never
-    /// lowered, and a file already at or above `mode` is not written.
-    ///
-    /// Only the TOML syntax and the edited peer are checked, not the typed
-    /// validation of [`Self::load`]: a file it refuses for another reason is
-    /// still edited and stays refused. A file whose only fault was this peer's
-    /// missing floor becomes valid again, and the watcher applies it. The edit
-    /// adds or removes no peer and only raises a floor, while the daemon runs
-    /// on its in-memory configuration; refusing would block every such commit
-    /// on an unrelated error.
-    ///
-    /// The caller holds the running configuration's write guard, which the
-    /// API's writes exclude. **Limite connue** : no lock ties the read to the
-    /// rename across processes. A CLI write landing between the two is
-    /// overwritten by the document read before it. A peer the CLI removed
-    /// there is back in the file: the watcher may already have applied the
-    /// removal, and then readmits the peer. Lifting it needs a file lock
-    /// shared by every writer.
-    ///
-    /// Errors never quote the file: it may hold secrets.
-    pub fn raise_peer_floor_on_disk(
-        public_key: &str,
-        mode: crate::key_negotiation::ProtectionMode,
-    ) -> Result<bool> {
-        let path = Self::path();
-        let Some(raw) = Self::read_file(&path)? else {
-            return Ok(false);
-        };
-        let mut document: toml::Value = toml::from_str(&raw).map_err(|e: toml::de::Error| {
-            let refusal = crate::error::toml_error_without_content(&raw, &e);
-            HeliosError::Config(format!("parsing {}: {refusal}", path.display()))
-        })?;
-        let Some(peer) = document
-            .get_mut("peers")
-            .and_then(toml::Value::as_array_mut)
-            .and_then(|peers| {
-                peers
-                    .iter_mut()
-                    .filter_map(toml::Value::as_table_mut)
-                    .find(|peer| {
-                        peer.get("public_key").and_then(toml::Value::as_str) == Some(public_key)
-                    })
-            })
-        else {
-            return Ok(false);
-        };
-        if !peer.contains_key(PQ_IDENTITY_KEY) {
-            return Ok(false);
-        }
-        if let Some(written) = peer.get(MINIMUM_MODE_KEY) {
-            let written: crate::key_negotiation::ProtectionMode =
-                written.clone().try_into().map_err(|_| {
-                    HeliosError::Config(format!("{}: unknown {MINIMUM_MODE_KEY}", path.display()))
-                })?;
-            if written.satisfies(mode) {
-                return Ok(true);
-            }
-        }
-        let floor = toml::Value::try_from(mode).map_err(|e| HeliosError::Config(e.to_string()))?;
-        peer.insert(MINIMUM_MODE_KEY.into(), floor);
-        Self::write_document(&path, &document)?;
-        Ok(true)
+        Ok((!migrated.is_empty()).then_some((document, migrated)))
     }
 
     /// Takes the peer named `name` out of `network.toml`, editing the document
@@ -1100,10 +1237,18 @@ impl NetworkConfig {
     /// reported in [`DiskRemoval::still_refused`]. Every other value is kept,
     /// the other peers' PSKs and a plaintext identity included.
     ///
-    /// Same limitation across processes as [`Self::raise_peer_floor_on_disk`].
-    /// Errors never quote the file.
+    /// Waits for the lock of `network.toml` and for nothing else, never for the
+    /// static-PSK table, and past the bound writes without it
+    /// ([`Self::lock_for_revocation`]). Errors never quote the file.
     pub fn remove_peer_on_disk(name: &str) -> Result<Option<DiskRemoval>> {
         let path = Self::path();
+        // No file, no lock to create beside it. A path that cannot be looked at
+        // goes on to the read, which says why.
+        if matches!(path.try_exists(), Ok(false)) {
+            return Ok(None);
+        }
+        // Held until the return.
+        let (_lock, unlocked) = Self::lock_for_revocation();
         let Some(raw) = Self::read_file(&path)? else {
             return Ok(None);
         };
@@ -1164,6 +1309,7 @@ impl NetworkConfig {
             public_key,
             identity,
             still_refused,
+            unlocked,
         }))
     }
 
@@ -1181,20 +1327,47 @@ impl NetworkConfig {
             .map_err(|e| HeliosError::Config(format!("private atomic write: {e}")))
     }
 
+    /// Takes the lock of `network.toml`, blocking for at most
+    /// [`crate::file_lock::LOCK_WAIT`]. A writer that builds the file from
+    /// what it reads takes it before reading.
+    pub fn lock() -> Result<NetworkConfigLock> {
+        let path = Self::path();
+        let lock = FileLock::acquire(&path)
+            .map_err(|e| HeliosError::Config(format!("locking {}: {e}", path.display())))?;
+        Ok(NetworkConfigLock {
+            path,
+            _lock: Some(lock),
+        })
+    }
+
+    /// [`Self::lock`] for a revocation, which no other writer may hold back:
+    /// without the lock, the write goes on all the same, and the error says
+    /// why it is unordered. The holder may then write the revoked peer back,
+    /// so the caller reports it. No other write may use this.
+    pub fn lock_for_revocation() -> (NetworkConfigLock, Option<String>) {
+        match Self::lock() {
+            Ok(lock) => (lock, None),
+            Err(error) => (
+                NetworkConfigLock {
+                    path: Self::path(),
+                    _lock: None,
+                },
+                Some(error.to_string()),
+            ),
+        }
+    }
+
     /// Persists an already public network config atomically (rename).
     ///
     /// Secret-bearing runtime state is refused rather than silently redacted:
     /// an offline caller cannot know whether a plaintext gateway identity is a
     /// disposable development key or the only copy of a legacy identity.
+    ///
+    /// Like the three writes below, it takes the lock itself: a caller that
+    /// holds it uses the method of [`NetworkConfigLock`].
     pub fn save(&self) -> Result<()> {
-        if !self.wg_private_key.is_empty()
-            || self.peers.iter().any(|peer| peer.preshared_key.is_some())
-        {
-            return Err(HeliosError::Config(
-                "refusing to persist runtime secrets through NetworkConfig::save".into(),
-            ));
-        }
-        self.save_projected(false)
+        self.refuse_runtime_secrets()?;
+        Self::lock()?.save(self)
     }
 
     /// Persists the allow-listed public projection of runtime configuration.
@@ -1202,7 +1375,7 @@ impl NetworkConfig {
     /// This is the daemon path: its gateway identity already lives in the TPM
     /// vault and peer PSKs are runtime-only material.
     pub fn save_redacted(&self) -> Result<()> {
-        self.save_projected(false)
+        Self::lock()?.save_redacted(self)
     }
 
     /// Persists a development configuration, including its simulated gateway
@@ -1212,7 +1385,7 @@ impl NetworkConfig {
     /// durable home. The separate name keeps that exception explicit at each
     /// call site; production code must use [`Self::save`].
     pub fn save_for_development(&self) -> Result<()> {
-        self.save_projected(true)
+        Self::lock()?.save_for_development(self)
     }
 
     /// Rewrites a configuration while preserving the plaintext gateway
@@ -1223,25 +1396,17 @@ impl NetworkConfig {
     /// the gateway's only identity before it has been sealed. New production
     /// writes must use [`Self::save`] or [`Self::save_redacted`].
     pub fn save_preserving_legacy_identity(&self) -> Result<()> {
-        self.save_projected(true)
+        Self::lock()?.save_preserving_legacy_identity(self)
     }
 
-    fn save_projected(&self, include_development_identity: bool) -> Result<()> {
-        self.validate()?;
-        let path = Self::path();
-        let persisted = PersistedNetworkConfig::new(self, include_development_identity);
-        let raw =
-            toml::to_string_pretty(&persisted).map_err(|e| HeliosError::Config(e.to_string()))?;
-        if let Some(parent) = path.parent() {
-            // 0700, so the mode of the file it holds is not the only barrier.
-            crate::private_file::create_private_dir(parent)
-                .map_err(|e| HeliosError::Config(format!("creating directory: {e}")))?;
+    fn refuse_runtime_secrets(&self) -> Result<()> {
+        if !self.wg_private_key.is_empty()
+            || self.peers.iter().any(|peer| peer.preshared_key.is_some())
+        {
+            return Err(HeliosError::Config(
+                "refusing to persist runtime secrets through NetworkConfig::save".into(),
+            ));
         }
-        // 0600 from creation, not a `chmod` afterwards: see `private_file`. A
-        // plain write here handed the file back to the umask on every save,
-        // undoing the install-time hardening (ADR-006).
-        crate::private_file::write_private_atomic(&path, raw.as_bytes())
-            .map_err(|e| HeliosError::Config(format!("private atomic write: {e}")))?;
         Ok(())
     }
 

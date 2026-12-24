@@ -134,6 +134,37 @@ async fn a_handshake_dated_in_the_future_is_reported_as_unknown() {
 }
 
 #[tokio::test]
+async fn status_reports_the_daemon_verdict_across_a_forward_wall_clock_step() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    // The poller still counts the peer as fresh: its handshake only reads an
+    // hour old because the wall clock was stepped.
+    let peer = observed(PEER_KEY, Duration::from_secs(3_600));
+    app.peer_freshness
+        .write()
+        .await
+        .insert(peer.public_key.clone(), true);
+    *app.peer_runtime.write().await = vec![peer];
+
+    let response = status(State(app)).await.0;
+
+    let peer = &response.peers[0];
+    assert_eq!(peer.handshake_fresh, Some(true));
+    let age = peer.last_handshake_age_seconds.expect("handshake observed");
+    assert!(age >= 3_600, "the age keeps its meaning: {age}");
+}
+
+#[tokio::test]
+async fn status_omits_the_verdict_of_a_peer_that_was_not_judged() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    *app.peer_runtime.write().await = vec![observed(PEER_KEY, Duration::from_secs(30))];
+
+    let response = status(State(app)).await.0;
+
+    let peer = serde_json::to_value(&response.peers[0]).unwrap();
+    assert!(peer.get("handshake_fresh").is_none(), "{peer}");
+}
+
+#[tokio::test]
 async fn status_publishes_the_freshness_threshold_it_is_judged_by() {
     let (app, _cmd_rx) = app_state(TunnelState::Up);
 
@@ -895,4 +926,67 @@ async fn a_publication_is_not_written_while_a_commit_persists_its_floor() {
         .expect("publication task")
         .expect("publication");
     assert_eq!(floor_after_a_restart(), Some(ProtectionMode::MlKem));
+}
+
+/// The API writes `network.toml` only once no other writer holds it (D-96).
+#[tokio::test]
+async fn a_publication_waits_for_the_writer_that_holds_the_file() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, _commands) = negotiating_state().await;
+    let updated = state.network.read().await.duplicate();
+    let mut name = path.clone().into_os_string();
+    name.push(".lock");
+    let held = std::fs::File::create(name).expect("lock file");
+    held.try_lock().expect("free");
+
+    let publisher = state.clone();
+    let publication = tokio::spawn(async move {
+        network::apply_network(&publisher, updated, Default::default()).await
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    assert!(!path.exists(), "written beside the holder");
+    drop(held);
+    publication
+        .await
+        .expect("publication task")
+        .expect("publication");
+    assert!(path.exists());
+}
+
+/// A revocation is applied even when another writer keeps the lock of the
+/// file, and the answer says so.
+#[tokio::test]
+async fn a_revocation_is_applied_past_a_kept_file_lock() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands) = negotiating_state().await;
+    let name = state.network.read().await.peers[0].name.clone();
+    let mut lock = path.clone().into_os_string();
+    lock.push(".lock");
+    let held = std::fs::File::create(lock).expect("lock file");
+    held.try_lock().expect("free");
+
+    let response = peers::peer_revoke(
+        State(state),
+        Json(serde_json::from_value(serde_json::json!({ "name": name })).expect("request")),
+    )
+    .await
+    .unwrap_or_else(|(status, message)| panic!("{status}: {message}"));
+
+    let body = serde_json::to_value(&response.0).expect("body");
+    assert_eq!(body["name"], name.as_str());
+    assert!(
+        body["warning"]
+            .as_str()
+            .is_some_and(|warning| warning.contains("without its lock")),
+        "{body}"
+    );
+    assert!(NetworkConfig::load()
+        .expect("network.toml")
+        .peers
+        .is_empty());
+    let Some(OrchestratorCmd::LoadNetworkConfig(published, _)) = commands.recv().await else {
+        panic!("expected a network reload");
+    };
+    assert!(published.peers.is_empty());
 }

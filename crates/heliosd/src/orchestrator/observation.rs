@@ -295,6 +295,26 @@ pub(super) async fn log_peer_transitions(
     any_fresh
 }
 
+/// Publishes a reading of the data plane with the verdict on each of its peers,
+/// the one the tunnel state is inferred from. An empty reading publishes none,
+/// whatever `memory` still holds.
+async fn publish_reading(
+    shared_peers: &RwLock<Vec<PeerStatus>>,
+    shared_freshness: &RwLock<std::collections::HashMap<Vec<u8>, bool>>,
+    peers: Vec<PeerStatus>,
+    memory: &PeerMemory,
+) {
+    let mut snapshot = shared_peers.write().await;
+    *shared_freshness.write().await = peers
+        .iter()
+        .filter_map(|peer| {
+            let (fresh, _) = memory.reported.get(&peer.public_key)?;
+            Some((peer.public_key.clone(), *fresh))
+        })
+        .collect();
+    *snapshot = peers;
+}
+
 /// Periodically polls peer handshakes to infer the state.
 ///
 /// WireGuard is connectionless: `Up` is never received, it is inferred. The
@@ -305,6 +325,7 @@ pub(super) fn spawn_handshake_poller(
     shared: Arc<RwLock<TunnelState>>,
     shared_network: Arc<RwLock<NetworkConfig>>,
     shared_peers: Arc<RwLock<Vec<PeerStatus>>>,
+    shared_freshness: helios_api::PeerFreshness,
     event_tx: broadcast::Sender<HeliosEvent>,
     internal_tx: mpsc::Sender<OrchestratorCmd>,
 ) {
@@ -317,7 +338,7 @@ pub(super) fn spawn_handshake_poller(
                 // Emptied rather than left as it was: a console still listing
                 // yesterday's peers as connected, while the interface is down,
                 // is worse than one listing none.
-                shared_peers.write().await.clear();
+                publish_reading(&shared_peers, &shared_freshness, Vec::new(), &memory).await;
                 continue;
             }
             // Read before the peers are, while the wall clock is read after:
@@ -327,16 +348,18 @@ pub(super) fn spawn_handshake_poller(
                 Ok(peers) => peers,
                 Err(e) => {
                     warn!("could not read WireGuard peers: {e}");
+                    // The snapshot stays for its other readers; the verdicts go,
+                    // so that clients judge the age as it grows.
+                    shared_freshness.write().await.clear();
                     continue;
                 }
             };
 
-            // Published before the state is inferred: the snapshot is what the
-            // console reads, and it must never lag behind the state it explains.
-            *shared_peers.write().await = peers.clone();
-
             let fresh =
                 log_peer_transitions(&peers, asked, &shared_network, &mut memory, &event_tx).await;
+            // Published before the state is inferred: the snapshot is what the
+            // console reads, and it must never lag behind the state it explains.
+            publish_reading(&shared_peers, &shared_freshness, peers, &memory).await;
             let current = *shared.read().await;
             let next = match (current, fresh) {
                 (TunnelState::Connecting, true) => TunnelState::Up,

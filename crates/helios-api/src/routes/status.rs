@@ -76,6 +76,8 @@ pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
     // and encoded every observed key to Base64 at each comparison. The first
     // entry for a key wins, as the linear search did.
     let observed = s.peer_runtime.read().await;
+    // Read under the snapshot's lock, which the poller holds to write both.
+    let verdicts = s.peer_freshness.read().await;
     let mut runtime_by_key = HashMap::with_capacity(observed.len());
     for status in observed.iter() {
         runtime_by_key
@@ -95,6 +97,7 @@ pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
             let mut summary = PeerSummary::from_config(p);
             if let Some(status) = runtime {
                 summary = summary.with_runtime(status, now);
+                summary.handshake_fresh = verdicts.get(&status.public_key).copied();
             }
             match slot_by_key.get(p.public_key.as_str()) {
                 Some(slot) => summary.with_psk(slot, runtime),
@@ -103,6 +106,7 @@ pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
         })
         .collect();
     drop(runtime_by_key);
+    drop(verdicts);
     drop(observed);
 
     Json(StatusResponse {

@@ -8,6 +8,7 @@ use std::{
 
 use crate::clock::Clocks;
 use aether::{
+    config::NetworkConfigLock,
     key_negotiation::{
         authenticate_commit, authenticate_response, generate_ml_dsa_87_keypair,
         verify_client_certificate_trust, AuthenticatedKeyNegotiationCommit,

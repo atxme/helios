@@ -805,6 +805,11 @@ export function OperatorCeremonyPanel({
           {refusalWithCut(status.refusal, journal, status.operation, status.peer_cut === true)}
         </Alert>
       )}
+      {status.cut_warning && (
+        <Alert severity="warning" variant="outlined" sx={{ mt: 1, fontSize: 11.5 }}>
+          {status.cut_warning}
+        </Alert>
+      )}
       {done && (
         <Alert severity="success" variant="outlined" sx={{ mt: 1, fontSize: 11.5 }}>
           {remoteSentence(status.remote)}

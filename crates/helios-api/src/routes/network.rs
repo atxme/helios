@@ -259,18 +259,19 @@ fn refused_psk(
     !repeated && epochs.has_held_psk(&peer.public_key, psk)
 }
 
-/// Writes `updated` to `network.toml`, never below the floors and pins of
+/// Writes `updated` to `network.toml`, under its lock, never below the floors and pins of
 /// `running`.
 fn persist_over(
+    file: &aether::config::NetworkConfigLock,
     running: &aether::NetworkConfig,
     updated: &mut aether::NetworkConfig,
     dry_run: bool,
 ) -> aether::Result<()> {
     updated.adopt_negotiation_trust_from(running);
     if dry_run {
-        updated.save_for_development()
+        file.save_for_development(updated)
     } else {
-        updated.save_redacted()
+        file.save_redacted(updated)
     }
 }
 
@@ -295,14 +296,51 @@ fn persist_over(
 /// while it raises a floor in the file, so neither overwrites the other, and
 /// `updated`, built before that commit, cannot lower the floor on disk (V5
 /// spec §14). The write is synchronous, so no `await` runs under the guard.
+///
+/// The lock of the file is taken before the guard and off the runtime, as every
+/// writer of `network.toml` takes it. It orders the writes; a publication built
+/// from a view older than the file still replaces what it did not see.
 pub(super) async fn apply_network(
     s: &AppState,
+    updated: aether::NetworkConfig,
+    basis: aether::PublicationBasis,
+) -> Result<(), (StatusCode, String)> {
+    let file = tokio::task::spawn_blocking(aether::NetworkConfig::lock)
+        .await
+        .map_err(|e| internal(e.to_string()))?
+        .map_err(|e| internal(e.to_string()))?;
+    publish_under(s, file, updated, basis).await
+}
+
+/// [`apply_network`] for a revocation, which no other writer may hold back:
+/// past the bound of a kept lock it is written without it, and the returned
+/// error says why the file may get the peer back.
+pub(super) async fn apply_revocation(
+    s: &AppState,
+    updated: aether::NetworkConfig,
+    basis: aether::PublicationBasis,
+) -> Result<Option<String>, (StatusCode, String)> {
+    let (file, unlocked) = tokio::task::spawn_blocking(aether::NetworkConfig::lock_for_revocation)
+        .await
+        .map_err(|e| internal(e.to_string()))?;
+    publish_under(s, file, updated, basis).await?;
+    Ok(unlocked)
+}
+
+fn internal(message: String) -> (StatusCode, String) {
+    (StatusCode::INTERNAL_SERVER_ERROR, message)
+}
+
+async fn publish_under(
+    s: &AppState,
+    file: aether::config::NetworkConfigLock,
     mut updated: aether::NetworkConfig,
     basis: aether::PublicationBasis,
 ) -> Result<(), (StatusCode, String)> {
     // The borrow keeps the guard until the file is written.
-    persist_over(&*s.network.read().await, &mut updated, s.dry_run)
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    persist_over(&file, &*s.network.read().await, &mut updated, s.dry_run)
+        .map_err(|e| internal(e.to_string()))?;
+    drop(file);
 
     s.cmd_tx
         .send(OrchestratorCmd::LoadNetworkConfig(Box::new(updated), basis))
