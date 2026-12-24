@@ -1085,6 +1085,11 @@ mod tests {
     /// peer is left without its PSK in memory.
     #[test]
     fn an_adoption_that_cannot_write_the_table_still_fills_every_peer() {
+        // SAFETY: no arguments, and it cannot fail.
+        if unsafe { libc::geteuid() } == 0 {
+            eprintln!("skipped: root writes into a read-only directory");
+            return;
+        }
         let dir = dir("adopt-unwritable");
         let path = dir.join("static-psk.hvlt");
         let (gateway, alice, bob) = (identity(), peer(), peer());
@@ -1117,6 +1122,35 @@ mod tests {
             Some("QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=")
         );
         assert_eq!(std::fs::read(&path).expect("table"), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Which peers are still admitted cannot be told from a file that no
+    /// longer loads: nothing is written, and every peer keeps its PSK in
+    /// memory.
+    #[test]
+    fn an_adoption_beside_an_unusable_file_writes_nothing() {
+        let dir = dir("adopt-file-invalid");
+        let path = dir.join("static-psk.hvlt");
+        let (gateway, alice, bob) = (identity(), peer(), peer());
+        let bob_psk = "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=";
+        store(&path, &gateway, &table(&[(bob.as_str(), bob_psk)])).expect("store");
+        let before = std::fs::read(&path).expect("table");
+        std::fs::write(dir.join("network.toml"), "invalid = [").expect("network.toml");
+        let mut network = two_static_peers(&alice, ALICE_PSK, &bob);
+
+        let refused = with_network_config(&dir, || {
+            adopt_from_config(&mut network, &path, &gateway).expect_err("the file is unusable")
+        });
+
+        assert!(matches!(refused, StaticPskError::Io { .. }), "{refused}");
+        assert_eq!(psk_of(&network, &alice), Some(ALICE_PSK));
+        assert_eq!(psk_of(&network, &bob), Some(bob_psk));
+        assert_eq!(std::fs::read(&path).expect("table"), before);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("network.toml")).expect("file"),
+            "invalid = ["
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
