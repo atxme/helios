@@ -1734,9 +1734,10 @@ Les priorités sont normatives :
    à deux secondes ; à l'échéance la table n'est pas écrite : la purge est
    journalisée en erreur et retentée, la rotation refusée, `peer remove` retire
    le pair de `network.toml` et sort en erreur, et l'adoption est journalisée
-   en erreur, les PSK du fichier restant en mémoire et dans le fichier, les
-   autres pairs statiques restant sans PSK jusqu'au redémarrage suivant. La
-   révocation dans `network.toml` n'attend jamais ce verrou.
+   en erreur : les PSK du fichier y restent, et la table, lue sans verrou,
+   fournit les autres ; aucun pair statique n'est posé sans PSK pour un verrou
+   refusé ou une écriture refusée. La révocation dans `network.toml` n'attend
+   jamais ce verrou.
    La rotation d'identité ré-enveloppe la table, vide comprise. La table
    ré-enveloppée est d'abord écrite à côté (`static-psk.hvlt.next`), puis
    l'identité est scellée, puis ce fichier prend la place de la table. Après un
@@ -1961,16 +1962,33 @@ l'écriture, un verrou consultatif (`flock`) sur le fichier voisin
 par un commit préparé avant elle, ni un plancher relevé par une écriture de la
 CLI. L'attente est bornée à deux secondes ; à l'échéance rien n'est écrit : le
 commit est refusé (`internal`), la requête d'API échoue, la commande sort en
-erreur, `peer remove` compris, et le démarrage s'arrête s'il avait une
-migration à écrire. Aucun chemin ne tient les deux verrous à la fois ; un
+erreur, et le démarrage s'arrête s'il avait une migration à écrire. Si seul le
+retrait des `preshared_key` au démarrage est refusé, les PSK restent dans le
+fichier et en mémoire. Aucun chemin ne tient les deux verrous à la fois ; un
 chemin qui le devrait prendrait d'abord celui de `network.toml`.
 
+La révocation fait exception : `peer remove` et `POST /api/peers/revoke`
+retirent le pair même sans le verrou, à l'échéance ou s'il ne peut pas être
+pris. La révocation prime sur l'ordre des écritures : le détenteur du verrou
+peut réécrire le pair. La commande sort alors en erreur, et la réponse de
+l'API porte un champ `warning` en gardant son code de succès : arrêter le
+détenteur, vérifier la liste des pairs et retirer de nouveau le pair s'il y
+figure.
+
+Le commit et l'API prennent le verrou du fichier avant celui de la
+configuration courante : l'ordre inverse tiendrait la configuration pendant
+l'attente du fichier, et un détenteur suspendu bloquerait tous ses lecteurs.
+Limite connue : ils tiennent donc le verrou du fichier pendant qu'ils attendent
+la configuration (et, pour le commit, pendant la relecture de la confiance) ;
+une attente longue peut faire dépasser les deux secondes à un autre écrivain.
+
 Limites connues : le verrou ordonne les écritures, non leur contenu. L'API
-écrit la copie de la configuration courante et peut écraser un retrait de la
-CLI que le démon n'a pas encore relu, qui peut alors **réadmettre** le pair ;
-deux requêtes API concurrentes partent de la même vue et la dernière écriture
-gagne ; une édition à la main ou un script (dont
-`scripts/network-bootstrap.sh`) ne prend pas le verrou.
+écrit la copie de la configuration courante et peut écraser un changement de la
+CLI (retrait, ajout, préfixe IPv6) non encore relu ; un retrait ainsi écrasé
+peut **réadmettre** le pair. Deux requêtes API concurrentes partent de la même
+vue et la dernière écriture gagne. Une édition à la main ou un script (dont
+`scripts/network-bootstrap.sh` et `scripts/key-negotiation-setup.sh`) ne prend
+pas le verrou.
 
 La persistance du plancher précède la signature, et c'est délibéré. Un plancher
 qui monte alors que le client ne verra jamais le commit reste **exact** : le

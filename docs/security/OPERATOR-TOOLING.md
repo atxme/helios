@@ -59,7 +59,17 @@ avant de démarrer.
 Les fichiers `network.toml.lock` et `static-psk.hvlt.lock`, à côté des
 fichiers qu'ils gardent, sont les verrous des écrivains : ne pas les supprimer
 ni les renommer. Une commande qui ne peut pas obtenir un verrou en deux
-secondes échoue et le dit : terminer le processus qui le tient.
+secondes échoue et le dit : terminer le processus qui le tient. La révocation
+(`peer remove`) passe outre et le signale : vérifier ensuite `peer list`.
+
+Avant de revenir à un binaire antérieur après un arrêt en pleine rotation
+d'identité (`static-psk.hvlt.next` présent et table illisible par la nouvelle
+identité), que ce binaire ne saurait pas terminer, remettre la table en place,
+`heliosd` arrêté. Cette manœuvre n'a pas été essayée.
+
+```sh
+sudo mv /var/lib/helios/static-psk.hvlt.next /var/lib/helios/static-psk.hvlt
+```
 
 Ce chemin est nécessairement local. `POST /api/gateway/wireguard-key` vit
 derrière `helios0`, donc derrière un tunnel qui suppose déjà une identité et un
