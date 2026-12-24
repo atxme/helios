@@ -912,7 +912,15 @@ impl VpnController {
     pub async fn poll_renewal(&self, user_sink: EventSink) {
         let up = self.state() == TunnelState::Up;
         // Read before taking the receipt lock: the counters come from the
-        // data plane, and the lock is not held across that call.
+        // data plane, and the lock is not held across that call. The receipt
+        // they are read for is named first: one that replaced it meanwhile
+        // counts from another peer.
+        let held = self
+            .installed
+            .lock()
+            .await
+            .as_ref()
+            .map(|receipt| receipt.transaction_id);
         let bytes = self.backend.transfer_bytes().await;
         // Same reason, and the provider reads the protected store: refreshed
         // at most once a minute, outside the receipt lock.
@@ -921,7 +929,10 @@ impl VpnController {
         }
         let (trigger, path) = {
             let mut installed = self.installed.lock().await;
-            let Some(receipt) = installed.as_mut() else {
+            let Some(receipt) = installed
+                .as_mut()
+                .filter(|receipt| Some(receipt.transaction_id) == held)
+            else {
                 return;
             };
             if receipt.expired {

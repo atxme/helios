@@ -138,3 +138,49 @@ async fn a_pause_slept_through_does_not_delay_the_next_attempt() {
 
     assert_eq!(lines_naming(&lines, "port public"), 1, "{lines:?}");
 }
+
+/// A receipt that replaces the one the counters were read for, between that
+/// reading and its use, is neither expired nor renewed on them: they are the
+/// previous peer's.
+#[tokio::test]
+async fn a_receipt_replaced_meanwhile_is_not_judged_on_the_previous_counter() {
+    for state in [
+        TunnelState::Up,
+        TunnelState::Connecting,
+        TunnelState::Failed,
+    ] {
+        for counter in [
+            aether::key_negotiation::psk_renewal_after_bytes(),
+            aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT,
+        ] {
+            let (dry, ctrl) = due_on_a_tunnel_of_mtu(1200).await;
+            *ctrl.state.write().unwrap() = state;
+            dry.set_transfer_bytes(Some(counter));
+            let installed = Arc::clone(&ctrl.installed);
+            let replacement = InstalledNegotiation::new(
+                [8; 16],
+                narrow_link_profile(),
+                ClientProfile {
+                    preshared_key: secret(NEW_PSK),
+                    ..profile()
+                },
+                Some(0),
+            );
+            dry.after_next_transfer_read(move || {
+                *installed.try_lock().expect("the lock is not held") = Some(replacement);
+            });
+            let (log, lines) = logging_sink();
+
+            ctrl.poll_renewal(log).await;
+
+            assert!(lines.lock().unwrap().is_empty(), "{state:?}: {lines:?}");
+            assert!(!ctrl.renewing.load(Ordering::SeqCst), "{state:?}");
+            let installed = ctrl.installed.lock().await;
+            let receipt = installed.as_ref().unwrap();
+            assert_eq!(receipt.transaction_id, [8; 16]);
+            assert!(!receipt.expired, "{state:?} {counter}");
+            assert!(receipt.data_plane.preshared_key.is_some());
+            assert_eq!(receipt.failures, 0);
+        }
+    }
+}
