@@ -81,6 +81,13 @@ physical interface or default-route interface is opened. Nothing is relayed. A
 file that is not TOML yields none of them: new SSH sessions are then refused and
 the repair needs the console.
 
+This applies to every refused file, a malformed peer key, static PSK or
+`wg_address` included: instead of its full policy, such a gateway keeps only
+the openings above and stops. The LAN, the tunnel peers, client egress and the
+Meshnet peers, ports and routing are dropped, and so is an `admin_ifaces` entry
+naming a physical or default-route interface unless `wan_iface` names its
+uplinks.
+
 Maintenance mode leaves the firewall as it is and still removes the interface;
 `--dev` takes no lock and touches neither.
 
@@ -129,6 +136,25 @@ refused address, and send and write nothing.
 At startup the same check is fatal: `heliosd run` refuses a `network.toml`
 whose policy does not compile for every state, naming the address, before the
 TPM unseal and any networking.
+
+The shape of what the data plane reads is checked with the rest of the file.
+Every peer's `public_key` must be 32 bytes, in base64 or 64 hexadecimal
+characters (the forms the WireGuard backends read, one shared rule), and a
+non-empty `wg_address` an IPv4 address with an optional prefix length. A
+static `preshared_key` that is not blank must have the same 32-byte forms; it
+is judged when the file is read (`specification/NEGOCIATION-DE-CLE-V5.md`
+§9.1), not on the PSKs held in memory. A file that fails this is refused whole:
+fatal at startup, and on a live reload the running configuration stays in
+force. `POST /api/network` answers `400` and writes nothing; it also refuses a
+`wg_private_key` in its body that is no key. The file's `wg_private_key` is
+not checked: at startup it is not used when the sealed identity is loaded.
+Errors give the position and the field, never the value.
+
+`heliosd peer remove` edits the file without these rules, so a faulty entry can
+always be taken out. While the file is still refused (an unreadable
+`wg_address`, another faulty entry), a running `heliosd` does not apply the
+removal: the command exits in error and says so, and the removed peer stays
+installed until the file is fixed.
 
 ## Key negotiation (v5)
 
@@ -238,9 +264,9 @@ rather than writing those keys in clear.
 The API listens on the host address of `wg_address` once the gateway is ready,
 otherwise on `127.0.0.1:8080`. nftables limits remote access to `admin_iface`.
 It never brings the initial tunnel up. That host must be an IPv4 address: a
-ready gateway whose `wg_address` names no IPv4 host (malformed, or IPv6) stops
-`heliosd run` at startup instead of moving the API and the speedtest to
-loopback, and `heliosd status` prints the reason.
+`wg_address` that is not one (malformed, or IPv6) refuses `network.toml`, so
+`heliosd run` stops at startup instead of moving the API and the speedtest to
+loopback, and `heliosd status` reports the refusal.
 In real mode the same router is also served on `/run/helios/admin.sock` for
 local administration (ADR-003, amendment of 3 October 2026): the kernel's peer
 credentials admit root and members of `sudo` only, and the listener marks

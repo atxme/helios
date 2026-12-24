@@ -96,3 +96,14 @@ fn position(detail: &str) -> Option<&str> {
     let digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
     (digits(line) && digits(column)).then_some(suffix)
 }
+
+/// What a journal says of a body a handler could not parse: the parser's
+/// message quotes values of it, so only its kind and position are kept.
+pub(crate) fn unreadable(error: &serde_json::Error) -> String {
+    format!(
+        "{:?} error at line {} column {}",
+        error.classify(),
+        error.line(),
+        error.column()
+    )
+}

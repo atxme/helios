@@ -38,11 +38,16 @@ fn dual_stack() -> NetworkConfig {
         peers: vec![
             peer(
                 "laptop",
-                "cle-laptop",
+                "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
                 "100.64.42.10/32",
                 Some("fd3c:91a2:7e04:0:8a1f:3b2c:9d40:e517"),
             ),
-            peer("phone", "cle-phone", "100.64.42.11/32", None),
+            peer(
+                "phone",
+                "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+                "100.64.42.11/32",
+                None,
+            ),
         ],
         ..NetworkConfig::default()
     }
@@ -158,13 +163,13 @@ wg_address_v6 = "FD3C:91A2:7E04:0:0:0:0:1/64"
 
 [[peers]]
 name = "laptop"
-public_key = "cle-laptop"
+public_key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
 address = "100.64.42.10/32"
 address_v6 = "FD3C:91A2:7E04:0000:8A1F:3B2C:9D40:E517/128"
 
 [[peers]]
 name = "phone"
-public_key = "cle-phone"
+public_key = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="
 address = "100.64.42.11/32"
 "#;
 
@@ -248,7 +253,7 @@ fn a_peer_address_v6_that_is_not_a_host_fails_the_read() {
     ] {
         let file = format!(
             "wg_address_v6 = \"{PREFIX}\"\n\n[[peers]]\nname = \"laptop\"\n\
-             public_key = \"cle-laptop\"\naddress = \"100.64.42.10/32\"\n\
+             public_key = \"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\"\naddress = \"100.64.42.10/32\"\n\
              address_v6 = \"{address_v6}\"\n"
         );
         let message = config_error(NetworkConfig::from_toml(&file));
@@ -256,7 +261,7 @@ fn a_peer_address_v6_that_is_not_a_host_fails_the_read() {
     }
     let message = config_error(NetworkConfig::from_toml(&format!(
         "wg_address_v6 = \"{PREFIX}\"\n\n[[peers]]\nname = \"laptop\"\n\
-         public_key = \"cle-laptop\"\naddress = \"100.64.42.10/32\"\n\
+         public_key = \"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\"\naddress = \"100.64.42.10/32\"\n\
          address_v6 = \"fd3c:91a2:7e04::5/64\"\n"
     )));
     assert!(message.contains("/128"), "{message}");
@@ -308,9 +313,9 @@ fn a_peer_address_v6_must_fit_the_tunnel_prefix() {
 fn a_duplicate_peer_address_v6_is_refused_whatever_its_spelling() {
     let file = format!(
         "wg_address_v6 = \"{PREFIX}\"\n\n\
-         [[peers]]\nname = \"laptop\"\npublic_key = \"cle-laptop\"\n\
+         [[peers]]\nname = \"laptop\"\npublic_key = \"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\"\n\
          address = \"100.64.42.10/32\"\naddress_v6 = \"{PEER_V6}\"\n\n\
-         [[peers]]\nname = \"phone\"\npublic_key = \"cle-phone\"\n\
+         [[peers]]\nname = \"phone\"\npublic_key = \"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\"\n\
          address = \"100.64.42.11/32\"\n\
          address_v6 = \"FD3C:91A2:7E04:0000:8A1F:3B2C:9D40:E517/128\"\n"
     );
@@ -336,7 +341,7 @@ fn ipv4_identity_checks_still_apply_on_a_dual_stack_gateway() {
 #[test]
 fn a_reload_takes_peer_ipv6_vips_from_the_file_and_keeps_the_secrets() {
     let mut running = dual_stack();
-    running.wg_private_key = "SECRET-DE-LA-GATEWAY".into();
+    running.wg_private_key = "SECRETDELAGATEWAYAAAAAAAAAAAAAAAAAAAAAAAAAA=".into();
     running.peers[0].preshared_key = Some("PSK-NEGOCIE".into());
 
     let mut from_disk = dual_stack();
@@ -356,7 +361,10 @@ fn a_reload_takes_peer_ipv6_vips_from_the_file_and_keeps_the_secrets() {
         from_disk.peers[1].address_v6,
         Some(host("fd3c:91a2:7e04::43"))
     );
-    assert_eq!(from_disk.wg_private_key.expose(), "SECRET-DE-LA-GATEWAY");
+    assert_eq!(
+        from_disk.wg_private_key.expose(),
+        "SECRETDELAGATEWAYAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    );
     assert_eq!(
         from_disk.peers[0]
             .preshared_key
@@ -436,7 +444,12 @@ fn a_peer_reads_back_the_vips_it_was_admitted_with() {
     assert_eq!(config.peers[1].vips().map(|vips| vips.v6), Ok(None));
 
     for unreadable in ["", "100.64.42.10", "100.64.98.0/24", "fd3c::5/128"] {
-        let peer = peer("laptop", "cle-laptop", unreadable, None);
+        let peer = peer(
+            "laptop",
+            "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+            unreadable,
+            None,
+        );
         assert!(peer.vips().is_err(), "{unreadable:?} accepted");
     }
 }
