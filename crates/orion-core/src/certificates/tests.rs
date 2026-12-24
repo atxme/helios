@@ -1526,3 +1526,32 @@ fn a_revocation_below_the_counter_is_still_a_rollback() {
         ))
     ));
 }
+
+/// A batch made only of replays writes nothing, unless a queued revocation
+/// reached its instant in the meantime: that change must be kept.
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn a_replay_that_finds_the_revocation_due_applies_and_persists_it() {
+    use aether::certificates::encoding::generate_ml_dsa_87_keypair;
+
+    let directory = tempfile::tempdir().expect("temp dir");
+    let (anchor_private, anchor_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (_, service_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let mut store = store(
+        directory.path().join("trust.json"),
+        anchor_public,
+        service_public,
+    );
+    let client = revocation_object(&signed_revocation(&anchor_private, 9_000));
+    store
+        .apply(std::slice::from_ref(&client), 1_000)
+        .expect("first delivery");
+    assert!(!store.state().certificates.revoked);
+
+    assert_eq!(store.apply(&[client], 9_100).expect("replay"), 0);
+    assert!(store.state().certificates.revoked);
+    let reloaded = TrustStore::load(&store.path)
+        .expect("load")
+        .expect("written");
+    assert!(reloaded.state().certificates.revoked);
+}
