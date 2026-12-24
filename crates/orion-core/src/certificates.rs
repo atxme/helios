@@ -481,6 +481,14 @@ impl TrustStore {
                     // the current counter has no effect. It is verified like
                     // its first delivery, against the counter it was accepted
                     // over; anything else is judged against the current one.
+                    //
+                    // Known limitations, each refusing the whole batch:
+                    // - of two successive revocations of one identity still
+                    //   offered, the older one is a rollback;
+                    // - after a CA-PQ rotation, an older revocation offered
+                    //   again no longer verifies;
+                    // - a holder that never saw epoch 1 and receives only
+                    //   epoch 2 refuses it as a skipped generation.
                     let replay = revocation.revocation_epoch == current_epoch
                         && candidate.ledger.holds_revocation(revocation);
                     revocation.verify(
