@@ -202,6 +202,13 @@ sont `classe` et confiées au batch B62 ; D-65, D-66 et D-70 sont `escalade`.
     appliquée par identité ; elle couvre le rejeu après une réponse perdue
     tant que le démon vit, pas après son redémarrage.
 
+Réponses reçues le 2026-12-24 par `main` `e6029956` (`docs/engineering/`,
+FORMAL-MAPPING §8 point 7 et ECARTS) : la question sur D-66 (§3.4 vaut
+partout), la question 13 (D-78 : épingles contredites refusées) et la
+question 14 (D-81 : modification de l’API refusée après un autre changement,
+retrait jamais refusé) sont tranchées et corrigées par le responsable. Du même
+jour : ECA-37 et ECA-43 (fiche D-111), ECA-39 (fiche D-112).
+
 ## 4. Non exécuté
 
 Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de

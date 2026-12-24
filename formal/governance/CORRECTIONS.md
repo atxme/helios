@@ -102,6 +102,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-71 | code (tests) | `ecd9e68a`, `2f59752b`, `c724d845` (`main` `536a5687`) | Orion 7.8.9 | B62. Tests du magasin d’identité exécutés sous Windows par la CI, d’après `docs/engineering/VTR.md` (VTR-22). |
 | D-108 | code | `0ce9b633`, `e6d5d540`, `1bdd65be`, `1af1f8b9`, `f71348b2`, `bf7ff2d4`, `8f2ea97a`, `c4f3c785`, `5d29ad84`, `8cf57bc9`, `67a24137`, `95f304a4` (`main` `95f304a4`) | Helios 6.8.24 / Orion 7.8.19 | B62, `DEC-22`. Clés, adresse de tunnel et PSK statique mal formés refusés à la lecture ; le démon ne sort plus au rechargement ; `400` au lieu de `500`. |
 | D-110, D-114 | code + contrat | `93c80f89`, `ae48d3fa`, `36b4a171`, `9da888e6`, `9d4fee91`, `106241fa`, `9ef7c7fb` (`main` `4c150d5d`) | Orion 7.8.20 | B62, `DEC-22`. Le PSK échu est retiré du pilote WireGuard d’Orion ; `up` n’est annoncé qu’après un commit vérifié ; §12.2 réécrit. |
+| D-66, D-78, D-81 | code + contrat (responsable) | `402ad53f`, `2330d5d9`, `d400685e`, `beedd175` (`main` `e6029956`) | Helios 6.8.26 / Orion 7.8.21 | Corrigés par le responsable hors de la campagne le 2026-12-24. Feuille de gateway auto-signée refusée sous une ancre ; épingles contredites par le registre refusées ; modification de l’API refusée (`409`) après un autre changement. Relecture distincte à faire. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -426,6 +427,19 @@ négociation, l’état reste `connecting` jusqu’au commit vérifié, même si
 déjà passé. À recaler : ancres Rust des lots EXP et les lots qui citent le §12.2 ou le
 passage à `up` (§13). Relectures :
 [`corrections/reviews/B62-vague-8.md`](corrections/reviews/B62-vague-8.md).
+
+### D-66, D-78, D-81 (responsable, sur `main`)
+
+Corrections décidées et écrites par le responsable le 2026-12-24, reçues par la fusion de
+`main` `e6029956`. Effets pour un déploiement, d’après ses commits et `docs/engineering/` :
+`POST /api/network` et `POST /api/peers` peuvent répondre `409` (configuration ou fichier
+changé depuis la construction de la requête ; épingles que le registre contredit) ;
+`POST /api/peers/revoke` n’est jamais refusé pour cela ; un Orion qui tient une ancre `CA-PQ`
+refuse une gateway dont le certificat est auto-signé. V5 §3.4, §11.1 et §11.2 et
+ROTATION-CERTIFICATS ont changé. Les questions 13 et 14 de `PASSE.md` et sa question sur
+D-66 sont closes par ces décisions. À recaler : les lots qui citent ces paragraphes, les cas
+EXP-05 qui supposaient D-81 `escalade`, et les ancres Rust. Relecture par un relecteur
+distinct : à faire.
 
 ### Textes de gouvernance
 

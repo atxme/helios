@@ -1777,11 +1777,11 @@ fixes:
 - id: D-66
   source: checkpoints/B15.md
   nature: écart
-  status: escalade
-  disposition: escalade
-  decided_by: Fable
+  status: fusionne
+  disposition: code+contrat
+  decided_by: responsable
   rationale: >-
-    Le §3.4 refuse une feuille de gateway auto-signée sans exception ; ROTATION-CERTIFICATS l’admet jusqu’à la bascule. Deux lectures plausibles à effet de sécurité : décision du responsable (PASSE.md §3.3).
+    Décision du responsable du 2026-12-24 (ECA-27) : V5 §3.4 vaut partout ; un Orion qui a une ancre `CA-PQ` refuse un certificat de gateway auto-signé ; ROTATION-CERTIFICATS est alignée.
   proposition: >-
     Constat de B15 (`PROP-IDE`, confirmé par le relecteur). À la vérification de la réponse, Orion prend
     la branche auto-signée dès que issuer == subject, quelles que soient les ancres de la cible
@@ -1797,6 +1797,14 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement.md
   batch: B62
+  branch: fix/formal-D-66
+  commits:
+  - 402ad53f
+  tests:
+  - 'aether, orion-core : a_self_signed_gateway_leaf_is_refused_with_an_anchor, a_self_signed_gateway_leaf_is_refused_with_a_trust_block'
+  version: 'Helios 6.8.26 / Orion 7.8.21'
+  merged_in: e6029956
+  reexamen: 'Orion n’accepte plus qu’une feuille de gateway vérifiée sous une ancre en vigueur dès qu’il en tient une, à l’import du profil et à chaque réponse ; un profil sans ancre garde sa feuille auto-signée épinglée. Corrigé le 2026-12-24 par le responsable, hors de la campagne (`docs/engineering/FORMAL-MAPPING.md` §8, point 7) ; la campagne le reçoit en fusionnant `main`. La régression rejouée sur `main` est consignée par le responsable (commit 86995b1f) ; Fable ne l’a pas rejouée sur e6029956. Relecture par un relecteur distinct : à faire, demandée par le responsable. Lots de la campagne à recaler.'
 - id: D-67
   source: corrections/reviews/D-60/revue.md
   nature: écart
@@ -2240,11 +2248,11 @@ fixes:
 - id: D-78
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: escalade
-  disposition: escalade
-  decided_by: Fable
+  status: fusionne
+  disposition: code+contrat
+  decided_by: responsable
   rationale: >-
-    Le choix touche l’autorité du registre de certificats sur les épingles : révoquer la fiche, ou refuser le changement d’épingles quand une fiche existe. Question 13 de PASSE.md.
+    Décision du responsable du 2026-12-24 (ECA-26, question 13 de PASSE.md) : des épingles que la fiche du registre contredit sont refusées ; il faut renouveler le certificat, ou révoquer, retirer et réadmettre (V5 §11.1).
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-2.md
   proposition: >-
@@ -2263,6 +2271,14 @@ fixes:
   - §3.3
   adr: []
   batch: B62
+  branch: fix/formal-D-78
+  commits:
+  - 2330d5d9
+  tests:
+  - 'heliosd, helios-api : a_config_reload_with_pins_the_registry_contradicts_is_refused, new_pins_the_registry_contradicts_are_refused_and_the_rest_applied'
+  version: 'Helios 6.8.26 / Orion 7.8.21'
+  merged_in: e6029956
+  reexamen: '`POST /api/network` répond 409 sans rien écrire ; pour un fichier relu, le pair garde ses épingles en service et le reste de la publication est appliqué, retraits compris. Corrigé le 2026-12-24 par le responsable, hors de la campagne (`docs/engineering/FORMAL-MAPPING.md` §8, point 7) ; la campagne le reçoit en fusionnant `main`. La régression rejouée sur `main` est consignée par le responsable (commit 86995b1f) ; Fable ne l’a pas rejouée sur e6029956. Relecture par un relecteur distinct : à faire, demandée par le responsable. Lots de la campagne à recaler.'
 - id: D-79
   source: corrections/reviews/B62-classement.md
   nature: écart
@@ -2331,11 +2347,11 @@ fixes:
 - id: D-81
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: escalade
-  disposition: escalade
-  decided_by: Fable
+  status: fusionne
+  disposition: code+contrat
+  decided_by: responsable
   rationale: >-
-    Les trois corrections changent qui écrit `network.toml` (architecture, `AGENTS.md` « Change discipline »). Gravité élevée. Question 14 de PASSE.md.
+    Décision du responsable du 2026-12-24 (ECA-24, question 14 de PASSE.md) : une modification par l’API est refusée (409) si la configuration courante ou le fichier a changé depuis sa construction ; un retrait n’est jamais refusé pour cela (V5 §11.2).
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-2.md
   proposition: >-
@@ -2361,6 +2377,15 @@ fixes:
   - §11.1
   adr: []
   batch: B62
+  branch: fix/formal-D-81
+  commits:
+  - d400685e
+  - beedd175
+  tests:
+  - 'helios-api, heliosd : an_admission_does_not_undo_a_removal_applied_meanwhile, an_admission_does_not_undo_a_removal_not_read_yet, the_watcher_waits_once_for_the_writer_that_holds_the_file'
+  version: 'Helios 6.8.26 / Orion 7.8.21'
+  merged_in: e6029956
+  reexamen: 'Sous le verrou, une modification de l’API n’écrit rien quand la configuration courante n’est plus celle dont elle est partie ou quand `network.toml` porte un changement non appliqué ; l’API publie dans l’ordre où elle écrit et le veilleur lit et publie sous le même verrou. Corrigé le 2026-12-24 par le responsable, hors de la campagne (`docs/engineering/FORMAL-MAPPING.md` §8, point 7) ; la campagne le reçoit en fusionnant `main`. La régression rejouée sur `main` est consignée par le responsable (commit 86995b1f) ; Fable ne l’a pas rejouée sur e6029956. Relecture par un relecteur distinct : à faire, demandée par le responsable. Lots de la campagne à recaler.'
 - id: D-82
   source: corrections/reviews/B62-classement.md
   nature: écart
