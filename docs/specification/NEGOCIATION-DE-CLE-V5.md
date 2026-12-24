@@ -2403,6 +2403,15 @@ nouvelle connexion ou une déconnexion annule la tentative, elle la reprend
 avant de monter ou de démonter quoi que ce soit ; la gateway accepte sans effet
 un `release` répété.
 
+Si cette nouvelle connexion échoue avant d'avoir rien posé sur le plan de
+données, le pilote porte encore le PSK précédent, qu'aucun reçu ne vieillit
+plus. Orion le retire alors comme à l'échéance, sous une clé aléatoire que la
+gateway n'a pas, sans démonter l'adaptateur ni retirer ses routes, et
+recommence à chaque sondage tant que la réinscription n'est pas confirmée. Il
+ne le fait pas avant l'échec : sous Linux, l'ancien tunnel peut être le chemin
+de la nouvelle négociation. Dès qu'une pose est tentée, ou après une
+déconnexion, l'ancien pair n'est plus jamais réinscrit.
+
 Si une déconnexion `ml_kem` arrive pendant `preparing`, Orion annule la tâche
 et ferme la connexion de transaction. La garde gateway rollbacke le candidat ;
 aucun `release` n'est envoyé sans commit vérifié et sans tunnel établi. Si le
@@ -2791,7 +2800,14 @@ tentative est elle-même la boucle bornée de la négociation, dont le délai en
 essais est de onze secondes parce que [§4.5](#45-délais-et-limites) arme dix
 secondes de repos après un rollback — une reprise à l'intérieur de cette
 fenêtre est refusée par construction. Le budget n'est rendu que par un
-handshake réussi, jamais par le fait d'avoir tenté une réparation.
+handshake vu sur un tunnel `up` sans négociation en cours, jamais par le fait
+d'avoir tenté une réparation ni par le handshake qu'un candidat obtient avant
+son commit.
+
+Le déclencheur attend aussi qu'aucune négociation ne soit en cours : la pose
+d'un renouvellement efface le handshake précédent, et ce silence n'est pas un
+slot perdu. La remise en place d'un ancien PSK compte comme négociation jusqu'à
+un handshake, pendant quinze secondes au plus.
 
 Le déclencheur exige un **reçu de commit `ml_kem`**. Un slot `static_psk` est
 la configuration de l'opérateur : `network.toml` le contient, la gateway le
@@ -2801,8 +2817,17 @@ réessaie seul.
 
 Le reçu précédent reste détenu jusqu'au commit de son remplaçant. Une
 renégociation qui échoue avant ce commit ne prouve pas que l'ancien slot a
-disparu : si son handshake revient, Orion repasse à `Up`, et une déconnexion
-peut encore nommer exactement cette transaction dans son `release` signé.
+disparu : une déconnexion peut encore nommer exactement cette transaction dans
+son `release` signé. Orion ne repasse à `Up` sur ce reçu que si son handshake
+revient **et** que le pilote porte encore son PSK : aucune pose n'a été tentée
+par-dessus, ou l'ancien PSK a été remis en place.
+
+Un candidat resté sur le pilote, ou un reçu repointé après une confirmation
+sans réponse par le port public, ne vaut pas preuve : l'état reste en erreur
+même si un handshake paraît, y compris lorsque la gateway avait validé le PSK.
+Le reçu repointé sert encore à la libération et à l'échéance. Ce choix a un
+coût : depuis l'erreur, ni renouvellement ni renégociation de cette section ne
+partent d'eux-mêmes ; l'utilisateur doit se reconnecter.
 
 ## 13. Déroulement nominal
 
