@@ -4100,3 +4100,20 @@ async fn a_readmitted_peer_negotiates_again() {
     assert!(within(preparation).await.expect("preparation task"));
     assert!(shared_network.read().await.peers[0].preshared_key.is_some());
 }
+
+/// A change made while the daemon loads the file is older than nothing: the
+/// stamp the watcher starts from is the one taken before the load (D-107).
+#[test]
+fn the_stamp_is_taken_before_the_load() {
+    let directory = tempfile::tempdir().expect("temporary configuration directory");
+    let path = directory.path().join("network.toml");
+    crate::with_network_config_test(&path, || {
+        std::fs::write(&path, "before").expect("network.toml");
+
+        let (stamp, ()) = behind_stamp(|| {
+            std::fs::write(&path, "changed during the load").expect("rewrite");
+        });
+
+        assert_ne!(stamp, config_stamp());
+    });
+}

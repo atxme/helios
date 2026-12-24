@@ -20,6 +20,13 @@ pub(crate) fn config_stamp() -> ConfigStamp {
     Some((metadata.modified().ok()?, metadata.len()))
 }
 
+/// Runs `load` behind the stamp of the file it reads: a change made while it
+/// loads leaves the stamp behind, and the watcher reads the file again.
+pub(crate) fn behind_stamp<T>(load: impl FnOnce() -> T) -> (ConfigStamp, T) {
+    let stamp = config_stamp();
+    (stamp, load())
+}
+
 /// Applies `network.toml` to the running gateway when it changes on disk.
 ///
 /// # Why watch a file rather than take an order
