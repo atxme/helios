@@ -3646,6 +3646,28 @@ async fn publish_over(
     negotiation: Option<&crate::key_negotiation::GatewayHandler>,
 ) -> anyhow::Result<()> {
     let (events, _) = broadcast::channel(8);
+    publish_logged(
+        wg,
+        state,
+        (network, basis),
+        shared_network,
+        admission_epochs,
+        negotiation,
+        &events,
+    )
+    .await
+}
+
+/// [`publish_over`], with the events it emits sent to `events`.
+async fn publish_logged(
+    wg: &dyn WireguardBackend,
+    state: &Arc<RwLock<TunnelState>>,
+    (network, basis): (NetworkConfig, aether::PublicationBasis),
+    shared_network: &Arc<RwLock<NetworkConfig>>,
+    admission_epochs: &AdmissionEpochs,
+    negotiation: Option<&crate::key_negotiation::GatewayHandler>,
+    events: &broadcast::Sender<HeliosEvent>,
+) -> anyhow::Result<()> {
     let (internal_tx, _internal_rx) = mpsc::channel(1);
     let mut policy = shared_network.read().await.firewall_policy();
     let shared_policy = Arc::new(RwLock::new(policy.clone()));
@@ -3655,7 +3677,7 @@ async fn publish_over(
         true,
         wg,
         state,
-        &events,
+        events,
         &DryRunBackend,
         &mut policy,
         &internal_tx,

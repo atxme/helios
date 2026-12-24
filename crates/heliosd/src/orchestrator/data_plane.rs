@@ -364,6 +364,11 @@ pub(super) async fn install_peer_psk(
                     peer.preshared_key = psk.as_ref().map(aether::SecretString::duplicate);
                 }
                 admission_epochs.record_psk_write(&public_key);
+                if let Some(replaced) = &previous {
+                    if peer.preshared_key.as_ref() != Some(replaced) {
+                        admission_epochs.record_replaced_psk(&public_key, replaced, false);
+                    }
+                }
                 previous
             }
         }
@@ -423,6 +428,11 @@ pub(super) async fn install_peer_psk(
                     .iter_mut()
                     .find(|p| p.public_key == public_key)
                 {
+                    if let Some(refused) = &peer.preshared_key {
+                        if previous.as_ref() != Some(refused) {
+                            admission_epochs.record_replaced_psk(&public_key, refused, false);
+                        }
+                    }
                     peer.preshared_key = previous;
                     admission_epochs.record_psk_write(&public_key);
                 }

@@ -1022,3 +1022,148 @@ async fn a_new_identity_does_not_bring_back_the_psk_read_before_a_commit() {
 
     assert_eq!(apply_served(&served, publication).await, None);
 }
+
+/// Applies `publication` over a data plane that is up, and returns the
+/// warnings it logged.
+async fn apply_warnings(
+    wireguard: &RecordingWireguard,
+    publication: Publication,
+    shared_network: &Arc<RwLock<NetworkConfig>>,
+    admission_epochs: &AdmissionEpochs,
+) -> Vec<String> {
+    let (events, mut received) = broadcast::channel(32);
+    within(publish_logged(
+        wireguard,
+        &Arc::new(RwLock::new(TunnelState::Connecting)),
+        publication,
+        shared_network,
+        admission_epochs,
+        None,
+        &events,
+    ))
+    .await
+    .expect("publication");
+    let mut warnings = Vec::new();
+    while let Ok(event) = received.try_recv() {
+        if let HeliosEvent::Log { level, message } = event {
+            if level == "warn" {
+                warnings.push(message);
+            }
+        }
+    }
+    warnings
+}
+
+/// The static PSK a negotiation replaced, still in the file when it is read
+/// again, comes back neither under the same identity nor under a new one.
+#[tokio::test]
+async fn a_replaced_static_psk_supplied_again_is_not_applied() {
+    for reidentified in [false, true] {
+        for supplied in ["the old one", "a new one"] {
+            let served = ServedGateway::new(0);
+            let old = running_psk(&served.shared).await.expect("static PSK");
+            prepare(&served).await;
+            within(served.gateway.commit()).await;
+            let committed = running_psk(&served.shared).await;
+            let psk = if supplied == "the old one" {
+                old.clone()
+            } else {
+                "psk-of-the-operator".to_string()
+            };
+            let publication = built_from_source(&served.shared, served.gateway.epochs(), |peer| {
+                if reidentified {
+                    peer.key_negotiation_certificate_sha256 = Some("c".repeat(64));
+                }
+                peer.preshared_key = Some(psk.as_str().into());
+            })
+            .await;
+            let wireguard = brought_up(&served.shared).await;
+
+            let warnings = apply_warnings(
+                &wireguard,
+                publication,
+                &served.shared,
+                served.gateway.epochs(),
+            )
+            .await;
+
+            let expected = match (supplied, reidentified) {
+                ("a new one", _) => Some(psk.clone()),
+                (_, true) => None,
+                (_, false) => committed,
+            };
+            let case = format!("{supplied}, reidentified: {reidentified}");
+            assert_eq!(running_psk(&served.shared).await, expected, "{case}");
+            assert_eq!(
+                synced(&wireguard).last(),
+                Some(&vec![(
+                    crate::key_negotiation::tests::client_key().to_string(),
+                    expected
+                )]),
+                "{case}"
+            );
+            let refusals: Vec<_> = warnings
+                .iter()
+                .filter(|warning| warning.contains("held before"))
+                .collect();
+            assert_eq!(
+                refusals.len(),
+                usize::from(supplied == "the old one"),
+                "{case}: {warnings:?}"
+            );
+            assert!(warnings.iter().all(|warning| !warning.contains(&old)));
+        }
+    }
+}
+
+/// A readmission published after the removal does not bring back a PSK of the
+/// old admission either, whatever the file still says.
+#[tokio::test]
+async fn a_readmission_does_not_bring_back_a_psk_of_the_old_admission() {
+    let shared = Arc::new(RwLock::new(configured_network()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let readmitted = configured_network();
+    let (mut removal, seen) = built_from(&shared, &epochs).await;
+    removal.peers.clear();
+    apply(&wireguard, (removal, seen), &shared, &epochs, None).await;
+    let basis = {
+        let running = shared.read().await;
+        epochs.publication_basis(&running, Some(&readmitted))
+    };
+
+    let warnings = apply_warnings(&wireguard, (readmitted, basis), &shared, &epochs).await;
+
+    assert_eq!(running_psk(&shared).await, None);
+    assert_eq!(synced(&wireguard).last(), Some(&carried(None)));
+    assert!(warnings
+        .iter()
+        .any(|warning| warning.contains("held before")));
+}
+
+/// A PSK supplied by a publication built before the peer was removed and
+/// readmitted is discarded, and said so.
+#[tokio::test]
+async fn a_supplied_psk_of_a_retired_admission_is_reported() {
+    let shared = Arc::new(RwLock::new(configured_network()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let stale = built_from_source(&shared, &epochs, |peer| {
+        peer.preshared_key = Some("psk-of-the-operator".into());
+    })
+    .await;
+    within(remove_and_readmit(&shared, &epochs, None)).await;
+
+    let warnings = apply_warnings(&wireguard, stale, &shared, &epochs).await;
+
+    assert_ne!(
+        running_psk(&shared).await.as_deref(),
+        Some("psk-of-the-operator")
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.contains("retired since")),
+        "{warnings:?}"
+    );
+}

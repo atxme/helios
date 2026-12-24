@@ -1,7 +1,7 @@
 //! The orchestrator's commands: what the API and the daemon ask of it.
 
 use super::*;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 /// The public keys admitted by `running` and not by `published`: the peers a
 /// publication takes off the data plane.
@@ -106,12 +106,13 @@ fn purge_retired_static_psks(
     }
 }
 
-/// Decides which PSK each peer kept by `published` gets.
+/// Decides which PSK each peer of `published` gets, and returns the peers
+/// whose PSK is a new one the operator supplied.
 ///
-/// One the operator supplied, other than the running one, stands. Otherwise a
-/// peer under a new admission identity gets none (spec §11.1), and one whose
-/// PSK was written since the publication was built keeps the running one
-/// (§11.3).
+/// A supplied PSK is new when it is not the running one and the peer never
+/// held it: a new one stands, an old one is set aside. Otherwise a peer under
+/// a new admission identity gets none (spec §11.1), and one whose PSK was
+/// written since the publication was built keeps the running one (§11.3).
 fn settle_psks(
     running: &NetworkConfig,
     published: &mut NetworkConfig,
@@ -119,57 +120,91 @@ fn settle_psks(
     reidentified: &[String],
     admission_epochs: &helios_api::AdmissionEpochs,
     event_tx: &broadcast::Sender<HeliosEvent>,
-) {
+) -> HashSet<String> {
+    let mut accepted = HashSet::new();
     for peer in &mut published.peers {
-        let Some(known) = running
-            .peers
-            .iter()
-            .find(|known| known.public_key == peer.public_key)
-        else {
-            continue;
-        };
-        let differs = peer.preshared_key != known.preshared_key;
-        if differs && basis.supplied_psks.contains(&peer.public_key) {
-            continue;
-        }
-        let seen = basis.psk_writes.get(&peer.public_key).copied();
-        if reidentified.contains(&peer.public_key) {
-            peer.preshared_key = None;
-        } else if differs && admission_epochs.psk_writes(&peer.public_key) != seen.unwrap_or(0) {
-            emit_log(
-                event_tx,
-                "warn",
-                &format!(
-                    "PSK of peer {} written since this configuration was read: \
-                     the running one is kept",
-                    peer.public_key
-                ),
-            );
-            peer.preshared_key = known
-                .preshared_key
-                .as_ref()
-                .map(aether::SecretString::duplicate);
-        }
-    }
-}
-
-/// Counts the PSKs `published` is about to change in the running
-/// configuration, and notes those changed on the operator's word.
-fn record_published_psks(
-    running: &NetworkConfig,
-    published: &NetworkConfig,
-    basis: &PublicationBasis,
-    admission_epochs: &helios_api::AdmissionEpochs,
-) {
-    for peer in &published.peers {
         let known = running
             .peers
             .iter()
             .find(|known| known.public_key == peer.public_key);
-        if known.and_then(|known| known.preshared_key.as_ref()) != peer.preshared_key.as_ref() {
+        let current = known.and_then(|known| known.preshared_key.as_ref());
+        let differs = peer.preshared_key.as_ref() != current;
+        let supplied = peer
+            .preshared_key
+            .as_ref()
+            .filter(|_| differs && basis.supplied_psks.contains(&peer.public_key));
+        let keep_current = if let Some(psk) = supplied {
+            if !admission_epochs.has_held_psk(&peer.public_key, psk) {
+                accepted.insert(peer.public_key.clone());
+                continue;
+            }
+            emit_log(
+                event_tx,
+                "warn",
+                &format!(
+                    "PSK supplied for peer {} not applied: it is one the peer held before; \
+                     supply a new one, or restart heliosd to take the file's",
+                    peer.public_key
+                ),
+            );
+            true
+        } else {
+            let seen = basis.psk_writes.get(&peer.public_key).copied();
+            let written = known.is_some()
+                && differs
+                && admission_epochs.psk_writes(&peer.public_key) != seen.unwrap_or(0);
+            if written && !reidentified.contains(&peer.public_key) {
+                emit_log(
+                    event_tx,
+                    "warn",
+                    &format!(
+                        "PSK of peer {} written since this configuration was read: \
+                         the running one is kept",
+                        peer.public_key
+                    ),
+                );
+            }
+            written
+        };
+        if reidentified.contains(&peer.public_key) {
+            peer.preshared_key = None;
+        } else if keep_current {
+            peer.preshared_key = current.map(aether::SecretString::duplicate);
+        }
+    }
+    accepted
+}
+
+/// Records what `published` is about to change in the PSKs of the running
+/// configuration, `accepted` being those the operator supplied.
+fn record_published_psks(
+    running: &NetworkConfig,
+    published: &NetworkConfig,
+    accepted: &HashSet<String>,
+    admission_epochs: &helios_api::AdmissionEpochs,
+) {
+    fn psk_of<'a>(network: &'a NetworkConfig, key: &str) -> Option<&'a aether::SecretString> {
+        network
+            .peers
+            .iter()
+            .find(|peer| peer.public_key == key)
+            .and_then(|peer| peer.preshared_key.as_ref())
+    }
+    // Removed peers included.
+    for known in &running.peers {
+        if let Some(psk) = &known.preshared_key {
+            if psk_of(published, &known.public_key) != Some(psk) {
+                admission_epochs.record_replaced_psk(&known.public_key, psk, true);
+            }
+        }
+    }
+    for peer in &published.peers {
+        if psk_of(running, &peer.public_key) != peer.preshared_key.as_ref() {
             admission_epochs.record_psk_write(&peer.public_key);
-            if basis.supplied_psks.contains(&peer.public_key) {
-                admission_epochs.record_operator_psk(&peer.public_key);
+            if let Some(psk) = &peer.preshared_key {
+                if accepted.contains(&peer.public_key) {
+                    admission_epochs.record_operator_psk(&peer.public_key, psk);
+                }
             }
         }
     }
@@ -177,24 +212,38 @@ fn record_published_psks(
 
 /// Discards from `published` the PSKs its sender read before a removal.
 ///
-/// `epochs_seen` is the epoch table as it stood when the sender read the running
+/// `basis` holds the epoch table as it stood when the sender read the running
 /// configuration. For a peer whose epoch advanced since, only `running` holds
 /// the PSK of the current admission, or none (spec §11.1).
 fn discard_retired_secrets(
     running: &NetworkConfig,
     published: &mut NetworkConfig,
-    epochs_seen: &HashMap<String, u64>,
+    basis: &PublicationBasis,
     admission_epochs: &helios_api::AdmissionEpochs,
+    event_tx: &broadcast::Sender<HeliosEvent>,
 ) {
     for peer in &mut published.peers {
-        let seen = epochs_seen.get(&peer.public_key).copied().unwrap_or(0);
-        if admission_epochs.current(&peer.public_key) != seen {
-            peer.preshared_key = running
+        let seen = basis.admission_epochs.get(&peer.public_key).copied();
+        if admission_epochs.current(&peer.public_key) != seen.unwrap_or(0) {
+            let current = running
                 .peers
                 .iter()
                 .find(|known| known.public_key == peer.public_key)
-                .and_then(|known| known.preshared_key.as_ref())
-                .map(aether::SecretString::duplicate);
+                .and_then(|known| known.preshared_key.as_ref());
+            if basis.supplied_psks.contains(&peer.public_key)
+                && peer.preshared_key.as_ref() != current
+            {
+                emit_log(
+                    event_tx,
+                    "warn",
+                    &format!(
+                        "PSK supplied for peer {} discarded: its admission was retired \
+                         since this configuration was read; supply it again",
+                        peer.public_key
+                    ),
+                );
+            }
+            peer.preshared_key = current.map(aether::SecretString::duplicate);
         }
     }
 }
@@ -471,14 +520,15 @@ pub(super) async fn handle_external_cmd(
             discard_retired_secrets(
                 &*shared_network.read().await,
                 &mut new_cfg,
-                &basis.admission_epochs,
+                &basis,
                 admission_epochs,
+                event_tx,
             );
             // The sender adopted the pins and floor of the configuration it
             // read; the running one may have raised them since (§14).
             new_cfg.adopt_negotiation_trust_from(&*shared_network.read().await);
             let reidentified = reidentified_peers(&*shared_network.read().await, &new_cfg);
-            settle_psks(
+            let accepted_psks = settle_psks(
                 &*shared_network.read().await,
                 &mut new_cfg,
                 &basis,
@@ -603,7 +653,7 @@ pub(super) async fn handle_external_cmd(
                 // A commit may have raised a floor since the adoption above,
                 // while the data plane was being synchronized.
                 new_cfg.adopt_negotiation_trust_from(&running);
-                record_published_psks(&running, &new_cfg, &basis, admission_epochs);
+                record_published_psks(&running, &new_cfg, &accepted_psks, admission_epochs);
                 *running = *new_cfg;
             }
             *policy = candidate_policy;

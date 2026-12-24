@@ -1500,6 +1500,7 @@ async fn every_publishing_route_carries_the_admission_epochs() {
             .admission_epochs
             .advance(&["removed-earlier".to_string()]);
         let expected = state.admission_epochs.snapshot();
+        state.admission_epochs.record_psk_write("written-earlier");
 
         let response = router(state)
             .oneshot(admin_request(uri, body))
@@ -1510,6 +1511,7 @@ async fn every_publishing_route_carries_the_admission_epochs() {
         match tokio::time::timeout(std::time::Duration::from_secs(10), cmd_rx.recv()).await {
             Ok(Some(OrchestratorCmd::LoadNetworkConfig(_, seen))) => {
                 assert_eq!(seen.admission_epochs, expected, "{uri}");
+                assert_eq!(seen.psk_writes.get("written-earlier"), Some(&1), "{uri}");
             }
             other => panic!("{uri}: unexpected command: {other:?}"),
         }
@@ -1550,4 +1552,31 @@ async fn a_config_reload_names_the_psks_the_request_supplies() {
         }
     }
     let _ = std::fs::remove_file(&path);
+}
+
+/// The digests a source is checked against are bounded, and what the operator
+/// could supply again outlasts any number of negotiations.
+#[test]
+fn a_replaced_static_psk_outlasts_the_negotiated_ones() {
+    let psks = crate::AdmissionEpochs::default();
+    let psk = |name: &str| aether::SecretString::new(name);
+    psks.record_replaced_psk("peer", &psk("static-at-start"), false);
+    psks.record_operator_psk("peer", &psk("supplied"));
+    psks.record_replaced_psk("peer", &psk("displaced-by-a-publication"), true);
+    for rotation in 0..=64 {
+        psks.record_replaced_psk("peer", &psk(&format!("negotiated-{rotation}")), false);
+    }
+
+    for kept in [
+        "static-at-start",
+        "supplied",
+        "displaced-by-a-publication",
+        "negotiated-1",
+        "negotiated-64",
+    ] {
+        assert!(psks.has_held_psk("peer", &psk(kept)), "{kept}");
+    }
+    assert!(!psks.has_held_psk("peer", &psk("negotiated-0")));
+    assert!(!psks.has_held_psk("peer", &psk("never-held")));
+    assert!(!psks.has_held_psk("another-peer", &psk("static-at-start")));
 }

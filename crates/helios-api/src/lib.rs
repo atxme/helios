@@ -63,7 +63,7 @@ use std::sync::{
 
 use aether::{
     net::Ipv6TunnelStatus, FirewallPolicy, HeliosEvent, InstallPskRequest, NetworkConfig,
-    OrchestratorCmd, PublicationBasis, TunnelState,
+    OrchestratorCmd, PublicationBasis, SecretString, TunnelState,
 };
 use axum::{
     body::Body,
@@ -138,6 +138,24 @@ struct PskWrites {
     /// Peers whose PSK a publication changed on the operator's word, with no
     /// candidate posed since.
     from_operator: std::collections::HashSet<String>,
+    /// Digests of the PSKs each peer held, in memory only. Kept when the peer
+    /// is removed: a readmission does not bring one back.
+    held: HashMap<String, HeldPsks>,
+}
+
+/// Negotiated PSKs remembered per peer. None can come back from a source, as
+/// none is ever persisted: an older one forgotten changes nothing.
+const RECENT_PSKS: usize = 64;
+
+/// The SHA-256 digests of the PSKs a peer no longer holds.
+#[derive(Debug, Default)]
+struct HeldPsks {
+    /// Never forgotten: the first one replaced, which is the static PSK the
+    /// gateway started with, and those a publication supplied or replaced.
+    /// Only the operator's actions add to it.
+    lasting: std::collections::HashSet<[u8; 32]>,
+    /// The last [`RECENT_PSKS`] others.
+    recent: std::collections::VecDeque<[u8; 32]>,
 }
 
 impl AdmissionEpochs {
@@ -195,8 +213,37 @@ impl AdmissionEpochs {
     }
 
     /// Records that a publication applied a PSK the operator supplied.
-    pub fn record_operator_psk(&self, public_key: &str) {
-        self.psks().from_operator.insert(public_key.to_owned());
+    pub fn record_operator_psk(&self, public_key: &str, psk: &SecretString) {
+        let mut psks = self.psks();
+        psks.from_operator.insert(public_key.to_owned());
+        let held = psks.held.entry(public_key.to_owned()).or_default();
+        held.lasting.insert(psk.sha256());
+    }
+
+    /// Records that the running configuration no longer holds `psk` for this
+    /// peer. `by_publication` says the operator's change displaced it.
+    pub fn record_replaced_psk(&self, public_key: &str, psk: &SecretString, by_publication: bool) {
+        let digest = psk.sha256();
+        let mut psks = self.psks();
+        let held = psks.held.entry(public_key.to_owned()).or_default();
+        if by_publication || (held.lasting.is_empty() && held.recent.is_empty()) {
+            held.lasting.insert(digest);
+        } else if !held.lasting.contains(&digest) && !held.recent.contains(&digest) {
+            held.recent.push_back(digest);
+            if held.recent.len() > RECENT_PSKS {
+                held.recent.pop_front();
+            }
+        }
+    }
+
+    /// Whether this peer held `psk` since this process started. The running
+    /// PSK is not told apart: compare with it first.
+    pub fn has_held_psk(&self, public_key: &str, psk: &SecretString) -> bool {
+        let digest = psk.sha256();
+        self.psks()
+            .held
+            .get(public_key)
+            .is_some_and(|held| held.lasting.contains(&digest) || held.recent.contains(&digest))
     }
 
     /// Whether the operator's PSK came after the last candidate posed, so
