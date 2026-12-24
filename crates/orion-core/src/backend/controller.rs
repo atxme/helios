@@ -355,6 +355,101 @@ fn report_expiry(
     sink(ClientEvent::log("warn", message));
 }
 
+/// The peer of a receipt a connection gave up: the driver still carries its
+/// PSK, which no receipt ages any more, until that connection poses its own
+/// (§12.2).
+pub(super) struct OrphanedPsk {
+    data_plane: ClientProfile,
+    /// The connection failed without posing anything: withdraw it.
+    due: bool,
+    /// A refused withdrawal has been said once.
+    reported: bool,
+}
+
+pub(super) type OrphanSlot = Arc<Mutex<Option<OrphanedPsk>>>;
+
+/// Takes a due orphaned PSK off the data plane, keeping it for the next tick
+/// if the backend refuses. The lock is held across the write, so a connection
+/// starting meanwhile poses after it, never under it.
+async fn withdraw_orphaned_psk(
+    backend: &Arc<dyn VpnBackend>,
+    orphaned: &OrphanSlot,
+    sink: &EventSink,
+) {
+    let mut slot = orphaned.lock().await;
+    let Some(orphan) = slot.as_mut().filter(|orphan| orphan.due) else {
+        return;
+    };
+    if !backend.adapter_is_up() {
+        *slot = None;
+        return;
+    }
+    match pose_unshared_key(backend, &orphan.data_plane, sink).await {
+        Ok(()) => {
+            *slot = None;
+            sink(ClientEvent::log(
+                "warn",
+                "La connexion a échoué sans rien poser : le PSK de la connexion précédente est \
+                 retiré du pilote (le pair reçoit une clé aléatoire que la gateway n'a pas), \
+                 l'adaptateur et ses routes restent montés."
+                    .to_string(),
+            ));
+        }
+        Err(error) => {
+            tracing::warn!(
+                error = format!("{error:#}"),
+                "removal of the previous PSK not confirmed, retried at the next tick"
+            );
+            if !std::mem::replace(&mut orphan.reported, true) {
+                sink(ClientEvent::log(
+                    "warn",
+                    format!(
+                        "Le retrait du PSK de la connexion précédente est non confirmé \
+                         ({error:#}). Nouvel essai à chaque sondage."
+                    ),
+                ));
+            }
+        }
+    }
+}
+
+/// A connection ended without posing anything — a pose empties the slot —: the
+/// orphaned PSK is now due for withdrawal.
+async fn give_up_orphaned_psk(
+    backend: &Arc<dyn VpnBackend>,
+    orphaned: &OrphanSlot,
+    sink: &EventSink,
+) {
+    if let Some(orphan) = orphaned.lock().await.as_mut() {
+        orphan.due = true;
+    }
+    withdraw_orphaned_psk(backend, orphaned, sink).await;
+}
+
+/// Why §12.5 renegotiates.
+#[derive(Clone, Copy)]
+enum RepairCause {
+    /// The handshake of a tunnel that was up has aged.
+    StaleHandshake,
+    /// A negotiation left a PSK the gateway has not confirmed (§11.5).
+    UnverifiedCommit,
+}
+
+impl RepairCause {
+    fn describe(self) -> &'static str {
+        match self {
+            Self::StaleHandshake => {
+                "le PSK négocié a disparu côté gateway — redémarrage ou récupération du slot. \
+                 Cause : handshake vieilli, pas échec de négociation."
+            }
+            Self::UnverifiedCommit => {
+                "le PSK du pilote a un commit non vérifié : la gateway a pu l'annuler. Cause : \
+                 négociation non aboutie, pas vieillissement du handshake."
+            }
+        }
+    }
+}
+
 /// How long a reading of the identity that would be presented stays good.
 ///
 /// The read opens the protected store: the renewal poll ticks every few
@@ -402,6 +497,8 @@ pub struct VpnController {
     /// (§12.2). Apart from `installed`: they no longer describe this tunnel's
     /// next PSK, and nothing renews them.
     pub(super) to_release: Arc<Mutex<Vec<InstalledNegotiation>>>,
+    /// The PSK of a receipt given up, while the driver may still carry it.
+    pub(super) orphaned: OrphanSlot,
     /// Has the liveness link of the current tunnel died on its own?
     ///
     /// The handshake age cannot express this. When the link closes, the
@@ -423,14 +520,15 @@ pub struct VpnController {
     /// one that succeeded.
     ///
     /// Bounds the repair of spec §12.5. A gateway that is durably gone must
-    /// not produce an aggressive negotiation loop, and the counter is reset by
-    /// the only fact that proves the repair worked — a fresh handshake — never
-    /// by having attempted one.
+    /// not produce an aggressive negotiation loop, and the counter is reset
+    /// only by what proves the repair worked — a fresh handshake on a tunnel
+    /// that is up, with no negotiation running — never by having attempted
+    /// one.
     pub(super) stale_renegotiations: Arc<AtomicU32>,
     /// Negotiations running, each counted by a [`NegotiationInFlight`]. While
     /// there is one, a handshake promotes nothing: `Up` is announced by the
     /// negotiation itself, on a verified commit (spec §13 étape 9).
-    negotiations: Arc<AtomicU32>,
+    pub(super) negotiations: Arc<AtomicU32>,
     /// Is a PSK renewal in flight? At most one at a time.
     pub(super) renewing: Arc<AtomicBool>,
     /// What a negotiation would present now, read at most once a minute.
@@ -470,6 +568,9 @@ pub(super) struct InstalledNegotiation {
     /// The PSK reached 100 % of a limit: the gateway withdrew its slot, the
     /// in-memory copy is erased and nothing is renewed any more (§12.2).
     pub(super) expired: bool,
+    /// Did the gateway's commit of this PSK come back and verify? Only such a
+    /// receipt can bring a failed tunnel back to `Up` (§13 étape 9).
+    pub(super) commit_verified: bool,
     /// What became of the PSK on the data plane, shared with every duplicate.
     pub(super) fate: SharedPskFate,
     /// Fingerprint of the client PQ leaf the negotiation of this PSK presented
@@ -517,6 +618,7 @@ impl InstalledNegotiation {
             failures: 0,
             next_attempt: None,
             expired: false,
+            commit_verified: true,
             fate: SharedPskFate::default(),
             presented_client_pq,
         }
@@ -531,6 +633,7 @@ impl InstalledNegotiation {
             failures: self.failures,
             next_attempt: self.next_attempt,
             expired: self.expired,
+            commit_verified: self.commit_verified,
             fate: Arc::clone(&self.fate),
             presented_client_pq: self.presented_client_pq.clone(),
         }
@@ -554,6 +657,7 @@ impl VpnController {
             task: Mutex::new(None),
             installed: Arc::new(Mutex::new(None)),
             to_release: Arc::new(Mutex::new(Vec::new())),
+            orphaned: OrphanSlot::default(),
             link_lost: Arc::new(AtomicBool::new(false)),
             mounted_profile: Arc::new(Mutex::new(None)),
             stale_renegotiations: Arc::new(AtomicU32::new(0)),
@@ -669,9 +773,20 @@ impl VpnController {
         // by the connection task (§12.2), whether it belongs to another profile
         // or to this one reconnected as classic: the receipt carries its own
         // copy of the profile (URL, identity), which the release needs.
+        // Whatever an earlier failure left to withdraw waits for this
+        // connection's own outcome.
+        if let Some(orphan) = self.orphaned.lock().await.as_mut() {
+            orphan.due = false;
+        }
         if !keep_previous_receipt && installed.is_some() {
-            // Queue first, take second: see `disconnect`.
+            // Lock and queue first, take second: see `disconnect`.
+            let mut orphaned = self.orphaned.lock().await;
             let mut pending = self.to_release.lock().await;
+            *orphaned = installed.as_ref().map(|receipt| OrphanedPsk {
+                data_plane: receipt.data_plane.duplicate(),
+                due: false,
+                reported: false,
+            });
             pending.extend(installed.take());
         }
         drop(installed);
@@ -702,6 +817,7 @@ impl VpnController {
         let installed = Arc::clone(&self.installed);
         let to_release = Arc::clone(&self.to_release);
         let link_lost = Arc::clone(&self.link_lost);
+        let orphaned = Arc::clone(&self.orphaned);
         let handle = tokio::spawn(async move {
             let _negotiation = negotiation;
             // Before anything else: the previous profile's release goes out
@@ -713,13 +829,15 @@ impl VpnController {
             // sent it down the classic path, mounting a tunnel with no
             // pre-WireGuard authentication and reporting nothing wrong.
             if profile.negotiates() {
-                if let Err(error) = connect_with_key_negotiation(
+                let progress = NegotiationProgress::over(Arc::clone(&orphaned));
+                if let Err(error) = negotiate_and_mount(
                     &backend,
                     &profile,
                     &sink,
                     identities.as_deref(),
                     &installed,
                     &link_lost,
+                    &progress,
                 )
                 .await
                 {
@@ -727,6 +845,9 @@ impl VpnController {
                     sink(ClientEvent::Error {
                         message: format!("key negotiation failed: {error}"),
                     });
+                    // Only now, and only if nothing was posed: until then the
+                    // previous tunnel may be what carries the negotiation.
+                    give_up_orphaned_psk(&backend, &orphaned, &sink).await;
                 }
                 return;
             }
@@ -741,9 +862,13 @@ impl VpnController {
                         message: format!("échec de connexion: {e}"),
                     });
                     // Deliberately no `backend.down(...)` here either.
+                    give_up_orphaned_psk(&backend, &orphaned, &sink).await;
                     return;
                 }
             };
+            // From this pose on, the previous peer is never registered again,
+            // even if the pose fails: it may have gone through in part.
+            orphaned.lock().await.take();
             if let Err(e) = backend.up(&mounted, &sink).await {
                 sink(ClientEvent::state(TunnelState::Failed));
                 sink(ClientEvent::Error {
@@ -800,6 +925,7 @@ impl VpnController {
             return Err(error);
         }
         self.mounted_profile.lock().await.take();
+        self.orphaned.lock().await.take();
         self.stale_renegotiations.store(0, Ordering::SeqCst);
         // Guarantees a return to Down even if the backend emitted nothing.
         if self.state() != TunnelState::Down {
@@ -828,7 +954,8 @@ impl VpnController {
     /// # Not while a negotiation runs
     ///
     /// Its candidate completes a handshake before the gateway commits (§13):
-    /// that handshake promotes nothing.
+    /// that handshake promotes nothing. Its pose drops the previous one: that
+    /// silence starts no §12.5 renegotiation.
     ///
     /// # Two outcomes, because the two situations differ
     ///
@@ -841,6 +968,10 @@ impl VpnController {
     /// adapter; that stays the privilege of an explicit disconnection.
     pub async fn poll_handshake(&self, user_sink: EventSink) {
         let link_lost = self.link_lost.load(Ordering::SeqCst);
+        // Read on both sides of the handshake and the state: a negotiation
+        // ending between the reads has already written its outcome, and one
+        // starting has already raised the count.
+        let was_negotiating = self.negotiating();
         // An unreadable data plane says nothing about the tunnel. Reading it
         // as "no handshake" announced a dead tunnel and spent the §12.5
         // renegotiation budget on a read error (AUD-08 D-53).
@@ -866,27 +997,36 @@ impl VpnController {
             && last_handshake
                 .and_then(|last| handshake_age(last, std::time::SystemTime::now()))
                 .is_some_and(|age| age < HANDSHAKE_STALE_AFTER);
-        if fresh {
-            // The repair worked — or none was ever needed. Either way the
-            // budget of §12.5 is restored by the handshake itself, never by
-            // the mere fact of having attempted a renegotiation.
-            self.stale_renegotiations.store(0, Ordering::SeqCst);
-        }
-        // An expired receipt no longer proves which tunnel carries traffic.
-        let retained_receipt = self
-            .installed
-            .lock()
-            .await
-            .as_ref()
-            .is_some_and(|receipt| !receipt.expired);
-        // Read on both sides of the state: a negotiation ending between the two
-        // reads has already written its outcome, and one starting has already
-        // raised the count.
-        let was_negotiating = self.negotiating();
         let current = self.state();
         let negotiating = was_negotiating || self.negotiating();
+        // Read after the above, and only when it decides something: a pose in
+        // progress holds the lock of the PSK's fate.
+        let receipt_proves_up = if current == TunnelState::Failed && !negotiating {
+            self.receipt_proves_up().await
+        } else {
+            None
+        };
+        if fresh && current == TunnelState::Up && !negotiating {
+            // The repair worked — or none was ever needed. The budget of §12.5
+            // is restored by the handshake of a tunnel that is up, never by
+            // having attempted a renegotiation, nor by the handshake a
+            // candidate completes before its commit.
+            self.stale_renegotiations.store(0, Ordering::SeqCst);
+        }
         let raw_sink = Arc::clone(&user_sink);
         let sink = self.wrap_sink(user_sink);
+
+        // §11.5: the driver may carry a PSK the gateway rolled back, and no
+        // handshake ageing is watched from `Failed`. A new negotiation settles
+        // it, within the budget of §12.5.
+        if receipt_proves_up == Some(false)
+            && !link_lost
+            && self.stale_renegotiations.load(Ordering::SeqCst) < STALE_RENEGOTIATIONS_ALLOWED
+        {
+            self.renegotiate(RepairCause::UnverifiedCommit, &sink, raw_sink)
+                .await;
+            return;
+        }
 
         match (current, fresh) {
             (TunnelState::Connecting, true) if !negotiating => {
@@ -897,7 +1037,7 @@ impl VpnController {
             // returns, the retained receipt proves which negotiated tunnel is
             // carrying traffic; keeping `Failed` would contradict the data
             // plane and would also strand a releasable gateway slot.
-            (TunnelState::Failed, true) if retained_receipt && !negotiating => {
+            (TunnelState::Failed, true) if receipt_proves_up == Some(true) => {
                 sink(ClientEvent::state(TunnelState::Up));
             }
             // The closure has just been announced by the link watcher, with the
@@ -906,7 +1046,10 @@ impl VpnController {
             (TunnelState::Up, false) if link_lost => {
                 sink(ClientEvent::state(TunnelState::Down));
             }
-            (TunnelState::Up, false) => {
+            // A renewal drops the handshake while it poses its PSK: §12.5 waits
+            // for its outcome. Every negotiation is bounded by its own
+            // timeouts, and a restore by `RESTORE_PROOF_WINDOW`.
+            (TunnelState::Up, false) if !negotiating => {
                 sink(ClientEvent::log(
                     "warn",
                     format!(
@@ -915,7 +1058,10 @@ impl VpnController {
                         HANDSHAKE_STALE_AFTER.as_secs()
                     ),
                 ));
-                if self.renegotiate_on_stale_handshake(&sink, raw_sink).await {
+                if self
+                    .renegotiate(RepairCause::StaleHandshake, &sink, raw_sink)
+                    .await
+                {
                     // `connect` has already announced its own transition.
                     return;
                 }
@@ -923,6 +1069,23 @@ impl VpnController {
             }
             _ => {}
         }
+    }
+
+    /// Does the retained receipt prove that the tunnel now handshaking is the
+    /// one whose commit was verified (§13 étape 9)? Not once its PSK expired,
+    /// nor when its confirmation went unanswered, nor when the driver may carry
+    /// another PSK: a candidate that the gateway has rolled back. `None` when
+    /// no unexpired receipt is held.
+    async fn receipt_proves_up(&self) -> Option<bool> {
+        let (verified, fate) = self
+            .installed
+            .lock()
+            .await
+            .as_ref()
+            .filter(|receipt| !receipt.expired)
+            .map(|receipt| (receipt.commit_verified, Arc::clone(&receipt.fate)))?;
+        let fate = fate.lock().await;
+        Some(verified && !fate.replaced && !fate.pose_attempted)
     }
 
     /// Repairs a negotiated tunnel whose gateway slot is gone (spec §12.5).
@@ -946,9 +1109,12 @@ impl VpnController {
     /// ML-DSA-87. A classic tunnel has no slot at all, and WireGuard retries
     /// on its own.
     ///
+    /// The same repair serves a failed tunnel left on an unconfirmed PSK
+    /// (§11.5), which no handshake ageing would ever reach.
+    ///
     /// Returns whether a renegotiation was started, so the caller does not
     /// also announce a transition `connect` has just made.
-    async fn renegotiate_on_stale_handshake(&self, sink: &EventSink, raw_sink: EventSink) -> bool {
+    async fn renegotiate(&self, cause: RepairCause, sink: &EventSink, raw_sink: EventSink) -> bool {
         let Some(installed) = self
             .installed
             .lock()
@@ -978,9 +1144,8 @@ impl VpnController {
         sink(ClientEvent::log(
             "info",
             format!(
-                "renégociation {attempt}/{STALE_RENEGOTIATIONS_ALLOWED} : le PSK négocié a \
-                 disparu côté gateway — redémarrage ou récupération du slot. Cause : \
-                 handshake vieilli, pas échec de négociation."
+                "renégociation {attempt}/{STALE_RENEGOTIATIONS_ALLOWED} : {}",
+                cause.describe()
             ),
         ));
         self.connect(installed.profile, raw_sink).await;
@@ -998,6 +1163,12 @@ impl VpnController {
     /// that is up. Never unmounts the adapter: a narrow tunnel renews on the public port
     /// instead of in the tunnel (see [`Self::renegotiate_on_narrow_link`]).
     pub async fn poll_renewal(&self, user_sink: EventSink) {
+        withdraw_orphaned_psk(
+            &self.backend,
+            &self.orphaned,
+            &self.wrap_sink(Arc::clone(&user_sink)),
+        )
+        .await;
         let up = self.state() == TunnelState::Up;
         // Read before taking the receipt lock: the counters come from the
         // data plane, and the lock is not held across that call. The receipt
@@ -1233,7 +1404,7 @@ impl VpnController {
             ),
         ));
         sink(ClientEvent::state(TunnelState::Connecting));
-        let owner = DataPlaneOwner::claim(&self.data_plane_epoch);
+        let owner = DataPlaneOwner::claim(&self.data_plane_epoch).holding(&self.negotiations);
         let backend = Arc::clone(&self.backend);
         let installed = Arc::clone(&self.installed);
         let link_lost = Arc::clone(&self.link_lost);
@@ -1368,7 +1539,7 @@ impl VpnController {
         let sink = self.wrap_sink(user_sink);
         sink(ClientEvent::Renewal { in_flight: true });
         flag.announce = Some(Arc::clone(&sink));
-        let owner = DataPlaneOwner::claim(&self.data_plane_epoch);
+        let owner = DataPlaneOwner::claim(&self.data_plane_epoch).holding(&self.negotiations);
         let negotiation = NegotiationInFlight::begin(&self.negotiations);
         let handle = tokio::spawn(async move {
             let _flag = flag;
@@ -1410,6 +1581,7 @@ impl VpnController {
 pub(super) struct DataPlaneOwner {
     epoch: Arc<AtomicU64>,
     held: u64,
+    negotiations: Arc<AtomicU32>,
 }
 
 impl DataPlaneOwner {
@@ -1417,7 +1589,20 @@ impl DataPlaneOwner {
         Self {
             epoch: Arc::clone(epoch),
             held: epoch.load(Ordering::SeqCst),
+            negotiations: Arc::default(),
         }
+    }
+
+    /// Counts what this owner still does to the data plane after its task —
+    /// the restore of a previous PSK — among the negotiations running.
+    pub(super) fn holding(mut self, negotiations: &Arc<AtomicU32>) -> Self {
+        self.negotiations = Arc::clone(negotiations);
+        self
+    }
+
+    /// A negotiation counted until dropped, for work outliving its task.
+    pub(super) fn count_in_flight(&self) -> NegotiationInFlight {
+        NegotiationInFlight::begin(&self.negotiations)
     }
 
     pub(super) fn still_held(&self) -> bool {
@@ -1427,7 +1612,7 @@ impl DataPlaneOwner {
 
 /// One negotiation counted as running, until dropped: on success, on error
 /// and when its task is aborted alike.
-struct NegotiationInFlight(Arc<AtomicU32>);
+pub(super) struct NegotiationInFlight(Arc<AtomicU32>);
 
 impl NegotiationInFlight {
     fn begin(count: &Arc<AtomicU32>) -> Self {
