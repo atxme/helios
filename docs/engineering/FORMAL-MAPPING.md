@@ -62,7 +62,7 @@ Bilan : 49 complètes, 2 divergences, déjà tranchées.
 | IDE-01 | complète | NEG-002, NEG-024, NEG-035, NEG-037, NEG-039 | — |
 | IDE-02 | complète | NEG-006, ADM-001, ADM-002, ADM-023, ADM-039 | — |
 | IDE-03 | complète | NEG-023, NEG-035, PKI-006, PKI-007, PKI-010, PKI-017 | — |
-| IDE-04 | complète | NEG-029, PKI-010, PKI-025, PKI-048, PKI-056 | ECA-04, ECA-27 |
+| IDE-04 | complète | NEG-029, PKI-010, PKI-025, PKI-048, PKI-056, PKI-057 | ECA-04 |
 | FIL-01 | complète | NEG-007, NEG-012, NEG-018, NEG-026, NEG-028, NEG-029 | — |
 | FIL-02 | complète | NEG-003, NEG-029, NEG-040 | — |
 | FIL-03 | complète | NEG-007, NEG-022, NEG-034 | — |
@@ -85,7 +85,7 @@ Bilan : 49 complètes, 2 divergences, déjà tranchées.
 | ETAT-04 | complète | PSK-007, PSK-041, PSK-057 | ECA-40 ; PSK-057 est plus récente que le catalogue (§5) |
 | ETAT-05 | complète | PSK-004, PSK-011, PSK-029, PSK-031, PSK-042, PSK-052, NEG-033 | — |
 | ETAT-06 | complète | PSK-005, PSK-048, NEG-043 | — |
-| ETAT-07 | complète | ADM-006, ADM-014 à ADM-021, ADM-031, PSK-010, PSK-044, TUN-010 | ECA-24, ECA-25, ECA-26, ECA-29 |
+| ETAT-07 | complète | ADM-006, ADM-014 à ADM-021, ADM-031, PSK-010, PSK-044, TUN-010 | ECA-25, ECA-29 |
 | ETAT-08 | complète | PSK-007, PSK-008, PSK-037, SEC-015 | — |
 | ETAT-09 | complète | NEG-007, NEG-038, PSK-008, ORI-008, ORI-009, ORI-018 | — |
 | VIE-01 | divergence | PSK-017, PSK-019, PSK-047 | **tranché le 24 décembre 2026 : V5 a raison**, le tunnel est parfois trop étroit pour porter QUIC. V5 §7.6 et le code sont déjà ainsi ; le catalogue est à corriger |
@@ -215,11 +215,11 @@ branche de la campagne à `15637539`.
 | Campagne | Écart | Sujet | État côté campagne |
 | --- | --- | --- | --- |
 | D-65 | ECA-04 | certificat PQ de plus de 825 jours | décidé par le responsable (DEC-23), correction à faire |
-| D-66 | ECA-27 | certificat de gateway auto-signé | attend le responsable |
+| D-66 | ECA-27 | certificat de gateway auto-signé | décidé et corrigé, voir ci-dessous |
 | D-70 | ECA-28 | cadence des négociations d'Orion | attend le responsable |
 | D-71 | ECA-34 | magasin d'identité sous Windows | preuve disponible, voir ci-dessous |
-| D-78 | ECA-26 | épingles modifiées sans révocation | attend le responsable |
-| D-81 | ECA-24 | poste retiré puis réadmis | attend le responsable |
+| D-78 | ECA-26 | épingles modifiées sans révocation | décidé et corrigé, voir ci-dessous |
+| D-81 | ECA-24 | poste retiré puis réadmis | décidé et corrigé, voir ci-dessous |
 | D-93 | ECA-25 | ancien PSK rendu après un retrait hors ligne | attend le responsable |
 | D-100 | ECA-29 | retrait annoncé mais pas appliqué | correction prévue |
 | D-101, D-108 | ECA-30 | validation de configuration | correction prévue |
@@ -245,10 +245,19 @@ branche de la campagne à `15637539`.
    Les six touchent son périmètre : ETAT-04, AUT-03, VIE-03, VIE-09 et la rotation.
 6. D-108 peut être complétée : un PSK statique qui ne fait pas 32 octets n'est pas refusé
    au chargement (ECA-30).
+7. **D-66, D-78 et D-81 sont tranchés et corrigés** le 24 décembre 2026, hors de la
+   campagne et avec l'accord du responsable. La campagne les reçoit en fusionnant `main`.
+   Fiches et modèles sont à mettre à jour ; la relecture par un relecteur distinct reste
+   à faire.
+   - D-66 : un Orion qui a une ancre `CA-PQ` refuse un certificat de gateway auto-signé.
+   - D-78 : des épingles que la fiche du registre contredit sont refusées ; le pair garde
+     les siennes et le reste de la publication est appliqué.
+   - D-81 : une modification par l'API est refusée si la configuration courante ou le
+     fichier a changé depuis sa construction ; un retrait n'est jamais refusé pour cela.
 
 **Corrections.** La campagne corrige elle-même ses écarts, depuis `main` (DEC-22). Tant
 qu'elle est en cours, personne d'autre ne corrige un écart de ce tableau sans se
-coordonner avec elle.
+coordonner avec elle. D-66, D-78 et D-81 ont été confiés à part par le responsable.
 
 ## 9. Accueillir les résultats
 

@@ -28,14 +28,11 @@ est au §3.
 
 | ID | Priorité | Écart | Exigences | Conséquence | État |
 | --- | --- | --- | --- | --- | --- |
-| ECA-24 | P0 | retrait annulé par une requête concurrente | SRS-PSK-010, SRS-ADM-006 | un poste volé ou exclu peut retrouver son accès | à décider |
 | ECA-29 | P0 | retrait annoncé mais pas appliqué | SRS-ADM-006 | l'exploitant croit l'accès coupé alors qu'il ne l'est pas | correction annoncée |
 | ECA-04 | P1 | certificat PQ trop long accepté | SRS-PKI-048 | une identité peut durer plus que prévu | décidé, à corriger |
 | ECA-09 | P1 | clé d'émission d'Astra en clair | SRS-SEC-012, SYS-20 | une copie du volume permet de renouveler des postes admis | à décider |
 | ECA-10 | P1 | route de pare-feu sans effet | aucune | l'administrateur croit sa règle appliquée | à décider |
 | ECA-25 | P1 | ancien PSK rendu après un retrait hors ligne | SRS-ADM-020 | un ancien secret reprend du service après réadmission | à décider |
-| ECA-26 | P1 | épingles modifiées sans révocation | SRS-PKI-028 | le poste est coupé, son ancien certificat reste valable | à décider |
-| ECA-27 | P1 | certificat de gateway auto-signé accepté | aucune, règle à trancher | l'ancre `CA-PQ` du profil n'est pas toujours exigée | à décider |
 | ECA-30 | P1 | validation de configuration incomplète | SRS-SEC-008, SRS-API-009, SRS-NEG-050 | une seule clé mal formée empêche la pose de tous les pairs | correction annoncée |
 | ECA-37 | P1 | trafic en clair pendant la première négociation | SYS-12, SRS-ORI-024 | bloquer le port de négociation suffit à laisser le poste en clair ; l'échec est affiché | décidé, à corriger |
 | ECA-14 | P2 | nom de test trompeur | aucune | un relecteur peut croire l'inverse du comportement | à décider |
@@ -79,10 +76,7 @@ identifiants, et qui corrige quoi, sont dans
 | ECA-21 | ROTATION §7.5 place `format_version` et `protocol_version` dans la demande de récupération d'une identité expirée. Le code n'a pas ces champs et ne les signe pas ; seul le domaine `…-v5` distingue la version. | ajouter les champs au prochain format, ou corriger ROTATION | texte et octets identiques |
 | ECA-22 | ROTATION §8.1.1 calcule l'empreinte d'un fragment sur les objets complets. Le code hache leurs empreintes. La liaison aux objets est équivalente, les octets diffèrent. | corriger ROTATION | texte et octets identiques |
 | ECA-23 | ROTATION §8.4 fait signer le document hors ligne sous une forme JCS. Le code signe une forme binaire à empreintes. | corriger ROTATION | texte et octets identiques |
-| ECA-24 | (D-81) Une requête d'API construite avant un retrait peut réécrire le pair retiré dans `network.toml` et le **réadmettre**. Les verrous de fichier ne ferment pas ce cas. | qui écrit `network.toml` | essai qui entrelace un retrait et une modification par l'API, dans les deux ordres |
 | ECA-25 | (D-93) La table scellée ne porte ni admission ni épingle : un retrait fait démon arrêté n'est pas purgé, et ajouter une épingle fait revenir l'ancien PSK au redémarrage. | changer le format de la table, ou accepter | test avec le démon arrêté, puis avec une épingle ajoutée |
-| ECA-26 | (D-78) Changer les épingles d'un pair qui a une fiche au registre le coupe, sans révoquer son ancien certificat. | révoquer la fiche, ou refuser le changement | test de changement d'épingles sur un pair qui a une fiche |
-| ECA-27 | (D-66) Orion accepte un certificat de gateway auto-signé même si le profil a une ancre `CA-PQ`. V5 §3.4 le refuse ; ROTATION l'admet pendant la bascule. | laquelle des deux règles vaut | règle écrite au SRS, puis test |
 | ECA-28 | (D-70) V5 §13 annonce six négociations au plus par minute côté Orion. Le code peut en faire davantage. | corriger le texte, ou borner le code | texte ou code aligné |
 | ECA-29 | (D-100) `peer remove` peut annoncer un retrait que le démon refuse d'appliquer à chaud : le pair reste admis jusqu'au redémarrage. | correction prévue | essai où le démon refuse la configuration ; la commande échoue et le dit |
 | ECA-30 | (D-101, D-108) Des erreurs de validation citent encore la valeur refusée. Une clé publique mal formée passe la validation et fait échouer la pose de tous les pairs. Un PSK statique qui ne fait pas 32 octets passe aussi, alors que V5 §9.1 le veut refusé au chargement (constaté par lecture). | correction prévue | test avec une clé mal formée ; message sans la valeur |
@@ -103,5 +97,8 @@ identifiants, et qui corrige quoi, sont dans
 | ID | Constat | Résolution |
 | --- | --- | --- |
 | ECA-20 | Sans `--dev`, `heliosd run` passait seul en simulation sous WSL2 quand le module WireGuard n'y était pas chargé, contre SRS-TUN-009. | détection retirée : `--dev` est obligatoire partout |
+| ECA-24 | (D-81) Une requête d'API construite avant un retrait pouvait réécrire le pair retiré et le réadmettre. | **décidé et corrigé le 24 décembre 2026 :** une modification est refusée (`409`) si la configuration ou le fichier a changé depuis ; un retrait ne l'est jamais pour cela (V5 §11.2). Preuves : `an_admission_does_not_undo_a_removal_applied_meanwhile`, `an_admission_does_not_undo_a_removal_not_read_yet`, `the_watcher_waits_once_for_the_writer_that_holds_the_file` |
+| ECA-26 | (D-78) Changer les épingles d'un pair qui a une fiche au registre le coupait, sans révoquer son ancien certificat. | **décidé et corrigé le 24 décembre 2026 :** le changement est refusé ; il faut renouveler le certificat, ou révoquer, retirer et réadmettre (V5 §11.1). Preuves : `a_config_reload_with_pins_the_registry_contradicts_is_refused`, `new_pins_the_registry_contradicts_are_refused_and_the_rest_applied` |
+| ECA-27 | (D-66) Orion acceptait un certificat de gateway auto-signé même si le profil a une ancre `CA-PQ`. | **décidé et corrigé le 24 décembre 2026 :** V5 §3.4 vaut partout, ROTATION est alignée (SRS-PKI-057). Preuves : `a_self_signed_gateway_leaf_is_refused_with_an_anchor`, `a_self_signed_gateway_leaf_is_refused_with_a_trust_block` |
 | ECA-34 | (D-71) Les tests du magasin d'identité réel d'Orion n'avaient jamais tourné sous Windows. | exécutés par la CI Windows, neuf tests `sealed_store` passés (VTR-22) |
 | ECA-36 | Si le moteur ou l'interface d'Orion meurt, l'adaptateur disparaît et le trafic du poste repart en clair. | **risque accepté par le responsable le 24 décembre 2026** : un Orion en panne ne doit jamais couper le poste (ADR-001 §3 bis, SEC-RIS-01). L'accès rétabli reste à constater sur cible (SRS-ORI-023) |

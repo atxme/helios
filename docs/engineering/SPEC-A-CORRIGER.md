@@ -26,7 +26,6 @@ seul logiciel n'apparaissent que là-bas.
 
 | Écart | Texte | Il dit | Le logiciel fait | Proposition |
 | --- | --- | --- | --- | --- |
-| ECA-27 | V5 §3.4 contre ROTATION | V5 refuse un certificat de gateway auto-signé si le profil a une ancre `CA-PQ` ; ROTATION l'admet pendant la bascule | il l'accepte | aucune : une seule des deux règles est à garder |
 | ECA-09 | ADR-008 §3 | la clé d'émission d'Astra est scellée | il l'écrit en clair dans un fichier privé | corriger le code |
 | ECA-16 | V5 §4.3 | réamorçage avant chaque clé privée | il ajoute une entrée, sans forcer le réamorçage | corriger le texte, avec sa justification |
 | ECA-17 | V5 §4.3 | les clés TLS viennent du générateur d'AWS-LC | celles du port public viennent de `ring` | corriger le code, ou restreindre le texte |
@@ -48,3 +47,6 @@ effet sur le logiciel, restent dans [REPRISE §4](REPRISE.md#4-contradictions-en
 | Écart | Texte | Corrigé le |
 | --- | --- | --- |
 | VIE-09, ECA-36, ECA-37, ECA-43 | ADR-001 §3 bis : adaptateur monté dès la demande, accès rétabli après un échec ou un plantage | 24 décembre 2026 |
+| ECA-24 | V5 §11.2 : une modification par l'API est refusée si la configuration a changé ; un retrait ne l'est jamais | 24 décembre 2026 |
+| ECA-26 | V5 §11.1 : des épingles que la fiche du registre contredit sont refusées | 24 décembre 2026 |
+| ECA-27 | V5 §3.4, ROTATION §0.2 et §13.2 : aucune tolérance d'un certificat auto-signé dès que le profil a une ancre `CA-PQ` | 24 décembre 2026 |

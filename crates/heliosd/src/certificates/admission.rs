@@ -28,6 +28,35 @@ pub struct QueuedAdmission {
     pub pq_certificate: String,
 }
 
+impl QueuedAdmission {
+    /// The two leaves, decoded here rather than by the console: the daemon is
+    /// the end that will have to authenticate them, so it is the end that
+    /// decides whether they are readable at all.
+    pub(super) fn certificates(
+        &self,
+    ) -> Result<(
+        aether::certificates::encoding::DerCertificate,
+        aether::key_negotiation::PqCertificate,
+    )> {
+        use base64::Engine as _;
+
+        let decoder = base64::engine::general_purpose::STANDARD;
+        let tls = aether::certificates::encoding::DerCertificate::new(
+            decoder
+                .decode(self.tls_certificate.trim())
+                .context("the TLS certificate is not base64")?,
+        )
+        .map_err(|error| anyhow::anyhow!("the TLS certificate is refused: {error}"))?;
+        let pq = serde_json::from_slice(
+            &decoder
+                .decode(self.pq_certificate.trim())
+                .context("the PQ certificate is not base64")?,
+        )
+        .context("the PQ certificate is not a JSON document")?;
+        Ok((tls, pq))
+    }
+}
+
 /// Where the console leaves admissions for the daemon.
 ///
 /// Beside the registry rather than at a fixed path, so a test — and a
@@ -50,16 +79,33 @@ pub fn queue_admission(
     let directory = admission_inbox(registry_path);
     aether::private_file::create_private_dir(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
-    let name = format!(
-        "{}.json",
-        aether::certificates::encoding::Fingerprint::of(admission.client_wg_public_key.as_bytes())
-            .to_hex()
-    );
-    let path = directory.join(name);
+    let path = admission_file(registry_path, &admission.client_wg_public_key);
     let encoded = serde_json::to_vec_pretty(admission).context("encoding the admission")?;
     aether::private_file::write_private_atomic(&path, &encoded)
         .with_context(|| format!("writing {}", path.display()))?;
     Ok(path)
+}
+
+fn admission_file(registry_path: &Path, wg_public_key: &str) -> PathBuf {
+    let key = aether::certificates::encoding::Fingerprint::of(wg_public_key.as_bytes()).to_hex();
+    admission_inbox(registry_path).join(format!("{key}.json"))
+}
+
+/// Whether the console queued an admission of `peer` under its present pins,
+/// still to be recorded: `peer add` queues it before it writes
+/// `network.toml`, and the two are read by different loops.
+pub fn admission_is_queued(registry_path: &Path, peer: &aether::WgPeer) -> bool {
+    let read = || -> Result<bool> {
+        let encoded = std::fs::read(admission_file(registry_path, peer.public_key.trim()))?;
+        let (tls, pq) = serde_json::from_slice::<QueuedAdmission>(&encoded)?.certificates()?;
+        let tls = tls.fingerprint().to_hex();
+        let pq = pq.fingerprint()?;
+        Ok(
+            peer.key_negotiation_certificate_sha256.as_deref() == Some(tls.as_str())
+                && peer.key_negotiation_pq_certificate_sha256.as_deref() == Some(pq.as_str()),
+        )
+    };
+    read().unwrap_or(false)
 }
 
 /// How often the daemon looks for admissions left by the console.

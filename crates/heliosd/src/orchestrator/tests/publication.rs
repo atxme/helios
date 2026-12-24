@@ -351,6 +351,76 @@ async fn a_reservation_after_a_retiring_publication_is_refused() {
     }
 }
 
+/// D-78: the registry alone decides which certificates of a recorded peer are
+/// accepted. New pins would cut it and leave its former certificate valid:
+/// they are refused, and the rest of the publication is applied.
+#[tokio::test]
+async fn new_pins_the_registry_contradicts_are_refused_and_the_rest_applied() {
+    let gateway = within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+    let shared = gateway.network();
+    let psk = running_psk(&shared).await;
+    assert!(psk.is_some());
+    let wireguard = brought_up(&shared).await;
+
+    let (mut published, seen) = built_from(&shared, gateway.epochs()).await;
+    let pins = published.peers[0].duplicate();
+    published.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+    published.peers[0].key_negotiation_pq_certificate_sha256 = Some("d".repeat(64));
+    published.allow_client_internet = !published.allow_client_internet;
+    let internet = published.allow_client_internet;
+    apply(
+        &wireguard,
+        (published, seen),
+        &shared,
+        gateway.epochs(),
+        Some(gateway.handler()),
+    )
+    .await;
+
+    assert!(shared.read().await.peers[0].same_admission_identity(&pins));
+    assert_eq!(shared.read().await.allow_client_internet, internet);
+    assert_eq!(running_psk(&shared).await, psk, "the peer is not cut");
+    assert_eq!(
+        synced(&wireguard).len(),
+        1,
+        "no removal from the data plane"
+    );
+    assert!(gateway.holds_a_committed_slot().await);
+}
+
+/// `peer remove` then `peer add` within one look of the watcher reads as a
+/// change of pins, but it replaces the record: queued or recorded, the new
+/// identity is applied.
+#[tokio::test]
+async fn new_pins_of_a_console_readmission_are_applied() {
+    for recorded in [false, true] {
+        let gateway =
+            within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+        let shared = gateway.network();
+        let wireguard = brought_up(&shared).await;
+        let (tls, pq) = within(gateway.readmit_on_the_console(recorded)).await;
+
+        let (mut published, seen) = built_from(&shared, gateway.epochs()).await;
+        published.peers[0].key_negotiation_certificate_sha256 = Some(tls.clone());
+        published.peers[0].key_negotiation_pq_certificate_sha256 = Some(pq);
+        apply(
+            &wireguard,
+            (published, seen),
+            &shared,
+            gateway.epochs(),
+            Some(gateway.handler()),
+        )
+        .await;
+
+        assert_eq!(
+            shared.read().await.peers[0].key_negotiation_certificate_sha256,
+            Some(tls),
+            "recorded: {recorded}"
+        );
+        assert_eq!(running_psk(&shared).await, None, "recorded: {recorded}");
+    }
+}
+
 /// A renewal through the certificate registry writes no pin: a publication
 /// that follows it retires nothing, and the peer keeps its PSK and its slot.
 #[tokio::test]
@@ -609,6 +679,76 @@ async fn a_return_to_the_running_configuration_overtakes_a_queued_publication() 
     through_the_api.save_redacted().expect("API rewrite");
     poll().await;
     assert!(received.try_recv().is_err(), "applied twice");
+}
+
+/// D-81: the watcher does not publish a file another writer is replacing: a
+/// removal would be followed by the older file, still holding the peer. A lock
+/// that stays taken is waited for once only.
+#[tokio::test(start_paused = true)]
+async fn the_watcher_waits_once_for_the_writer_that_holds_the_file() {
+    const CHILD: &str = "HELIOS_TEST_WATCHER_LOCK_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::\
+                 the_watcher_waits_once_for_the_writer_that_holds_the_file",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .status()
+            .expect("isolated watcher test starts");
+        assert!(status.success(), "isolated watcher test must succeed");
+        return;
+    }
+
+    async fn poll() {
+        time::advance(Duration::from_secs(3)).await;
+        tokio::task::yield_now().await;
+    }
+    fn published(received: &mut mpsc::Receiver<OrchestratorCmd>) -> Option<usize> {
+        match received.try_recv().ok()? {
+            OrchestratorCmd::LoadNetworkConfig(config, _) => Some(config.peers.len()),
+            _ => panic!("expected a network reload"),
+        }
+    }
+
+    let running = configured_network();
+    running.save_redacted().expect("network.toml");
+    let shared = Arc::new(RwLock::new(running.duplicate()));
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(shared, AdmissionEpochs::default(), sender);
+    tokio::task::yield_now().await;
+
+    let mut two = running.duplicate();
+    two.peers
+        .push(two_peer_test_network().peers.pop().expect("second peer"));
+    let mut none = running.duplicate();
+    none.peers.clear();
+    let writer = NetworkConfig::lock().expect("the file");
+    writer.save_redacted(&two).expect("a first write");
+    poll().await;
+    assert_eq!(published(&mut received), None, "read under the writer");
+    writer.save_redacted(&none).expect("the removal");
+    drop(writer);
+    poll().await;
+    assert_eq!(published(&mut received), Some(0));
+
+    let kept = NetworkConfig::lock().expect("the file");
+    kept.save_redacted(&two).expect("a write");
+    poll().await;
+    assert_eq!(published(&mut received), None);
+    poll().await;
+    assert_eq!(
+        published(&mut received),
+        Some(2),
+        "held back by a kept lock"
+    );
 }
 
 /// A commit raises peer A's floor while the publication that removes peer B

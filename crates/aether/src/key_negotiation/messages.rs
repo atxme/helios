@@ -325,7 +325,7 @@ impl AuthenticatedKeyNegotiationResponse {
     /// - the response leaf is the one the request named
     ///   (`request.gateway_certificate_fingerprint`);
     /// - that leaf is the PQ leaf of `target`, chained under one of its
-    ///   anchors (or self-signed when it carries no trust domain);
+    ///   anchors (or self-signed when the caller holds no anchor);
     /// - `observed_tls_leaf_der`, the leaf the connection was authenticated
     ///   with, is the TLS leaf of that same pair.
     ///
@@ -336,10 +336,10 @@ impl AuthenticatedKeyNegotiationResponse {
     /// what `verify_self_signed` does — rejects every gateway that has an
     /// authority, which is to say every gateway the authority is for.
     ///
-    /// The shape is read off `issuer == subject`, never off the presence of an
-    /// anchor, so the two cases cannot swap silently: a CA-issued leaf reaching
-    /// a peer that holds no anchor is refused rather than checked against
-    /// itself.
+    /// A caller that holds an anchor accepts nothing else: a self-signed leaf
+    /// is refused, even pinned (V5 spec §3.4). Without an anchor, only a leaf
+    /// with `issuer == subject` is checked against itself: a CA-issued one is
+    /// refused.
     pub fn verify(
         &self,
         request: &KeyNegotiationRequest,
@@ -351,7 +351,7 @@ impl AuthenticatedKeyNegotiationResponse {
     ) -> Result<(), KeyNegotiationError> {
         self.response
             .validate_for(request, expected_gateway_wireguard_key)?;
-        if self.certificate.issuer == self.certificate.subject {
+        if target.ca_pq_anchors.is_empty() && self.certificate.issuer == self.certificate.subject {
             self.certificate.verify_self_signed(
                 PqCertificateRole::Gateway,
                 Some(expected_subject),

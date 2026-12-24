@@ -531,7 +531,11 @@ Les certificats client et gateway sont signés par `CA-PQ`. La clé privée de
 cette CA reste sur le poste opérateur. La gateway génère et scelle sa propre clé
 ML-DSA-87, prouve sa possession dans une demande publique, puis reçoit sa leaf
 signée ; elle ne reçoit jamais la clé privée de CA. La v5 refuse une leaf
-gateway auto-signée.
+gateway auto-signée : dès que le profil a une ancre `CA-PQ`, Orion n'accepte
+qu'une leaf qui vérifie sous une ancre en vigueur, à l'import du profil comme à
+chaque réponse, même si la leaf auto-signée est celle que le profil épingle.
+Seul un profil sans ancre, émis avant le domaine de confiance, garde sa leaf
+auto-signée épinglée.
 
 Le profil épingle la CA déjà confirmée hors bande et conserve au plus une leaf
 gateway active et une suivante, conformément à la
@@ -1712,8 +1716,17 @@ Les priorités sont normatives :
    cours, y compris répété par la source, un avertissement nomme la clé
    publique du pair ; `POST /api/network` ne le refuse pas pour autant.
    Quand le registre de certificats a une fiche pour la clé, lui seul détermine
-   les certificats acceptés : changer les épingles coupe le pair sans les
-   remplacer.
+   les certificats acceptés. De nouvelles épingles que cette fiche contredit
+   (fiche révoquée, ou aucune de ses générations n'est ce couple) sont donc
+   **refusées** : elles couperaient le pair en laissant son ancien certificat
+   valable. `POST /api/network` répond `409` sans rien écrire. Pour un fichier
+   relu, le pair garde ses épingles en cours et le reste de la publication est
+   appliqué, retraits compris ; le journal nomme le pair en erreur. Pour changer
+   l'identité : renouveler le certificat, ou le révoquer, retirer le pair et
+   l'admettre de nouveau. Une réadmission par `peer add` remplace la fiche :
+   déjà enregistrée ou encore en attente, elle n'est pas un changement refusé.
+   Au démarrage, rien n'est comparé : les épingles d'un pair qui a une fiche
+   sont ignorées.
    Une préparation dont l'identité a été résolue avant la publication qui
    retire le pair, ou change son identité, ne réserve rien après elle.
    La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits
@@ -1995,13 +2008,36 @@ Limite connue : ils tiennent donc le verrou du fichier pendant qu'ils attendent
 la configuration (et, pour le commit, pendant la relecture de la confiance) ;
 une attente longue peut faire dépasser les deux secondes à un autre écrivain.
 
-Limites connues : le verrou ordonne les écritures, non leur contenu. L'API
-écrit la copie de la configuration courante et peut écraser un changement de la
-CLI (retrait, ajout, préfixe IPv6) non encore relu ; un retrait ainsi écrasé
-peut **réadmettre** le pair. Deux requêtes API concurrentes partent de la même
-vue et la dernière écriture gagne. Une édition à la main ou un script (dont
-`scripts/network-bootstrap.sh` et `scripts/key-negotiation-setup.sh`) ne prend
-pas le verrou.
+Le verrou ordonne les écritures, non leur contenu. Une modification par l'API
+(`POST /api/network`, `POST /api/peers`) est donc refusée (`409`), sans rien
+écrire, si, sous le verrou, la configuration courante n'est plus celle dont
+elle est partie, ou si `network.toml` porte un changement que la gateway n'a
+pas appliqué : elle ne peut pas annuler un retrait qu'elle n'a pas vu. Les
+secrets, les planchers relevés par un commit et les noms des interfaces
+montantes, que la gateway suit seule, ne comptent pas comme un changement.
+Avant de se construire, la requête attend au plus trois secondes que le
+fichier soit appliqué.
+
+`POST /api/peers/revoke` n'est jamais refusé pour cette raison. Il retire le
+pair du fichier tel qu'il est, sans rien y changer d'autre, puis publie ce
+fichier s'il est applicable à chaud, la configuration courante sans le pair
+sinon. Un fichier absent ou qui n'est pas du TOML est réécrit depuis la
+configuration courante.
+
+L'API publie dans l'ordre où elle écrit, et le veilleur lit et publie sous le
+même verrou : la lecture d'un fichier ancien ne suit pas un retrait plus
+récent. Il n'attend un détenteur qu'une période.
+
+Limites connues :
+
+- une configuration écrite que la gateway n'a pas pu appliquer fait refuser
+  les modifications suivantes par l'API, non les retraits : corriger le
+  fichier, ou le réécrire à l'identique (`touch`) si la cause a disparu ;
+- le corps de `POST /api/network` est la déclaration de l'exploitant : un
+  fichier préparé avant un retrait déclare encore le pair, et le réadmet ;
+- un nom d'interface montante modifié à la main et non encore relu est écrasé ;
+- une édition à la main ou un script (dont `scripts/network-bootstrap.sh` et
+  `scripts/key-negotiation-setup.sh`) ne prend pas le verrou.
 
 La persistance du plancher précède la signature, et c'est délibéré. Un plancher
 qui monte alors que le client ne verra jamais le commit reste **exact** : le

@@ -68,6 +68,10 @@ struct SpyHandler {
 
 #[async_trait]
 impl TrustUpdateHandler for SpyHandler {
+    async fn contradicts_pins(&self, _peer: &aether::WgPeer) -> bool {
+        false
+    }
+
     async fn trust_enrolment(
         &self,
         _peer_wg_public_key: &str,
