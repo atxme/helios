@@ -47,7 +47,7 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | non conforme | 21 |
 | **total** | **392** |
 
-La matrice cite 513 tests distincts, passés le 24 décembre 2026
+La matrice cite 514 tests distincts, passés le 24 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir
 (ECA-14) : c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -165,7 +165,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-NEG-012 | MEC-04 | [`aether-key-negotiation/src/framing.rs`](../../crates/aether-key-negotiation/src/framing.rs) | `crates/aether/src/key_negotiation/tests.rs::the_worst_case_frame_fits_the_bound` | partielle | partielle |
 | SRS-NEG-013 | MEC-09 | [`aether-key-negotiation/src/error.rs`](../../crates/aether-key-negotiation/src/error.rs) | `crates/aether-key-negotiation/src/tests/transport.rs::a_prepare_refusal_is_delivered_before_the_connection_closes` | partielle | partielle |
 | SRS-NEG-014 | MEC-08 | [`aether-key-negotiation/src/server.rs`](../../crates/aether-key-negotiation/src/server.rs) | sans objet | — | à jouer sur cible |
-| SRS-NEG-015 | MEC-08 | [`aether-key-negotiation/src/rate_limit.rs`](../../crates/aether-key-negotiation/src/rate_limit.rs) | `crates/aether-key-negotiation/src/tests/limits.rs::a_single_source_cannot_buy_unlimited_handshakes`<br>`crates/aether-key-negotiation/src/tests/limits.rs::an_ipv6_attacker_cannot_walk_out_of_its_own_budget` | non relue | à relire |
+| SRS-NEG-015 | MEC-08 | [`aether-key-negotiation/src/rate_limit.rs`](../../crates/aether-key-negotiation/src/rate_limit.rs) | `crates/aether-key-negotiation/src/tests/limits.rs::a_single_source_cannot_buy_unlimited_handshakes`<br>`crates/aether-key-negotiation/src/tests/limits.rs::an_ipv6_attacker_cannot_walk_out_of_its_own_budget`<br>`crates/aether-key-negotiation/src/tests/limits.rs::ten_peers_behind_one_address_can_each_make_three_attempts` | non relue | à relire |
 | SRS-NEG-016 | MEC-08 | [`aether-key-negotiation/src/server.rs`](../../crates/aether-key-negotiation/src/server.rs) | `crates/aether-key-negotiation/src/tests/limits.rs::the_absolute_lifetime_covers_every_phase_it_must_contain`<br>`crates/aether-key-negotiation/src/tests/limits.rs::a_phase_is_clamped_to_what_is_left_of_the_connection` | non relue | à relire |
 | SRS-NEG-017 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::a_provider_that_refuses_yields_no_bytes` | non relue | à relire |
 | SRS-NEG-018 | SEQ-03 | [`aether/src/pq.rs`](../../crates/aether/src/pq.rs) | `crates/aether/src/pq.rs::malformed_public_key_is_rejected`<br>`crates/aether/src/pq.rs::malformed_ciphertext_is_rejected` | non relue | à relire |

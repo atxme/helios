@@ -85,7 +85,7 @@ Ces valeurs bornent le système. Ce ne sont pas des mesures.
 | --- | --- | --- |
 | négociations simultanées | PAR-14 | plafond du port public |
 | négociations par poste | PAR-16 | quota par identité |
-| connexions depuis une même adresse | PAR-15 | quota par source ; des postes derrière un même NAT le partagent |
+| connexions depuis une même adresse | PAR-15 | quota par source ; des postes derrière un même NAT le partagent. Au pire, une adresse occupe 96 des 128 places (V5 §4.5) |
 | tunnels montés | aucune fixée | la négociation se ferme après le commit |
 | volume par clé | retrait à PAR-09, plafond PAR-56 | un renouvellement à PAR-12 de ce volume |
 | fréquence de renouvellement à 1 Gbit/s soutenu | environ une toutes les 11 minutes | calcul : 80 Gio à 1 Gbit/s |

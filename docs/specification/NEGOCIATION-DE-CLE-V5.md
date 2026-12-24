@@ -780,7 +780,7 @@ casserait `aether::sig` et donc toute la chaîne de livraison.
 | validité d'un `server_challenge` | 45 s depuis l'acceptation du flux |
 | challenges vivants par connexion | 1 |
 | demandes de challenge par connexion | 1 |
-| handshakes par adresse | 8 par fenêtre de 60 secondes, par IPv4 ou préfixe IPv6 `/64` |
+| handshakes par adresse | 32 par fenêtre de 60 secondes, par IPv4 ou préfixe IPv6 `/64` |
 | négociations par identité admise | 8 par fenêtre de 60 secondes |
 | **négociations** simultanées | 128 |
 | identifiants anti-rejeu conservés | 4096, défense en profondeur seulement |
@@ -803,6 +803,13 @@ casserait `aether::sig` et donc toute la chaîne de livraison.
 | période d'observation du plan de données | 10 secondes |
 | âge de handshake déclenchant la renégociation Orion | 150 secondes |
 | âge de handshake déclenchant la récupération gateway | 300 secondes |
+
+La limite par adresse est plus large que la limite par identité, car les postes
+d'un même site partagent souvent une adresse. À 32, dix postes qui reviennent
+ensemble après une coupure ont chacun leurs trois essais. Elle valait 8 avant le
+24 décembre 2026. Le prix porte sur les 128 places : une connexion peut en garder
+une pendant 90 secondes. Une seule adresse peut donc en occuper jusqu'à 96 au pire
+moment, contre 24 avant. La valeur 32 reste à confirmer par un essai de charge.
 
 Les deux derniers seuils sont les seuls signaux de vivacité du protocole, et ils
 se lisent tous deux sur le plan de données. Ils encadrent les 180 secondes au
@@ -2813,7 +2820,7 @@ façon pas être signée avant.
 La gateway applique les limites dans cet ordre :
 
 1. Retry QUIC pour valider l'adresse source ;
-2. limite de 8 handshakes par IPv4 ou préfixe IPv6 `/64` et par minute ;
+2. limite de 32 handshakes par IPv4 ou préfixe IPv6 `/64` et par minute ;
 3. limite globale de 128 négociations simultanées ;
 4. TLS 1.3 mutuel sans reprise ni 0-RTT, ALPN dédié ;
 5. résolution de l'empreinte TLS vers son unique pair admis, puis limite par
@@ -2950,9 +2957,13 @@ encore été acceptée par le processus — au premier essai, et après tout
 redémarrage qui efface cette mémoire —, il vise d'abord la paire suivante, puis
 l'autre sur `rejected`. Cet ordre d'essai n'élargit aucune confiance : chaque
 cible reste vérifiée contre la feuille TLS de la connexion, la paire autorisée
-et l'ancre en vigueur. Au pire, il coûte une requête refusée de plus, soit six
-négociations au plus par fenêtre de 60 secondes, sous la limite de huit du
-[§4.5](#45-délais-et-limites). Il exige ensuite `confirmation_timeout_secs` dans
+et l'ancre en vigueur. Au pire, il coûte une requête refusée de plus par essai.
+Une séquence compte trois essais au plus, séparés de 11 secondes, donc six requêtes
+au plus. Ce n'est pas un débit : les connexions perdantes de la course entre
+adresses comptent aussi dans les quotas, et une nouvelle séquence peut commencer
+dans la même minute. Orion ne promet donc aucun nombre de négociations par minute ;
+la gateway seule le limite ([§4.5](#45-délais-et-limites)). Un poste qui dépasse un
+quota est refusé, et peut réessayer à la fenêtre suivante. Orion exige ensuite `confirmation_timeout_secs` dans
 `[1, 45]` et `psk_lifetime_secs = 86400` en `ml_kem` ou `0` en `static_psk` ;
 une valeur hors borne est refusée, jamais corrigée.
 

@@ -91,7 +91,12 @@ pub const CHALLENGE_VALIDITY: std::time::Duration = std::time::Duration::from_se
 /// attacker using its own address, which can still make the gateway run TLS
 /// handshakes and ML-DSA verifications. This second bound makes that cost
 /// linear in the number of addresses an attacker actually holds.
-pub const MAX_HANDSHAKES_PER_SOURCE: u32 = 8;
+///
+/// Wider than [`MAX_NEGOTIATIONS_PER_IDENTITY`], because peers behind one NAT
+/// share it: after an outage, ten of them making Orion's three attempts each
+/// have to fit in one window. The price is on concurrency: one address can
+/// hold more of the [`MAX_ACTIVE_NEGOTIATIONS`] permits at once.
+pub const MAX_HANDSHAKES_PER_SOURCE: u32 = 32;
 
 /// Negotiations one admitted identity may open per [`SOURCE_RATE_WINDOW`].
 ///
@@ -113,8 +118,6 @@ pub const MAX_NEGOTIATIONS_PER_IDENTITY: u32 = 8;
 /// handshake.
 pub const MAX_CONNECTION_LIFETIME: std::time::Duration = std::time::Duration::from_secs(90);
 
-/// Window over which [`MAX_HANDSHAKES_PER_SOURCE`] is counted.
-///
-/// A legitimate client negotiates once per connection, so eight attempts a
-/// minute leaves ample room for retries on a lossy link.
+/// Window over which [`MAX_HANDSHAKES_PER_SOURCE`] and
+/// [`MAX_NEGOTIATIONS_PER_IDENTITY`] are counted.
 pub const SOURCE_RATE_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);

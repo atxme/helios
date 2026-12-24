@@ -963,6 +963,10 @@ gateway **avant** annonce, le plancher anti-downgrade monotone des deux côtés,
 le sérialiseur par pair, la validation d'adresse QUIC et les limites de source,
 les 1200 octets de datagramme et la découverte de MTU désactivée.
 
+La valeur de la limite par adresse a changé le 24 décembre 2026 : 32 handshakes par
+minute au lieu de 8, car les postes d'un même site partagent souvent une adresse
+([V5 §4.5](../specification/NEGOCIATION-DE-CLE-V5.md#45-délais-et-limites)).
+
 Le maintien du chemin Orion `classic` ne crée pas de troisième mode v5 : il est
 hors de l'ALPN, du port de négociation, de l'admission Helios et de son plancher
 anti-downgrade. Un PSK WireGuard provisionné directement dans ce profil reste

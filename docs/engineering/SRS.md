@@ -155,7 +155,7 @@ sources abrégées sont : `V5` = [négociation v5](../specification/NEGOCIATION-
 | SRS-NEG-012 | **Taille d'un message.** Un message de négociation plus long que PAR-18 doit être refusé. | Le refus a lieu sur la longueur annoncée, avant lecture du contenu. | V5 §5.1 | T |
 | SRS-NEG-013 | **Erreurs publiques.** Une erreur renvoyée sur le port public ne doit révéler que l'un des trois codes `protocol`, `rejected`, `internal`. | Aucune trame d'erreur ne contient de texte, de nom ou de motif. | V5 §5.3 | T |
 | SRS-NEG-014 | **Adresse source validée.** L'adresse source d'une connexion doit être validée avant toute allocation d'état ou calcul cryptographique pour elle. | Une source falsifiée ne reçoit qu'un paquet Retry de QUIC. | V5 §4.5 | I C |
-| SRS-NEG-015 | **Quota par source.** La gateway doit limiter les handshakes d'une même source à PAR-15. | Le neuvième en 60 s est refusé ; une autre source n'est pas touchée ; un préfixe IPv6 `/64` compte pour une source. | V5 §4.5 | T |
+| SRS-NEG-015 | **Quota par source.** La gateway doit limiter les handshakes d'une même source à PAR-15. | Le trente-troisième en 60 s est refusé ; une autre source n'est pas touchée ; un préfixe IPv6 `/64` compte pour une source. | V5 §4.5 | T |
 | SRS-NEG-016 | **Durée d'une connexion.** Une connexion de négociation doit prendre fin au plus tard PAR-13 après son ouverture. | Un échange de trames continu ne repousse pas cette échéance. | V5 §4.5 | T |
 | SRS-NEG-017 | **Panne d'aléa.** Un échec du générateur aléatoire doit faire échouer l'opération. | Aucun octet n'est rendu à l'appelant. | V5 §4.3 | T |
 | SRS-NEG-018 | **Contrôles FIPS 203.** Une clé ou un chiffré ML-KEM qui échoue aux contrôles d'entrée de FIPS 203 doit être refusé. | Vrai de la clé reçue par la gateway et du chiffré reçu par Orion. | V5 §9.2 | T |
@@ -536,7 +536,7 @@ nomme la constante qui fait foi.
 | PAR-12 | seuil de renouvellement du PSK | 80 % | `PSK_RENEWAL_THRESHOLD_PERCENT` |
 | PAR-13 | durée absolue d'une connexion | 90 s | `MAX_CONNECTION_LIFETIME` |
 | PAR-14 | négociations simultanées | 128 | `MAX_ACTIVE_NEGOTIATIONS` |
-| PAR-15 | handshakes par IPv4 ou préfixe IPv6 `/64` | 8 par 60 s | `MAX_HANDSHAKES_PER_SOURCE` |
+| PAR-15 | handshakes par IPv4 ou préfixe IPv6 `/64` | 32 par 60 s | `MAX_HANDSHAKES_PER_SOURCE` |
 | PAR-16 | négociations par identité | 8 par 60 s | `MAX_NEGOTIATIONS_PER_IDENTITY` |
 | PAR-17 | écart d'horloge toléré | 30 s | `MAX_REQUEST_CLOCK_SKEW_SECS` |
 | PAR-18 | taille d'un message de négociation | 64 Kio | `MAX_KEY_NEGOTIATION_MESSAGE_BYTES` |

@@ -42,6 +42,27 @@ fn a_single_source_cannot_buy_unlimited_handshakes() {
     );
 }
 
+/// Peers behind one NAT share a single source budget. After an outage they all
+/// come back within the same window, each with Orion's three attempts.
+#[test]
+fn ten_peers_behind_one_address_can_each_make_three_attempts() {
+    let mut limiter = RateLimiter::new(MAX_HANDSHAKES_PER_SOURCE);
+    let office: std::net::IpAddr = "203.0.113.20".parse().unwrap();
+    let start = Instant::now();
+
+    for attempt in 0..3u64 {
+        for peer in 0..10 {
+            assert!(
+                limiter.admit(
+                    rate_bucket(office),
+                    start + Duration::from_secs(11 * attempt)
+                ),
+                "attempt {attempt} of peer {peer} must be admitted"
+            );
+        }
+    }
+}
+
 /// Counting IPv6 per exact address is the same as not counting it.
 ///
 /// A subscriber is routinely handed a `/64`, which is 2^64 addresses: an
