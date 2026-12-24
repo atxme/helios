@@ -2260,6 +2260,35 @@ async fn a_current_peer_is_not_told_so_when_the_authority_does_not_answer() {
     assert_eq!(authority.asked(), 1, "the failure is not retried at once");
 }
 
+/// A transaction this gateway refuses to queue is a failure of the authority,
+/// not an answer: nothing says the peer is owed nothing.
+#[tokio::test]
+async fn a_current_peer_is_not_told_so_when_the_transaction_is_refused() {
+    let mut other = distribution(0, 1);
+    other.manifest.client_wg_public_key = key(3);
+    let fingerprint = other.manifest.fingerprint();
+    for chunk in &mut other.chunks {
+        chunk.manifest_fingerprint = fingerprint;
+    }
+    let (service, authority, _directory) = revoking_gateway(
+        1,
+        Ok(::astra_channel::PreparedTrustUpdate {
+            transaction: Some(::astra_channel::PreparedTrustUpdateTransaction {
+                manifest: other.manifest,
+                chunks: other.chunks,
+            }),
+        }),
+    );
+
+    for session in [1, 2] {
+        assert!(matches!(
+            poll_current(&service, session).await,
+            Err(TrustUpdateRefusal::Unavailable)
+        ));
+    }
+    assert_eq!(authority.asked(), 1);
+}
+
 #[tokio::test]
 async fn a_gateway_that_revoked_nothing_asks_no_one_for_a_current_peer() {
     let (service, authority, _directory) = revoking_gateway(0, one_transaction());
