@@ -425,6 +425,10 @@ pub struct DiskRemoval {
     pub unlocked: Option<String>,
 }
 
+/// Which `preshared_key` of the file a write keeps, told by public key and
+/// value.
+pub type KeepFilePsk<'a> = dyn Fn(&str, &SecretString) -> bool + 'a;
+
 impl NetworkConfigLock {
     /// [`NetworkConfig::save`] under this lock.
     pub fn save(&self, config: &NetworkConfig) -> Result<()> {
@@ -459,7 +463,7 @@ impl NetworkConfigLock {
     pub fn save_redacting_psks(
         &self,
         config: &NetworkConfig,
-        keep: &dyn Fn(&str, &SecretString) -> bool,
+        keep: &KeepFilePsk<'_>,
     ) -> Result<()> {
         self.write(config, true, Some(keep))
     }
@@ -473,7 +477,7 @@ impl NetworkConfigLock {
         &self,
         config: &NetworkConfig,
         include_development_identity: bool,
-        keep_file_psks: Option<&dyn Fn(&str, &SecretString) -> bool>,
+        keep_file_psks: Option<&KeepFilePsk<'_>>,
     ) -> Result<()> {
         config.validate()?;
         let path = &self.path;
