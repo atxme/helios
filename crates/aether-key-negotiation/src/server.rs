@@ -20,10 +20,10 @@ use crate::{
     error::{PublicError, TransportError},
     framing::{read_frame, write_frame, ClientMessage, ServerMessage},
     identity::peer_certificate_sha256,
-    rate_limit::{rate_bucket, RateLimiter},
+    rate_limit::{rate_bucket, RateLimiter, SourceSlots},
     transaction::{Deadline, RollbackGuard},
-    CHALLENGE_VALIDITY, MAX_ACTIVE_NEGOTIATIONS, MAX_CONNECTION_LIFETIME,
-    MAX_HANDSHAKES_PER_SOURCE, MAX_NEGOTIATIONS_PER_IDENTITY,
+    CHALLENGE_VALIDITY, MAX_ACTIVE_NEGOTIATIONS, MAX_ACTIVE_NEGOTIATIONS_PER_SOURCE,
+    MAX_CONNECTION_LIFETIME, MAX_HANDSHAKES_PER_SOURCE, MAX_NEGOTIATIONS_PER_IDENTITY,
 };
 
 #[cfg(test)]
@@ -225,7 +225,7 @@ pub trait NegotiationHandler: Send + Sync + 'static {
 /// knows whether the peer is legitimate. That asymmetry is the DoS: a few
 /// spoofed packets buy an attacker a lot of gateway CPU.
 ///
-/// Two bounds, in the order that matters:
+/// Three bounds, in the order that matters:
 ///
 /// 1. **Address validation (QUIC Retry).** An `Incoming` whose address is not
 ///    yet validated is answered with a Retry packet, which costs a token and
@@ -234,10 +234,24 @@ pub trait NegotiationHandler: Send + Sync + 'static {
 /// 2. **Per-source rate limit.** Validation proves the address is real, not
 ///    that it is friendly. Beyond [`MAX_HANDSHAKES_PER_SOURCE`] per window,
 ///    further handshakes from that address are refused.
+/// 3. **Per-source concurrency limit.** The rate does not bound how long a
+///    connection is kept. An address already holding
+///    [`MAX_ACTIVE_NEGOTIATIONS_PER_SOURCE`] of them is refused another.
 ///
 /// [`MAX_ACTIVE_NEGOTIATIONS`] then bounds concurrency for what gets through.
 pub async fn serve(endpoint: Endpoint, handler: Arc<dyn NegotiationHandler>) {
+    serve_with_source_limit(endpoint, handler, MAX_ACTIVE_NEGOTIATIONS_PER_SOURCE).await;
+}
+
+/// [`serve`], with the per-source concurrency limit as a parameter: at its real
+/// value a test could only reach it by waiting out a rate window.
+pub(crate) async fn serve_with_source_limit(
+    endpoint: Endpoint,
+    handler: Arc<dyn NegotiationHandler>,
+    active_per_source: usize,
+) {
     let capacity = Arc::new(tokio::sync::Semaphore::new(MAX_ACTIVE_NEGOTIATIONS));
+    let source_slots = SourceSlots::new(active_per_source);
     let limiter = Arc::new(std::sync::Mutex::new(RateLimiter::new(
         MAX_HANDSHAKES_PER_SOURCE,
     )));
@@ -266,11 +280,10 @@ pub async fn serve(endpoint: Endpoint, handler: Arc<dyn NegotiationHandler>) {
         }
 
         let source = canonical_remote(incoming.remote_address()).ip();
+        let bucket = source_bucket(incoming.remote_address());
         let admitted = limiter
             .lock()
-            .map(|mut limiter| {
-                limiter.admit(source_bucket(incoming.remote_address()), Instant::now())
-            })
+            .map(|mut limiter| limiter.admit(bucket, Instant::now()))
             // A poisoned lock must not open the port wide: refuse instead.
             .unwrap_or(false);
         if !admitted {
@@ -278,6 +291,12 @@ pub async fn serve(endpoint: Endpoint, handler: Arc<dyn NegotiationHandler>) {
             incoming.refuse();
             continue;
         }
+
+        let Some(source_slot) = source_slots.try_acquire(bucket) else {
+            tracing::warn!(%source, "too many key-negotiation connections held by this address");
+            incoming.refuse();
+            continue;
+        };
 
         let permit = match Arc::clone(&capacity).try_acquire_owned() {
             Ok(permit) => permit,
@@ -289,6 +308,8 @@ pub async fn serve(endpoint: Endpoint, handler: Arc<dyn NegotiationHandler>) {
         let handler = Arc::clone(&handler);
         let per_identity = Arc::clone(&per_identity);
         tokio::spawn(async move {
+            // Held until the connection is over, however it ends.
+            let _source_slot = source_slot;
             let remote = canonical_remote(incoming.remote_address());
             // The absolute ceiling. `handle_connection` bounds each phase it
             // waits on, but the sum of well-behaved phases is not itself

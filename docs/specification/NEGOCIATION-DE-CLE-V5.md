@@ -780,9 +780,10 @@ casserait `aether::sig` et donc toute la chaîne de livraison.
 | validité d'un `server_challenge` | 45 s depuis l'acceptation du flux |
 | challenges vivants par connexion | 1 |
 | demandes de challenge par connexion | 1 |
-| handshakes par adresse | 8 par fenêtre de 60 secondes, par IPv4 ou préfixe IPv6 `/64` |
+| handshakes par adresse | 32 par fenêtre de 60 secondes, par IPv4 ou préfixe IPv6 `/64` |
 | négociations par identité admise | 8 par fenêtre de 60 secondes |
 | **négociations** simultanées | 128 |
+| négociations simultanées par adresse | 32, par IPv4 ou préfixe IPv6 `/64` |
 | identifiants anti-rejeu conservés | 4096, défense en profondeur seulement |
 | délai d'ouverture QUIC | 10 secondes |
 | délai de réponse au `challenge_request` | 5 secondes |
@@ -803,6 +804,20 @@ casserait `aether::sig` et donc toute la chaîne de livraison.
 | période d'observation du plan de données | 10 secondes |
 | âge de handshake déclenchant la renégociation Orion | 150 secondes |
 | âge de handshake déclenchant la récupération gateway | 300 secondes |
+
+La limite par adresse est plus large que la limite par identité, car les postes
+d'un même site partagent souvent une adresse. À 32, dix postes qui reviennent
+ensemble après une coupure ont chacun leurs trois essais. Elle valait 8 avant le
+24 décembre 2026. La valeur 32 reste à confirmer par un essai de charge.
+
+Cette limite ne dit pas combien de connexions une adresse garde ouvertes. Une
+connexion peut durer 90 secondes, plus que la fenêtre de 60 : une seule adresse
+pourrait en accumuler jusqu'à 96. Une seconde limite borne donc les connexions
+**tenues en même temps** par une adresse à 32, soit un quart des 128 places. La
+place est rendue dès que la connexion se termine, quelle qu'en soit la cause. Il
+faut au moins quatre adresses pour occuper toutes les places ; un attaquant qui en
+détient davantage peut toujours saturer le port. Les tunnels déjà montés n'en
+dépendent pas, jusqu'à leur renouvellement.
 
 Les deux derniers seuils sont les seuls signaux de vivacité du protocole, et ils
 se lisent tous deux sur le plan de données. Ils encadrent les 180 secondes au
@@ -2839,13 +2854,14 @@ façon pas être signée avant.
 La gateway applique les limites dans cet ordre :
 
 1. Retry QUIC pour valider l'adresse source ;
-2. limite de 8 handshakes par IPv4 ou préfixe IPv6 `/64` et par minute ;
-3. limite globale de 128 négociations simultanées ;
-4. TLS 1.3 mutuel sans reprise ni 0-RTT, ALPN dédié ;
-5. résolution de l'empreinte TLS vers son unique pair admis, puis limite par
+2. limite de 32 handshakes par IPv4 ou préfixe IPv6 `/64` et par minute ;
+3. limite de 32 négociations simultanées par IPv4 ou préfixe IPv6 `/64` ;
+4. limite globale de 128 négociations simultanées ;
+5. TLS 1.3 mutuel sans reprise ni 0-RTT, ALPN dédié ;
+6. résolution de l'empreinte TLS vers son unique pair admis, puis limite par
    identité ;
-6. un seul flux bidirectionnel, aucun flux unidirectionnel, fenêtres bornées ;
-7. durée absolue de 90 secondes.
+7. un seul flux bidirectionnel, aucun flux unidirectionnel, fenêtres bornées ;
+8. durée absolue de 90 secondes.
 
 Une adresse source falsifiée n'atteint donc jamais TLS.
 
@@ -2976,9 +2992,13 @@ encore été acceptée par le processus — au premier essai, et après tout
 redémarrage qui efface cette mémoire —, il vise d'abord la paire suivante, puis
 l'autre sur `rejected`. Cet ordre d'essai n'élargit aucune confiance : chaque
 cible reste vérifiée contre la feuille TLS de la connexion, la paire autorisée
-et l'ancre en vigueur. Au pire, il coûte une requête refusée de plus, soit six
-négociations au plus par fenêtre de 60 secondes, sous la limite de huit du
-[§4.5](#45-délais-et-limites). Il exige ensuite `confirmation_timeout_secs` dans
+et l'ancre en vigueur. Au pire, il coûte une requête refusée de plus par essai.
+Une séquence compte trois essais au plus, séparés de 11 secondes, donc six requêtes
+au plus. Ce n'est pas un débit : les connexions perdantes de la course entre
+adresses comptent aussi dans les quotas, et une nouvelle séquence peut commencer
+dans la même minute. Orion ne promet donc aucun nombre de négociations par minute ;
+la gateway seule le limite ([§4.5](#45-délais-et-limites)). Un poste qui dépasse un
+quota est refusé, et peut réessayer à la fenêtre suivante. Orion exige ensuite `confirmation_timeout_secs` dans
 `[1, 45]` et `psk_lifetime_secs = 86400` en `ml_kem` ou `0` en `static_psk` ;
 une valeur hors borne est refusée, jamais corrigée.
 
@@ -3353,7 +3373,7 @@ Trois règles complètent le tableau :
 | **immobilisation par délai signé** | **`confirmation_timeout_secs` strictement refusé hors borne** |
 | source UDP falsifiée | Retry QUIC avant TLS |
 | abus CPU par source réelle | limites par IPv4/préfixe IPv6, identité et plafond global |
-| rétention des permis QUIC | une phase par connexion et échéance absolue non renouvelable |
+| rétention des permis QUIC | une phase par connexion, échéance absolue non renouvelable et 32 places au plus par adresse |
 | concurrence par pair | génération et sérialiseur commun à toutes les mutations |
 | PSK annoncé avant pose | installation gateway avant réponse |
 | confirmation sans clé WireGuard | progression du handshake vérifiée sur le backend gateway |
@@ -3545,6 +3565,8 @@ déclarer la v5 implémentée.
 - rétention des permis : 128 connexions lentes sont toutes libérées à leur
   échéance absolue ; un flux de paquets ne la repousse pas ; 0-RTT et reprise
   TLS sont refusés ;
+- places par adresse : une adresse qui tient sa part est refusée, une autre ne
+  l'est pas, et la fin d'une connexion rend sa place ;
 - limite réseau : plusieurs adresses d'un même préfixe IPv6 `/64` partagent le
   même budget ; après mTLS, plusieurs adresses d'un même pair partagent aussi
   son budget ;
