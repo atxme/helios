@@ -143,6 +143,8 @@ pub(super) struct NegotiationProgress {
     confirmed: std::sync::Mutex<Option<ConfirmedAttempt>>,
     /// The PSK this run's candidate is put over, if a receipt holds one.
     replaced: std::sync::Mutex<Option<SharedPskFate>>,
+    /// The PSK of a receipt given up by this connection: emptied by a pose.
+    orphaned: Option<OrphanSlot>,
 }
 
 /// The attempt whose confirmation left: what a receipt for it would carry.
@@ -158,6 +160,13 @@ impl NegotiationProgress {
     pub(super) fn renewal() -> Self {
         Self {
             renewal: true,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn over(orphaned: OrphanSlot) -> Self {
+        Self {
+            orphaned: Some(orphaned),
             ..Self::default()
         }
     }
@@ -638,6 +647,9 @@ pub(super) async fn pose_and_await_proof(
 ) -> anyhow::Result<Pose> {
     // Raised before the call: a failing `up` may have applied it in part.
     progress.candidate_going_up();
+    if let Some(orphaned) = &progress.orphaned {
+        orphaned.lock().await.take();
+    }
     {
         let replaced = progress.replaced_fate();
         let mut replaced = match &replaced {

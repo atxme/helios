@@ -355,6 +355,77 @@ fn report_expiry(
     sink(ClientEvent::log("warn", message));
 }
 
+/// The peer of a receipt a connection gave up: the driver still carries its
+/// PSK, which no receipt ages any more, until that connection poses its own
+/// (§12.2).
+pub(super) struct OrphanedPsk {
+    data_plane: ClientProfile,
+    /// The connection failed without posing anything: withdraw it.
+    due: bool,
+    /// A refused withdrawal has been said once.
+    reported: bool,
+}
+
+pub(super) type OrphanSlot = Arc<Mutex<Option<OrphanedPsk>>>;
+
+/// Takes a due orphaned PSK off the data plane, keeping it for the next tick
+/// if the backend refuses. The lock is held across the write, so a connection
+/// starting meanwhile poses after it, never under it.
+async fn withdraw_orphaned_psk(
+    backend: &Arc<dyn VpnBackend>,
+    orphaned: &OrphanSlot,
+    sink: &EventSink,
+) {
+    let mut slot = orphaned.lock().await;
+    let Some(orphan) = slot.as_mut().filter(|orphan| orphan.due) else {
+        return;
+    };
+    if !backend.adapter_is_up() {
+        *slot = None;
+        return;
+    }
+    match pose_unshared_key(backend, &orphan.data_plane, sink).await {
+        Ok(()) => {
+            *slot = None;
+            sink(ClientEvent::log(
+                "warn",
+                "La connexion a échoué sans rien poser : le PSK de la connexion précédente est \
+                 retiré du pilote (le pair reçoit une clé aléatoire que la gateway n'a pas), \
+                 l'adaptateur et ses routes restent montés."
+                    .to_string(),
+            ));
+        }
+        Err(error) => {
+            tracing::warn!(
+                error = format!("{error:#}"),
+                "removal of the previous PSK not confirmed, retried at the next tick"
+            );
+            if !std::mem::replace(&mut orphan.reported, true) {
+                sink(ClientEvent::log(
+                    "warn",
+                    format!(
+                        "Le retrait du PSK de la connexion précédente est non confirmé \
+                         ({error:#}). Nouvel essai à chaque sondage."
+                    ),
+                ));
+            }
+        }
+    }
+}
+
+/// A connection ended without posing anything — a pose empties the slot —: the
+/// orphaned PSK is now due for withdrawal.
+async fn give_up_orphaned_psk(
+    backend: &Arc<dyn VpnBackend>,
+    orphaned: &OrphanSlot,
+    sink: &EventSink,
+) {
+    if let Some(orphan) = orphaned.lock().await.as_mut() {
+        orphan.due = true;
+    }
+    withdraw_orphaned_psk(backend, orphaned, sink).await;
+}
+
 /// How long a reading of the identity that would be presented stays good.
 ///
 /// The read opens the protected store: the renewal poll ticks every few
@@ -402,6 +473,8 @@ pub struct VpnController {
     /// (§12.2). Apart from `installed`: they no longer describe this tunnel's
     /// next PSK, and nothing renews them.
     pub(super) to_release: Arc<Mutex<Vec<InstalledNegotiation>>>,
+    /// The PSK of a receipt given up, while the driver may still carry it.
+    pub(super) orphaned: OrphanSlot,
     /// Has the liveness link of the current tunnel died on its own?
     ///
     /// The handshake age cannot express this. When the link closes, the
@@ -560,6 +633,7 @@ impl VpnController {
             task: Mutex::new(None),
             installed: Arc::new(Mutex::new(None)),
             to_release: Arc::new(Mutex::new(Vec::new())),
+            orphaned: OrphanSlot::default(),
             link_lost: Arc::new(AtomicBool::new(false)),
             mounted_profile: Arc::new(Mutex::new(None)),
             stale_renegotiations: Arc::new(AtomicU32::new(0)),
@@ -675,9 +749,20 @@ impl VpnController {
         // by the connection task (§12.2), whether it belongs to another profile
         // or to this one reconnected as classic: the receipt carries its own
         // copy of the profile (URL, identity), which the release needs.
+        // Whatever an earlier failure left to withdraw waits for this
+        // connection's own outcome.
+        if let Some(orphan) = self.orphaned.lock().await.as_mut() {
+            orphan.due = false;
+        }
         if !keep_previous_receipt && installed.is_some() {
-            // Queue first, take second: see `disconnect`.
+            // Lock and queue first, take second: see `disconnect`.
+            let mut orphaned = self.orphaned.lock().await;
             let mut pending = self.to_release.lock().await;
+            *orphaned = installed.as_ref().map(|receipt| OrphanedPsk {
+                data_plane: receipt.data_plane.duplicate(),
+                due: false,
+                reported: false,
+            });
             pending.extend(installed.take());
         }
         drop(installed);
@@ -708,6 +793,7 @@ impl VpnController {
         let installed = Arc::clone(&self.installed);
         let to_release = Arc::clone(&self.to_release);
         let link_lost = Arc::clone(&self.link_lost);
+        let orphaned = Arc::clone(&self.orphaned);
         let handle = tokio::spawn(async move {
             let _negotiation = negotiation;
             // Before anything else: the previous profile's release goes out
@@ -719,13 +805,15 @@ impl VpnController {
             // sent it down the classic path, mounting a tunnel with no
             // pre-WireGuard authentication and reporting nothing wrong.
             if profile.negotiates() {
-                if let Err(error) = connect_with_key_negotiation(
+                let progress = NegotiationProgress::over(Arc::clone(&orphaned));
+                if let Err(error) = negotiate_and_mount(
                     &backend,
                     &profile,
                     &sink,
                     identities.as_deref(),
                     &installed,
                     &link_lost,
+                    &progress,
                 )
                 .await
                 {
@@ -733,6 +821,9 @@ impl VpnController {
                     sink(ClientEvent::Error {
                         message: format!("key negotiation failed: {error}"),
                     });
+                    // Only now, and only if nothing was posed: until then the
+                    // previous tunnel may be what carries the negotiation.
+                    give_up_orphaned_psk(&backend, &orphaned, &sink).await;
                 }
                 return;
             }
@@ -747,9 +838,13 @@ impl VpnController {
                         message: format!("échec de connexion: {e}"),
                     });
                     // Deliberately no `backend.down(...)` here either.
+                    give_up_orphaned_psk(&backend, &orphaned, &sink).await;
                     return;
                 }
             };
+            // From this pose on, the previous peer is never registered again,
+            // even if the pose fails: it may have gone through in part.
+            orphaned.lock().await.take();
             if let Err(e) = backend.up(&mounted, &sink).await {
                 sink(ClientEvent::state(TunnelState::Failed));
                 sink(ClientEvent::Error {
@@ -806,6 +901,7 @@ impl VpnController {
             return Err(error);
         }
         self.mounted_profile.lock().await.take();
+        self.orphaned.lock().await.take();
         self.stale_renegotiations.store(0, Ordering::SeqCst);
         // Guarantees a return to Down even if the backend emitted nothing.
         if self.state() != TunnelState::Down {
@@ -1025,6 +1121,12 @@ impl VpnController {
     /// that is up. Never unmounts the adapter: a narrow tunnel renews on the public port
     /// instead of in the tunnel (see [`Self::renegotiate_on_narrow_link`]).
     pub async fn poll_renewal(&self, user_sink: EventSink) {
+        withdraw_orphaned_psk(
+            &self.backend,
+            &self.orphaned,
+            &self.wrap_sink(Arc::clone(&user_sink)),
+        )
+        .await;
         let up = self.state() == TunnelState::Up;
         // Read before taking the receipt lock: the counters come from the
         // data plane, and the lock is not held across that call. The receipt
