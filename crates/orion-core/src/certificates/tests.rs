@@ -1501,7 +1501,7 @@ fn a_revocation_differing_from_the_applied_one_is_still_refused() {
 
 #[cfg(feature = "certificate-signing")]
 #[test]
-fn a_revocation_below_the_counter_is_still_a_rollback() {
+fn an_unrecorded_revocation_below_the_counter_is_still_a_rollback() {
     use aether::certificates::encoding::generate_ml_dsa_87_keypair;
 
     let directory = tempfile::tempdir().expect("temp dir");
@@ -1514,13 +1514,14 @@ fn a_revocation_below_the_counter_is_still_a_rollback() {
     );
     let first = revocation_object(&signed_gateway_revocation(&anchor_private, 1));
     let second = revocation_object(&signed_gateway_revocation(&anchor_private, 2));
-    store
-        .apply(std::slice::from_ref(&first), 1_000)
-        .expect("epoch 1");
+    store.apply(&[first], 1_000).expect("epoch 1");
     store.apply(&[second], 1_000).expect("epoch 2");
+    let mut unknown = signed_gateway_revocation(&anchor_private, 1);
+    unknown.effective_at = 9_500;
+    let unknown = unknown.sign(&anchor_private).expect("sign");
 
     assert!(matches!(
-        store.apply(&[first], 1_100),
+        store.apply(&[revocation_object(&unknown)], 1_100),
         Err(TrustError::Certificate(
             CertificateError::GenerationRollback { .. }
         ))
@@ -1554,4 +1555,126 @@ fn a_replay_that_finds_the_revocation_due_applies_and_persists_it() {
         .expect("load")
         .expect("written");
     assert!(reloaded.state().certificates.revoked);
+}
+
+/// A gateway revocation of one TLS leaf, in force at once.
+#[cfg(feature = "certificate-signing")]
+fn gateway_revocation_in_force(
+    anchor_private: &[u8],
+    epoch: u64,
+    leaf: &[u8],
+) -> aether::certificates::revocation::EmergencyCertificateRevocation {
+    let mut revocation = signed_gateway_revocation(anchor_private, epoch);
+    revocation.effective_at = 900;
+    revocation.revoked_tls_fingerprint = Some(Fingerprint::of(leaf));
+    revocation.sign(anchor_private).expect("sign")
+}
+
+/// Astra offers every revocation whose leaf has not expired, the superseded
+/// one included. The older of two must not reject the batch.
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn an_older_applied_revocation_offered_again_has_no_effect() {
+    use aether::certificates::encoding::generate_ml_dsa_87_keypair;
+
+    let directory = tempfile::tempdir().expect("temp dir");
+    let (anchor_private, anchor_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (_, service_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let mut store = store(
+        directory.path().join("trust.json"),
+        anchor_public,
+        service_public,
+    );
+    let first = revocation_object(&gateway_revocation_in_force(&anchor_private, 1, b"leaf 1"));
+    let second = revocation_object(&gateway_revocation_in_force(&anchor_private, 2, b"leaf 2"));
+    store
+        .apply(std::slice::from_ref(&first), 1_000)
+        .expect("epoch 1");
+    store
+        .apply(std::slice::from_ref(&second), 1_000)
+        .expect("epoch 2");
+    assert!(store.state().ledger.scheduled_revocations.is_empty());
+
+    assert_replay_without_effect(&mut store, &[first.clone(), second.clone()], 1_100);
+
+    // And the rest of the batch still lands.
+    let client = revocation_object(&signed_revocation(&anchor_private, 9_000));
+    assert_eq!(
+        store.apply(&[first, second, client], 1_200).expect("batch"),
+        1
+    );
+    assert_eq!(store.state().certificates.revocation_epoch, 1);
+}
+
+/// The anchor that signed an applied revocation is gone after a CA-PQ
+/// rotation, and Astra may still offer the object.
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn an_applied_revocation_of_the_outgoing_anchor_has_no_effect() {
+    use aether::certificates::encoding::generate_ml_dsa_87_keypair;
+
+    let directory = tempfile::tempdir().expect("temp dir");
+    let (anchor_private, anchor_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (_, next_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (_, service_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let mut store = store(
+        directory.path().join("trust.json"),
+        anchor_public,
+        service_public,
+    );
+    let held = revocation_object(&gateway_revocation_in_force(&anchor_private, 1, b"leaf 1"));
+    store
+        .apply(std::slice::from_ref(&held), 1_000)
+        .expect("first delivery");
+    store.state.gateway.current_ca_public_key = next_public;
+    store.state.gateway.ca_epoch = 2;
+
+    assert_replay_without_effect(&mut store, std::slice::from_ref(&held), 1_100);
+
+    // An object of the outgoing anchor this store never recorded is refused,
+    // under the same counter as above it.
+    let before = store.state().clone();
+    for unknown in [
+        gateway_revocation_in_force(&anchor_private, 1, b"never seen"),
+        gateway_revocation_in_force(&anchor_private, 2, b"never seen"),
+    ] {
+        assert!(matches!(
+            store.apply(&[held.clone(), revocation_object(&unknown)], 1_100),
+            Err(TrustError::Certificate(
+                CertificateError::UnauthorizedIssuer
+            ))
+        ));
+        assert_eq!(store.state(), &before);
+    }
+}
+
+/// Known limitation: the ledger keeps one decision per leaf. A later
+/// revocation naming every leaf of an earlier one replaces its record, so the
+/// earlier object is no longer recognised.
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn a_revocation_superseded_on_the_same_leaf_is_no_longer_recognised() {
+    use aether::certificates::encoding::generate_ml_dsa_87_keypair;
+
+    let directory = tempfile::tempdir().expect("temp dir");
+    let (anchor_private, anchor_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (_, service_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let mut store = store(
+        directory.path().join("trust.json"),
+        anchor_public,
+        service_public,
+    );
+    let first = revocation_object(&gateway_revocation_in_force(&anchor_private, 1, b"leaf"));
+    let second = revocation_object(&gateway_revocation_in_force(&anchor_private, 2, b"leaf"));
+    store
+        .apply(std::slice::from_ref(&first), 1_000)
+        .expect("epoch 1");
+    store.apply(&[second], 1_000).expect("epoch 2");
+
+    assert!(matches!(
+        store.apply(&[first], 1_100),
+        Err(TrustError::Certificate(
+            CertificateError::GenerationRollback { .. }
+        ))
+    ));
 }
