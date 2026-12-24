@@ -56,6 +56,7 @@ sources abrégées sont : `V5` = [négociation v5](../specification/NEGOCIATION-
 | SRS-TUN-012 | Une configuration dont la politique ne se compile pas dans tous les états doit empêcher le démarrage, en nommant la valeur fautive, avant tout descellement et tout réseau. | ARC « Gateway startup » | T |
 | SRS-TUN-013 | Le préfixe IPv6 du tunnel ne doit pas pouvoir changer sans redémarrage de la gateway. | IP6 §5.4 | T |
 | SRS-TUN-014 | La gateway doit déduire la MTU du tunnel de celle du transport, et utiliser cette même valeur pour l'interface et pour la borne MSS. | ARC « Backends and validation » | T C |
+| SRS-TUN-015 | Un saut avant de l'horloge murale ne doit pas périmer un handshake que la gateway a vu changer ; une veille du système doit compter dans son âge. | V5 §12.4 | T |
 
 ### 4.2 FW — Pare-feu
 
@@ -111,7 +112,7 @@ sources abrégées sont : `V5` = [négociation v5](../specification/NEGOCIATION-
 | SRS-NEG-001 | En mode `ml_kem`, le premier handshake WireGuard d'une connexion doit utiliser un PSK frais issu d'un échange ML-KEM-1024. | ADR-005, V5 §1 | T C |
 | SRS-NEG-002 | L'échange doit se faire sur TLS 1.3 avec authentification mutuelle, sans reprise de session ni données anticipées. | V5 §4.1 | T |
 | SRS-NEG-003 | La requête, la réponse, la confirmation, le commit et la libération doivent chacun porter une signature ML-DSA-87 sous un contexte propre à leur type. | V5 §8 | T |
-| SRS-NEG-004 | Une requête doit porter le défi émis par la gateway pour cette connexion ; ce défi doit être à usage unique et expirer après PAR-11. | V5 §6 | T |
+| SRS-NEG-004 | Une requête doit porter le défi émis par la gateway pour cette connexion ; ce défi doit être à usage unique et expirer PAR-11 après l'acceptation du flux. | V5 §6 | T |
 | SRS-NEG-005 | Une requête qui ne nomme pas exactement la gateway jointe (clé WireGuard, nom de serveur, empreinte de certificat) doit être refusée avant toute pose. | V5 §7.1 | T |
 | SRS-NEG-006 | Le pair d'une connexion doit être déterminé par son certificat TLS, et la clé WireGuard annoncée doit seulement lui être comparée. | V5 §3.3 | T |
 | SRS-NEG-007 | Le protocole ne doit accepter que les modes `static_psk` et `ml_kem` ; toute autre valeur doit être refusée au décodage. | V5 §9, §19 | T |
@@ -132,6 +133,8 @@ sources abrégées sont : `V5` = [négociation v5](../specification/NEGOCIATION-
 | SRS-NEG-022 | Orion doit refuser, sans la corriger, une réponse dont le délai de confirmation sort de PAR-31 ou dont la durée de vie n'est pas PAR-08 en `ml_kem` et 0 en `static_psk`. | V5 §13 étape 7 | T |
 | SRS-NEG-023 | Orion ne doit accepter une réponse que si le certificat PQ est celui visé par sa requête et forme, avec le certificat TLS de la connexion, une paire autorisée par le profil. | V5 §13 étape 7 | T |
 | SRS-NEG-024 | Orion doit abandonner avant de signer sa requête si l'identité annoncée par la gateway diffère de celle du profil. | V5 §13 étape 3 | T |
+| SRS-NEG-025 | Après l'authentification, tout refus antérieur à la pose doit répondre `rejected` sans nommer la cause, sauf l'épuisement des générations, qui répond `internal`. | V5 §5.3 | T |
+| SRS-NEG-026 | Aucun effet durable ne doit précéder la réussite du dernier contrôle d'une requête : ni écriture sur disque, ni élévation de plancher, ni pose. | V5 §13 étape 4 | T |
 
 ### 4.5 PSK — Cycle de vie du slot PSK
 
@@ -168,7 +171,7 @@ désigne la signature par laquelle la gateway rend ce candidat définitif.
 | SRS-PSK-026 | La gateway doit relever sa référence de handshake après la pose acquittée et avant de répondre ; si ce relevé échoue, elle doit défaire la pose. | V5 §11.2 | T |
 | SRS-PSK-027 | Orion ne doit accepter aucun handshake comme preuve tant que sa référence est inconnue. | V5 §11.2 | T |
 | SRS-PSK-028 | Une échéance ou une récupération ne doit jamais viser un PSK en préparation. | V5 §11.1 | T |
-| SRS-PSK-029 | Un PSK restauré dont l'échéance ou la récupération est déjà due doit être retiré dès la fin de la restauration. | V5 §11.1 | T |
+| SRS-PSK-029 | Un PSK restauré dont l'échéance ou la récupération est déjà due doit être retiré dès la fin de la restauration, même si la connexion est détruite ; sans lecture du plan de données, seule la durée est jugée aussitôt. | V5 §11.1 | T |
 | SRS-PSK-030 | Un retrait de PSK dont l'écriture échoue doit laisser le slot inchangé ; une échéance ou une récupération doit être retentée à la période PAR-07 suivante. | V5 §11.3 | T |
 | SRS-PSK-031 | Si la restauration elle-même échoue, le pair doit rester réservé : aucune autre préparation ne doit être acceptée avant une restauration réussie, le commit prouvé de son propriétaire, son retrait ou un redémarrage. | V5 §11.3 | T |
 | SRS-PSK-032 | Un saut de l'horloge murale, dans un sens ou dans l'autre, ne doit jamais avancer la récupération pour silence. | V5 §12.4 | T |
@@ -180,6 +183,8 @@ désigne la signature par laquelle la gateway rend ce candidat définitif.
 | SRS-PSK-038 | Avant de changer de profil ou de reconnecter un profil sans négociation, Orion doit tenter de libérer l'ancien PSK dans l'ancien tunnel, et reprendre cette tentative si elle est interrompue. | V5 §12.2 | T |
 | SRS-PSK-039 | Un PSK statique ne doit ni expirer, ni être retiré par une libération ou une récupération. | V5 §12.2 | T |
 | SRS-PSK-040 | Un renouvellement demandé par l'utilisateur doit être refusé hors d'un tunnel `ml_kem` monté et pendant un autre renouvellement. | V5 §12.3 | T |
+| SRS-PSK-041 | L'élévation du plancher ne doit modifier que ce plancher dans le fichier lu à cet instant ; si le fichier ne porte plus le pair avec son identité PQ, le commit doit être refusé sans écriture. | V5 §11.2 | T |
+| SRS-PSK-042 | Après une restauration refusée par le plan de données, la configuration en mémoire doit porter le PSK précédent, jamais le candidat. | V5 §11.3 | T |
 
 ### 4.6 ADM — Admission et enrôlement
 
@@ -198,9 +203,14 @@ désigne la signature par laquelle la gateway rend ce candidat définitif.
 | SRS-ADM-011 | Une demande d'enrôlement doit prouver la possession des trois clés privées et les lier à l'invitation. | V5 §15.2 | T |
 | SRS-ADM-012 | Orion doit refuser un document de profil qui n'est pas signé par la `CA-PQ` épinglée, ou qui ne répond pas à sa propre demande. | V5 §15.3 | T |
 | SRS-ADM-013 | Réadmettre une clé retirée doit exiger une invitation qui l'autorise explicitement. | V5 §15.2 | T |
-| SRS-ADM-014 | Changer l'empreinte TLS ou PQ admise d'un pair doit valoir retrait puis réadmission : pair reposé sans PSK, slot révoqué. | V5 §11.1 | T |
+| SRS-ADM-014 | Changer l'empreinte TLS ou PQ admise d'un pair doit valoir retrait puis réadmission : slot révoqué, pair reposé sans PSK, sauf un PSK statique neuf fourni avec la nouvelle identité. | V5 §11.1 | T |
 | SRS-ADM-015 | Une pose de PSK décidée sous une admission retirée depuis doit être refusée. | V5 §11.1 | T |
 | SRS-ADM-016 | Une configuration construite avant le retrait d'un pair ne doit pas rétablir ses PSK. | V5 §11.1 | T |
+| SRS-ADM-017 | Une publication construite avant une écriture de PSK ne doit pas défaire cette écriture. | V5 §11.1 point 4 | T |
+| SRS-ADM-018 | Une publication ne doit abaisser ni un plancher ni une épingle relevés depuis sa construction, en mémoire comme dans le fichier. | V5 §11.1 point 4, §14 | T |
+| SRS-ADM-019 | Un PSK statique que le pair a déjà tenu puis remplacé ne doit pas être reposé ; l'API doit le refuser par `409` avant toute écriture. | V5 §11.1 point 4 | T |
+| SRS-ADM-020 | Le retrait à chaud d'un pair, ou la modification d'une de ses épingles, doit purger son PSK de la table scellée, et retenter la purge à chaque publication tant qu'elle échoue. | V5 §11.1 point 1 | T |
+| SRS-ADM-021 | La révocation d'un pair doit s'appliquer même si le fichier est verrouillé par un autre écrivain ou refusé pour une autre raison, et avertir l'appelant quand elle a passé outre un verrou. | V5 §11.2 | T |
 
 ### 4.7 PKI — Certificats, Astra et autorité opérateur
 
@@ -267,6 +277,11 @@ certificat PQ.
 | SRS-SEC-011 | Un arrêt brutal de `heliosd` ne doit pas écrire le contenu de sa mémoire sur disque. | ADR-006 §6 | I C |
 | SRS-SEC-012 | La clé d'émission déléguée d'Astra doit être scellée dans l'état d'Astra. | ADR-008 §3 | I |
 | SRS-SEC-013 | La clé du canal privé entre Astra et la gateway doit n'être lisible que par le compte de son service, et ne rien autoriser par elle-même. | [`astra_channel.rs`](../../crates/heliosd/src/astra_channel.rs) | T |
+| SRS-SEC-014 | Deux écrivains Helios de `network.toml`, ou de la table scellée, doivent s'exclure de leur lecture à leur écriture ; hors révocation, un verrou non obtenu en PAR-45 ne doit rien écrire. | V5 §11.1, §11.2 | T |
+| SRS-SEC-015 | Quand la table des PSK statiques existe mais ne s'ouvre pas, aucun pair ne doit être posé sans PSK : un pair sans PSK connu doit rester injoignable. | V5 §11.1 point 1 | T |
+| SRS-SEC-016 | Une rotation d'identité interrompue à n'importe quel moment doit laisser la table des PSK statiques lisible sous l'identité en vigueur. | V5 §11.1 point 1, ADR-006 §4 | T |
+| SRS-SEC-017 | L'API ne doit pas retirer de `network.toml` un PSK que le fichier porte pour un pair gardé sous la même identité. | V5 §11.1 point 1 | T |
+| SRS-SEC-018 | Une erreur d'analyse d'un fichier de configuration doit donner une position et jamais le contenu refusé. | ADR-006 §5 | T |
 
 ### 4.9 TPM — Démarrage mesuré et récupération
 
@@ -404,6 +419,7 @@ nomme la constante qui fait foi.
 | PAR-42 | validité d'une demande de certificat | 24 h | `MAX_REQUEST_LIFETIME_SECS` |
 | PAR-43 | validité d'une demande de récupération | 300 s | `MAX_RECOVERY_REQUEST_LIFETIME_SECS` |
 | PAR-44 | cibles d'une campagne | 256 | `MAX_CAMPAIGN_TARGETS` |
+| PAR-45 | attente d'un verrou de fichier | 2 s | `LOCK_WAIT` |
 
 ## 6. Glossaire
 

@@ -50,6 +50,7 @@ Chaque exigence logicielle y figure exactement une fois.
 | SRS-TUN-012 | SDD-SEQ-01 | [`heliosd/src/daemon.rs`](../../crates/heliosd/src/daemon.rs) | `a_policy_that_does_not_compile_refuses_the_start`<br>`dev_start_refuses_an_uncompilable_policy_before_opening_services` |
 | SRS-TUN-013 | SDD-SEQ-10 | [`heliosd/src/orchestrator/reload.rs`](../../crates/heliosd/src/orchestrator/reload.rs) | `a_tunnel_prefix_change_is_refused_until_restart`<br>`a_config_reload_cannot_change_the_tunnel_prefix` |
 | SRS-TUN-014 | SDD-SEQ-01 | [`aether/src/mtu.rs`](../../crates/aether/src/mtu.rs)<br>[`heliosd/src/orchestrator/probes.rs`](../../crates/heliosd/src/orchestrator/probes.rs) | `dry_run_mtu_probe_uses_the_default_transport_and_requests_the_matching_clamp`<br>`a_full_segment_fills_the_tunnel_exactly` |
+| SRS-TUN-015 | SDD-MEC-12 | [`heliosd/src/orchestrator/observation.rs`](../../crates/heliosd/src/orchestrator/observation.rs) | `a_speaking_peer_stays_fresh_across_a_forward_step`<br>`a_suspend_makes_the_handshake_stale`<br>`an_unreadable_boot_clock_is_stale` |
 
 ### FW — Pare-feu
 
@@ -105,7 +106,7 @@ Chaque exigence logicielle y figure exactement une fois.
 | SRS-NEG-001 | SDD-SEQ-03 | [`aether/src/pq.rs`](../../crates/aether/src/pq.rs)<br>[`orion-core/src/key_negotiation.rs`](../../crates/orion-core/src/key_negotiation.rs) | `the_gateway_and_orion_derive_the_same_psk`<br>`an_ml_kem_profile_without_its_negotiated_psk_never_reaches_the_data_plane` |
 | SRS-NEG-002 | SDD-SEQ-03, SDD-MEC-08 | [`aether-key-negotiation/src/endpoint.rs`](../../crates/aether-key-negotiation/src/endpoint.rs) | `an_unconfigured_client_ca_is_refused_by_mtls` |
 | SRS-NEG-003 | SDD-MEC-04 | [`aether/src/key_negotiation/messages.rs`](../../crates/aether/src/key_negotiation/messages.rs) | `certificate_request_and_response_signed_bytes_match_the_specification`<br>`a_certificate_signed_outside_its_context_is_refused` |
-| SRS-NEG-004 | SDD-SEQ-03 | [`aether-key-negotiation/src/server.rs`](../../crates/aether-key-negotiation/src/server.rs) | `a_challenge_cannot_be_replayed_on_another_connection`<br>`substituting_the_challenge_breaks_pq_authentication` |
+| SRS-NEG-004 | SDD-SEQ-03 | [`aether-key-negotiation/src/server.rs`](../../crates/aether-key-negotiation/src/server.rs) | `the_gateway_refuses_a_request_replayed_on_another_connection`<br>`substituting_the_challenge_breaks_pq_authentication` |
 | SRS-NEG-005 | SDD-SEQ-03 | [`heliosd/src/key_negotiation/protocol.rs`](../../crates/heliosd/src/key_negotiation/protocol.rs) | `a_request_naming_another_gateway_is_refused`<br>`retargeting_a_request_to_another_gateway_breaks_its_signature` |
 | SRS-NEG-006 | SDD-SEQ-03 | [`heliosd/src/key_negotiation/protocol.rs`](../../crates/heliosd/src/key_negotiation/protocol.rs) | `certificate_mismatch_never_reaches_the_data_plane` |
 | SRS-NEG-007 | SDD-SEQ-03 | [`aether/src/key_negotiation/messages.rs`](../../crates/aether/src/key_negotiation/messages.rs) | `classic_mode_is_refused_at_decoding`<br>`each_mode_rejects_material_from_another_mode` |
@@ -122,10 +123,12 @@ Chaque exigence logicielle y figure exactement une fois.
 | SRS-NEG-018 | SDD-SEQ-03 | [`aether/src/pq.rs`](../../crates/aether/src/pq.rs) | `malformed_public_key_is_rejected`<br>`malformed_ciphertext_is_rejected` |
 | SRS-NEG-019 | SDD-SEQ-03 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | `transient_identity_failures_use_the_bounded_negotiation_retries`<br>`certificate_signature_failure_is_terminal` |
 | SRS-NEG-020 | SDD-SEQ-03, SDD-MEC-08 | [`aether-key-negotiation/src/server.rs`](../../crates/aether-key-negotiation/src/server.rs)<br>[`aether-key-negotiation/src/endpoint.rs`](../../crates/aether-key-negotiation/src/endpoint.rs) | `a_mismatched_confirmation_is_refused_then_the_connection_is_closed`<br>`the_legacy_quic_release_message_is_refused_as_a_protocol_error` |
-| SRS-NEG-021 | SDD-SEQ-03 | [`aether-key-negotiation/src/server.rs`](../../crates/aether-key-negotiation/src/server.rs) | `a_wrong_challenge_is_refused_then_the_connection_is_closed`<br>`a_challenge_cannot_be_replayed_on_another_connection` |
+| SRS-NEG-021 | SDD-SEQ-03 | [`aether-key-negotiation/src/server.rs`](../../crates/aether-key-negotiation/src/server.rs) | `a_wrong_challenge_is_refused_then_the_connection_is_closed`<br>`the_gateway_refuses_a_request_replayed_on_another_connection` |
 | SRS-NEG-022 | SDD-SEQ-03 | [`aether/src/key_negotiation/messages.rs`](../../crates/aether/src/key_negotiation/messages.rs) | `a_confirmation_timeout_outside_the_local_range_is_refused`<br>`an_announced_psk_lifetime_must_match_the_mode` |
 | SRS-NEG-023 | SDD-SEQ-03 | [`aether/src/key_negotiation/messages.rs`](../../crates/aether/src/key_negotiation/messages.rs) | `a_tls_leaf_of_another_pair_is_refused` |
 | SRS-NEG-024 | SDD-SEQ-03 | [`aether-key-negotiation/src/server.rs`](../../crates/aether-key-negotiation/src/server.rs) | `a_gateway_announcing_another_identity_is_refused_before_signing` |
+| SRS-NEG-025 | SDD-SEQ-03, SDD-MEC-09 | [`aether-key-negotiation/src/server.rs`](../../crates/aether-key-negotiation/src/server.rs) | `a_malformed_request_after_the_challenge_is_refused_as_rejected`<br>`another_peers_wireguard_key_is_refused_like_any_other_request`<br>`a_failed_challenge_draw_is_answered_as_rejected`<br>`an_internal_error_from_preparation_stays_internal` |
+| SRS-NEG-026 | SDD-SEQ-03 | [`heliosd/src/key_negotiation/protocol.rs`](../../crates/heliosd/src/key_negotiation/protocol.rs) | `certificate_mismatch_never_reaches_the_data_plane`<br>`a_mode_below_the_peer_floor_is_refused` |
 
 ### PSK — Cycle de vie du slot PSK
 
@@ -171,6 +174,8 @@ Chaque exigence logicielle y figure exactement une fois.
 | SRS-PSK-038 | SDD-SEQ-05 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `connecting_another_profile_releases_the_previous_receipt_first`<br>`reconnecting_a_profile_turned_classic_releases_its_receipt_first`<br>`disconnecting_during_a_profile_switch_still_releases_the_previous_receipt` |
 | SRS-PSK-039 | SDD-ETA-02 | [`heliosd/src/key_negotiation/transaction.rs`](../../crates/heliosd/src/key_negotiation/transaction.rs) | `configured_static_release_and_clear_are_noops_even_at_generation_limit`<br>`a_committed_static_psk_is_configuration_not_an_owned_slot` |
 | SRS-PSK-040 | SDD-SEQ-04 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `a_manual_renewal_requested_while_one_runs_is_refused_aloud`<br>`nothing_is_renewed_before_the_threshold_or_without_a_tunnel` |
+| SRS-PSK-041 | SDD-MEC-16 | [`heliosd/src/key_negotiation/transaction.rs`](../../crates/heliosd/src/key_negotiation/transaction.rs) | `a_raised_floor_edits_only_that_peer_in_the_file`<br>`a_peer_absent_from_the_file_does_not_commit`<br>`a_floor_that_cannot_be_persisted_refuses_the_commit` |
+| SRS-PSK-042 | SDD-MEC-11 | [`heliosd/src/orchestrator/data_plane.rs`](../../crates/heliosd/src/orchestrator/data_plane.rs) | `a_refused_restore_leaves_the_previous_psk_for_later_writes`<br>`a_refused_restore_overrides_a_publication_carrying_the_candidate` |
 
 ### ADM — Admission et enrôlement
 
@@ -192,6 +197,11 @@ Chaque exigence logicielle y figure exactement une fois.
 | SRS-ADM-014 | SDD-SEQ-10 | [`heliosd/src/orchestrator/mod.rs`](../../crates/heliosd/src/orchestrator/mod.rs) | `an_identity_change_removes_the_peer_then_puts_it_back_without_a_psk`<br>`an_identity_change_empties_the_slot_of_the_peer` |
 | SRS-ADM-015 | SDD-MEC-11 | [`heliosd/src/orchestrator/data_plane.rs`](../../crates/heliosd/src/orchestrator/data_plane.rs) | `a_candidate_of_a_retired_admission_is_refused`<br>`a_reservation_after_a_retiring_publication_is_refused` |
 | SRS-ADM-016 | SDD-SEQ-10 | [`heliosd/src/orchestrator/mod.rs`](../../crates/heliosd/src/orchestrator/mod.rs) | `a_stale_publication_does_not_restore_a_retired_psk`<br>`a_stale_publication_keeps_the_psk_of_the_current_admission` |
+| SRS-ADM-017 | SDD-MEC-17 | [`heliosd/src/orchestrator/mod.rs`](../../crates/heliosd/src/orchestrator/mod.rs) | `a_publication_built_before_a_commit_does_not_undo_it`<br>`a_publication_built_before_a_release_does_not_repose_the_released_psk`<br>`a_publication_built_during_preparing_does_not_repose_the_candidate` |
+| SRS-ADM-018 | SDD-MEC-17 | [`heliosd/src/orchestrator/mod.rs`](../../crates/heliosd/src/orchestrator/mod.rs) | `a_publication_built_before_a_floor_was_raised_does_not_lower_it`<br>`a_publication_built_before_a_floor_raise_does_not_lower_it_on_disk` |
+| SRS-ADM-019 | SDD-MEC-17 | [`helios-api/src/routes/network.rs`](../../crates/helios-api/src/routes/network.rs) | `a_config_reload_with_a_psk_held_before_is_refused`<br>`a_replaced_static_psk_supplied_again_is_not_applied`<br>`a_static_psk_older_than_the_last_supplied_is_refused` |
+| SRS-ADM-020 | SDD-MEC-17 | [`heliosd/src/static_psk.rs`](../../crates/heliosd/src/static_psk.rs) | `a_modified_pin_purges_the_sealed_psk`<br>`a_failed_purge_is_reported_and_retried_after_the_readmission`<br>`a_removal_by_any_entry_never_gives_the_old_psk_back` |
+| SRS-ADM-021 | SDD-MEC-16 | [`heliosd/src/commands/peer.rs`](../../crates/heliosd/src/commands/peer.rs)<br>[`helios-api/src/routes/peers.rs`](../../crates/helios-api/src/routes/peers.rs) | `a_revocation_is_applied_past_a_kept_file_lock`<br>`peer_remove_revokes_past_a_kept_file_lock_and_says_so`<br>`peer_remove_takes_the_peer_out_of_a_file_refused_for_another_reason` |
 
 ### PKI — Certificats, Astra et autorité opérateur
 
@@ -255,6 +265,11 @@ Chaque exigence logicielle y figure exactement une fois.
 | SRS-SEC-011 | SAD-PRO-01 | [`deploy/systemd/heliosd.service`](../../deploy/systemd/heliosd.service) | sans objet (I C) |
 | SRS-SEC-012 | SDD-DON-08, SDD-MEC-07 | [`astra/src/door/issuer.rs`](../../crates/astra/src/door/issuer.rs) | sans objet (I) |
 | SRS-SEC-013 | SAD-CTX-02 | [`heliosd/src/astra_channel.rs`](../../crates/heliosd/src/astra_channel.rs) | `stored_channel_debug_redacts_private_keys_without_changing_json` |
+| SRS-SEC-014 | SDD-MEC-16 | [`aether/src/file_lock.rs`](../../crates/aether/src/file_lock.rs) | `a_held_lock_is_refused_after_the_bound_and_free_once_released`<br>`a_floor_raise_is_refused_while_another_writer_keeps_the_file`<br>`peer_add_waits_for_the_writer_that_holds_the_file`<br>`concurrent_removals_do_not_lose_each_other` |
+| SRS-SEC-015 | SDD-MEC-17 | [`heliosd/src/static_psk.rs`](../../crates/heliosd/src/static_psk.rs) | `an_unread_table_leaves_no_peer_posed_without_a_psk`<br>`an_adoption_of_a_locked_table_still_fills_every_peer` |
+| SRS-SEC-016 | SDD-MEC-17 | [`heliosd/src/static_psk.rs`](../../crates/heliosd/src/static_psk.rs)<br>[`heliosd/src/gateway_key.rs`](../../crates/heliosd/src/gateway_key.rs) | `a_rotation_stopped_halfway_is_settled_at_the_next_start`<br>`a_refused_identity_seal_leaves_the_table_under_the_old_identity` |
+| SRS-SEC-017 | SDD-MEC-17 | [`aether/src/config.rs`](../../crates/aether/src/config.rs) | `a_redacted_save_keeps_the_psk_the_file_still_holds` |
+| SRS-SEC-018 | SDD-MEC-09 | [`aether/src/config.rs`](../../crates/aether/src/config.rs) | `a_parse_error_gives_its_position_and_never_quotes_the_file`<br>`a_parse_error_never_carries_a_misplaced_secret` |
 
 ### TPM — Démarrage mesuré et récupération
 

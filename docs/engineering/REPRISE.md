@@ -92,13 +92,13 @@ des guides, qui ne changent pas la spécification.
 ## 4. Registre des écarts
 
 Écarts constatés en rédigeant. Rien n'a été corrigé dans les anciens documents.
-Les écarts soldés sont au §4.4.
+Les écarts soldés sont au §4.5.
 
 ### 4.1 Le code et une exigence divergent
 
 | ID | Constat | Exigence | À décider |
 | --- | --- | --- | --- |
-| ECA-04 | V5 §3.4 exige de refuser à la vérification un certificat PQ de plus de 825 jours. Le code ne le refuse qu'à l'émission. | SRS-PKI-025 | corriger le code, ou restreindre l'exigence à l'émission |
+| ECA-04 | V5 §3.4 borne un certificat PQ à 825 jours. L'émission l'applique partout ; la vérification, non. V5 le reconnaît (D-65). | SRS-PKI-025 | inventorier les certificats déployés, puis refuser à la vérification |
 | ECA-09 | ADR-008 §3 dit la clé d'émission d'Astra « scellée ». Le code l'écrit en clair dans un fichier privé `0600` du volume (`door/issuer.rs`), en appelant cela « seal ». Qui copie ce volume, sauvegarde comprise, obtient la délégation jusqu'à son échéance. | SRS-SEC-012 | chiffrer cette clé, ou écrire dans l'ADR qu'elle ne l'est pas |
 | ECA-16 | V5 §4.3 exige un réamorçage du générateur avant chaque clé privée. Le code ajoute une entrée supplémentaire, ce qui ne force pas ce réamorçage. Limite reconnue dans `aether::random` et TESTING, pas dans la spécification. | SRS-NEG-017, en partie | assouplir la règle avec sa justification, ou changer d'interface de bibliothèque |
 | ECA-17 | V5 §4.3 place les clés TLS sous le générateur d'AWS-LC. Les secrets de session TLS du port public viennent de `ring`. Même statut que ECA-16. | aucune | passer QUIC sur AWS-LC, ou restreindre la règle |
@@ -131,7 +131,27 @@ Les écarts soldés sont au §4.4.
 | --- | --- |
 | ECA-14 | Le test `undelivered_commit_restores_the_previous_slot` vérifie aujourd'hui l'inverse de son nom : après la signature du commit, rien n'est restauré. Le nom date de la v4. |
 
-### 4.4 Écarts soldés
+### 4.4 Écarts ouverts de la campagne formelle
+
+Registre d'origine : `formal/governance/corrections/fixes.yaml`, branche
+`docs/verification-formelle-v5`, relevé le 24 décembre 2026. Les corrections déjà
+fusionnées sont reprises dans ce dossier.
+
+| ID | Origine | Constat | Exigence | À décider |
+| --- | --- | --- | --- | --- |
+| ECA-24 | D-81 | Une requête d'API construite avant un retrait peut réécrire le pair retiré dans `network.toml` et le **réadmettre**. Les verrous de fichier ne ferment pas ce cas. | SRS-PSK-010, SRS-ADM-006 | qui écrit `network.toml` |
+| ECA-25 | D-93 | La table scellée ne porte ni admission ni épingle : un retrait fait démon arrêté n'est pas purgé, et ajouter une épingle fait revenir l'ancien PSK au redémarrage. | SRS-ADM-020 | changer le format de la table, ou accepter |
+| ECA-26 | D-78 | Changer les épingles d'un pair qui a une fiche au registre le coupe, sans révoquer son ancien certificat. | SRS-PKI-028 | révoquer la fiche, ou refuser le changement |
+| ECA-27 | D-66 | Orion accepte un certificat de gateway auto-signé même si le profil a une ancre `CA-PQ`. V5 §3.4 le refuse ; ROTATION l'admet pendant la bascule. | aucune | laquelle des deux règles vaut |
+| ECA-28 | D-70 | V5 §13 annonce six négociations au plus par minute côté Orion. Le code peut en faire davantage. | aucune | corriger le texte, ou borner le code |
+| ECA-29 | D-100 | `peer remove` peut annoncer un retrait que le démon refuse d'appliquer à chaud : le pair reste admis jusqu'au redémarrage. | SRS-ADM-006 | correction prévue |
+| ECA-30 | D-101, D-108 | Des erreurs de validation citent encore la valeur refusée. Une clé publique mal formée passe la validation et fait échouer la pose de tous les pairs. | SRS-SEC-008, SRS-API-009 | correction prévue |
+| ECA-31 | D-104 | Hors de l'état `up`, Orion garde le PSK et son reçu au-delà de 24 heures. | SRS-PSK-036, SRS-SEC-009 | correction proposée |
+| ECA-32 | D-105 | Après un recul d'horloge, un saut avant dans les 10 s peut faire tomber le tunnel jusqu'au handshake suivant. | SRS-TUN-015 | corriger, ou dire la limite |
+| ECA-33 | D-107 | L'état « pair posé sous clé aléatoire » n'apparaît que dans le journal ; deux scripts écrivent `network.toml` sans verrou. | SRS-SEC-014, SRS-OPS-002 | correction proposée |
+| ECA-34 | D-71 | Les tests du magasin d'identité réel n'ont jamais été exécutés sous Windows. | aucune | passage de la CI Windows |
+
+### 4.5 Écarts soldés
 
 | ID | Constat | Résolution |
 | --- | --- | --- |

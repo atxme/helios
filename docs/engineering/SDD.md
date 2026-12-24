@@ -180,10 +180,28 @@ sequenceDiagram
     O->>O: vérifier, fermer QUIC, passer à up
 ```
 
-Ordre des contrôles d'une requête : défi, forme, horodatage, identité visée,
-pair, plancher, certificat PQ, empreinte admise, signature, répétition,
-concurrence et repos, réservation. Les contrôles bon marché passent avant la
-cryptographie.
+Ordre des contrôles d'une requête :
+
+1. défi présent, non expiré, égal, puis consommé ;
+2. version, formes canoniques, longueurs, matériaux du mode ;
+3. clé WireGuard égale à celle du pair désigné par TLS ;
+4. gateway visée égale à l'identité servie ;
+5. plancher du pair ;
+6. horodatage ;
+7. empreinte du certificat PQ admise ;
+8. certificat PQ signé par `CA-PQ` ;
+9. signature de la requête ;
+10. identifiant absent du cache de répétition ;
+11. ni transaction concurrente, ni repos en cours ;
+12. par le tunnel : slot `ml_kem` validé et demande `ml_kem` ;
+13. réservation de la génération ;
+14. en `ml_kem` : contrôle FIPS 203 de la clé reçue ;
+15. en `static_psk` : PSK configuré et engagement égal.
+
+Les contrôles 10 à 13 se font sous le verrou du slot, où l'admission et le
+plancher sont relus. Un échec aux contrôles 14 ou 15 défait la réservation sans
+armer de repos, puisque rien n'a été posé. Une trame qui ne se décode pas ferme la
+connexion sans réponse ; tout autre refus répond `rejected`.
 
 Avant le commit, une garde attachée à la transaction restaure le slot si la
 tâche s'arrête pour quelque raison que ce soit. Après le commit, cette garde n'a
@@ -451,8 +469,10 @@ Règles d'exécution :
    décidée avant un retrait, même si la clé a été réadmise depuis.
 3. **Libération, échéance et silence ignorent `preparing`.** Ce qui était dû
    pendant la préparation s'applique dès la fin de la restauration.
-4. **Une restauration ratée ne libère pas le slot.** Il reste `preparing`, fermé à
-   toute autre transaction.
+4. **Une restauration ratée ne libère pas le slot.** La sortie de la connexion la
+   redemande une fois. Si elle échoue encore, il reste `preparing`, fermé à toute
+   autre transaction. La configuration en mémoire porte déjà le PSK précédent :
+   une réécriture ultérieure du pair pose celui-là, pas le candidat.
 5. **Une écriture de retrait ratée ne change rien.** Une libération renvoie une
    erreur ; une échéance ou un silence est repris à la période PAR-07 suivante.
 6. **Compteur épuisé.** Aucune réservation n'est plus acceptée. Une révocation
@@ -495,9 +515,17 @@ selon l'horloge murale, et le temps monotone écoulé depuis que la date observ�
 n'a plus changé, compté au plus tôt depuis le commit. Un saut d'horloge ne touche
 que la première. Il peut retarder une récupération, jamais en causer une.
 
-L'**âge** d'un PSK suit deux échéances, l'une monotone et l'autre murale ; la
-première atteinte s'applique. Le **volume** part du compteur lu au commit et
+L'**âge** d'un PSK est le plus grand de deux âges : celui d'une horloge monotone
+qui compte la veille (`CLOCK_BOOTTIME` ; `GetTickCount64` sous Windows) et celui
+de l'horloge murale. Orion y ajoute son horloge monotone ordinaire. Un recul de
+l'horloge ne prolonge donc rien ; un saut avant de 24 heures retire le PSK d'un
+pair présent. Le **volume** part du compteur lu au commit et
 repart de zéro si le compteur recule, ce qui signale un pair recréé.
+
+La **fraîcheur** d'un pair (PAR-06), qui décide de l'état `up`, se compte avec
+l'horloge qui inclut la veille, depuis le dernier changement observé. Une valeur
+seulement trouvée est aussi jugée sur l'horloge murale. Une horloge illisible ne
+prouve aucune présence. La console affiche ce verdict sans le recalculer.
 
 ### SDD-MEC-13 — Ordre des règles du pare-feu
 
@@ -594,6 +622,63 @@ gateway précède la fin du bail.
 Un manifeste n'accorde aucun droit : il ordonne des objets qui se vérifient
 seuls. Le document hors ligne suit les étapes 5 à 7 sous la signature de `CA-PQ`,
 prise dans le profil local et jamais dans le document.
+
+### SDD-MEC-16 — Fichiers partagés et verrous
+
+| Fichier | Écrivains |
+| --- | --- |
+| `network.toml` | commit d'une négociation, API, démarrage, `peer add`, `peer remove`, `init-ipv6-prefix` |
+| `static-psk.hvlt` | `peer remove`, adoption au démarrage, rotation d'identité, purge du démon |
+
+Chaque écrivain tient un verrou consultatif (`flock`) sur un fichier voisin
+`.lock`, de sa lecture à son écriture, PAR-45 au plus. Verrou non obtenu : rien
+n'est écrit et l'opération échoue. Seule la révocation passe outre, et le dit.
+
+Ordre de prise : le verrou de `network.toml`, puis la configuration en mémoire.
+L'ordre inverse bloquerait tous ses lecteurs derrière un détenteur suspendu. Aucun
+chemin ne tient les deux verrous de fichier.
+
+L'élévation d'un plancher n'édite que cette valeur dans le fichier lu sur le
+moment : elle ne réécrit pas la configuration en mémoire, qui peut être plus
+ancienne.
+
+Le verrou ordonne les écritures, pas leur contenu. L'API écrit la copie de la
+configuration courante : elle peut écraser un changement de la CLI non encore
+relu, retrait compris (ECA-24). Une édition à la main ne prend pas le verrou.
+
+### SDD-MEC-17 — PSK statiques et publications
+
+Une publication (rechargement ou API) porte les numéros d'admission et le compte
+d'écritures de PSK lus avec sa configuration. À l'application :
+
+| Situation du pair | PSK retenu |
+| --- | --- |
+| retiré depuis la lecture | celui de la configuration courante, ou aucun |
+| PSK écrit depuis la lecture | celui de la configuration courante |
+| PSK neuf fourni par la source | le PSK neuf, même sur un candidat posé |
+| dernier PSK statique répété | le PSK en cours ; reposé s'il n'y en a plus de négocié |
+| ancien PSK déjà remplacé | refusé : le PSK en cours reste |
+| identité modifiée | aucun, sauf un PSK neuf fourni avec elle |
+
+« Neuf » : jamais tenu par ce pair depuis le démarrage. La gateway le reconnaît
+par des empreintes SHA-256 gardées en mémoire ; un redémarrage les oublie.
+Planchers et épingles sont relus à l'application et à l'écriture : une publication
+ancienne ne les abaisse pas.
+
+Table scellée au démarrage :
+
+| État de la table | Effet |
+| --- | --- |
+| lisible | les PSK complètent ceux du fichier, qui l'emporte |
+| absente | pairs posés comme déclarés |
+| présente, illisible | tout pair sans PSK connu est posé sous une clé aléatoire que personne ne détient |
+
+Une rotation d'identité écrit la table réenveloppée à côté, scelle l'identité,
+puis remplace la table. Au démarrage, le fichier voisin remplace une table que
+l'identité n'ouvre pas, et disparaît si elle s'ouvre.
+
+Limites : un retrait fait démon arrêté ne purge pas la table, et un retrait suivi
+d'une réadmission dans une même relecture du fichier passe inaperçu (ECA-25).
 
 ## 5. Limites connues
 

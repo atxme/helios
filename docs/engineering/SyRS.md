@@ -40,11 +40,11 @@ Dans la dernière colonne, le préfixe `SRS-` est omis.
 | --- | --- | --- |
 | SYS-01 | Le trafic entre un poste et la gateway doit rester confidentiel et intègre, y compris face à un adversaire qui l'enregistre et dispose plus tard d'un ordinateur quantique. | NEG-001, NEG-009, NEG-010, NEG-017, NEG-018 |
 | SYS-02 | La gateway et le poste doivent s'authentifier mutuellement par une signature post-quantique avant d'utiliser une clé. | NEG-002 à NEG-006, NEG-011, NEG-012, NEG-021 à NEG-024 |
-| SYS-03 | Le niveau de protection d'un poste ne doit jamais baisser sans une décision locale de l'exploitant. | NEG-007, NEG-008, PSK-007, PSK-008, ADM-003, ORI-009 |
+| SYS-03 | Le niveau de protection d'un poste ne doit jamais baisser sans une décision locale de l'exploitant. | NEG-007, NEG-008, PSK-007, PSK-008, ADM-003, ADM-018, ORI-009, SEC-015 |
 | SYS-04 | Une clé de session doit avoir une durée et un volume bornés, être renouvelée sans geste et être retirée quand elle ne sert plus. | PSK-013 à PSK-021, PSK-028 à PSK-030, PSK-032 à PSK-034, PSK-036 à PSK-040, ADM-004 |
-| SYS-05 | Une négociation interrompue à n'importe quel moment doit laisser la gateway dans un état cohérent et le poste capable de se reconnecter. | PSK-001 à PSK-006, PSK-009 à PSK-011, PSK-022 à PSK-027, PSK-031, PSK-035, NEG-019 |
-| SYS-06 | Le port public doit résister à la saturation par des sources isolées et ne rien révéler des postes admis. | NEG-013 à NEG-016, NEG-020 |
-| SYS-07 | La gateway ne doit relayer aucun trafic tant que le tunnel n'est pas établi, y compris au démarrage, à l'arrêt et en panne. | TUN-001 à TUN-009, FW-012 |
+| SYS-05 | Une négociation interrompue à n'importe quel moment doit laisser la gateway dans un état cohérent et le poste capable de se reconnecter. | PSK-001 à PSK-006, PSK-009 à PSK-011, PSK-022 à PSK-027, PSK-031, PSK-035, PSK-041, PSK-042, NEG-019, NEG-026, ADM-017, SEC-014, SEC-016, SEC-017 |
+| SYS-06 | Le port public doit résister à la saturation par des sources isolées et ne rien révéler des postes admis. | NEG-013 à NEG-016, NEG-020, NEG-025 |
+| SYS-07 | La gateway ne doit relayer aucun trafic tant que le tunnel n'est pas établi, y compris au démarrage, à l'arrêt et en panne. | TUN-001 à TUN-009, TUN-015, FW-012 |
 | SYS-08 | Seuls les flux déclarés par l'exploitant doivent traverser la gateway, l'atteindre ou en sortir. | FW-001 à FW-004, FW-006 à FW-011, FW-013 à FW-016, FW-018 à FW-020 |
 | SYS-09 | Une configuration invalide doit être refusée en entier sans perturber celle qui tourne. | TUN-010 à TUN-014, API-009 |
 | SYS-10 | L'exploitant doit garder un accès de secours à la gateway quel que soit l'état du tunnel. | FW-005, FW-017 |
@@ -52,13 +52,13 @@ Dans la dernière colonne, le préfixe `SRS-` est omis.
 | SYS-12 | Un poste en tunnel complet ne doit pas envoyer de trafic hors du tunnel tant que l'utilisateur ne s'est pas déconnecté. | ORI-001 à ORI-004, NET-012, NET-013, ORI-011, ORI-012 |
 | SYS-13 | Orion doit aussi accepter un profil WireGuard ordinaire sans lui prêter les garanties d'Helios. | ORI-008, ORI-010, ORI-013 |
 | SYS-14 | Un poste ne doit être admis que par une décision de l'opérateur, et ses clés privées ne doivent jamais le quitter. | ADM-001, ADM-002, ADM-005, ADM-007 à ADM-013 |
-| SYS-15 | Le retrait d'un poste ou d'une identité doit prendre effet immédiatement. | ADM-006, ADM-014 à ADM-016, PKI-010, PKI-017, PKI-028, PKI-029, PKI-035 |
+| SYS-15 | Le retrait d'un poste ou d'une identité doit prendre effet immédiatement. | ADM-006, ADM-014 à ADM-016, ADM-019 à ADM-021, PKI-010, PKI-017, PKI-028, PKI-029, PKI-035 |
 | SYS-16 | Les identités des postes doivent se renouveler sans geste, et une identité expirée doit pouvoir être récupérée sous contrôle de l'opérateur. | PKI-005 à PKI-009, PKI-011 à PKI-013, PKI-036, PKI-038 |
 | SYS-17 | Les clés d'autorité doivent rester hors de la gateway et n'être utilisables qu'avec une clé matérielle. | PKI-001, PKI-002, PKI-018 à PKI-020, PKI-039 |
 | SYS-18 | Une autorité ou l'identité de la gateway doit pouvoir être remplacée sans réenrôler les postes. | PKI-014 à PKI-016, PKI-025, PKI-026, PKI-030 à PKI-034, PKI-037, OPS-008 |
 | SYS-19 | La compromission ou l'arrêt d'Astra ne doit permettre ni d'admettre un nouveau poste ni de couper un tunnel monté. | PKI-003, PKI-004, PKI-021 à PKI-024, PKI-027, PKI-040, SEC-012, SEC-013 |
 | SYS-20 | Les secrets persistants doivent être inutilisables hors de la machine ou de la clé matérielle qui les protège. | PSK-012, SEC-001 à SEC-006, SEC-010 |
-| SYS-21 | Aucun secret ne doit être exposé par une interface, un journal, un vidage mémoire ou un fichier lisible par un tiers. | SEC-007 à SEC-009, SEC-011, ORI-007 |
+| SYS-21 | Aucun secret ne doit être exposé par une interface, un journal, un vidage mémoire ou un fichier lisible par un tiers. | SEC-007 à SEC-009, SEC-011, SEC-018, ORI-007 |
 | SYS-22 | Sur le poste, un programme sans privilège ne doit pas atteindre les secrets d'Orion. | ORI-005, ORI-006, ORI-014 à ORI-016 |
 | SYS-23 | Les secrets de la gateway ne doivent s'ouvrir que sur la machine et la chaîne de démarrage attendues. | TPM-001, TPM-002, TPM-006 à TPM-009 |
 | SYS-24 | Une gateway dont la mesure a changé doit être récupérable, mais seulement par une autorisation signée, propre à la machine et utilisable une fois. | TPM-003 à TPM-005, TPM-010, TPM-011 |
