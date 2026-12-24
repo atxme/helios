@@ -13,8 +13,9 @@ consigner au §5. Aucun chiffre de débit ne doit être annoncé d'ici là.
 
 ### 2.1 Fixés
 
-Ils portent sur le renouvellement du PSK sous trafic. Source :
+PERF-01 à PERF-04 portent sur le renouvellement du PSK sous trafic. Source :
 [V5 §12.3](../specification/NEGOCIATION-DE-CLE-V5.md#123-politique-de-renouvellement).
+PERF-07 est une décision du responsable, du 24 décembre 2026.
 
 | ID | Grandeur | Seuil |
 | --- | --- | --- |
@@ -22,6 +23,17 @@ Ils portent sur le renouvellement du PSK sous trafic. Source :
 | PERF-02 | interruption du trafic applicatif | moins de 1 s |
 | PERF-03 | connexions TCP rompues | aucune |
 | PERF-04 | renouvellements consécutifs réussis | 20 sur 20 |
+| PERF-07 | débit utile minimal d'un poste seul, dans chaque sens | 500 Mbit/s |
+
+**Conditions de PERF-07.** TCP, à travers le tunnel et le relais de la gateway,
+mesuré séparément dans chaque sens. Le poste, la gateway et tout le trajet sont reliés
+à 1 Gbit/s au moins. Jamais mesuré à ce jour. PERF-MET-01 ne suffit pas : il s'arrête
+sur la gateway. Le dernier relevé du lien de la gateway de l'exploitant donnait
+100 Mbit/s ([ECOCONCEPTION](../architecture/ECOCONCEPTION.md)) : à ce débit de lien,
+l'objectif est hors d'atteinte quel que soit le logiciel.
+
+À 500 Mbit/s soutenus, un PSK atteint le seuil de renouvellement (80 Gio) en 23 minutes
+environ, et sa limite (100 Gio) moins de 6 minutes plus tard.
 
 ### 2.2 À fixer par le responsable
 
@@ -30,13 +42,12 @@ aujourd'hui » donne ce que la conception impose déjà ; ce n'est ni une mesure
 engagement.
 
 Ordre de décision proposé : PERF-12, puis PERF-10, PERF-09, PERF-17, PERF-13 et
-PERF-14, PERF-05 et PERF-06, enfin le débit, la mémoire et le processeur.
+PERF-14, PERF-05 et PERF-06, enfin le débit total, la mémoire et le processeur.
 
 | ID | Grandeur à fixer | Exigence | Connu aujourd'hui | À mesurer par |
 | --- | --- | --- | --- | --- |
 | PERF-05 | nombre de postes enregistrés | SYS-11 | aucune limite dans le code | PERF-MET-04 |
 | PERF-06 | nombre de tunnels actifs à la fois | SYS-06 | PAR-14 négociations simultanées ; tunnels non limités | PERF-MET-04 |
-| PERF-07 | débit minimal par poste | aucune | jamais mesuré | PERF-MET-01 |
 | PERF-08 | débit total minimal de la gateway | aucune | jamais mesuré | PERF-MET-02, puis essai sur cible |
 | PERF-09 | temps maximal de connexion | SYS-05 | une négociation est coupée à PAR-13 | essai sur cible |
 | PERF-10 | temps maximal de reconnexion après coupure | SYS-05 | la perte n'est constatée qu'après PAR-06 | essai sur cible |

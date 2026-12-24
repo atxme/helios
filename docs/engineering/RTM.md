@@ -41,11 +41,11 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 2 |
 | à jouer sur cible | 10 |
 | à inspecter | 10 |
-| à relire | 290 |
-| partielle | 14 |
+| à relire | 289 |
+| partielle | 13 |
 | non vérifiée | 19 |
-| non conforme | 16 |
-| **total** | **361** |
+| non conforme | 19 |
+| **total** | **362** |
 
 La matrice cite 487 tests distincts. Ils sont passés à la campagne du 24 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir
@@ -205,7 +205,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PSK-010 | ETA-02 | [`heliosd/src/key_negotiation/transaction.rs`](../../crates/heliosd/src/key_negotiation/transaction.rs) | `crates/heliosd/src/key_negotiation/tests/transaction.rs::a_removed_peer_is_not_committed`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::a_rollback_after_removal_restores_nothing` | non relue | **non conforme** (ECA-24) |
 | SRS-PSK-011 | ETA-02 | [`heliosd/src/key_negotiation/transaction.rs`](../../crates/heliosd/src/key_negotiation/transaction.rs) | `crates/heliosd/src/key_negotiation/tests/transaction.rs::a_rolled_back_candidate_rests_the_peer` | non relue | à relire |
 | SRS-PSK-012 | DON-05 | [`aether/src/config.rs`](../../crates/aether/src/config.rs) | `crates/helios-api/src/security_tests.rs::real_persistence_contains_neither_private_key_nor_psk`<br>`crates/aether/src/config/tests.rs::production_save_excludes_runtime_secrets_and_development_keeps_only_identity` | non relue | à relire |
-| SRS-PSK-013 | SEQ-05 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | `crates/heliosd/src/key_negotiation/tests/renewal.rs::the_lifetime_counts_from_the_pose_and_through_a_suspension` | partielle | partielle |
+| SRS-PSK-013 | SEQ-05 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | `crates/heliosd/src/key_negotiation/tests/renewal.rs::the_lifetime_counts_from_the_pose_and_through_a_suspension` | partielle | **non conforme** (ECA-39) |
 | SRS-PSK-014 | SEQ-05 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | `crates/heliosd/src/key_negotiation/tests/renewal.rs::the_lifetime_counts_from_the_pose_and_through_a_suspension` | partielle | partielle |
 | SRS-PSK-015 | SEQ-05 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | `crates/heliosd/src/key_negotiation/tests/transaction.rs::a_slot_without_a_handshake_since_its_commit_is_reclaimed`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::a_candidate_being_prepared_is_not_reclaimable` | non relue | à relire |
 | SRS-PSK-016 | SEQ-04 | [`orion-core/src/backend/renewal.rs`](../../crates/orion-core/src/backend/renewal.rs) | `crates/orion-core/src/backend/renewal.rs::the_lifetime_triggers_at_nineteen_hours_twelve`<br>`crates/orion-core/src/backend/renewal.rs::the_volume_triggers_at_eighty_gib`<br>`crates/orion-core/src/backend/renewal.rs::nothing_is_due_before_eighty_percent` | non relue | à relire |
@@ -237,7 +237,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PSK-042 | MEC-11 | [`heliosd/src/orchestrator/data_plane.rs`](../../crates/heliosd/src/orchestrator/data_plane.rs) | `crates/heliosd/src/orchestrator/tests/publication.rs::a_refused_restore_leaves_the_previous_psk_for_later_writes`<br>`crates/heliosd/src/orchestrator/tests/publication.rs::a_refused_restore_overrides_a_publication_carrying_the_candidate` | non relue | à relire |
 | SRS-PSK-043 | SEQ-03 ETA-02 | [`heliosd/src/key_negotiation/transaction.rs`](../../crates/heliosd/src/key_negotiation/transaction.rs) | `crates/heliosd/src/key_negotiation/tests/transaction_cancellation.rs::cancelled_prepare_after_backend_write_can_be_rolled_back` | non relue | à relire |
 | SRS-PSK-044 | ETA-02 | [`heliosd/src/key_negotiation/transaction.rs`](../../crates/heliosd/src/key_negotiation/transaction.rs) | `crates/heliosd/src/key_negotiation/tests/transaction.rs::a_readmitted_peer_negotiates_from_an_empty_slot` | non relue | à relire |
-| SRS-PSK-045 | SEQ-05 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | `crates/heliosd/src/key_negotiation/tests/renewal.rs::a_committed_psk_is_reclaimed_at_its_byte_ceiling` | non relue | à relire |
+| SRS-PSK-045 | SEQ-05 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | `crates/heliosd/src/key_negotiation/tests/renewal.rs::a_committed_psk_is_reclaimed_at_its_byte_ceiling` | non relue | **non conforme** (ECA-39) |
 | SRS-PSK-046 | SEQ-04 | [`orion-core/src/backend/renewal.rs`](../../crates/orion-core/src/backend/renewal.rs) | `crates/heliosd/src/key_negotiation/tests/renewal.rs::an_in_tunnel_negotiation_renews_a_committed_slot` | non relue | à relire |
 | SRS-PSK-047 | SEQ-04 | [`orion-core/src/backend/slot_renewal.rs`](../../crates/orion-core/src/backend/slot_renewal.rs) | `crates/orion-core/src/backend/tests.rs::a_narrow_tunnel_renews_through_the_public_port`<br>`crates/orion-core/src/key_negotiation/tests.rs::a_renewal_route_is_refused_rather_than_guessed` | non relue | à relire |
 | SRS-PSK-048 | SEQ-04 | [`orion-core/src/backend/slot_renewal.rs`](../../crates/orion-core/src/backend/slot_renewal.rs) | `crates/orion-core/src/backend/tests.rs::a_failed_confirmation_after_the_proof_keeps_the_renewed_psk` | non relue | à relire |
@@ -250,6 +250,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PSK-055 | SEQ-04 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::a_manual_renewal_requested_while_one_runs_is_refused_aloud` | non relue | à relire |
 | SRS-PSK-056 | ETA-02 MEC-11 | [`heliosd/src/key_negotiation/protocol.rs`](../../crates/heliosd/src/key_negotiation/protocol.rs) | `crates/heliosd/src/key_negotiation/tests/sequences.rs::random_sequences_keep_the_slot_invariants` | non relue | à relire |
 | SRS-PSK-057 | MEC-16 | [`heliosd/src/key_negotiation/transaction.rs`](../../crates/heliosd/src/key_negotiation/transaction.rs) | `crates/heliosd/src/key_negotiation/tests/transaction.rs::a_peer_absent_from_the_file_does_not_commit`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::a_peer_the_file_holds_without_an_identity_does_not_commit` | partielle | **non conforme** (ECA-40) |
+| SRS-PSK-058 | MEC-12 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | **aucun** | aucune | **non conforme** (ECA-39) |
 
 ### ADM — Admission et enrôlement
 
@@ -507,6 +508,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PKI-027 | Tunnel sans Astra | un tunnel monté avec Astra arrêtée |
 | SRS-PKI-048 | Durée à la vérification | présenter un certificat signé de plus de 825 jours ; aujourd'hui accepté |
 | SRS-PSK-020 | Libération dans le tunnel | envoyer une libération sur le port public |
+| SRS-PSK-058 | Blocage à la limite | refuser chaque retrait et constater l'arrêt du flux à la limite |
 | SRS-SEC-021 | Canal d'Astra sans pouvoir | présenter un objet non signé sur le canal privé |
 | SRS-UPD-013 | Taille du binaire | annoncer puis envoyer un binaire plus gros que PAR-33 |
 | SRS-UPD-017 | Bonne architecture | présenter un binaire d'une autre architecture ; le code le refuse |
@@ -523,7 +525,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PKI-043 | Révocation prioritaire | un seul ordre est joué : candidat préparé, révocation, puis validation et promotion |
 | SRS-PSK-007 | Plancher durable | la synchronisation sur disque avant la signature n'est pas observée |
 | SRS-PSK-008 | Plancher monotone | ni l'API ni le rechargement à chaud ne sont essayés |
-| SRS-PSK-013 | Fin de vie par l'âge | le délai de détection n'est pas mesuré |
+| SRS-PSK-013 | Fin de vie par l'âge | le test vérifie un retrait à la limite, pas avant |
 | SRS-PSK-014 | Horloge manipulée | le recul d'horloge n'est pas essayé |
 | SRS-PSK-025 | Ancien PSK détruit | la destruction de l'ancien PSK n'est pas observée |
 | SRS-PSK-057 | Identité disparue du fichier | l'identité PQ remplacée n'est pas essayée ; le code ne la compare pas |

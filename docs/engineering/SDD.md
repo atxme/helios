@@ -534,8 +534,14 @@ repart de zéro si le compteur recule, ce qui signale un pair recréé.
 | 3. elle demande le retrait | aussitôt après |
 | 4. le plan de données confirme | non borné ; en cas de refus, nouvelle demande à chaque PAR-07 |
 
-« Sans délai de grâce » veut dire que la gateway n'attend pas volontairement entre
-1 et 3. Un PSK en préparation n'est jamais visé.
+Un PSK en préparation n'est jamais visé.
+
+**La limite d'un PSK est stricte** : décision du 24 décembre 2026. Le tableau décrit
+le logiciel actuel, qui ne la tient pas (ECA-39). Conception visée, non disponible :
+le seuil de retrait est placé avant PAR-08 et PAR-09. La marge vaut PAR-07 et la
+durée du retrait pour l'âge, deux fois PAR-07 au débit maximal du lien pour le volume,
+soit 2,5 Go à 1 Gbit/s. Elle tient dans les 20 % laissés au renouvellement (PAR-12).
+Si le retrait est refusé, le trafic du pair est bloqué à la limite.
 
 La **fraîcheur** d'un pair (PAR-06), qui décide de l'état `up`, se compte avec
 l'horloge qui inclut la veille, depuis le dernier changement observé. Une valeur

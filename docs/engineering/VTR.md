@@ -104,13 +104,13 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 | vérifiée | 2 |
 | à jouer sur cible | 10 |
 | à inspecter | 10 |
-| à relire | 290 |
-| partielle | 14 |
+| à relire | 289 |
+| partielle | 13 |
 | non vérifiée | 19 |
-| non conforme | 16 |
-| **total** | **361** |
+| non conforme | 19 |
+| **total** | **362** |
 
-- **Non conformes** : SRS-ADM-006, SRS-ADM-020, SRS-API-009, SRS-OPS-002, SRS-ORI-001, SRS-PKI-028, SRS-PKI-044, SRS-PKI-048, SRS-PSK-010, SRS-PSK-053, SRS-PSK-057, SRS-SEC-008, SRS-SEC-009, SRS-SEC-012, SRS-SEC-014, SRS-TUN-015. Causes et priorités : [ECARTS](ECARTS.md).
+- **Non conformes** : SRS-ADM-006, SRS-ADM-020, SRS-API-009, SRS-OPS-002, SRS-ORI-001, SRS-PKI-028, SRS-PKI-044, SRS-PKI-048, SRS-PSK-010, SRS-PSK-013, SRS-PSK-045, SRS-PSK-053, SRS-PSK-057, SRS-PSK-058, SRS-SEC-008, SRS-SEC-009, SRS-SEC-012, SRS-SEC-014, SRS-TUN-015. Causes et priorités : [ECARTS](ECARTS.md).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
   remplace VTR-05 et VTR-06. Tests verts ne veut pas dire exigence vérifiée : le
   corps de la plupart des tests reste à comparer au critère d'acceptation.
@@ -120,5 +120,5 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 
 Aucune n'est vérifiée : aucun essai du [VTP §5](VTP.md#5-vérification-des-exigences-système)
 n'est consigné. SYS-12 (ECA-36, ECA-37) et SYS-20 (ECA-09) ne sont pas
-tenues. SYS-04 ne l'est pas à la lettre (ECA-39). SYS-15 ne l'est pas dans les cas
+tenues. SYS-04 ne l'est pas non plus (ECA-39). SYS-15 ne l'est pas dans les cas
 d'ECA-24 et d'ECA-29.

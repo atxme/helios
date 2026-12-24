@@ -21,8 +21,9 @@ que le logiciel ne tient pas encore. Il reste en place après la disparition de
 
 ## 2. Vue d'ensemble
 
-Aucune décision n'est consignée à ce jour. État : `à décider`, ou `correction
-annoncée` quand la campagne formelle en propose une.
+État : `à décider` ; `correction annoncée` quand la campagne formelle en propose une ;
+`décidé, à corriger` ou `décidé en partie` quand le responsable a tranché. La décision
+est au §3.
 
 | ID | Priorité | Écart | Exigences | Conséquence | État |
 | --- | --- | --- | --- | --- | --- |
@@ -36,8 +37,8 @@ annoncée` quand la campagne formelle en propose une.
 | ECA-26 | P1 | épingles modifiées sans révocation | SRS-PKI-028 | le poste est coupé, son ancien certificat reste valable | à décider |
 | ECA-27 | P1 | certificat de gateway auto-signé accepté | aucune, règle à trancher | l'ancre `CA-PQ` du profil n'est pas toujours exigée | à décider |
 | ECA-30 | P1 | validation de configuration incomplète | SRS-SEC-008, SRS-API-009 | une seule clé mal formée empêche la pose de tous les pairs | correction annoncée |
-| ECA-37 | P1 | trafic en clair pendant la première négociation | SYS-12 | bloquer le port de négociation suffit à laisser le poste en clair ; l'échec est affiché | à décider |
-| ECA-39 | P1 | limite du PSK dépassée le temps de la détection | SYS-04 | quelques secondes de plus en général ; sans borne si le noyau refuse le retrait | à décider |
+| ECA-37 | P1 | trafic en clair pendant la première négociation | SYS-12 | bloquer le port de négociation suffit à laisser le poste en clair ; l'échec est affiché | décidé en partie |
+| ECA-39 | P1 | limite du PSK dépassée le temps de la détection | SYS-04, SRS-PSK-013, SRS-PSK-045, SRS-PSK-058 | quelques secondes de plus en général ; sans borne si le noyau refuse le retrait | décidé, à corriger |
 | ECA-14 | P2 | nom de test trompeur | aucune | un relecteur peut croire l'inverse du comportement | à décider |
 | ECA-16 | P2 | réamorçage du générateur | aucune | aucun effet connu | à décider |
 | ECA-17 | P2 | aléa TLS du port public | aucune | aucun effet connu | à décider |
@@ -87,9 +88,9 @@ ECA-24 à ECA-34 viennent de la campagne formelle :
 | ECA-34 | (D-71) Les tests du magasin d'identité réel n'ont jamais été exécutés sous Windows. | passage de la CI Windows | passage de la CI Windows consigné au VTR |
 | ECA-35 | Le format signé prévoit une révocation à effet futur. Astra la refuse, et la gateway appliquerait aussitôt celle qu'elle recevrait. Seul Orion sait la retenir, pour une gateway. | réaliser la conception de SDD-MEC-14, ou retirer la fonction | test de retenue, d'échéance et de redémarrage sur la gateway |
 | ECA-36 | Si le moteur d'Orion meurt, l'adaptateur disparaît et le trafic repart par l'interface physique (SDD-LIM-01). ADR-001 §3 bis a accepté ce cas du plantage et différé sa correction. Si seule l'interface meurt, le moteur démonte aussi le tunnel (`engine_host.rs`, fonction `session`) : un programme sans privilège du même compte peut donc provoquer ce cas, ce que l'ADR n'envisage pas. D'où la priorité P0. | filtrer côté poste, ou accepter le risque | capture sur l'interface physique après arrêt forcé d'Orion, ou risque accepté par écrit |
-| ECA-37 | ADR-001 §3 bis dit l'adaptateur créé à la connexion et jamais démonté sur échec, pour qu'un attaquant qui bloque l'UDP n'obtienne aucun octet en clair. Pour un profil Helios, Orion ne le monte qu'après la réponse de la gateway, à la pose du PSK candidat (`negotiation.rs`). Pendant ces essais, puis après leur échec, le trafic part en clair. | monter l'adaptateur et ses routes dès la demande de connexion, ou faire commencer la garantie au montage et l'écrire dans l'ADR | capture sur l'interface physique, sous Windows, port de négociation bloqué |
+| ECA-37 | ADR-001 §3 bis dit l'adaptateur créé à la connexion et jamais démonté sur échec, pour qu'un attaquant qui bloque l'UDP n'obtienne aucun octet en clair. Pour un profil Helios, Orion ne le monte qu'après la réponse de la gateway, à la pose du PSK candidat (`negotiation.rs`). Pendant ces essais, puis après leur échec, le trafic part en clair. | **décidé le 24 décembre 2026 :** la protection porte sur les flux que le profil destine au tunnel, pas sur les autres. **Reste à décider** pour le tunnel complet, où ce sont tous les flux : tout bloquer dès la demande de connexion, ou ne protéger qu'à partir du premier montage et l'écrire dans l'ADR | capture sur l'interface physique, sous Windows, port de négociation bloqué |
 | ECA-38 | ROTATION §4.2 rend sans effet la répétition d'une décision aux octets identiques. La gateway et Orion refusent une révocation répétée, même identique. | aligner le code, ou écrire l'exception dans ROTATION | règle écrite et test de répétition identique |
-| ECA-39 | V5 §12.3 borne un PSK à 24 h et 100 Gio sans délai de grâce. La gateway ne constate le dépassement qu'à son relevé, et un retrait refusé par le noyau laisse la clé en service jusqu'à un essai réussi. | garder une limite stricte, en retirant avant le seuil et en bloquant le pair si le retrait échoue ; ou définir une limite de déclenchement avec un retard maximal | essai sans renouvellement possible, à la limite de durée puis de volume, avec un retrait refusé |
+| ECA-39 | V5 §12.3 borne un PSK à 24 h et 100 Gio sans délai de grâce. La gateway ne constate le dépassement qu'à son relevé, et un retrait refusé par le noyau laisse la clé en service jusqu'à un essai réussi. | **décidé le 24 décembre 2026 : limite stricte.** Retirer avant le seuil, et bloquer le pair si le retrait échoue | essai sans renouvellement possible, à la limite de durée puis de volume, avec un retrait refusé |
 | ECA-40 | V5 §11.2 refuse le commit si le fichier ne porte plus le pair avec son identité PQ. Le code (`raise_peer_floor`) vérifie qu'une identité PQ est présente, pas que c'est celle qui négocie. La fenêtre est celle de la relecture du fichier, PAR-49. | comparer l'empreinte, ou écrire que la présence suffit | test avec une identité remplacée dans le fichier pendant la confirmation |
 
 ## 4. Écarts soldés
