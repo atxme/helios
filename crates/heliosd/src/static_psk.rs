@@ -652,17 +652,50 @@ fn read_current(
     }
 }
 
-/// Gives the table's PSK to the peers that carry none.
+/// Gives the table's PSK to the peers that carry none. One whose sealed value
+/// is no PSK gets a random key nobody holds, as under [`withhold_unkeyed`].
 fn fill_missing(network: &mut aether::NetworkConfig, map: &StaticPskMap) {
     for peer in &mut network.peers {
         let carries = peer
             .preshared_key
             .as_ref()
             .is_some_and(|psk| !psk.is_empty());
-        if let Some(psk) = map.get(&peer.public_key).filter(|_| !carries) {
-            peer.preshared_key = Some(psk.duplicate());
+        if let Some(sealed) = map.get(&peer.public_key).filter(|_| !carries) {
+            peer.preshared_key = Some(posable(&peer.name, sealed));
         }
     }
+}
+
+/// The PSK to pose for `peer`, whose sealed value is `sealed`.
+fn posable(peer: &str, sealed: &SecretString) -> SecretString {
+    if aether::wg::read_backend_key(sealed.expose()).is_some() {
+        return sealed.duplicate();
+    }
+    match blocking_key() {
+        Ok(key) => {
+            tracing::error!(
+                %peer,
+                "sealed static PSK is not a WireGuard key: this peer is posed under a \
+                 blocking key and cannot connect; set a new PSK for it"
+            );
+            SecretString::new(key.as_str())
+        }
+        // As sealed: the data plane refuses it, and poses nothing without one.
+        Err(error) => {
+            tracing::error!(%peer, %error, "sealed static PSK is not a WireGuard key");
+            sealed.duplicate()
+        }
+    }
+}
+
+/// A PSK nobody holds, in base64.
+fn blocking_key() -> Result<Zeroizing<String>, aether::random::RandomError> {
+    use base64::Engine as _;
+
+    let random = aether::random::secret_bytes::<32>()?;
+    Ok(Zeroizing::new(
+        base64::engine::general_purpose::STANDARD.encode(random.as_slice()),
+    ))
 }
 
 /// The data plane of a gateway that may not know which peers must have a PSK.
@@ -705,16 +738,11 @@ struct Withholding(Arc<dyn WireguardBackend>);
 
 impl Withholding {
     fn keyed(peer: &PeerConfig) -> helios_wireguard::Result<PeerConfig> {
-        use base64::Engine as _;
-
         let psk = match &peer.preshared_key {
             Some(psk) if !psk.trim().is_empty() => Zeroizing::new(psk.to_string()),
-            _ => {
-                let random = aether::random::secret_bytes::<32>().map_err(|e| {
-                    helios_wireguard::WgError::Unavailable(format!("blocking key: {e}"))
-                })?;
-                Zeroizing::new(base64::engine::general_purpose::STANDARD.encode(random.as_slice()))
-            }
+            _ => blocking_key().map_err(|e| {
+                helios_wireguard::WgError::Unavailable(format!("blocking key: {e}"))
+            })?,
         };
         Ok(PeerConfig {
             public_key: peer.public_key.clone(),
@@ -1905,6 +1933,37 @@ mod tests {
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded.get(&canonical).expect("psk").expose(), NEW_PSK);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// D-118: an earlier daemon could seal a value that is no PSK. Given to the
+    /// data plane as it stands it stops the whole bring-up; dropped, it would
+    /// let the WireGuard key alone connect. The peer gets a key nobody holds.
+    #[test]
+    fn a_sealed_value_that_is_no_psk_blocks_its_peer_only() {
+        for (tag, malformed) in [("short", "cHNr"), ("text", "not a psk"), ("blank", "  ")] {
+            let dir = dir(&format!("shape-{tag}"));
+            let path = dir.join("static-psk.hvlt");
+            let gateway = identity();
+            let (alice, bob) = (peer(), peer());
+            let sealed = table(&[(alice.as_str(), malformed), (bob.as_str(), ALICE_PSK)]);
+            store(&path, &gateway, &sealed).expect("store");
+            let mut network = aether::NetworkConfig {
+                peers: vec![admitted(&alice, None), admitted(&bob, None)],
+                ..aether::NetworkConfig::default()
+            };
+
+            with_network_config(&dir, || {
+                adopt_from_config(&mut network, &path, &gateway).expect("adopt");
+            });
+
+            let blocking = psk_of(&network, &alice).expect("posed without any PSK");
+            assert!(aether::wg::read_backend_key(blocking).is_some(), "{tag}");
+            assert_eq!(psk_of(&network, &bob), Some(ALICE_PSK), "{tag}");
+            // The table is left for the operator to repair.
+            let kept = load(&path, &gateway).expect("load");
+            assert_eq!(kept.get(&alice).expect("entry").expose(), malformed);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]
