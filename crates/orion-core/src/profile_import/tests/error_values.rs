@@ -84,3 +84,31 @@ fn an_unrecognized_file_holding_only_a_key_is_not_quoted() {
     let text = refusal(WITNESS, "cle.txt");
     assert!(text.contains("cle.txt"), "{text}");
 }
+
+#[test]
+fn a_document_starting_like_markup_is_not_quoted() {
+    let text = refusal(&format!("<{WITNESS}"), "profile.txt");
+    assert!(text.contains("XML/HTML"), "{text}");
+}
+
+#[test]
+fn a_wireguard_notice_repeats_only_a_value_that_parses() {
+    let key = "aAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAA=";
+    let contents = format!(
+        "[Interface]\nPrivateKey={key}\nAddress=100.64.1.2/32\nMTU={WITNESS}\nTable={WITNESS}\n\
+         ListenPort={WITNESS}\nFwMark={WITNESS}\nDNS=10.0.0.1, {WITNESS}\n\
+         [Peer]\nPublicKey={key}\nEndpoint=203.0.113.10:51820\nAllowedIPs=0.0.0.0/0\n"
+    );
+    let imported = parse_profile_import(&contents, "site.conf").expect("imported");
+
+    assert_eq!(imported.notices.len(), 5, "{:?}", imported.notices);
+    for notice in &imported.notices {
+        assert!(!notice.contains("SecretKey"), "{notice}");
+        assert!(notice.contains("44 caractères"), "{notice}");
+    }
+    assert!(
+        imported.notices.iter().any(|n| n.contains("10.0.0.1")),
+        "{:?}",
+        imported.notices
+    );
+}

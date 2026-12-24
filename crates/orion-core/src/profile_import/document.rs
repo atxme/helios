@@ -225,15 +225,11 @@ fn describe_head(trimmed: &str) -> String {
                 sans passer par un éditeur"
             .to_string();
     }
-    if !trimmed.starts_with('<') {
-        return "son contenu n'est pas cité : il peut porter une clé".to_string();
+    // Never quoted, markup or not: whatever was saved may carry a key.
+    if trimmed.starts_with('<') {
+        return "son contenu ressemble à du XML/HTML".to_string();
     }
-    let head: String = trimmed
-        .chars()
-        .take(24)
-        .flat_map(char::escape_debug)
-        .collect();
-    format!("il commence par « {head} »")
+    "son contenu n'est pas cité : il peut porter une clé".to_string()
 }
 
 /// Completes a classic invitation document from the local profile of the

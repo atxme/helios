@@ -45,6 +45,12 @@ const WG_APPLIED_PEER: &[&str] = &[
 /// So each one is imported as a notice naming the consequence.
 fn wg_unapplied_notice(field: &str, value: &str) -> Option<String> {
     let value = value.trim();
+    let integer = value.parse::<u32>().is_ok()
+        || value
+            .strip_prefix("0x")
+            .is_some_and(|hex| u32::from_str_radix(hex, 16).is_ok());
+    let keyword = matches!(field, "table" | "fwmark") && matches!(value, "off" | "auto");
+    let value = shown_value(value, integer || keyword);
     Some(match field {
         "mtu" => format!(
             "MTU = {value} : Orion laisse l'adaptateur choisir son MTU. Un chemin qui exigeait \
@@ -61,6 +67,16 @@ fn wg_unapplied_notice(field: &str, value: &str) -> Option<String> {
     })
 }
 
+/// A value of an unapplied line, repeated only when it was understood: the line
+/// may hold a key pasted in the wrong place.
+fn shown_value(value: &str, understood: bool) -> String {
+    if understood {
+        value.to_string()
+    } else {
+        format!("({} caractères)", value.chars().count())
+    }
+}
+
 /// Reads the `DNS =` line of a wg-quick file into the profile's resolvers.
 ///
 /// Each entry is tried in order against the rules the gateway's list obeys
@@ -69,7 +85,8 @@ fn wg_unapplied_notice(field: &str, value: &str) -> Option<String> {
 /// domain or an IPv6 resolver is not a choice Orion may make for its author.
 fn import_dns_line(value: &str, notices: &mut Vec<String>) -> Option<Vec<Ipv4Addr>> {
     let mut kept: Vec<Ipv4Addr> = Vec::new();
-    let mut refused: Vec<&str> = Vec::new();
+    let mut refused: Vec<String> = Vec::new();
+    let mut line: Vec<String> = Vec::new();
     for entry in value
         .split(',')
         .map(str::trim)
@@ -80,14 +97,17 @@ fn import_dns_line(value: &str, notices: &mut Vec<String>) -> Option<Vec<Ipv4Add
             trial.push(*address);
             validate_resolvers(&trial).is_ok()
         });
+        let shown = shown_value(entry, entry.parse::<std::net::IpAddr>().is_ok());
         match accepted {
             Some(address) => kept.push(address),
-            None => refused.push(entry),
+            None => refused.push(shown.clone()),
         }
+        line.push(shown);
     }
     if !refused.is_empty() {
+        let line = line.join(", ");
         notices.push(format!(
-            "DNS = {value} : non appliqué(s) par Orion : {} — seuls les résolveurs IPv4 publics \
+            "DNS = {line} : non appliqué(s) par Orion : {} — seuls les résolveurs IPv4 publics \
              ({CLIENT_DNS_MAX} au plus) le sont.",
             refused.join(", ")
         ));
@@ -113,7 +133,9 @@ fn wg_executable_field(field: &str) -> bool {
 /// base64 key reads as a property named after it, so a long or unusual name is
 /// described by its length (D-101).
 fn shown_name(name: &str) -> String {
-    if (1..=32).contains(&name.len()) && name.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+    if name.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        && aether::error::quotable_name(name).is_some()
+    {
         name.to_string()
     } else {
         format!("({} caractères)", name.chars().count())

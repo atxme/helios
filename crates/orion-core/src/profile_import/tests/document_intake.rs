@@ -92,7 +92,8 @@ fn an_unrecognized_document_says_what_it_starts_with() {
     let html = parse_profile_import("<!DOCTYPE html>", "profil.txt")
         .unwrap_err()
         .to_string();
-    assert!(html.contains("<!DOCTYPE html>"), "message : {html}");
+    assert!(html.contains("XML/HTML"), "message : {html}");
+    assert!(!html.contains("DOCTYPE"), "message : {html}");
     assert!(html.contains("profil.txt"), "message : {html}");
 
     // What a UTF-8 decoder leaves when handed UTF-16: the encoding is
