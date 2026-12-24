@@ -30,8 +30,8 @@ impl TrustLedger {
     /// for its instant or remembered by a tombstone.
     ///
     /// The comparison is on the fingerprint of the whole signed object, never
-    /// on its counter. This says nothing about the object's validity: the
-    /// caller still verifies it like a first delivery.
+    /// on its counter. A record is only written for an object that verified,
+    /// but this says nothing about its validity under the anchor held today.
     pub fn holds_revocation(&self, revocation: &EmergencyCertificateRevocation) -> bool {
         let fingerprint = revocation.fingerprint();
         let is_it = |held: &Option<Fingerprint>| {

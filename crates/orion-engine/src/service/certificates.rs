@@ -64,6 +64,11 @@ fn report_trust_refresh(
         Ok(orion_core::trust_update::TrustUpdateOutcome::UpToDate) => {
             tracing::debug!("mise à jour de confiance : rien à récupérer");
         }
+        // Objects already held, such as a revocation offered again, change
+        // nothing: not worth a line at every connection.
+        Ok(orion_core::trust_update::TrustUpdateOutcome::Applied { objects: 0 }) => {
+            tracing::debug!("mise à jour de confiance : aucun objet nouveau");
+        }
         Ok(orion_core::trust_update::TrustUpdateOutcome::Applied { objects }) => {
             let message = format!(
                 "confiance mise à jour : {objects} objet(s) signé(s) appliqué(s) depuis la \

@@ -477,30 +477,34 @@ impl TrustStore {
                             candidate.certificates.revocation_epoch
                         }
                     };
-                    // ROTATION §4.2: the very object already recorded under
-                    // the current counter has no effect. It is verified like
-                    // its first delivery, against the counter it was accepted
-                    // over; anything else is judged against the current one.
+                    // ROTATION §4.2: the very object already recorded here,
+                    // at or below the current counter, has no effect: Astra
+                    // offers it again as long as a leaf it names has not
+                    // expired. It is verified like its first delivery while
+                    // its anchor is still the pinned one. After a CA-PQ
+                    // rotation only the record can vouch for it, which is
+                    // enough for an object that changes nothing.
                     //
                     // Known limitations, each refusing the whole batch:
-                    // - of two successive revocations of one identity still
-                    //   offered, the older one is a rollback;
-                    // - after a CA-PQ rotation, an older revocation offered
-                    //   again no longer verifies;
                     // - a holder that never saw epoch 1 and receives only
-                    //   epoch 2 refuses it as a skipped generation.
-                    let replay = revocation.revocation_epoch == current_epoch
+                    //   epoch 2 refuses it as a skipped generation;
+                    // - the ledger keeps one record per leaf, so a revocation
+                    //   whose leaves are all named again by a later one, or
+                    //   have expired and been purged, is no longer recognised.
+                    let replay = revocation.revocation_epoch <= current_epoch
                         && candidate.ledger.holds_revocation(revocation);
-                    revocation.verify(
-                        &candidate.gateway.current_ca_public_key,
-                        &candidate.trust_domain_id,
-                        candidate.gateway.ca_epoch,
-                        if replay {
-                            current_epoch.saturating_sub(1)
-                        } else {
-                            current_epoch
-                        },
-                    )?;
+                    if !replay || revocation.ca_epoch == candidate.gateway.ca_epoch {
+                        revocation.verify(
+                            &candidate.gateway.current_ca_public_key,
+                            &candidate.trust_domain_id,
+                            candidate.gateway.ca_epoch,
+                            if replay {
+                                revocation.revocation_epoch.saturating_sub(1)
+                            } else {
+                                current_epoch
+                            },
+                        )?;
+                    }
                     if replay {
                         tracing::info!(
                             revocation_epoch = revocation.revocation_epoch,
