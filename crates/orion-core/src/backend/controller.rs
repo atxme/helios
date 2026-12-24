@@ -426,6 +426,30 @@ async fn give_up_orphaned_psk(
     withdraw_orphaned_psk(backend, orphaned, sink).await;
 }
 
+/// Why §12.5 renegotiates.
+#[derive(Clone, Copy)]
+enum RepairCause {
+    /// The handshake of a tunnel that was up has aged.
+    StaleHandshake,
+    /// A negotiation left a PSK the gateway has not confirmed (§11.5).
+    UnverifiedCommit,
+}
+
+impl RepairCause {
+    fn describe(self) -> &'static str {
+        match self {
+            Self::StaleHandshake => {
+                "le PSK négocié a disparu côté gateway — redémarrage ou récupération du slot. \
+                 Cause : handshake vieilli, pas échec de négociation."
+            }
+            Self::UnverifiedCommit => {
+                "le PSK du pilote a un commit non vérifié : la gateway a pu l'annuler. Cause : \
+                 négociation non aboutie, pas vieillissement du handshake."
+            }
+        }
+    }
+}
+
 /// How long a reading of the identity that would be presented stays good.
 ///
 /// The read opens the protected store: the renewal poll ticks every few
@@ -977,8 +1001,11 @@ impl VpnController {
         let negotiating = was_negotiating || self.negotiating();
         // Read after the above, and only when it decides something: a pose in
         // progress holds the lock of the PSK's fate.
-        let retained_receipt =
-            current == TunnelState::Failed && !negotiating && self.receipt_proves_up().await;
+        let receipt_proves_up = if current == TunnelState::Failed && !negotiating {
+            self.receipt_proves_up().await
+        } else {
+            None
+        };
         if fresh && current == TunnelState::Up && !negotiating {
             // The repair worked — or none was ever needed. The budget of §12.5
             // is restored by the handshake of a tunnel that is up, never by
@@ -989,6 +1016,18 @@ impl VpnController {
         let raw_sink = Arc::clone(&user_sink);
         let sink = self.wrap_sink(user_sink);
 
+        // §11.5: the driver may carry a PSK the gateway rolled back, and no
+        // handshake ageing is watched from `Failed`. A new negotiation settles
+        // it, within the budget of §12.5.
+        if receipt_proves_up == Some(false)
+            && !link_lost
+            && self.stale_renegotiations.load(Ordering::SeqCst) < STALE_RENEGOTIATIONS_ALLOWED
+        {
+            self.renegotiate(RepairCause::UnverifiedCommit, &sink, raw_sink)
+                .await;
+            return;
+        }
+
         match (current, fresh) {
             (TunnelState::Connecting, true) if !negotiating => {
                 sink(ClientEvent::state(TunnelState::Up));
@@ -998,7 +1037,7 @@ impl VpnController {
             // returns, the retained receipt proves which negotiated tunnel is
             // carrying traffic; keeping `Failed` would contradict the data
             // plane and would also strand a releasable gateway slot.
-            (TunnelState::Failed, true) if retained_receipt => {
+            (TunnelState::Failed, true) if receipt_proves_up == Some(true) => {
                 sink(ClientEvent::state(TunnelState::Up));
             }
             // The closure has just been announced by the link watcher, with the
@@ -1019,7 +1058,10 @@ impl VpnController {
                         HANDSHAKE_STALE_AFTER.as_secs()
                     ),
                 ));
-                if self.renegotiate_on_stale_handshake(&sink, raw_sink).await {
+                if self
+                    .renegotiate(RepairCause::StaleHandshake, &sink, raw_sink)
+                    .await
+                {
                     // `connect` has already announced its own transition.
                     return;
                 }
@@ -1032,20 +1074,18 @@ impl VpnController {
     /// Does the retained receipt prove that the tunnel now handshaking is the
     /// one whose commit was verified (§13 étape 9)? Not once its PSK expired,
     /// nor when its confirmation went unanswered, nor when the driver may carry
-    /// another PSK: a candidate that the gateway has rolled back.
-    async fn receipt_proves_up(&self) -> bool {
-        let Some(fate) = self
+    /// another PSK: a candidate that the gateway has rolled back. `None` when
+    /// no unexpired receipt is held.
+    async fn receipt_proves_up(&self) -> Option<bool> {
+        let (verified, fate) = self
             .installed
             .lock()
             .await
             .as_ref()
-            .filter(|receipt| !receipt.expired && receipt.commit_verified)
-            .map(|receipt| Arc::clone(&receipt.fate))
-        else {
-            return false;
-        };
+            .filter(|receipt| !receipt.expired)
+            .map(|receipt| (receipt.commit_verified, Arc::clone(&receipt.fate)))?;
         let fate = fate.lock().await;
-        !fate.replaced && !fate.pose_attempted
+        Some(verified && !fate.replaced && !fate.pose_attempted)
     }
 
     /// Repairs a negotiated tunnel whose gateway slot is gone (spec §12.5).
@@ -1069,9 +1109,12 @@ impl VpnController {
     /// ML-DSA-87. A classic tunnel has no slot at all, and WireGuard retries
     /// on its own.
     ///
+    /// The same repair serves a failed tunnel left on an unconfirmed PSK
+    /// (§11.5), which no handshake ageing would ever reach.
+    ///
     /// Returns whether a renegotiation was started, so the caller does not
     /// also announce a transition `connect` has just made.
-    async fn renegotiate_on_stale_handshake(&self, sink: &EventSink, raw_sink: EventSink) -> bool {
+    async fn renegotiate(&self, cause: RepairCause, sink: &EventSink, raw_sink: EventSink) -> bool {
         let Some(installed) = self
             .installed
             .lock()
@@ -1101,9 +1144,8 @@ impl VpnController {
         sink(ClientEvent::log(
             "info",
             format!(
-                "renégociation {attempt}/{STALE_RENEGOTIATIONS_ALLOWED} : le PSK négocié a \
-                 disparu côté gateway — redémarrage ou récupération du slot. Cause : \
-                 handshake vieilli, pas échec de négociation."
+                "renégociation {attempt}/{STALE_RENEGOTIATIONS_ALLOWED} : {}",
+                cause.describe()
             ),
         ));
         self.connect(installed.profile, raw_sink).await;

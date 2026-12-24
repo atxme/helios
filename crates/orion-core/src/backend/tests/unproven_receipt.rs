@@ -5,7 +5,9 @@ use super::*;
 
 /// A mounted tunnel holding the receipt of its committed PSK.
 async fn holding_a_committed_receipt() -> (Arc<DryRunBackend>, VpnController) {
-    let (dry, _backend, receipt) = mounted().await;
+    let (dry, _backend, mut receipt) = mounted().await;
+    // Only a negotiated profile is renegotiated (§12.5).
+    receipt.profile = negotiation_profile();
     let ctrl = VpnController::new(dry.clone());
     *ctrl.installed.lock().await = Some(receipt);
     (dry, ctrl)
@@ -55,7 +57,8 @@ async fn a_candidate_left_on_the_driver_keeps_the_tunnel_failed() {
 
     let state = after_a_failure_with_a_fresh_handshake(&dry, &ctrl).await;
 
-    assert_eq!(state, TunnelState::Failed);
+    // Not `Up`: renegotiated instead.
+    assert_eq!(state, TunnelState::Connecting);
 }
 
 /// An `up` that fails may have posed the candidate already.
@@ -67,7 +70,7 @@ async fn a_pose_that_failed_midway_keeps_the_tunnel_failed() {
 
     let state = after_a_failure_with_a_fresh_handshake(&dry, &ctrl).await;
 
-    assert_eq!(state, TunnelState::Failed);
+    assert_eq!(state, TunnelState::Connecting);
 }
 
 /// Once the previous PSK is put back, the old tunnel is the one the receipt
@@ -124,7 +127,7 @@ async fn a_repointed_receipt_does_not_announce_up() {
 
     let state = after_a_failure_with_a_fresh_handshake(&dry, &ctrl).await;
 
-    assert_eq!(state, TunnelState::Failed);
+    assert_eq!(state, TunnelState::Connecting);
     assert_eq!(
         ctrl.installed
             .lock()
