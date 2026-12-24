@@ -423,9 +423,10 @@ pub struct VpnController {
     /// one that succeeded.
     ///
     /// Bounds the repair of spec §12.5. A gateway that is durably gone must
-    /// not produce an aggressive negotiation loop, and the counter is reset by
-    /// the only fact that proves the repair worked — a fresh handshake — never
-    /// by having attempted one.
+    /// not produce an aggressive negotiation loop, and the counter is reset
+    /// only by what proves the repair worked — a fresh handshake on a tunnel
+    /// that is up, with no negotiation running — never by having attempted
+    /// one.
     pub(super) stale_renegotiations: Arc<AtomicU32>,
     /// Negotiations running, each counted by a [`NegotiationInFlight`]. While
     /// there is one, a handshake promotes nothing: `Up` is announced by the
@@ -876,18 +877,19 @@ impl VpnController {
             && last_handshake
                 .and_then(|last| handshake_age(last, std::time::SystemTime::now()))
                 .is_some_and(|age| age < HANDSHAKE_STALE_AFTER);
-        if fresh {
-            // The repair worked — or none was ever needed. Either way the
-            // budget of §12.5 is restored by the handshake itself, never by
-            // the mere fact of having attempted a renegotiation.
-            self.stale_renegotiations.store(0, Ordering::SeqCst);
-        }
         let current = self.state();
         let negotiating = was_negotiating || self.negotiating();
         // Read after the above, and only when it decides something: a pose in
         // progress holds the lock of the PSK's fate.
         let retained_receipt =
             current == TunnelState::Failed && !negotiating && self.receipt_proves_up().await;
+        if fresh && current == TunnelState::Up && !negotiating {
+            // The repair worked — or none was ever needed. The budget of §12.5
+            // is restored by the handshake of a tunnel that is up, never by
+            // having attempted a renegotiation, nor by the handshake a
+            // candidate completes before its commit.
+            self.stale_renegotiations.store(0, Ordering::SeqCst);
+        }
         let raw_sink = Arc::clone(&user_sink);
         let sink = self.wrap_sink(user_sink);
 

@@ -86,3 +86,37 @@ async fn a_negotiation_ending_during_a_poll_still_holds_it_back() {
     assert_eq!(ctrl.state(), TunnelState::Up);
     assert_eq!(ctrl.stale_renegotiations.load(Ordering::SeqCst), 0);
 }
+
+/// D-121 (2): the handshake of a candidate proves no repair before its commit,
+/// nor after the negotiation that posed it has failed.
+#[tokio::test]
+async fn a_candidate_handshake_does_not_restore_the_repair_budget() {
+    let dry = Arc::new(DryRunBackend::default());
+    let ctrl = VpnController::new(dry.clone());
+    ctrl.stale_renegotiations.store(2, Ordering::SeqCst);
+    ctrl.negotiations.store(1, Ordering::SeqCst);
+    for state in [TunnelState::Connecting, TunnelState::Up] {
+        *ctrl.state.write().unwrap() = state;
+        dry.set_handshake_age(Some(Duration::ZERO));
+        ctrl.poll_handshake(sink()).await;
+        assert_eq!(
+            ctrl.stale_renegotiations.load(Ordering::SeqCst),
+            2,
+            "negotiating, {state:?}"
+        );
+    }
+
+    ctrl.negotiations.store(0, Ordering::SeqCst);
+    *ctrl.state.write().unwrap() = TunnelState::Failed;
+    ctrl.poll_handshake(sink()).await;
+    assert_eq!(
+        ctrl.stale_renegotiations.load(Ordering::SeqCst),
+        2,
+        "failed"
+    );
+
+    // Verified: the tunnel is up and nothing negotiates.
+    *ctrl.state.write().unwrap() = TunnelState::Up;
+    ctrl.poll_handshake(sink()).await;
+    assert_eq!(ctrl.stale_renegotiations.load(Ordering::SeqCst), 0);
+}
