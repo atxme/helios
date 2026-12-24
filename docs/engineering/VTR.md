@@ -66,7 +66,7 @@ la campagne précédente.
 | VTR-20 | console : tests | `npm run test:unit` dans `web` | 252 tests, 0 échec |
 | VTR-21 | interface d'Orion : tests | `npm run test:unit` dans `apps/orion` | 680 tests, 0 échec |
 | VTR-22 | Orion et Astra sous Windows | CI « Régression », job `orion-windows`, commit `e099cbbb` | conforme au second passage. Au premier, un test de débit a échoué : port UDP refusé par Windows. Les neuf tests `sealed_store` sont passés |
-| VTR-23 | corrections de D-66, D-78 et D-81 (ECA-27, ECA-26, ECA-24), commit `6c1b5aa0` | `clippy` avec et sans features, `cargo test --workspace --all-features`, `cargo test -p heliosd`, interfaces, campagne de provisioning simulée | 5466 tests Rust réussis toutes features, 0 échec ; interfaces : 252 et 680 tests, 0 échec ; campagne simulée conforme. Les nouveaux tests d'ECA-24, d'ECA-26 et d'ECA-27 échouent sans la correction. Relecture par un relecteur distinct à faire |
+| VTR-23 | corrections de D-66, D-78 et D-81 (ECA-27, ECA-26, ECA-24), commit `a8d8eabc` | `clippy` avec et sans features, `cargo test --workspace --all-features`, `cargo test -p heliosd`, interfaces, campagne de provisioning simulée | 5509 tests Rust réussis toutes features, 0 échec ; interfaces : 252 et 680 tests, 0 échec ; campagne simulée conforme. Les nouveaux tests d'ECA-24, d'ECA-26 et d'ECA-27 échouent sans la correction. Relecture par un relecteur distinct à faire |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
 tous été exécutés et sont passés. La RTM en nomme 513 depuis sa révision du même
