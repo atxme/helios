@@ -1039,10 +1039,7 @@ impl NetworkConfig {
             .is_some_and(|key| key.as_str() != Some(""));
         let address = match document.get("wg_address") {
             None => Some(recovery.wg_address.clone()),
-            Some(address) => address
-                .as_str()
-                .filter(|address| readable_wg_address(address))
-                .map(str::to_string),
+            Some(address) => address.as_str().map(str::to_string),
         };
         // With such a key, an address that cannot be read leaves the rule
         // without its data: no source is kept.

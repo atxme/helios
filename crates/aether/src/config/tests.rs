@@ -1593,7 +1593,6 @@ fn recovery_applies_the_tunnel_rule_to_ssh_sources() {
     assert_eq!(recovery(defaulted).allow_ssh_from, ["192.0.2.1"]);
     // A key and an address that cannot be read: nothing can be checked.
     for raw in [
-        "wg_private_key = \"k\"\nwg_address = \"100.64.0.1/33\"\nallow_ssh_from = [\"100.64.1.2\"]\n",
         "wg_private_key = \"k\"\nwg_address = 5\nallow_ssh_from = [\"192.0.2.1\"]\n",
         "wg_private_key = 7\nwg_address = 5\nallow_ssh_from = [\"192.0.2.1\"]\n",
     ] {
@@ -1606,6 +1605,15 @@ fn recovery_applies_the_tunnel_rule_to_ssh_sources() {
     ] {
         assert_eq!(recovery(raw).allow_ssh_from, ["100.64.1.2"], "{raw}");
     }
+}
+
+/// An address that does not read as one keeps the sources the file declares:
+/// dropping them would lock a remote operator out of a gateway to be repaired.
+#[test]
+fn recovery_keeps_the_ssh_sources_beside_an_unreadable_tunnel_address() {
+    let raw = "wg_private_key = \"k\"\nwg_address = \"100.64.0.1/33\"\n\
+               allow_ssh_from = [\"100.64.1.2\", \"192.0.2.1\"]\n";
+    assert_eq!(recovery(raw).allow_ssh_from, ["100.64.1.2", "192.0.2.1"]);
 }
 
 #[test]
