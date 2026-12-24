@@ -40,7 +40,7 @@ impl RenewalTrigger {
 
 /// One reading of the clocks a PSK is aged on. Passed to [`RenewalClock`] so
 /// that a test can choose each of them.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Clocks {
     /// `Instant`: whether it counts a suspend is up to the platform.
     pub at: Instant,
@@ -58,6 +58,17 @@ impl Clocks {
             wall: SystemTime::now(),
             boot: suspend_clock::suspend_inclusive_now(),
         }
+    }
+
+    /// Time elapsed from this reading to `now` on the two clocks that no step
+    /// of the system time moves, the longer of the two.
+    fn elapsed_until(&self, now: Clocks) -> Duration {
+        let monotonic = now.at.saturating_duration_since(self.at);
+        let booted = match (now.boot, self.boot) {
+            (Some(now), Some(since)) => now.saturating_sub(since),
+            _ => Duration::ZERO,
+        };
+        monotonic.max(booted)
     }
 }
 
@@ -113,16 +124,12 @@ impl RenewalClock {
     /// both where there is one. A wall clock behind the pose reads as
     /// no time at all, never as a later deadline.
     fn age(&self, now: Clocks) -> Duration {
-        let monotonic = now.at.saturating_duration_since(self.posed.at);
+        let elapsed = self.posed.elapsed_until(now);
         let walled = now
             .wall
             .duration_since(self.posed.wall)
             .unwrap_or(Duration::ZERO);
-        let booted = match (now.boot, self.posed.boot) {
-            (Some(now), Some(posed)) => now.saturating_sub(posed),
-            _ => Duration::ZERO,
-        };
-        monotonic.max(walled).max(booted)
+        elapsed.max(walled)
     }
 
     /// Has the PSK reached 100 % of its lifetime or of its byte ceiling?
@@ -185,6 +192,28 @@ pub fn retry_delay(failures: u32) -> Duration {
         .checked_shl(failures.saturating_sub(1))
         .unwrap_or(u64::MAX);
     Duration::from_secs(minutes.saturating_mul(60)).min(RETRY_CEILING)
+}
+
+/// The pause after a failed renewal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Backoff {
+    since: Clocks,
+    delay: Duration,
+}
+
+impl Backoff {
+    pub fn start(since: Clocks, delay: Duration) -> Self {
+        Self { since, delay }
+    }
+
+    /// Is the next attempt still to wait?
+    ///
+    /// Time slept counts, from `Instant` or the suspend-inclusive reading. The
+    /// wall clock does not: stepped forward, it would bring the attempts closer
+    /// than the back-off, and nothing here protects a deadline.
+    pub fn holds(&self, now: Clocks) -> bool {
+        self.since.elapsed_until(now) < self.delay
+    }
 }
 
 #[cfg(test)]
@@ -342,6 +371,31 @@ mod tests {
             None,
             "79 GiB since the rebase"
         );
+    }
+
+    /// `Instant` stands still while Linux is suspended: the suspend-inclusive
+    /// reading must end the pause on its own.
+    #[test]
+    fn a_suspend_counts_towards_the_pause_between_attempts() {
+        let since = posed();
+        let pause = Backoff::start(since, Duration::from_secs(900));
+        assert!(pause.holds(after(since, 10, 10, 899)));
+        assert!(!pause.holds(after(since, 10, 10, 900)));
+    }
+
+    /// Away from a suspend, a step of the wall clock never brings an attempt
+    /// closer, and without the third reading `Instant` decides alone.
+    #[test]
+    fn only_elapsed_time_clocks_end_the_pause_between_attempts() {
+        let since = posed();
+        let pause = Backoff::start(since, Duration::from_secs(900));
+        assert!(pause.holds(after(since, 899, 100_000, 899)));
+        assert!(!pause.holds(after(since, 900, 0, 900)));
+        let mut unreadable = after(since, 899, 100_000, 100_000);
+        unreadable.boot = None;
+        assert!(pause.holds(unreadable));
+        unreadable.at = since.at + Duration::from_secs(900);
+        assert!(!pause.holds(unreadable));
     }
 
     #[test]

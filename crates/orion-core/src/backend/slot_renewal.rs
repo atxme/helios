@@ -4,7 +4,6 @@
 //! decision.
 
 use super::*;
-use crate::deadline;
 
 /// What a renewal needs from a prepared negotiation.
 ///
@@ -281,7 +280,7 @@ pub(super) fn settle_renewal(
             let delay = renewal::retry_delay(failures);
             *receipt = renewed;
             receipt.failures = failures;
-            receipt.next_attempt = Some(deadline::after(std::time::Instant::now(), delay));
+            receipt.next_attempt = Some(renewal::Backoff::start(Pose::now(), delay));
             sink(ClientEvent::log(
                 "warn",
                 format!(
@@ -295,7 +294,7 @@ pub(super) fn settle_renewal(
             ));
         }
         Err(error) => {
-            let delay = receipt.defer_next_attempt(std::time::Instant::now());
+            let delay = receipt.defer_next_attempt(Pose::now());
             sink(ClientEvent::log(
                 "warn",
                 format!(

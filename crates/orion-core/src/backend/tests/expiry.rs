@@ -113,3 +113,28 @@ async fn a_tunnel_that_is_not_up_renews_nothing_below_one_hundred_percent() {
         assert_eq!(receipt.failures, 0);
     }
 }
+
+/// A pause begun before a suspend is over after it: the next tick renews.
+#[cfg(any(target_os = "linux", windows))]
+#[tokio::test]
+async fn a_pause_slept_through_does_not_delay_the_next_attempt() {
+    let (_dry, ctrl) = due_on_a_tunnel_of_mtu(1200).await;
+    let mut before_the_suspend = Pose::now();
+    before_the_suspend.boot = before_the_suspend
+        .boot
+        .and_then(|boot| boot.checked_sub(Duration::from_secs(60)));
+    {
+        let mut installed = ctrl.installed.lock().await;
+        let receipt = installed.as_mut().unwrap();
+        receipt.failures = 1;
+        receipt.next_attempt = Some(renewal::Backoff::start(
+            before_the_suspend,
+            Duration::from_secs(60),
+        ));
+    }
+    let (log, lines) = logging_sink();
+
+    ctrl.poll_renewal(log).await;
+
+    assert_eq!(lines_naming(&lines, "port public"), 1, "{lines:?}");
+}

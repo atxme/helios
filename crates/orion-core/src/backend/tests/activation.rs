@@ -241,7 +241,7 @@ async fn a_failed_activation_renewal_is_retried_after_its_back_off() {
         assert_eq!(receipt.failures, 1, "the attempt failed and was counted");
         assert!(receipt
             .next_attempt
-            .is_some_and(|at| at > std::time::Instant::now()));
+            .is_some_and(|pause| pause.holds(Pose::now())));
     }
 
     tick_after_a_minute(&tunnel.ctrl, &log).await;
@@ -255,7 +255,7 @@ async fn a_failed_activation_renewal_is_retried_after_its_back_off() {
         .await
         .as_mut()
         .unwrap()
-        .next_attempt = Some(std::time::Instant::now());
+        .next_attempt = Some(renewal::Backoff::start(Pose::now(), Duration::ZERO));
     tick_after_a_minute(&tunnel.ctrl, &log).await;
     until_idle(&tunnel.ctrl).await;
     assert_eq!(by_activation(&lines), 2, "retried, not abandoned");

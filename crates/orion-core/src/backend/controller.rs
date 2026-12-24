@@ -410,8 +410,8 @@ pub(super) struct InstalledNegotiation {
     pub(super) clock: renewal::RenewalClock,
     /// Renewals failed since this PSK was committed.
     pub(super) failures: u32,
-    /// No automatic renewal before this instant (back-off).
-    pub(super) next_attempt: Option<std::time::Instant>,
+    /// No automatic renewal while this pause lasts (back-off).
+    pub(super) next_attempt: Option<renewal::Backoff>,
     /// The PSK reached 100 % of a limit: the gateway withdrew its slot, the
     /// in-memory copy is erased and nothing is renewed any more (§12.2).
     pub(super) expired: bool,
@@ -479,10 +479,10 @@ impl InstalledNegotiation {
 
     /// Counts a failed renewal and schedules the next attempt after the
     /// back-off, from `now`. Returns the pause.
-    pub(super) fn defer_next_attempt(&mut self, now: std::time::Instant) -> std::time::Duration {
+    pub(super) fn defer_next_attempt(&mut self, now: renewal::Clocks) -> std::time::Duration {
         self.failures = self.failures.saturating_add(1);
         let delay = renewal::retry_delay(self.failures);
-        self.next_attempt = Some(deadline::after(now, delay));
+        self.next_attempt = Some(renewal::Backoff::start(now, delay));
         delay
     }
 }
@@ -962,7 +962,7 @@ impl VpnController {
             if !up {
                 return;
             }
-            if receipt.next_attempt.is_some_and(|at| now.at < at) {
+            if receipt.next_attempt.is_some_and(|pause| pause.holds(now)) {
                 return;
             }
             // The 80 % deadlines first; failing that, a renewed client identity
@@ -1118,7 +1118,7 @@ impl VpnController {
             let Some(receipt) = installed.as_mut() else {
                 return false;
             };
-            receipt.defer_next_attempt(std::time::Instant::now());
+            receipt.defer_next_attempt(renewal::Clocks::now());
             (
                 receipt.profile.duplicate(),
                 receipt.data_plane.duplicate(),
