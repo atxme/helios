@@ -1743,7 +1743,18 @@ Les priorités sont normatives :
    ne sait pas quels pairs doivent un PSK : tout pair sans PSK en mémoire est
    posé sous une clé aléatoire que personne ne détient, jamais sous la clé
    nulle. Il reste injoignable jusqu'à la pose d'un PSK (négocié ou fourni) ou
-   jusqu'au redémarrage sur une table lisible.
+   jusqu'au redémarrage sur une table lisible. `GET /api/status` porte alors
+   `static_psk_table_unread` et, par pair, `psk_blocked`, sans clé, chemin ni
+   texte d'erreur ; les deux champs sont absents sinon. La console et
+   `helios` montrent ces pairs comme bloqués, non comme sans PSK.
+   L'adoption au démarrage relit `network.toml` sous le verrou de la table,
+   sans prendre celui du fichier : elle n'inscrit un PSK que pour un pair que
+   le fichier déclare encore sous la même identité d'admission, et ne retire
+   du fichier que les valeurs que la table tient. Le veilleur part de l'état
+   du fichier relevé avant son chargement initial : un changement fait pendant
+   le démarrage, un retrait en premier lieu, est appliqué. `peer remove`
+   cherche la table sous son verrou, et purge donc aussi celle qu'un démarrage
+   est en train de créer.
    L'API ne retire jamais de `network.toml` un `preshared_key` que le fichier
    porte pour un pair gardé sous la même identité d'admission : il peut n'être
    attesté nulle part ailleurs. Seule l'adoption au démarrage le retire, après
@@ -1837,6 +1848,10 @@ Les priorités sont normatives :
    pour ce qui change entre cette réponse et l'application. Un PSK fourni pour
    un pair retiré depuis la lecture est écarté lui aussi, avec un
    avertissement.
+   Quand une requête d'API fournit un PSK pour un pair, la valeur différente
+   que `network.toml` porte pour lui est notée comme déjà tenue, avant
+   l'écriture : écrite à la main et jamais appliquée, elle ne remplace donc pas
+   le PSK fourni à la relecture suivante. Elle reste dans le fichier.
    Pour cela la gateway garde en mémoire des empreintes SHA-256, jamais
    journalisées ni persistées, conservées au retrait du pair : sans limite pour
    le premier PSK remplacé depuis le démarrage et pour ceux qu'une publication
@@ -1999,9 +2014,10 @@ Limites connues : le verrou ordonne les écritures, non leur contenu. L'API
 écrit la copie de la configuration courante et peut écraser un changement de la
 CLI (retrait, ajout, préfixe IPv6) non encore relu ; un retrait ainsi écrasé
 peut **réadmettre** le pair. Deux requêtes API concurrentes partent de la même
-vue et la dernière écriture gagne. Une édition à la main ou un script (dont
-`scripts/network-bootstrap.sh` et `scripts/key-negotiation-setup.sh`) ne prend
-pas le verrou.
+vue et la dernière écriture gagne. `scripts/network-bootstrap.sh` et
+`scripts/key-negotiation-setup.sh` prennent ce verrou par `flock(1)`, avec la
+même attente, et n'écrivent rien à l'échéance ; une édition à la main ne le
+prend pas.
 
 La persistance du plancher précède la signature, et c'est délibéré. Un plancher
 qui monte alors que le client ne verra jamais le commit reste **exact** : le
