@@ -1,6 +1,6 @@
 [package]
 name = "helios"
-version = "6.8.24"
+version = "6.8.25"
 publish = false
 edition.workspace = true
 authors.workspace = true
