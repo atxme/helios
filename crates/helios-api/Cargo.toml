@@ -1,6 +1,6 @@
 [package]
 name = "helios-api"
-version = "2.3.11"
+version = "2.3.12"
 publish = false
 edition.workspace = true
 license.workspace = true
