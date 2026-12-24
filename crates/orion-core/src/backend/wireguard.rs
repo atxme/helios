@@ -789,9 +789,6 @@ fn missing_addresses(requested: &[IpAddrMask], carried: &[IpAddrMask]) -> Vec<Ip
     missing
 }
 
-/// The profile's addresses, as the adapter is given them: the virtual address,
-/// then the IPv6 address when the profile has one (`ADRESSAGE-IPV6.md` §7.3).
-///
 /// `address:port` or `host.name:port`: a shape a key does not take.
 fn is_endpoint_shaped(value: &str) -> bool {
     value.parse::<std::net::SocketAddr>().is_ok()
@@ -815,6 +812,9 @@ fn characters(value: &str) -> String {
     format!("{} caractères", value.chars().count())
 }
 
+/// The profile's addresses, as the adapter is given them: the virtual address,
+/// then the IPv6 address when the profile has one (`ADRESSAGE-IPV6.md` §7.3).
+///
 /// Validated here, before the interface exists, like everything else that can
 /// fail without a side effect. A profile without `address_v6` yields exactly
 /// the one address it always did.
