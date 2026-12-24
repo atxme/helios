@@ -97,12 +97,12 @@ Elles sont écartées volontairement ; aucune exigence ne prétend les traiter.
 
 ## 6. Risques résiduels à accepter
 
-Ces points demandent une décision du responsable. Une seule acceptation est consignée à
-ce jour, SEC-RIS-10.
+Ces points demandent une décision du responsable. Deux acceptations sont consignées
+à ce jour : SEC-RIS-01 et SEC-RIS-10.
 
 | ID | Risque | Exigence touchée | Origine | Décision attendue |
 | --- | --- | --- | --- | --- |
-| SEC-RIS-01 | trafic du poste en clair si le moteur ou l'interface d'Orion meurt | SYS-12 | ECA-36, SDD-LIM-01 | **décidé le 24 décembre 2026** : réaliser SDD-MEC-19 |
+| SEC-RIS-01 | trafic du poste en clair si le moteur ou l'interface d'Orion meurt | SYS-12 | ADR-001 §3 bis, SDD-LIM-01 | **accepté le 24 décembre 2026** : un Orion en panne ne coupe pas le poste |
 | SEC-RIS-02 | clé d'émission déléguée d'Astra lisible sur le disque et dans les sauvegardes | SRS-SEC-012 | ECA-09 | chiffrer, ou accepter |
 | SEC-RIS-03 | un seul opérateur : deux clés matérielles ne prouvent pas deux personnes | SRS-PKI-018 | SDD-LIM-07 | accepter, ou prévoir un quorum |
 | SEC-RIS-04 | Astra et la gateway partagent la même machine | SYS-19 | SDD-LIM-06 | accepter, ou séparer |

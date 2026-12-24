@@ -39,12 +39,12 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | Verdict | Exigences |
 | --- | --- |
 | vérifiée | 8 |
-| à jouer sur cible | 11 |
+| à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 285 |
+| à relire | 286 |
 | partielle | 29 |
 | non vérifiée | 21 |
-| non conforme | 25 |
+| non conforme | 23 |
 | **total** | **391** |
 
 La matrice cite 504 tests distincts. Ils sont passés à la campagne du 24 décembre 2026
@@ -472,7 +472,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 
 | Exigence | Conception | Code | Tests | Couverture | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| SRS-ORI-001 | SEQ-11 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::only_explicit_disconnection_unmounts` | non relue | **non conforme** (ECA-36) |
+| SRS-ORI-001 | SEQ-11 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::only_explicit_disconnection_unmounts` | non relue | à relire |
 | SRS-ORI-002 | SEQ-11 | [`orion-core/src/config.rs`](../../crates/orion-core/src/config.rs) | `crates/orion-core/src/config/tests.rs::the_default_full_tunnel_captures_both_families` | relue | à jouer sur cible |
 | SRS-ORI-003 | SEQ-11 | [`orion-core/src/backend/wireguard.rs`](../../crates/orion-core/src/backend/wireguard.rs) | `crates/orion-core/src/backend/wireguard.rs::a_route_the_kernel_refused_is_a_gap`<br>`crates/orion-core/src/backend/wireguard.rs::a_missing_address_reaches_the_screen_as_a_warning_naming_it` | non relue | à relire |
 | SRS-ORI-004 | MEC-02 | [`orion-core/src/backend/mod.rs`](../../crates/orion-core/src/backend/mod.rs) | **aucun** | aucune | non vérifiée |
@@ -494,7 +494,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ORI-020 | MEC-10 | [`orion-core/src/dns.rs`](../../crates/orion-core/src/dns.rs) | `crates/orion-core/src/backend/dryrun.rs::a_dns_failure_does_not_fail_up` | non relue | à relire |
 | SRS-ORI-021 | MEC-10 | [`orion-core/src/dns.rs`](../../crates/orion-core/src/dns.rs) | `crates/orion-core/src/dns.rs::an_empty_gateway_proposal_declines` | non relue | à relire |
 | SRS-ORI-022 | SEQ-11 | [`orion-engine/src/service/nomad.rs`](../../crates/orion-engine/src/service/nomad.rs) | `crates/orion-engine/src/service/nomad/tests.rs::each_event_closes_a_nomad_tunnel_and_locks` | relue | à jouer sur cible |
-| SRS-ORI-023 | MEC-19 | [`orion-engine/src/lifecycle.rs`](../../crates/orion-engine/src/lifecycle.rs) | **aucun** | aucune | **non conforme** (ECA-36) |
+| SRS-ORI-023 | MEC-19 | [`orion-engine/src/lifecycle.rs`](../../crates/orion-engine/src/lifecycle.rs) | sans objet | — | à jouer sur cible |
 | SRS-ORI-024 | MEC-19 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | **aucun** | aucune | **non conforme** (ECA-37) |
 | SRS-ORI-025 | MEC-19 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::only_explicit_disconnection_unmounts` | non relue | à relire |
 | SRS-ORI-026 | MEC-19 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | **aucun** | aucune | **non conforme** (ECA-43) |
@@ -537,7 +537,6 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-OPS-013 | Flux TCP bornés | ouvrir un flux TCP de plus que PAR-51 |
 | SRS-ORI-004 | Pas de repli simulé | démarrer un Orion livré sans backend réel |
 | SRS-ORI-019 | Validation avant enregistrement | importer, puis fermer l'aperçu sans valider |
-| SRS-ORI-023 | Protection sans moteur | arrêter de force le moteur, puis l'interface, tunnel monté |
 | SRS-ORI-024 | Protection dès la demande | bloquer le port de négociation, demander la connexion et capturer |
 | SRS-ORI-026 | Rétablissement après échec | faire échouer la connexion avant, puis après la pose du PSK, et constater l'accès réseau |
 | SRS-PKI-027 | Tunnel sans Astra | un tunnel monté avec Astra arrêtée |

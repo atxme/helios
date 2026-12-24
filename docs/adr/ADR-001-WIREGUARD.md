@@ -198,33 +198,25 @@ détaillée en §3 bis.
 
 ### 3 bis. Orion est fail-open : classification, et l'invariante qui la neutralise
 
-> **Amendement du 24 décembre 2026 — Orion protège le poste par un filtre Windows.**
-> Décision du responsable du projet. **Non réalisée à cette date** : tant que le filtre
-> n'est pas livré, le logiciel suit encore le texte d'origine de ce paragraphe.
+> **Amendement du 24 décembre 2026 — un échec ou un plantage rend l'accès au poste.**
+> Décision du responsable du projet. **Non réalisée à cette date** pour les points 1 et 2 :
+> le logiciel suit encore l'ancien comportement. « Aucun pare-feu côté client » ne change
+> pas. L'invariante de l'adaptateur, plus bas, est remplacée par ces quatre règles :
 >
-> **Ce qui change.** Le moteur d'Orion pose un filtre WFP qui bloque, hors du tunnel, les
-> adresses que le profil destine au tunnel (`AllowedIPs`), et seulement elles.
+> 1. **À la demande de connexion**, l'adaptateur et ses routes sont montés avant la
+>    négociation. Les flux que le profil destine au tunnel sont donc bloqués pendant les
+>    essais ; en tunnel complet, c'est tout Internet.
+> 2. **Si la connexion demandée échoue**, l'adaptateur est retiré. L'échec est affiché et le
+>    poste retrouve son accès normal.
+> 3. **Si un tunnel déjà établi se perd**, l'adaptateur reste monté, même après l'échec des
+>    reprises automatiques, jusqu'à une nouvelle demande ou une déconnexion.
+> 4. **Si le moteur ou l'interface d'Orion meurt**, le tunnel tombe et le poste retrouve son
+>    accès normal. Rien ne doit rester bloqué derrière un Orion en panne.
 >
-> 1. **À la demande de connexion**, le filtre est posé avant la négociation. En tunnel
->    complet, Internet est donc coupé pendant les essais.
-> 2. **Si la connexion demandée échoue**, le filtre et l'adaptateur sont retirés, et le
->    poste retrouve son accès normal. L'échec est affiché. L'invariante « jamais démonté
->    sur échec » ne vaut plus pour ce cas.
-> 3. **Si un tunnel déjà établi se perd**, rien ne change : l'adaptateur et le filtre
->    restent en place, y compris après l'échec des reprises automatiques, jusqu'à une
->    nouvelle demande ou une déconnexion.
-> 4. **Si le moteur ou l'interface d'Orion meurt**, le filtre reste, car il n'appartient pas
->    au processus. Il disparaît à la déconnexion, à l'échec d'une nouvelle demande ou au
->    redémarrage du poste.
->
-> **Pourquoi revenir sur le rejet de WFP.** L'invariante de l'adaptateur ne couvre ni la
-> première négociation d'un profil Helios, faite avant que l'adaptateur existe, ni la mort
-> du moteur, qu'un programme sans privilège du même compte peut provoquer en arrêtant
-> l'interface. Un seul filtre ferme les deux cas.
->
-> **Risque accepté.** Un attaquant qui bloque le port UDP fait échouer la connexion
-> demandée ; le trafic repart alors en clair, après l'affichage de l'échec. C'est le prix
-> d'un poste qui n'est jamais laissé sans réseau par une connexion qui n'aboutit pas.
+> **Risques acceptés.** Le trafic repart en clair après l'échec affiché d'une connexion,
+> qu'un attaquant peut provoquer en bloquant le port UDP. Il repart aussi en clair, sans
+> affichage, après un plantage, qu'un programme du même compte peut provoquer en arrêtant
+> l'interface. Un poste sans réseau à cause d'Orion est jugé pire.
 >
 > Conception : [SDD-MEC-19](../engineering/SDD.md#sdd-mec-19--protection-du-poste).
 
@@ -862,12 +854,10 @@ l'interopérabilité. Écarté au profit de deux ports UDP explicites.
 
 **Kill-switch WFP sur le client** — apporterait le fail-closed complet à Orion,
 au prix d'un sous-système Windows entier. Écarté : l'invariante de cycle de vie
-(§3 bis) en capture l'essentiel pour un coût quasi nul. **Retenu depuis** par
-l'amendement du 24 décembre 2026 (§3 bis), sous une forme limitée aux `AllowedIPs`.
+(§3 bis) en capture l'essentiel pour un coût quasi nul.
 
 **Service Windows détenant le handle Wintun** — fermerait le dernier vecteur (le
-crash du processus). **Différé**, pas refusé (§3 bis). Le filtre du 24 décembre 2026
-couvre ce cas sans service.
+crash du processus). **Différé**, pas refusé (§3 bis).
 
 **IPAM avec base de données** — assignation de VIP persistée (SQL ou fichier).
 Écarté : une base à sauvegarder, migrer et corrompre pour une information que la

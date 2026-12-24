@@ -155,7 +155,7 @@ Ce qu'une panne arrête, et ce qu'elle n'arrête pas.
 | SAD-DEF-02 | TPM de la gateway | le démarrage | un `heliosd` déjà lancé | récupération autorisée (SYS-24) |
 | SAD-DEF-03 | Astra | renouvellement et campagnes de certificats | tunnels, PSK, admission locale | redémarrage du conteneur |
 | SAD-DEF-04 | hôte de la gateway | tout, Astra comprise : même machine | le poste garde son adaptateur, sans trafic en clair | remise en route de l'hôte |
-| SAD-DEF-05 | moteur Orion | le tunnel du poste ; **le trafic repart en clair** (ECA-36) | les autres postes | relancer Orion |
+| SAD-DEF-05 | moteur Orion | le tunnel du poste ; **le trafic repart en clair** par choix (SRS-ORI-023) | les autres postes | relancer Orion |
 | SAD-DEF-06 | interface Orion | le moteur démonte le tunnel : même effet que SAD-DEF-05 | les autres postes | relancer Orion |
 | SAD-DEF-07 | poste opérateur ou clés matérielles | admission par invitation, révocation, cérémonies | le service rendu aux postes admis ; le retrait par un pair administrateur | clé de secours |
 | SAD-DEF-08 | horloge d'un côté | nouvelles négociations au-delà de PAR-17 d'écart | tunnel monté, jusqu'au renouvellement | synchroniser l'horloge |

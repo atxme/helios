@@ -468,7 +468,7 @@ certificat PQ.
 
 | ID | Exigence | Critère d'acceptation | Source | Vérif. |
 | --- | --- | --- | --- | --- |
-| SRS-ORI-001 | **Adaptateur conservé.** Orion ne doit démonter son adaptateur que sur une déconnexion explicite, un événement de SRS-ORI-014 ou l'échec prévu par SRS-ORI-026. | Sur un tunnel établi, après un handshake perdu, une reprise échouée ou une erreur réseau, l'adaptateur et ses routes sont en place. | ADR-001 §3 bis | T C |
+| SRS-ORI-001 | **Adaptateur conservé.** Orion ne doit démonter son adaptateur que sur une déconnexion explicite, un événement de SRS-ORI-014, une panne (SRS-ORI-023) ou un échec (SRS-ORI-026). | Sur un tunnel établi, après un handshake perdu, une reprise échouée ou une erreur réseau, l'adaptateur et ses routes sont en place. | ADR-001 §3 bis | T C |
 | SRS-ORI-002 | **Capture complète.** Le tunnel complet par défaut doit capturer tout l'IPv4 et tout l'IPv6. | `AllowedIPs` vaut `0.0.0.0/0, ::/0`. | ADR-001 §3 bis | T C |
 | SRS-ORI-003 | **Route manquante.** Orion doit signaler une route ou une adresse que le système n'a pas appliquée. | L'avertissement nomme la route ou l'adresse. | [Orion](../../apps/orion/README.md) « Ce qui passe par le tunnel » | T C |
 | SRS-ORI-004 | **Pas de repli simulé.** Sans backend WireGuard réel, un Orion livré ne doit pas démarrer. | Un message d'erreur est affiché ; aucun tunnel simulé n'est proposé. | TST invariant 6 | T |
@@ -490,10 +490,10 @@ certificat PQ.
 | SRS-ORI-020 | **Panne DNS sans coupure.** Un échec de réglage du DNS ne doit pas démonter le tunnel. | Le tunnel reste monté et l'échec est affiché. | ADR-001 amendement DNS | T C |
 | SRS-ORI-021 | **Résolveur retiré signalé.** Orion doit dire à l'utilisateur que la gateway ne propose aucun résolveur. | L'état affiché le mentionne. | ADR-001 amendement DNS | T C |
 | SRS-ORI-022 | **Verrouillage du profil `nomade`.** Un profil `nomade` doit se verrouiller aux mêmes événements que SRS-ORI-014. | La passphrase est redemandée à la connexion suivante. | ADR-006 §3 | T C |
-| SRS-ORI-023 | **Protection sans moteur.** La mort du moteur ou de l'interface d'Orion ne doit pas laisser sortir en clair un flux que le profil destine au tunnel. | Capture sur l'interface physique après un arrêt forcé de chacun ; le blocage dure jusqu'à la déconnexion voulue, à l'échec d'une nouvelle demande ou au redémarrage du poste. | ADR-001 §3 bis | T C |
+| SRS-ORI-023 | **Panne sans blocage.** La mort du moteur ou de l'interface d'Orion doit rendre au poste son accès réseau normal. | Après un arrêt forcé de chacun, tunnel complet monté : l'adaptateur a disparu, un nom public se résout et répond, sans geste de l'utilisateur. | ADR-001 §3 bis | C |
 | SRS-ORI-024 | **Protection dès la demande.** Orion doit bloquer hors du tunnel les flux que le profil y destine, dès la demande de connexion. | Vrai avec le port de négociation bloqué, jusqu'à l'échec affiché. Exceptions : celles de SDD-MEC-19. | ADR-001 §3 bis | T C |
-| SRS-ORI-025 | **Levée en un geste.** Une déconnexion demandée par l'utilisateur doit rétablir l'accès réseau normal du poste. | Vrai après la perte d'un tunnel comme après la mort du moteur. | ADR-001 §3 bis | T C |
-| SRS-ORI-026 | **Rétablissement après échec.** L'échec d'une connexion demandée par l'utilisateur doit rétablir l'accès réseau normal du poste. | Au plus tard quand l'échec s'affiche, adaptateur et filtre sont retirés, sans geste de l'utilisateur. Vrai avec un port bloqué comme avec un handshake jamais obtenu. La reprise automatique d'un tunnel établi relève de SRS-PSK-050. | ADR-001 §3 bis | T C |
+| SRS-ORI-025 | **Levée en un geste.** Une déconnexion demandée par l'utilisateur doit rétablir l'accès réseau normal du poste. | Vrai pendant une connexion comme après la perte d'un tunnel. | ADR-001 §3 bis | T C |
+| SRS-ORI-026 | **Rétablissement après échec.** L'échec d'une connexion demandée par l'utilisateur doit rétablir l'accès réseau normal du poste. | Au plus tard quand l'échec s'affiche, l'adaptateur est retiré, sans geste de l'utilisateur. Vrai avec un port bloqué comme avec un handshake jamais obtenu. La reprise automatique d'un tunnel établi relève de SRS-PSK-050. | ADR-001 §3 bis | T C |
 
 ### 4.13 OPS — Exploitation et observabilité
 

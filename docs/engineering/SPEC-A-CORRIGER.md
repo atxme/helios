@@ -17,8 +17,8 @@ seul logiciel n'apparaissent que là-bas.
 | Écart | Texte | Il dit | Il doit dire | Avec |
 | --- | --- | --- | --- | --- |
 | VIE-01 | catalogue formel, ligne VIE-01 | le renouvellement passe toujours par le tunnel | sauf si la MTU est trop étroite pour QUIC : alors par le port public, comme V5 §7.6 | la campagne |
-| VIE-09, ECA-43 | V5 §11.4 et §17.1 ; catalogue formel, ligne VIE-09 | après un échec, l'adaptateur reste monté | l'échec d'une connexion demandée rétablit l'accès ; un tunnel établi puis perdu reste protégé | la campagne |
-| ECA-43 | TESTING, invariant 5 ; README d'Orion, « Cycle de vie » ; ARCHITECTURE, « Orion lifecycle » | seule la déconnexion démonte l'adaptateur ; aucun pare-feu local | la règle de l'ADR-001 §3 bis amendé | le code du filtre |
+| VIE-09, ECA-43 | V5 §11.4 et §17.1 ; catalogue formel, ligne VIE-09 | après un échec, l'adaptateur reste monté | l'échec d'une connexion demandée ou un plantage d'Orion rétablit l'accès ; un tunnel établi puis perdu reste protégé | la campagne |
+| ECA-43 | TESTING, invariant 5 ; README d'Orion, « Cycle de vie » ; ARCHITECTURE, « Orion lifecycle » | seule la déconnexion démonte l'adaptateur | la règle de l'ADR-001 §3 bis amendé | le code de SDD-MEC-19 |
 | ECA-39 | V5 §12.3 | retrait à 24 h ou 100 Gio, sans plafond au-dessus | ajouter le plafond strict de 25 h ou 120 Gio | la campagne |
 | ECA-04 | V5 §3.4, note de non-conformité D-65 | le logiciel accepte encore un certificat PQ de plus de 825 jours | retirer la note | le code du refus |
 
@@ -47,4 +47,4 @@ effet sur le logiciel, restent dans [REPRISE §4](REPRISE.md#4-contradictions-en
 
 | Écart | Texte | Corrigé le |
 | --- | --- | --- |
-| VIE-09, ECA-36, ECA-37, ECA-43 | ADR-001 §3 bis : filtre Windows, accès rétabli après une connexion échouée | 24 décembre 2026 |
+| VIE-09, ECA-36, ECA-37, ECA-43 | ADR-001 §3 bis : adaptateur monté dès la demande, accès rétabli après un échec ou un plantage | 24 décembre 2026 |

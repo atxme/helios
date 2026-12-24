@@ -96,7 +96,7 @@ Bilan : 49 complètes, 2 divergences, déjà tranchées.
 | VIE-06 | complète | ADM-004, ADM-024, PSK-015, PSK-032, PSK-033 | — |
 | VIE-07 | complète | NEG-019, NEG-032, PSK-022, PSK-036, PSK-050, PSK-054, PSK-061 | ECA-41 ; le temps de reprise reste proposé (PERF-10) |
 | VIE-08 | complète | NEG-016, PSK-031, PSK-062 | — |
-| VIE-09 | divergence | ORI-001, ORI-002, ORI-023 à ORI-026, PSK-050 | **tranché le 24 décembre 2026 : ADR-001 §3 bis amendé**. Une connexion demandée qui échoue rétablit l'accès ; un tunnel établi puis perdu garde sa protection. V5 §11.4 et §17.1 et le catalogue sont à corriger ; ECA-36, ECA-37, ECA-43 |
+| VIE-09 | divergence | ORI-001, ORI-002, ORI-023 à ORI-026, PSK-050 | **tranché le 24 décembre 2026 : ADR-001 §3 bis amendé**. Une connexion demandée qui échoue, ou un plantage d'Orion, rétablit l'accès ; un tunnel établi puis perdu garde sa protection. V5 §11.4 et §17.1 et le catalogue sont à corriger ; ECA-37, ECA-43 |
 | OBS-01 | complète | NEG-006, NEG-013, NEG-025, OPS-001, NEG-051 | le temps de réponse n'est pas promis constant (V5 §17.3, SEC-RIS-11) |
 | OBS-02 | complète | PSK-020, PSK-049, PSK-063 | — |
 | OBS-03 | complète | NEG-014, NEG-015, NEG-016, NEG-030, NEG-031 | — |
@@ -135,7 +135,7 @@ demandent une propriété nouvelle ou revue.
 | renouvellement par le port public si le tunnel est trop étroit | SRS-PSK-047 | après `fced071d` | oui, §7.6 |
 | plafond strict au-dessus du retrait : 25 h et 120 Gio | SRS-PSK-058, PAR-55, PAR-56 | 24 décembre 2026 | non |
 | protection du poste dès la demande de connexion, levée si elle échoue | SRS-ORI-024, SRS-ORI-026 | décidé le 24 décembre 2026, à réaliser (ECA-37, ECA-43) | non |
-| protection du poste sans le moteur d'Orion | SRS-ORI-023 | décidé le 24 décembre 2026, à réaliser (ECA-36) | non |
+| accès du poste rétabli après un plantage d'Orion | SRS-ORI-023 | 24 décembre 2026 ; la protection dans ce cas n'est **pas** une garantie | non |
 | délai de coupure d'un poste retiré | SYS-15, PERF-12 | **valeur proposée**, non décidée | non |
 
 SRS-PSK-056 n'en fait pas partie : V5 §11.1 et ETAT-01 demandaient déjà cette
@@ -239,10 +239,10 @@ branche de la campagne à `15637539`.
    public (V5 §7.6). Un échec n'est jamais un motif de changer de chemin. »
 4. **VIE-09 : le catalogue et V5 sont à corriger**, par décision du même jour. Phrase
    proposée : « L'échec d'une connexion demandée par l'utilisateur rétablit l'accès normal
-   du poste, une fois l'échec affiché. La perte d'un tunnel établi conserve la protection
+   du poste, une fois l'échec affiché ; l'arrêt brutal d'Orion aussi. La perte d'un tunnel établi conserve la protection
    de routage, même si la reprise automatique échoue. »
-5. Aucune fiche `D-` n'a été trouvée pour ECA-36 à ECA-40, ECA-42 et ECA-43.
-   Les sept touchent son périmètre : ETAT-04, AUT-03, VIE-03, VIE-09 et la rotation.
+5. Aucune fiche `D-` n'a été trouvée pour ECA-37 à ECA-40, ECA-42 et ECA-43.
+   Les six touchent son périmètre : ETAT-04, AUT-03, VIE-03, VIE-09 et la rotation.
 6. D-108 peut être complétée : un PSK statique qui ne fait pas 32 octets n'est pas refusé
    au chargement (ECA-30).
 

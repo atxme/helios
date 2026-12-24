@@ -319,14 +319,13 @@ Un refus à une étape laisse tout en place.
 
 Un tunnel établi puis perdu garde son adaptateur et ses routes, même quand la reprise
 automatique échoue : le trafic part dans un tunnel muet et n'est pas envoyé en clair.
-Quand c'est une connexion demandée par l'utilisateur qui échoue, le poste retrouve son
-accès normal (SRS-ORI-026).
+Quand c'est une connexion demandée par l'utilisateur qui échoue, ou Orion qui plante, le
+poste retrouve son accès normal (SRS-ORI-026, SRS-ORI-023).
 
-Trois points de cette règle ne sont pas encore réalisés :
+Deux points de cette règle ne sont pas encore réalisés (SDD-MEC-19) :
 
 - pendant la première négociation, l'adaptateur n'existe pas et le trafic part en clair
   (ECA-37) ;
-- la fin du moteur ou de l'interface démonte l'adaptateur (SDD-LIM-01, ECA-36) ;
 - un échec qui suit la pose du PSK laisse l'adaptateur monté, donc l'accès coupé (ECA-43).
 
 ## 3. Données
@@ -759,40 +758,38 @@ relu l'état.
 
 ### SDD-MEC-19 — Protection du poste
 
-**Décidée le 24 décembre 2026, non réalisée.** Elle répond à ECA-36, ECA-37 et ECA-43 par
-un seul mécanisme (ADR-001 §3 bis, amendement). Monter l'adaptateur plus tôt ne suffirait
-pas : il disparaît avec le moteur.
+**Comportement décidé le 24 décembre 2026, conception proposée, non réalisée.** Elle
+répond à ECA-37 et à ECA-43 (ADR-001 §3 bis, amendement).
 
-Principe : le moteur d'Orion, déjà privilégié, pose un filtre dans le pare-feu de Windows
-(WFP). Le filtre bloque, sur toute interface autre que le tunnel, les adresses que le
-profil destine au tunnel (`AllowedIPs`). Les autres flux ne sont pas touchés.
+Principe : pas de pare-feu sur le poste. Orion monte l'adaptateur et ses routes dès la
+demande, avec un pair **sans adresse de gateway** : WireGuard capte les flux du profil
+(`AllowedIPs`) et les jette. Les autres flux ne sont pas touchés. Quand la négociation
+réussit, le même adaptateur reçoit l'adresse et le PSK.
 
 | Moment | Action |
 | --- | --- |
-| demande de connexion | résoudre le nom de la gateway, puis poser le filtre, puis négocier |
-| la connexion demandée échoue | l'adaptateur puis le filtre sont retirés ; l'échec est affiché, l'accès est rétabli |
-| un tunnel établi se perd | le filtre et l'adaptateur restent, même si la reprise automatique échoue |
-| mort du moteur ou de l'interface | le filtre reste : il n'appartient pas au processus |
-| relance d'Orion | il retrouve son filtre, affiche « protégé, tunnel interrompu », propose de reconnecter ou de déconnecter ; si la reconnexion échoue, l'accès est rétabli |
-| changement de profil | le nouveau filtre est posé avant le retrait de l'ancien |
-| déconnexion voulue, verrouillage `nomade` | le filtre est retiré en dernier |
-| redémarrage du poste | le filtre disparaît, comme la demande de connexion |
-
-Exceptions, limitées à ce qui permet de se connecter : la négociation et WireGuard vers
-l'adresse de la gateway ; la boucle locale ; DHCP et la découverte de voisins ; l'origine
-publique d'Astra pendant une récupération.
+| demande de connexion | résoudre le nom de la gateway, monter l'adaptateur, puis négocier |
+| nouvel essai | réutiliser l'adresse déjà résolue ; l'adaptateur reste |
+| la connexion demandée échoue | retirer l'adaptateur ; l'échec est affiché, l'accès est rétabli |
+| un tunnel établi se perd | l'adaptateur reste, même si la reprise automatique échoue |
+| changement de profil | l'ancien tunnel reste jusqu'au montage du nouveau |
+| déconnexion voulue, verrouillage `nomade` | retirer l'adaptateur |
+| mort du moteur | l'adaptateur disparaît avec lui, l'accès est rétabli |
+| mort de l'interface | le moteur retire l'adaptateur et s'arrête |
 
 | Profil | Ce que voit l'utilisateur pendant une connexion qui échoue |
 | --- | --- |
 | tunnel partiel | Internet marche tout du long ; seules les adresses du réseau distant sont bloquées pendant les essais |
 | tunnel complet | Internet est coupé pendant les essais (PAR-20), puis revient seul |
 
-**Risque accepté** : après l'échec affiché, le trafic repart en clair. Un attaquant qui
-bloque le port peut donc l'obtenir, mais pas à l'insu de l'utilisateur (SEC-RIS-10).
+La négociation sort déjà par l'interface physique, hors du tunnel. Après une panne, la
+règle DNS de Windows peut rester, mais elle ne désigne que des résolveurs publics : les
+noms se résolvent encore.
 
-À vérifier avant de coder : la coexistence avec un autre VPN, un réseau
-local en tunnel complet, un portail captif, le retrait du filtre à la désinstallation, et
-le recours si Orion ne démarre plus.
+**Risques acceptés** : SEC-RIS-01 et SEC-RIS-10.
+
+À vérifier avant de coder, sous Windows : le montage avec un pair sans adresse ; la
+négociation et une récupération par Astra avec les routes déjà posées.
 
 ## 5. Limites connues
 
@@ -800,7 +797,7 @@ Limites acceptées de la conception actuelle, avec ce qui les lèverait.
 
 | ID | Limite | Pourquoi | Levée par |
 | --- | --- | --- | --- |
-| SDD-LIM-01 | si le moteur ou l'interface d'Orion meurt, l'adaptateur disparaît et le trafic du poste repart en clair (ECA-36) | Orion n'a pas de pare-feu local | un filtrage système côté poste : SDD-MEC-19 |
+| SDD-LIM-01 | si le moteur ou l'interface d'Orion meurt, l'adaptateur disparaît et le trafic du poste repart en clair | choix du responsable : un Orion en panne ne coupe pas le poste (SRS-ORI-023) | aucune : risque accepté, SEC-RIS-01 |
 | SDD-LIM-02 | sous Linux, Orion n'enregistre aucun profil protégé | pas de racine matérielle intégrée | une intégration TPM ou trousseau sous Linux |
 | SDD-LIM-03 | une nouvelle identité de gateway exige un redémarrage de `heliosd` | l'identité est chargée au lancement | un rechargement du serveur de négociation |
 | SDD-LIM-04 | la restauration complète d'un poste à un état ancien n'est pas détectée | aucun compteur non restaurable côté poste | un compteur matériel côté poste |
