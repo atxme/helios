@@ -660,6 +660,14 @@ fn legacy_classic_peer_names(document: &toml::Value) -> Vec<String> {
 pub const DEFAULT_PERSISTENT_KEEPALIVE_SECS: u16 = 25;
 
 impl WgPeer {
+    /// Whether both carry the admission identity of `known`: the same two
+    /// pins (V5 spec §11.1).
+    pub fn same_admission_identity(&self, known: &Self) -> bool {
+        self.key_negotiation_certificate_sha256 == known.key_negotiation_certificate_sha256
+            && self.key_negotiation_pq_certificate_sha256
+                == known.key_negotiation_pq_certificate_sha256
+    }
+
     /// Takes from `known`, the same peer in a running configuration, the
     /// admission pins this one omits and the mode floor it lacks or lowers.
     fn adopt_negotiation_trust_from(&mut self, known: &Self) {

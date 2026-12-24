@@ -26,11 +26,7 @@ fn reidentified_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec
         .iter()
         .filter(|peer| {
             running.peers.iter().any(|known| {
-                known.public_key == peer.public_key
-                    && (known.key_negotiation_certificate_sha256
-                        != peer.key_negotiation_certificate_sha256
-                        || known.key_negotiation_pq_certificate_sha256
-                            != peer.key_negotiation_pq_certificate_sha256)
+                known.public_key == peer.public_key && !peer.same_admission_identity(known)
             })
         })
         .map(|peer| peer.public_key.clone())
@@ -110,7 +106,9 @@ fn purge_retired_static_psks(
 /// whose PSK is a new one the operator supplied.
 ///
 /// A supplied PSK is new when it is not the running one and the peer never
-/// held it: a new one stands, an old one is set aside. Otherwise a peer under
+/// held it: a new one stands, an old one is set aside. Under an unchanged
+/// identity, the static PSK last supplied asks for nothing: it keeps a
+/// negotiated PSK silently, and is posed again when none is running. A peer under
 /// a new admission identity gets none (spec §11.1), and one whose PSK was
 /// written since the publication was built keeps the running one (§11.3).
 fn settle_psks(
@@ -138,16 +136,33 @@ fn settle_psks(
                 accepted.insert(peer.public_key.clone());
                 continue;
             }
-            emit_log(
-                event_tx,
-                "warn",
-                &format!(
-                    "PSK supplied for peer {} not applied: it is one the peer held before; \
-                     supply a new one; a restart only takes a PSK still written in \
-                     network.toml",
-                    peer.public_key
-                ),
-            );
+            // Forgotten at a removal; a new identity is not given it either.
+            let base = known.is_some()
+                && !reidentified.contains(&peer.public_key)
+                && admission_epochs.is_static_base(&peer.public_key, psk);
+            // Posed again when no negotiated PSK is running: none at all, or
+            // a former static one a restore put back.
+            let negotiated_running = current.is_some_and(|current| {
+                !admission_epochs.is_former_static_base(&peer.public_key, current)
+            });
+            if base && !negotiated_running {
+                continue;
+            }
+            if base {
+                debug!(peer = %peer.public_key, "static PSK repeated: the running PSK is kept");
+            } else {
+                emit_log(
+                    event_tx,
+                    "warn",
+                    &format!(
+                        "PSK supplied for peer {} not applied: it is one the peer held before, \
+                         other than the static PSK last supplied for it under this identity; \
+                         supply a new one; a restart only takes a PSK still written in \
+                         network.toml",
+                        peer.public_key
+                    ),
+                );
+            }
             true
         } else {
             let seen = basis.psk_writes.get(&peer.public_key).copied();
@@ -182,6 +197,7 @@ fn record_published_psks(
     running: &NetworkConfig,
     published: &NetworkConfig,
     accepted: &HashSet<String>,
+    reidentified: &[String],
     admission_epochs: &helios_api::AdmissionEpochs,
 ) {
     fn psk_of<'a>(network: &'a NetworkConfig, key: &str) -> Option<&'a aether::SecretString> {
@@ -193,6 +209,15 @@ fn record_published_psks(
     }
     // Removed peers included.
     for known in &running.peers {
+        // Its static PSK ends with its admission identity.
+        if reidentified.contains(&known.public_key)
+            || !published
+                .peers
+                .iter()
+                .any(|peer| peer.public_key == known.public_key)
+        {
+            admission_epochs.forget_static_base(&known.public_key);
+        }
         if let Some(psk) = &known.preshared_key {
             if psk_of(published, &known.public_key) != Some(psk) {
                 admission_epochs.record_replaced_psk(&known.public_key, psk, true);
@@ -641,7 +666,7 @@ pub(super) async fn handle_external_cmd(
                 unpurged_psks,
                 event_tx,
             );
-            retired.extend(reidentified);
+            retired.extend(reidentified.iter().cloned());
             {
                 // Lock order: network, then the epoch table and the retirement
                 // marks, two leaves. Both written under the write guard so
@@ -654,7 +679,13 @@ pub(super) async fn handle_external_cmd(
                 // A commit may have raised a floor since the adoption above,
                 // while the data plane was being synchronized.
                 new_cfg.adopt_negotiation_trust_from(&running);
-                record_published_psks(&running, &new_cfg, &accepted_psks, admission_epochs);
+                record_published_psks(
+                    &running,
+                    &new_cfg,
+                    &accepted_psks,
+                    &reidentified,
+                    admission_epochs,
+                );
                 *running = *new_cfg;
             }
             *policy = candidate_policy;

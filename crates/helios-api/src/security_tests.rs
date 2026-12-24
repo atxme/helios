@@ -1632,3 +1632,40 @@ async fn a_config_reload_with_a_psk_held_before_is_refused() {
         assert!(cmd_rx.try_recv().is_err(), "nothing is published");
     }
 }
+
+/// A master file reloaded after a negotiation repeats the static PSK last
+/// supplied: it asks for nothing, and the rest of it applies.
+#[tokio::test]
+async fn a_config_reload_repeating_the_static_psk_is_accepted() {
+    let (_lock, path) = isolated_config().await;
+    let (state, mut cmd_rx) = state();
+    let admin = state.network.read().await.peers[0].public_key.clone();
+    state
+        .admission_epochs
+        .record_static_bases(&*state.network.read().await);
+    state
+        .admission_epochs
+        .record_replaced_psk(&admin, &aether::SecretString::new(PEER_PSK), false);
+    state.network.write().await.peers[0].preshared_key = Some("psk-negotiated".into());
+    let body = format!(
+        r#"{{"wan_iface":"eth1","peers":[{{"name":"workstation",
+            "public_key":"{admin}","address":"100.64.1.2/32","admin":true,
+            "preshared_key":"{PEER_PSK}"}},
+            {{"name":"laptop","public_key":"{NEW_KEY}","address":"100.64.1.3/32"}}]}}"#
+    );
+
+    let response = router(state)
+        .oneshot(admin_request("/api/network", &body))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let written = std::fs::read_to_string(&path).unwrap();
+    assert!(written.contains("laptop"), "{written}");
+    assert!(!written.contains(PEER_PSK), "{written}");
+    assert!(matches!(
+        cmd_rx.recv().await,
+        Some(OrchestratorCmd::LoadNetworkConfig(config, _)) if config.peers.len() == 2
+    ));
+    let _ = std::fs::remove_file(&path);
+}

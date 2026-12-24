@@ -35,7 +35,7 @@ use tokio::{
     sync::{broadcast, mpsc, RwLock},
     time,
 };
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 use zeroize::Zeroizing;
 
 use crate::clock::Clocks;
@@ -220,6 +220,8 @@ pub async fn run(
         Arc::clone(&shared_state),
         Arc::clone(&feeds.tunnel_since),
     );
+    // Before any publication: the PSKs running here are the static ones.
+    admission_epochs.record_static_bases(&*shared_network.read().await);
     let mut policy = shared_network.read().await.firewall_policy();
     sync_policy(&shared_policy, &policy).await;
 

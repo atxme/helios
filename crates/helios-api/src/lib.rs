@@ -141,6 +141,18 @@ struct PskWrites {
     /// Digests of the PSKs each peer held, in memory only. Kept when the peer
     /// is removed: a readmission does not bring one back.
     held: HashMap<String, HeldPsks>,
+    /// Digests of the static PSKs supplied for each peer under its current
+    /// admission identity, by the gateway's start or by a publication, the
+    /// last one last. Only the operator's actions add to it.
+    bases: HashMap<String, Vec<[u8; 32]>>,
+}
+
+impl PskWrites {
+    fn supply(&mut self, public_key: &str, digest: [u8; 32]) {
+        let bases = self.bases.entry(public_key.to_owned()).or_default();
+        bases.retain(|known| *known != digest);
+        bases.push(digest);
+    }
 }
 
 /// Negotiated PSKs remembered per peer. None can come back from a source, as
@@ -212,9 +224,44 @@ impl AdmissionEpochs {
         *count = count.saturating_add(1);
     }
 
+    /// Records the static PSKs the gateway starts with.
+    pub fn record_static_bases(&self, network: &NetworkConfig) {
+        let mut psks = self.psks();
+        for peer in &network.peers {
+            if let Some(psk) = &peer.preshared_key {
+                psks.supply(&peer.public_key, psk.sha256());
+            }
+        }
+    }
+
+    /// Whether `psk` is the static PSK last supplied for this peer: a source
+    /// repeating it asks for no change.
+    pub fn is_static_base(&self, public_key: &str, psk: &SecretString) -> bool {
+        self.psks()
+            .bases
+            .get(public_key)
+            .is_some_and(|bases| bases.last() == Some(&psk.sha256()))
+    }
+
+    /// Whether `psk` is a static PSK the last supplied one has replaced.
+    pub fn is_former_static_base(&self, public_key: &str, psk: &SecretString) -> bool {
+        !self.is_static_base(public_key, psk)
+            && self
+                .psks()
+                .bases
+                .get(public_key)
+                .is_some_and(|bases| bases.contains(&psk.sha256()))
+    }
+
+    /// Records that this peer's admission identity ended.
+    pub fn forget_static_base(&self, public_key: &str) {
+        self.psks().bases.remove(public_key);
+    }
+
     /// Records that a publication applied a PSK the operator supplied.
     pub fn record_operator_psk(&self, public_key: &str, psk: &SecretString) {
         let mut psks = self.psks();
+        psks.supply(public_key, psk.sha256());
         psks.from_operator.insert(public_key.to_owned());
         let held = psks.held.entry(public_key.to_owned()).or_default();
         held.lasting.insert(psk.sha256());
