@@ -1578,3 +1578,26 @@ async fn the_last_supplied_psk_is_posed_over_a_former_static_one() {
     assert_eq!(running.as_deref(), Some("psk-of-the-operator"));
     assert!(warnings.is_empty(), "{warnings:?}");
 }
+
+/// The running PSK repeated with a new identity is dropped like the one a
+/// source omits, and the drop is said, naming the peer only by its key.
+#[tokio::test]
+async fn a_psk_dropped_by_a_new_identity_is_reported() {
+    let served = ServedGateway::new(0);
+    let running = running_psk(&served.shared).await.expect("static PSK");
+
+    let (psk, warnings) = supply(&served, &running, |peer| {
+        peer.key_negotiation_certificate_sha256 = Some("c".repeat(64));
+    })
+    .await;
+
+    assert_eq!(psk, None);
+    let key = crate::key_negotiation::tests::client_key();
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.contains("new admission identity") && warning.contains(key)),
+        "{warnings:?}"
+    );
+    assert!(warnings.iter().all(|warning| !warning.contains(&running)));
+}

@@ -183,6 +183,12 @@ fn settle_psks(
             written
         };
         if reidentified.contains(&peer.public_key) {
+            // A supplied one set aside has been reported already.
+            if supplied.is_none() && current.is_some() {
+                let key = &peer.public_key;
+                let message = format!("PSK of peer {key} dropped: new admission identity");
+                emit_log(event_tx, "warn", &message);
+            }
             peer.preshared_key = None;
         } else if keep_current {
             peer.preshared_key = current.map(aether::SecretString::duplicate);

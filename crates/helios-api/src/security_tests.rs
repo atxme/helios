@@ -1669,3 +1669,38 @@ async fn a_config_reload_repeating_the_static_psk_is_accepted() {
     ));
     let _ = std::fs::remove_file(&path);
 }
+
+/// The static PSK last supplied asks for nothing only under the identity it
+/// was supplied for: with new pins it is one the peer held before.
+#[tokio::test]
+async fn a_config_reload_repeating_the_static_psk_under_new_pins_is_refused() {
+    let (_lock, path) = isolated_config().await;
+    let _ = std::fs::remove_file(&path);
+    let (state, mut cmd_rx) = state();
+    let admin = state.network.read().await.peers[0].public_key.clone();
+    state
+        .admission_epochs
+        .record_static_bases(&*state.network.read().await);
+    state
+        .admission_epochs
+        .record_replaced_psk(&admin, &aether::SecretString::new(PEER_PSK), false);
+    state.network.write().await.peers[0].preshared_key = Some("psk-negotiated".into());
+    let (pin, pq_pin) = ("c".repeat(64), "d".repeat(64));
+    let body = format!(
+        r#"{{"wan_iface":"eth1","peers":[{{"name":"workstation",
+            "public_key":"{admin}","address":"100.64.1.2/32","admin":true,
+            "key_negotiation_certificate_sha256":"{pin}",
+            "key_negotiation_pq_certificate_sha256":"{pq_pin}",
+            "minimum_key_negotiation_mode":"ml_kem",
+            "preshared_key":"{PEER_PSK}"}}]}}"#
+    );
+
+    let response = router(state)
+        .oneshot(admin_request("/api/network", &body))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    assert!(!path.exists(), "nothing is written");
+    assert!(cmd_rx.try_recv().is_err(), "nothing is published");
+}
