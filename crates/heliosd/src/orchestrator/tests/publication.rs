@@ -607,6 +607,102 @@ async fn a_return_to_the_running_configuration_overtakes_a_queued_publication() 
     assert!(received.try_recv().is_err(), "applied twice");
 }
 
+/// A commit raises peer A's floor while the publication that removes peer B
+/// is still being applied: the file already holds the publication, the running
+/// configuration does not yet. The watcher reads the file either before or
+/// after the publication is applied; neither may bring B back.
+async fn a_floor_raise_during_a_removal(watcher_reads_first: bool, test: &str) {
+    const CHILD: &str = "HELIOS_TEST_FLOOR_DURING_REMOVAL_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                &format!("orchestrator::tests::publication::{test}"),
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .status()
+            .expect("isolated watcher test starts");
+        assert!(status.success(), "isolated watcher test must succeed");
+        return;
+    }
+
+    async fn poll() {
+        time::advance(Duration::from_secs(3)).await;
+        tokio::task::yield_now().await;
+    }
+
+    let mut running = pinned_network();
+    running
+        .peers
+        .push(two_peer_test_network().peers.pop().expect("second peer"));
+    running.save_redacted().expect("A and B on disk");
+    let shared = Arc::new(RwLock::new(running.duplicate()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender);
+    tokio::task::yield_now().await;
+
+    // The API writes the file, then hands the publication over.
+    let (mut removal, seen) = built_from(&shared, &epochs).await;
+    removal.peers.truncate(1);
+    removal.save_redacted().expect("publication on disk");
+    assert!(
+        crate::key_negotiation::tests::raise_floor_as_a_commit_does(
+            &shared,
+            PEER_KEY,
+            ProtectionMode::MlKem,
+        )
+        .await,
+        "peer A is still admitted"
+    );
+
+    if watcher_reads_first {
+        poll().await;
+    }
+    apply(&wireguard, (removal, seen), &shared, &epochs, None).await;
+    for _ in 0..3 {
+        poll().await;
+        while let Ok(OrchestratorCmd::LoadNetworkConfig(config, seen)) = received.try_recv() {
+            apply(&wireguard, (*config, seen), &shared, &epochs, None).await;
+        }
+    }
+
+    assert_eq!(shared.read().await.peers.len(), 1, "B was readmitted");
+    assert_eq!(synced(&wireguard).last().map(Vec::len), Some(1));
+    let restarted = NetworkConfig::load().expect("the file loads");
+    assert_eq!(restarted.peers.len(), 1, "B comes back at restart");
+    assert_eq!(restarted.peers[0].public_key, PEER_KEY);
+    assert_eq!(
+        restarted.peers[0].minimum_key_negotiation_mode,
+        Some(ProtectionMode::MlKem)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_floor_raise_does_not_readmit_a_removed_peer_through_the_watcher() {
+    a_floor_raise_during_a_removal(
+        false,
+        "a_floor_raise_does_not_readmit_a_removed_peer_through_the_watcher",
+    )
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_floor_raise_does_not_bring_a_removed_peer_back_at_restart() {
+    a_floor_raise_during_a_removal(
+        true,
+        "a_floor_raise_does_not_bring_a_removed_peer_back_at_restart",
+    )
+    .await;
+}
+
 type Gateway = crate::key_negotiation::tests::InterceptedGateway;
 
 /// Applies the gateway's next PSK request with `install_peer_psk`.

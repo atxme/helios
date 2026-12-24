@@ -140,7 +140,6 @@ pub async fn start(
             .context("computing the fingerprint of the served PQ certificate")?,
         gateway_pq_certificate: identity.pq_certificate,
         gateway_pq_private_key: identity.pq_private_key,
-        dry_run,
         static_psks: RwLock::new(static_psks),
         retired: std::sync::Mutex::default(),
         transactions: Arc::new(Mutex::new(TransactionState::default())),

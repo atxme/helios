@@ -1056,6 +1056,84 @@ fn a_missing_network_file_has_nothing_to_migrate() {
     });
 }
 
+/// A floor raise rewrites one value of the document: a removed peer is not
+/// brought back, another peer's PSK and the gateway identity stay, and a floor
+/// is never lowered.
+#[cfg(unix)]
+#[test]
+fn a_floor_raise_edits_one_value_of_the_file() {
+    use crate::key_negotiation::ProtectionMode;
+    let file = LEGACY_CLASSIC_FILE
+        .replace("\"classic\"", "\"static_psk\"")
+        .replace(
+            "name = \"poste\"",
+            "name = \"poste\"\npreshared_key = \"PSK-NOT-YET-READ\"",
+        );
+    // `poste` has no PQ identity: its floor is not one a negotiation raises.
+    with_network_file("raise", Some(&file), |path| {
+        let raised = NetworkConfig::raise_peer_floor_on_disk("CLE-NEGOCIE", ProtectionMode::MlKem)
+            .expect("raise");
+        assert!(raised);
+        let mut expected: toml::Value = toml::from_str(&file).expect("seed parses");
+        expected["peers"][1]["minimum_key_negotiation_mode"] = "ml_kem".into();
+        let written = std::fs::read_to_string(path).expect("read");
+        assert_eq!(
+            written,
+            toml::to_string_pretty(&expected).expect("serialize")
+        );
+        assert!(written.contains("PSK-NOT-YET-READ"), "{written}");
+
+        assert!(
+            NetworkConfig::raise_peer_floor_on_disk("CLE-NEGOCIE", ProtectionMode::StaticPsk)
+                .expect("no lowering")
+        );
+        for absent in ["CLE-RETIREE", "CLE-POSTE"] {
+            assert!(
+                !NetworkConfig::raise_peer_floor_on_disk(absent, ProtectionMode::MlKem)
+                    .expect("absent"),
+                "{absent}"
+            );
+        }
+        assert_eq!(std::fs::read_to_string(path).expect("read"), written);
+    });
+}
+
+/// The typed validation is not run: a file it already refuses is edited, and
+/// stays refused.
+#[cfg(unix)]
+#[test]
+fn a_floor_raise_edits_a_file_the_typed_load_refuses() {
+    use crate::key_negotiation::ProtectionMode;
+    let file = LEGACY_CLASSIC_FILE
+        .replace("\"classic\"", "\"static_psk\"")
+        .replace(
+            "persistent_keepalive_secs = 25",
+            "persistent_keepalive_secs = 0",
+        );
+    with_network_file("invalid", Some(&file), |_| {
+        NetworkConfig::load().expect_err("a negotiating peer without keep-alives");
+        assert!(
+            NetworkConfig::raise_peer_floor_on_disk("CLE-NEGOCIE", ProtectionMode::MlKem)
+                .expect("raise")
+        );
+        NetworkConfig::load().expect_err("still refused");
+    });
+}
+
+/// The error of an unreadable file must not quote it: it may hold secrets.
+#[cfg(unix)]
+#[test]
+fn a_floor_raise_refuses_an_unreadable_file_without_quoting_it() {
+    use crate::key_negotiation::ProtectionMode;
+    let file = "[[peers]]\npreshared_key = \"PSK-SECRET\" trailing\n";
+    with_network_file("unreadable", Some(file), |path| {
+        let error = NetworkConfig::raise_peer_floor_on_disk("CLE", ProtectionMode::MlKem)
+            .expect_err("unreadable");
+        assert!(!error.to_string().contains("PSK-SECRET"), "{error}");
+        assert_eq!(std::fs::read_to_string(path).expect("read"), file);
+    });
+}
+
 #[test]
 fn client_dns_refuses_private_and_ipv6_entries() {
     let toml = r#"

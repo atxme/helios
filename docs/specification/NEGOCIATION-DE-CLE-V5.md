@@ -773,7 +773,7 @@ casserait `aether::sig` et donc toute la chaîne de livraison.
 | Paramètre | Valeur |
 | --- | --- |
 | dérive maximale de l'horloge | ±30 secondes |
-| validité d'un `server_challenge` | 45 secondes |
+| validité d'un `server_challenge` | 45 s depuis l'acceptation du flux |
 | challenges vivants par connexion | 1 |
 | demandes de challenge par connexion | 1 |
 | handshakes par adresse | 8 par fenêtre de 60 secondes, par IPv4 ou préfixe IPv6 `/64` |
@@ -975,8 +975,12 @@ Règles normatives :
    connexion détient exactement un challenge. Un second `challenge_request`
    est une erreur de protocole et ferme la connexion ; il ne rafraîchit ni le
    challenge ni l'échéance absolue.
-4. Il expire au bout de 45 secondes, ou avec la connexion si elle se ferme
-   avant.
+4. Il expire 45 secondes après que la gateway a accepté le flux, et non après
+   son émission : l'échéance est posée avant la lecture du `challenge_request`.
+   `expires_in_secs`, qui annonce toujours 45, est une borne haute de ce qui
+   reste au client : le temps réellement restant est inférieur du délai écoulé
+   entre l'acceptation et l'émission, et il est nul si ce délai atteint 45
+   secondes. Le challenge disparaît avec la connexion si elle se ferme avant.
 5. Il est **consommé atomiquement** à la lecture de la première requête
    applicative qui le porte, avant tout contrôle de cette requête. La
    connexion est son seul porteur : deux requêtes concurrentes portant le même
@@ -1752,6 +1756,10 @@ Les priorités sont normatives :
    au moment de publier, selon la même règle, contre la configuration courante
    de cet instant : une publication construite ou appliquée avant qu'ils soient
    relevés ne les abaisse pas en mémoire.
+   L'API les réadopte aussi avant d'écrire `network.toml`, en tenant la
+   configuration courante en lecture : sa publication ne les abaisse pas non
+   plus dans le fichier, donc au redémarrage
+   ([§14](#14-plancher-anti-downgrade)).
    Toute publication, hot-reload ou API, porte l'état d'admission lu avec la
    configuration dont elle est construite. Pour un pair retiré depuis cette
    lecture, les PSK qu'elle porte sont ignorés : vaut celui de la
@@ -1880,6 +1888,32 @@ toujours courantes. Un échec **après la signature réussie de l'étape 5** ne
 retombe jamais sur le slot. Le tunnel reste armé côté gateway ; le client
 renégociera si le commit ne lui parvient pas, et le remplacement atomique de
 [§12.2](#122-cycle-de-vie-du-psk) remettra les deux bouts en phase.
+
+La persistance de l'étape 4 ne modifie que le plancher de ce pair dans le
+document `network.toml` lu à cet instant ; la configuration courante, qui peut
+être plus ancienne que le fichier tant qu'une publication s'applique, n'y est
+pas réécrite. Si le plancher doit monter et que le fichier ne porte plus ce
+pair avec son identité PQ, le commit est refusé (`rejected`) sans écriture :
+un pair retiré ne commite pas ([§11.1](#111-états-gateway), priorité 1). Un
+fichier illisible (TOML non analysable, plancher inconnu) ou une écriture
+refusée refuse aussi le commit. La validation complète du fichier n'est pas
+rejouée : un fichier qu'elle refuse pour une autre raison est édité et reste
+refusé, l'édition n'ajoutant ni ne retirant aucun pair, sauf si son seul
+défaut était le plancher absent de ce pair : il redevient valide et le
+veilleur l'applique.
+
+Le commit tient la configuration courante en écriture pendant cette lecture et
+ce renommage, et l'API la tient en lecture pendant qu'elle écrit le fichier :
+les deux s'excluent. Limite connue : la CLI est un autre processus et aucun
+verrou de fichier ne la couvre. Un retrait qu'elle écrit entre la lecture et le
+renommage du commit est écrasé : le fichier porte de nouveau le pair, et si le
+veilleur avait déjà appliqué le retrait, il peut le **réadmettre**. Une
+écriture de la CLI préparée avant un relèvement peut aussi remettre l'ancien
+plancher dans le fichier. Tout autre changement écrit par la CLI dans cette
+fenêtre (ajout de pair, préfixe IPv6) est perdu.
+
+Deux requêtes API concurrentes ne s'excluent pas entre elles : la dernière
+écriture gagne et peut remettre dans le fichier un pair que l'autre retirait.
 
 La persistance du plancher précède la signature, et c'est délibéré. Un plancher
 qui monte alors que le client ne verra jamais le commit reste **exact** : le
