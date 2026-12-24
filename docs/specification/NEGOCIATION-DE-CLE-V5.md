@@ -2615,6 +2615,10 @@ l'horloge murale seule. Un saut avant de cette horloge avant la lecture qui
 voit ce changement peut le faire juger périmé à tort, côté fermé, jusqu'au
 handshake suivant.
 
+Côté Orion, un handshake daté d'au plus 150 secondes après l'horloge murale
+est tenu pour frais, en tolérance à un recul de cette horloge ; au-delà, il ne
+prouve aucune présence. La gateway, elle, n'accorde aucune tolérance.
+
 #### Ce qui reste en deçà de la v4
 
 À 300 secondes contre 35, la fenêtre pendant laquelle un slot survit à son
