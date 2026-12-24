@@ -8,7 +8,7 @@ use std::net::SocketAddr;
 use tower::ServiceExt;
 
 const PRIVATE_KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-const PEER_PSK: &str = "ultra-secret-psk-must-never-leak";
+const PEER_PSK: &str = "Hx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8=";
 
 fn state() -> (AppState, mpsc::Receiver<OrchestratorCmd>) {
     state_with_mode(true)
@@ -1528,7 +1528,10 @@ async fn every_publishing_route_carries_the_admission_epochs() {
 #[tokio::test]
 async fn a_config_reload_names_the_psks_the_request_supplies() {
     let (_lock, path) = isolated_config().await;
-    let supplied = format!(r#","preshared_key":"{}""#, "another-static-psk");
+    let supplied = format!(
+        r#","preshared_key":"{}""#,
+        "Hh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4="
+    );
     let repeated = format!(r#","preshared_key":"{PEER_PSK}""#);
     for (psk, expected) in [(supplied.as_str(), 1), (repeated.as_str(), 0), ("", 0)] {
         let (state, mut cmd_rx) = state();

@@ -1944,7 +1944,7 @@ async fn file_with_a_second_peer(path: &std::path::Path, handler: &GatewayHandle
     published.save_for_development().expect("seed the file");
     let text = std::fs::read_to_string(path).expect("seeded file").replace(
         "name = \"second\"",
-        "name = \"second\"\npreshared_key = \"psk-not-yet-read\"",
+        "name = \"second\"\npreshared_key = \"KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk=\"",
     );
     std::fs::write(path, text).expect("seed the PSK");
 }
@@ -1970,7 +1970,7 @@ async fn a_raised_floor_edits_only_that_peer_in_the_file() {
             .preshared_key
             .as_ref()
             .map(SecretString::expose),
-        Some("psk-not-yet-read"),
+        Some("KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk="),
         "a PSK the daemon has not read stays in the file"
     );
     assert_eq!(floor_of_a(&handler).await, Some(ProtectionMode::MlKem));

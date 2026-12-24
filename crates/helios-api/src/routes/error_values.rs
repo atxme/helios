@@ -184,3 +184,43 @@ async fn a_refused_psk_designates_the_body_entry_without_its_key() {
     assert!(!text.contains(PEER_KEY), "{text}");
     assert!(!text.contains("held-before"), "{text}");
 }
+
+/// What `validate` refuses is a `400`, decided before anything is written
+/// (D-108), and names the position without the value.
+#[tokio::test]
+async fn a_body_the_configuration_rules_refuse_is_a_400() {
+    let peer =
+        |key: &str, vip: &str| serde_json::json!({"name": "p", "public_key": key, "address": vip});
+    for (body, named) in [
+        (
+            serde_json::json!({
+                "wg_address": "100.64.0.1/10",
+                "peers": [peer(WITNESS.trim_end_matches('='), "100.64.1.2/32")],
+            }),
+            "peers[0] (p): public_key",
+        ),
+        (
+            serde_json::json!({"wg_address": "100.64.0.1/10", "wg_private_key": "SecretKeyMaterial"}),
+            "wg_private_key",
+        ),
+        (
+            serde_json::json!({
+                "wg_address": "100.64.0.1/10",
+                "peers": [{"name": "p", "public_key": PEER_KEY, "address": "100.64.1.2/32",
+                    "preshared_key": "SecretKeyMaterial"}],
+            }),
+            "peers[0].preshared_key",
+        ),
+        (serde_json::json!({"wg_address": WITNESS}), "wg_address"),
+        (
+            serde_json::json!({
+                "wg_address": "100.64.0.1/10",
+                "peers": [peer(PEER_KEY, "100.64.1.2/32"), peer(PEER_KEY, "100.64.1.3/32")],
+            }),
+            "peers[1] (p)",
+        ),
+    ] {
+        let text = refusal("/network", &body.to_string(), StatusCode::BAD_REQUEST).await;
+        assert!(text.contains(named), "{named}: {text}");
+    }
+}

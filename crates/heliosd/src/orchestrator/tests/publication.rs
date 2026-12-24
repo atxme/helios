@@ -1659,3 +1659,48 @@ async fn a_trust_lost_while_the_commit_waits_for_the_file_refuses_it() {
         Some(ProtectionMode::StaticPsk)
     );
 }
+
+/// A file whose peer key the data plane cannot read is refused by the watcher:
+/// nothing reaches the orchestrator, which would remove the interface and
+/// exit on the failed synchronization (D-108).
+#[tokio::test(start_paused = true)]
+async fn a_malformed_peer_key_on_disk_is_never_published() {
+    const CHILD: &str = "HELIOS_TEST_MALFORMED_KEY_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::a_malformed_peer_key_on_disk_is_never_published",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .status()
+            .expect("isolated watcher test starts");
+        assert!(status.success(), "isolated watcher test must succeed");
+        return;
+    }
+
+    let running = configured_network();
+    running.save_redacted().expect("public config");
+    let path = NetworkConfig::path();
+    let shared = Arc::new(RwLock::new(running));
+    let epochs = AdmissionEpochs::default();
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs, sender);
+    tokio::task::yield_now().await;
+
+    let edited = std::fs::read_to_string(&path)
+        .expect("public config")
+        .replace(PEER_KEY, "malformed-key");
+    std::fs::write(&path, edited).expect("operator edit");
+    time::advance(Duration::from_secs(3)).await;
+    tokio::task::yield_now().await;
+
+    assert!(received.try_recv().is_err(), "the file must be refused");
+    assert_eq!(shared.read().await.peers[0].public_key, PEER_KEY);
+}

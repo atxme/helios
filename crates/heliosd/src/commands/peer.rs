@@ -972,6 +972,43 @@ mod tests {
             .map(aether::SecretString::expose)
     }
 
+    /// A malformed public key, in the removed entry or in another one, never
+    /// holds a revocation back (D-92), while an admission refuses to write a
+    /// file that would still not load (D-108).
+    #[test]
+    fn peer_remove_succeeds_beside_a_malformed_public_key() {
+        if run_isolated_scenario("peer_remove_succeeds_beside_a_malformed_public_key") {
+            return;
+        }
+        seed_legacy_gateway();
+        let edited = edit_file(|file| {
+            file.replace(&peer_key(21), "malformed-alice")
+                .replace(&peer_key(22), "malformed-bob")
+        });
+
+        let refused = peer_command(add_command("carol", &peer_key(23), None, None))
+            .expect_err("the file does not load");
+        assert!(format!("{refused:#}").contains("public_key"), "{refused:#}");
+        assert_eq!(
+            std::fs::read_to_string(NetworkConfig::path()).expect("file"),
+            edited
+        );
+
+        // Written, and said not to be live: the file still does not load.
+        let reported = peer_command(remove("alice")).expect_err("bob is still malformed");
+        assert!(
+            format!("{reported:#}").contains("alice is removed from network.toml"),
+            "{reported:#}"
+        );
+        let file = std::fs::read_to_string(NetworkConfig::path()).expect("file");
+        assert!(!file.contains("malformed-alice"), "{file}");
+        assert!(file.contains("malformed-bob"), "{file}");
+
+        peer_command(remove("bob")).expect("revocation succeeds");
+        let persisted = NetworkConfig::load().expect("the repaired file loads");
+        assert!(persisted.peers.is_empty());
+    }
+
     #[test]
     fn peer_remove_with_a_plaintext_identity_keeps_it_and_purges_the_table() {
         if run_isolated_scenario(

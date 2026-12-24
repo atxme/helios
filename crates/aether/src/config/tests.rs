@@ -3,6 +3,7 @@ use super::*;
 mod error_values;
 mod ipv6;
 mod local_services;
+mod wg_shape;
 
 /// A configuration reloaded from disk carries no secret — by design.
 ///
@@ -733,7 +734,7 @@ static NETWORK_CONFIG_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[test]
 fn production_save_excludes_runtime_secrets_and_development_keeps_only_identity() {
     let _guard = NETWORK_CONFIG_ENV.lock().unwrap_or_else(|e| e.into_inner());
-    const PRIVATE_KEY: &str = "MOTIF-CLE-PRIVEE-GATEWAY-A-NE-JAMAIS-ECRIRE";
+    const PRIVATE_KEY: &str = "MOTIFCLEPRIVEEGATEWAYANEJAMAISECRIRE0000000=";
     const PSK: &str = "MOTIF-PSK-NEGOCIE-A-NE-JAMAIS-ECRIRE";
 
     let dir = std::env::temp_dir().join(format!(
@@ -948,18 +949,18 @@ fn with_network_file<T>(
 #[cfg(unix)]
 const LEGACY_CLASSIC_FILE: &str = r#"
 wg_address = "100.64.0.1/10"
-wg_private_key = "GATEWAY-PRIVATE-KEY-MUST-SURVIVE-THE-MIGRATION"
+wg_private_key = "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk="
 
 [[peers]]
 name = "poste"
-public_key = "CLE-POSTE"
+public_key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
 address = "100.64.1.2/32"
 minimum_key_negotiation_mode = "classic"
 persistent_keepalive_secs = 0
 
 [[peers]]
 name = "negocie"
-public_key = "CLE-NEGOCIE"
+public_key = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="
 address = "100.64.1.3/32"
 key_negotiation_certificate_sha256 = "f1130fef349e6cc814e7cb3bb7805efe8a2939442c1f0dee6770e3843a20c7e0"
 key_negotiation_pq_certificate_sha256 = "90177e19c0082f497f3b2b388630d45c1241639b212f4da2a9ad97e94e36bbee"
@@ -1003,7 +1004,7 @@ fn a_legacy_classic_floor_is_migrated_per_peer_identity() {
 
         let rewritten = std::fs::read_to_string(path).expect("read the migrated file");
         assert!(
-            rewritten.contains("GATEWAY-PRIVATE-KEY-MUST-SURVIVE-THE-MIGRATION"),
+            rewritten.contains("CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk="),
             "the migration must not drop the rest of the file"
         );
         assert!(!rewritten.contains("\"classic\""), "{rewritten}");
@@ -1029,7 +1030,7 @@ fn a_legacy_classic_floor_is_migrated_per_peer_identity() {
 #[cfg(unix)]
 #[test]
 fn a_pq_peer_without_a_floor_is_migrated_like_a_legacy_classic_one() {
-    let file = "wg_address = \"100.64.0.1/10\"\n\n[[peers]]\nname = \"negocie\"\npublic_key = \"CLE-NEGOCIE\"\naddress = \"100.64.1.3/32\"\nkey_negotiation_certificate_sha256 = \"f1130fef349e6cc814e7cb3bb7805efe8a2939442c1f0dee6770e3843a20c7e0\"\nkey_negotiation_pq_certificate_sha256 = \"90177e19c0082f497f3b2b388630d45c1241639b212f4da2a9ad97e94e36bbee\"\npersistent_keepalive_secs = 25\n";
+    let file = "wg_address = \"100.64.0.1/10\"\n\n[[peers]]\nname = \"negocie\"\npublic_key = \"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\"\naddress = \"100.64.1.3/32\"\nkey_negotiation_certificate_sha256 = \"f1130fef349e6cc814e7cb3bb7805efe8a2939442c1f0dee6770e3843a20c7e0\"\nkey_negotiation_pq_certificate_sha256 = \"90177e19c0082f497f3b2b388630d45c1241639b212f4da2a9ad97e94e36bbee\"\npersistent_keepalive_secs = 25\n";
     with_network_file("floorless", Some(file), |_| {
         let migrated = NetworkConfig::migrate_legacy_classic_floor().expect("migration");
         assert_eq!(
@@ -1050,7 +1051,7 @@ fn a_pq_peer_without_a_floor_is_migrated_like_a_legacy_classic_one() {
 #[cfg(unix)]
 #[test]
 fn nothing_to_migrate_leaves_the_file_byte_identical() {
-    let current = "wg_address = \"100.64.0.1/10\"\n\n[[peers]]\nname = \"poste\"\npublic_key = \"CLE-POSTE\"\naddress = \"100.64.1.2/32\"\npersistent_keepalive_secs = 0\n";
+    let current = "wg_address = \"100.64.0.1/10\"\n\n[[peers]]\nname = \"poste\"\npublic_key = \"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\"\naddress = \"100.64.1.2/32\"\npersistent_keepalive_secs = 0\n";
     with_network_file("untouched", Some(current), |path| {
         let migrated = NetworkConfig::migrate_legacy_classic_floor().expect("migration");
         assert!(migrated.is_empty());
@@ -1084,7 +1085,11 @@ fn a_floor_raise_edits_one_value_of_the_file() {
         );
     // `poste` has no PQ identity: its floor is not one a negotiation raises.
     with_network_file("raise", Some(&file), |path| {
-        let raised = raise_floor("CLE-NEGOCIE", ProtectionMode::MlKem).expect("raise");
+        let raised = raise_floor(
+            "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+            ProtectionMode::MlKem,
+        )
+        .expect("raise");
         assert!(raised);
         let mut expected: toml::Value = toml::from_str(&file).expect("seed parses");
         expected["peers"][1]["minimum_key_negotiation_mode"] = "ml_kem".into();
@@ -1095,8 +1100,15 @@ fn a_floor_raise_edits_one_value_of_the_file() {
         );
         assert!(written.contains("PSK-NOT-YET-READ"), "{written}");
 
-        assert!(raise_floor("CLE-NEGOCIE", ProtectionMode::StaticPsk).expect("no lowering"));
-        for absent in ["CLE-RETIREE", "CLE-POSTE"] {
+        assert!(raise_floor(
+            "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+            ProtectionMode::StaticPsk
+        )
+        .expect("no lowering"));
+        for absent in [
+            "CLE-RETIREE",
+            "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        ] {
             assert!(
                 !raise_floor(absent, ProtectionMode::MlKem).expect("absent"),
                 "{absent}"
@@ -1120,7 +1132,11 @@ fn a_floor_raise_edits_a_file_the_typed_load_refuses() {
         );
     with_network_file("invalid", Some(&file), |_| {
         NetworkConfig::load().expect_err("a negotiating peer without keep-alives");
-        assert!(raise_floor("CLE-NEGOCIE", ProtectionMode::MlKem).expect("raise"));
+        assert!(raise_floor(
+            "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+            ProtectionMode::MlKem
+        )
+        .expect("raise"));
         NetworkConfig::load().expect_err("still refused");
     });
 }
@@ -1501,7 +1517,7 @@ fn openings(config: &NetworkConfig) -> std::collections::BTreeSet<String> {
 #[test]
 fn recovery_opens_nothing_a_valid_file_with_the_same_keys_could_not() {
     let base = "wan_iface = \"eth0\"\n";
-    let tunnel = "wg_private_key = \"k\"\nwg_address = \"100.64.0.1/10\"\n";
+    let tunnel = "wg_private_key = \"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\"\nwg_address = \"100.64.0.1/10\"\n";
     let port = "wg_listen_port";
     let mesh = "allow_gateway_egress = true\n[nordvpn_meshnet]\n";
     for (refused, valid) in [
@@ -1591,6 +1607,15 @@ fn recovery_applies_the_tunnel_rule_to_ssh_sources() {
     }
 }
 
+/// An address that does not read as one keeps the sources the file declares:
+/// dropping them would lock a remote operator out of a gateway to be repaired.
+#[test]
+fn recovery_keeps_the_ssh_sources_beside_an_unreadable_tunnel_address() {
+    let raw = "wg_private_key = \"k\"\nwg_address = \"100.64.0.1/33\"\n\
+               allow_ssh_from = [\"100.64.1.2\", \"192.0.2.1\"]\n";
+    assert_eq!(recovery(raw).allow_ssh_from, ["100.64.1.2", "192.0.2.1"]);
+}
+
 #[test]
 fn overlay_interfaces_are_named_even_in_a_refused_file() {
     assert_eq!(
@@ -1642,7 +1667,10 @@ fn a_removal_is_not_overwritten_by_the_writer_that_holds_the_file() {
         removal.join().expect("thread").expect("removal");
 
         let written = std::fs::read_to_string(path).expect("read");
-        assert!(!written.contains("KEY-0"), "{written}");
+        assert!(
+            !written.contains("CgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgo="),
+            "{written}"
+        );
         assert!(written.contains("renamed"), "{written}");
     });
 }
@@ -1662,7 +1690,10 @@ fn a_removal_is_applied_past_the_bound_of_a_kept_lock() {
         assert_eq!(removal.removed, ["p0"]);
         assert!(removal.unlocked.is_some_and(|why| why.contains("locked")));
         let written = std::fs::read_to_string(path).expect("read");
-        assert!(!written.contains("KEY-0"), "{written}");
+        assert!(
+            !written.contains("CgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgo="),
+            "{written}"
+        );
     });
 }
 
@@ -1700,14 +1731,14 @@ fn raise_floor(
 fn a_redacted_save_keeps_the_psk_the_file_still_holds() {
     let pins = |byte: char| byte.to_string().repeat(64);
     let file = format!(
-        "[[peers]]\nname = \"kept\"\npublic_key = \"KEY-0\"\naddress = \"100.64.1.2/32\"\n\
-         preshared_key = \"FILE-PSK-0\"\n\
-         [[peers]]\nname = \"repinned\"\npublic_key = \"KEY-1\"\naddress = \"100.64.1.3/32\"\n\
-         preshared_key = \"FILE-PSK-1\"\nkey_negotiation_certificate_sha256 = \"{}\"\n\
+        "[[peers]]\nname = \"kept\"\npublic_key = \"CgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgo=\"\naddress = \"100.64.1.2/32\"\n\
+         preshared_key = \"FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQ=\"\n\
+         [[peers]]\nname = \"repinned\"\npublic_key = \"CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws=\"\naddress = \"100.64.1.3/32\"\n\
+         preshared_key = \"FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU=\"\nkey_negotiation_certificate_sha256 = \"{}\"\n\
          key_negotiation_pq_certificate_sha256 = \"{}\"\nminimum_key_negotiation_mode = \"ml_kem\"\n\
          persistent_keepalive_secs = 25\n\
-         [[peers]]\nname = \"gone\"\npublic_key = \"KEY-2\"\naddress = \"100.64.1.4/32\"\n\
-         preshared_key = \"FILE-PSK-2\"\n",
+         [[peers]]\nname = \"gone\"\npublic_key = \"DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw=\"\naddress = \"100.64.1.4/32\"\n\
+         preshared_key = \"FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY=\"\n",
         pins('a'),
         pins('b'),
     );
@@ -1720,8 +1751,15 @@ fn a_redacted_save_keeps_the_psk_the_file_still_holds() {
         running.save_redacted().expect("save");
 
         let written = std::fs::read_to_string(path).expect("read");
-        assert!(written.contains("FILE-PSK-0"), "{written}");
-        for absent in ["RUNTIME-PSK", "FILE-PSK-1", "FILE-PSK-2"] {
+        assert!(
+            written.contains("FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQ="),
+            "{written}"
+        );
+        for absent in [
+            "RUNTIME-PSK",
+            "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU=",
+            "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY=",
+        ] {
             assert!(!written.contains(absent), "{absent}: {written}");
         }
         NetworkConfig::load().expect("the written file loads");
@@ -1732,8 +1770,8 @@ fn a_redacted_save_keeps_the_psk_the_file_still_holds() {
 /// lose the `preshared_key` it holds.
 #[test]
 fn a_redacted_save_keeps_the_psk_of_a_file_the_typed_read_refuses() {
-    let file = "[[peers]]\nname = \"kept\"\npublic_key = \"KEY-0\"\naddress = \"100.64.1.2/32\"\n\
-                preshared_key = \"FILE-PSK-0\"\n";
+    let file = "[[peers]]\nname = \"kept\"\npublic_key = \"CgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgo=\"\naddress = \"100.64.1.2/32\"\n\
+                preshared_key = \"FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQ=\"\n";
     let refused = format!("{file}minimum_key_negotiation_mode = \"unknown\"\n");
     with_network_file("refused-psk", Some(file), |path| {
         let running = NetworkConfig::load().expect("load");
@@ -1742,6 +1780,9 @@ fn a_redacted_save_keeps_the_psk_of_a_file_the_typed_read_refuses() {
         running.save_redacted().expect("save");
 
         let written = std::fs::read_to_string(path).expect("read");
-        assert!(written.contains("FILE-PSK-0"), "{written}");
+        assert!(
+            written.contains("FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQ="),
+            "{written}"
+        );
     });
 }

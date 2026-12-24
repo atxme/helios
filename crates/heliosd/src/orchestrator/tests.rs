@@ -633,7 +633,7 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
             .expect("public config")
             .replace(
                 &format!("public_key = \"{PEER_KEY}\""),
-                &format!("public_key = \"{PEER_KEY}\"\npreshared_key = \"psk-of-the-operator\""),
+                &format!("public_key = \"{PEER_KEY}\"\npreshared_key = \"KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg=\""),
             ),
     )
     .expect("edited config");
