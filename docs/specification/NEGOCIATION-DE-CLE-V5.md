@@ -1787,6 +1787,12 @@ Les priorités sont normatives :
    démon en avertit l'opérateur à chaque relecture qui le trouve. Sans identité
    scellée, la clé du fichier est prise au redémarrage, et une table des PSK
    statiques scellée sous l'identité précédente ne s'ouvre pas.
+   `POST /api/network` ne la remplace pas non plus : un corps dont le
+   `wg_private_key` désigne une autre clé que l'identité en service (les
+   octets sont comparés, en base64 comme en hexadécimal) reçoit `409`, sans
+   rien écrire ni publier. Clé absente, vide ou identique : acceptée ; une
+   gateway sans identité prend celle du corps. La rotation passe par
+   `POST /api/gateway/wireguard-key`.
    Avec une identité en clair dans `network.toml`, `peer remove` cherche la
    table sous son verrou, et purge donc aussi celle qu'un démarrage est en
    train de créer ; avec une identité scellée, la commande ne purge rien et
