@@ -1750,6 +1750,10 @@ Les priorités sont normatives :
    au moment de publier, selon la même règle, contre la configuration courante
    de cet instant : une publication construite ou appliquée avant qu'ils soient
    relevés ne les abaisse pas en mémoire.
+   L'API les réadopte aussi avant d'écrire `network.toml`, en tenant la
+   configuration courante en lecture : sa publication ne les abaisse pas non
+   plus dans le fichier, donc au redémarrage
+   ([§14](#14-plancher-anti-downgrade)).
    Toute publication, hot-reload ou API, porte l'état d'admission lu avec la
    configuration dont elle est construite. Pour un pair retiré depuis cette
    lecture, les PSK qu'elle porte sont ignorés : vaut celui de la
@@ -1851,9 +1855,19 @@ document `network.toml` lu à cet instant ; la configuration courante, qui peut
 pas réécrite. Si le plancher doit monter et que le fichier ne porte plus ce
 pair avec son identité PQ, le commit est refusé (`rejected`) sans écriture :
 un pair retiré ne commite pas ([§11.1](#111-états-gateway), priorité 1). Un
-fichier illisible ou une écriture refusée refuse aussi le commit. Limite
-connue : aucun verrou ne lie cette lecture à l'écriture ; une écriture du
-fichier par l'API ou la CLI tombée entre les deux est écrasée.
+fichier illisible (TOML non analysable, plancher inconnu) ou une écriture
+refusée refuse aussi le commit. La validation complète du fichier n'est pas
+rejouée : un fichier qu'elle refuse pour une autre raison est édité et reste
+refusé, l'édition n'ajoutant ni ne retirant aucun pair.
+
+Le commit tient la configuration courante en écriture pendant cette lecture et
+ce renommage, et l'API la tient en lecture pendant qu'elle écrit le fichier :
+les deux s'excluent. Limite connue : la CLI est un autre processus et aucun
+verrou de fichier ne la couvre. Un retrait qu'elle écrit entre la lecture et le
+renommage du commit est écrasé : le fichier porte de nouveau le pair, et si le
+veilleur avait déjà appliqué le retrait, il peut le **réadmettre**. Une
+écriture de la CLI préparée avant un relèvement peut aussi remettre l'ancien
+plancher dans le fichier.
 
 La persistance du plancher précède la signature, et c'est délibéré. Un plancher
 qui monte alors que le client ne verra jamais le commit reste **exact** : le
