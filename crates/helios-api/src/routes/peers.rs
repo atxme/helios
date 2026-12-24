@@ -32,6 +32,11 @@ pub struct PeerSummary {
     /// Seconds since the last successful handshake. `None` = never handshaked,
     /// or the data plane has not been observed since the interface came up.
     pub last_handshake_age_seconds: Option<u64>,
+    /// The daemon's own freshness verdict on that handshake, the one its
+    /// tunnel state follows. The age above is a wall clock distance, which a
+    /// clock step inflates; this is not. Absent when the peer was not judged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handshake_fresh: Option<bool>,
     /// The peer's current endpoint. It roams, so this value changes.
     pub endpoint: Option<String>,
     /// Bytes counted by the data plane, `None` when it was not observed.
@@ -58,6 +63,7 @@ impl PeerSummary {
             admin: peer.admin,
             minimum_key_negotiation_mode: peer.minimum_key_negotiation_mode,
             last_handshake_age_seconds: None,
+            handshake_fresh: None,
             endpoint: None,
             rx_bytes: None,
             tx_bytes: None,

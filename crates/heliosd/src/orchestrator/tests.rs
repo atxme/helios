@@ -674,6 +674,7 @@ async fn handshake_promotion_goes_through_the_main_loop() {
         Arc::clone(&state),
         Arc::clone(&network),
         Arc::new(RwLock::new(Vec::new())),
+        helios_api::PeerFreshness::default(),
         event_tx,
         internal_tx,
     );
@@ -738,6 +739,8 @@ impl WireguardBackend for SteppedClockBackend {
 #[tokio::test(start_paused = true)]
 async fn the_poller_remembers_a_peer_from_one_round_to_the_next() {
     let (internal_tx, mut internal_rx) = mpsc::channel(8);
+    let published = Arc::new(RwLock::new(Vec::new()));
+    let verdicts = helios_api::PeerFreshness::default();
     spawn_handshake_poller(
         Arc::new(SteppedClockBackend {
             reads: AtomicUsize::new(0),
@@ -745,7 +748,8 @@ async fn the_poller_remembers_a_peer_from_one_round_to_the_next() {
         }),
         Arc::new(RwLock::new(TunnelState::Connecting)),
         Arc::new(RwLock::new(configured_network())),
-        Arc::new(RwLock::new(Vec::new())),
+        Arc::clone(&published),
+        Arc::clone(&verdicts),
         broadcast::channel(16).0,
         internal_tx,
     );
@@ -757,6 +761,11 @@ async fn the_poller_remembers_a_peer_from_one_round_to_the_next() {
         received,
         Some(OrchestratorCmd::TunnelStateInferred(TunnelState::Up))
     ));
+    // D-89: what made the state `Up` is published with the snapshot, although
+    // that handshake reads an hour old on the wall clock.
+    let published = published.read().await;
+    let peer = published.first().expect("the snapshot is published");
+    assert_eq!(verdicts.read().await.get(&peer.public_key), Some(&true));
 }
 
 /// D-83: a peer that left the data plane comes back as a first sighting.

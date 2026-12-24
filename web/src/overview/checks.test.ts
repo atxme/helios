@@ -469,6 +469,11 @@ describe('overview checks', () => {
     expect(isConnected(peer({ last_handshake_age_seconds: 180 }), 180)).toBe(false)
   })
 
+  it("follows the gateway's verdict over the handshake age", () => {
+    expect(isConnected(peer({ last_handshake_age_seconds: 3600, handshake_fresh: true }), 180)).toBe(true)
+    expect(isConnected(peer({ last_handshake_age_seconds: 10, handshake_fresh: false }), 180)).toBe(false)
+  })
+
   it('shows the uptime on the tunnel row only, and only while the tunnel is up', () => {
     const checks = buildChecks(healthy({ tunnelUpSeconds: null }))
 

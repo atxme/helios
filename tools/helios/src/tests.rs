@@ -474,6 +474,30 @@ fn online_peers_follow_the_gateway_staleness_bound() {
     assert_eq!(status.online_peers(), (1, 3));
 }
 
+/// The gateway's verdict outweighs the age, which a wall clock step inflates.
+/// A peer it did not judge is judged on the age, as with an older gateway.
+#[test]
+fn online_peers_follow_the_gateway_verdict_when_it_gives_one() {
+    let status: Status = serde_json::from_value(serde_json::json!({
+        "state": "up", "version": "1.13.0", "wan_ifaces": [], "lan_ifaces": [],
+        "wg_peers": [], "allow_ssh_from": [], "wg_iface": "helios0",
+        "wg_listen_port": 51820, "dry_run": false, "split_tunnel_cidrs": [],
+        "mss_clamp": null, "captive_portal_gateway": null,
+        "handshake_stale_after_seconds": 150,
+        "peers": [
+            {"name": "stepped", "public_key": "k", "address": "100.64.1.2/32", "post_quantum": false, "last_handshake_age_seconds": 3600, "handshake_fresh": true},
+            {"name": "gone", "public_key": "k", "address": "100.64.1.3/32", "post_quantum": false, "last_handshake_age_seconds": 12, "handshake_fresh": false},
+            {"name": "unjudged", "public_key": "k", "address": "100.64.1.4/32", "post_quantum": false, "last_handshake_age_seconds": 12},
+        ]
+    }))
+    .unwrap();
+    assert_eq!(status.online_peers(), (2, 3));
+
+    let rendered = crate::inspect::render_status(&crate::ui::Ui::plain(None), &status);
+    assert!(rendered.contains("stepped"), "{rendered}");
+    assert!(!rendered.contains("gone"), "{rendered}");
+}
+
 /// A refusal from the gateway is a failed command: the shell then closes its
 /// block with ✗, not with ✓ under a printed cross.
 #[test]

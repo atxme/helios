@@ -57,6 +57,7 @@ impl Running {
             handshake_rx,
             Arc::clone(&policy),
             Arc::clone(&peers),
+            helios_api::PeerFreshness::default(),
             Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
             ConsoleFeeds::default(),
             None,

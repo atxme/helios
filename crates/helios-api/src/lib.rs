@@ -411,6 +411,10 @@ pub struct AppState {
     /// the orchestrator publishes. It is emptied when the interface goes down,
     /// because a stale list of "connected" peers is worse than no list.
     pub peer_runtime: Arc<RwLock<Vec<PeerStatus>>>,
+    /// The poller's freshness verdict for each peer of [`Self::peer_runtime`],
+    /// by raw public key. Written while the snapshot's write lock is held, and
+    /// read under its read lock, so that both describe the same reading.
+    pub peer_freshness: PeerFreshness,
     /// Release of the daemon serving this API, reported by `/api/status`.
     pub daemon_version: &'static str,
     /// What the orchestrator's last bring-up did with the IPv6 tunnel prefix,
@@ -427,6 +431,9 @@ pub struct AppState {
     /// Measurements the console displays, published by the orchestrator.
     pub feeds: ConsoleFeeds,
 }
+
+/// Freshness verdicts of the handshake poller, by raw public key.
+pub type PeerFreshness = Arc<RwLock<std::collections::HashMap<Vec<u8>, bool>>>;
 
 /// Public key-negotiation material, exactly as an Orion profile pins it.
 ///
@@ -473,6 +480,7 @@ impl AppState {
             operator_campaign: None,
             tpm: None,
             peer_runtime: Arc::new(RwLock::new(Vec::new())),
+            peer_freshness: PeerFreshness::default(),
             // Visible rather than wrong when a binary forgets to name itself:
             // this crate's own version is not the gateway's release.
             daemon_version: "unknown",

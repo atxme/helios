@@ -430,12 +430,7 @@ impl Status {
         let online = self
             .peers
             .iter()
-            .filter(|peer| {
-                peer.last_handshake_age_seconds.is_some_and(|age| {
-                    self.handshake_stale_after_seconds
-                        .is_none_or(|stale| age <= stale)
-                })
-            })
+            .filter(|peer| peer.is_online(self.handshake_stale_after_seconds))
             .count();
         (online, self.peers.len())
     }
@@ -449,6 +444,10 @@ struct PeerSummary {
     post_quantum: bool,
     #[serde(default)]
     last_handshake_age_seconds: Option<u64>,
+    /// The gateway's verdict on that handshake. Absent from older daemons, and
+    /// for a peer the gateway did not judge.
+    #[serde(default)]
+    handshake_fresh: Option<bool>,
     #[serde(default)]
     admin: bool,
     /// `null` for a plain WireGuard peer.
@@ -460,6 +459,17 @@ struct PeerSummary {
     rx_bytes: u64,
     #[serde(default)]
     tx_bytes: u64,
+}
+
+impl PeerSummary {
+    /// The gateway's verdict when it gives one, else the handshake age against
+    /// its staleness bound.
+    fn is_online(&self, stale: Option<u64>) -> bool {
+        self.handshake_fresh.unwrap_or_else(|| {
+            self.last_handshake_age_seconds
+                .is_some_and(|age| stale.is_none_or(|stale| age <= stale))
+        })
+    }
 }
 
 use crate::api::CmdResp;
