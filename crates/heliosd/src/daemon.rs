@@ -264,8 +264,8 @@ pub(crate) async fn run(
             ),
             Err(error) => error!(
                 %error,
-                "table des PSK statiques inutilisable — les pairs concernés resteront \
-                 sans PSK et ne pourront pas établir de handshake"
+                "reprise des PSK statiques incomplète — un pair dont le PSK n'a pas pu \
+                 être lu reste sans PSK et ne pourra pas établir de handshake"
             ),
         }
     }
