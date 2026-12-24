@@ -93,7 +93,7 @@ fn the_private_key_is_judged_as_the_daemon_reads_it() {
     ] {
         config.wg_private_key = accepted.as_str().into();
         config
-            .validate()
+            .check_private_key_shape()
             .unwrap_or_else(|e| panic!("{accepted:?}: {e}"));
     }
     for refused in refused_keys() {
@@ -101,7 +101,14 @@ fn the_private_key_is_judged_as_the_daemon_reads_it() {
             continue;
         }
         config.wg_private_key = refused.as_str().into();
-        let message = refusal(&config, &refused);
+        let message = config
+            .check_private_key_shape()
+            .expect_err(&format!("refused: {refused:?}"))
+            .to_string();
+        if refused.len() > 3 {
+            assert!(!message.contains(&refused), "{message}");
+        }
+        config.validate().expect("not a rule of the file");
         assert!(message.contains("wg_private_key"), "{message}");
     }
 }
@@ -174,5 +181,19 @@ fn a_peer_is_removed_whatever_the_shape_of_the_keys() {
             .expect("removal")
             .expect("bob is in the file");
         assert_eq!(removal.still_refused, None);
+    });
+}
+
+/// With a sealed identity the daemon never reads the file's `wg_private_key`:
+/// a leftover there must not keep a working gateway from starting.
+#[cfg(unix)]
+#[test]
+fn a_file_whose_unused_private_key_is_junk_still_loads() {
+    let raw = format!(
+        "wg_private_key = \"moved-to-the-vault\"\n{}",
+        file(PEER_B64, OTHER_B64)
+    );
+    with_network_file("shape-unused-key", Some(&raw), |_| {
+        NetworkConfig::load().expect("loads");
     });
 }

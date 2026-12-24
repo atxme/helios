@@ -141,6 +141,9 @@ fn readable_wg_address(value: &str) -> bool {
     value.trim().is_empty() || value.parse::<Ipv4Addr>().is_ok() || valid_ipv4_cidr(value)
 }
 
+/// What a refused key is said to be.
+const NOT_A_KEY: &str = "not a 32-byte key (base64 or 64 hexadecimal characters)";
+
 /// Network configuration loadable by the operator via CLI or graphical interface.
 ///
 /// Persisted in `/var/lib/helios/network.toml`. It is the only configuration
@@ -1852,21 +1855,14 @@ impl NetworkConfig {
         self.check_wireguard_shape()
     }
 
-    /// Refuses a WireGuard key or `wg_address` the data plane would refuse.
+    /// Refuses a peer key or a `wg_address` the data plane would refuse.
     /// Past this point such a value fails the installation of **every** peer,
     /// and the gateway with it. No value is quoted: any of them may be a
     /// secret written on the wrong line.
+    ///
+    /// `wg_private_key` is not judged here: with a sealed identity the file's
+    /// value is never read. See [`Self::check_private_key_shape`].
     fn check_wireguard_shape(&self) -> Result<()> {
-        const KEY: &str = "not a 32-byte key (base64 or 64 hexadecimal characters)";
-        // Empty: the identity is sealed, or there is none yet. The daemon
-        // trims the plaintext one before using it.
-        let private = self.wg_private_key.expose().trim();
-        if !private.is_empty() && crate::wg::read_backend_key(private).is_none() {
-            return Err(HeliosError::Config(format!(
-                "wg_private_key: {KEY}, {}",
-                value_length(private)
-            )));
-        }
         let address = self.wg_address.as_str();
         if !readable_wg_address(address) {
             return Err(HeliosError::Config(format!(
@@ -1877,11 +1873,29 @@ impl NetworkConfig {
         for (index, peer) in self.peers.iter().enumerate() {
             if crate::wg::read_backend_key(&peer.public_key).is_none() {
                 return Err(HeliosError::Config(format!(
-                    "{}: public_key is {KEY}, {}",
+                    "{}: public_key is {NOT_A_KEY}, {}",
                     entry_label("peers", index, &peer.name),
                     value_length(&peer.public_key)
                 )));
             }
+        }
+        Ok(())
+    }
+
+    /// Refuses a `wg_private_key` that is no key. Empty is accepted: the
+    /// identity is sealed, or there is none yet. It is trimmed, as the daemon
+    /// trims the plaintext one before using it.
+    ///
+    /// For a key a caller **supplies**, not part of [`Self::validate`]: with a
+    /// sealed identity the file's value is never read, and refusing it would
+    /// stop a working gateway.
+    pub fn check_private_key_shape(&self) -> Result<()> {
+        let private = self.wg_private_key.expose().trim();
+        if !private.is_empty() && crate::wg::read_backend_key(private).is_none() {
+            return Err(HeliosError::Config(format!(
+                "wg_private_key: {NOT_A_KEY}, {}",
+                value_length(private)
+            )));
         }
         Ok(())
     }
