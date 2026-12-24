@@ -144,7 +144,7 @@ pub struct PeerRevokeRequest {
 /// configuration is known.
 pub async fn peer_admit(
     State(s): State<AppState>,
-    Json(body): Json<PeerAdmitRequest>,
+    SafeJson(body): SafeJson<PeerAdmitRequest>,
 ) -> Result<Json<PeerSummary>, (StatusCode, String)> {
     let (mut updated, basis) = running_copy(&s).await;
     // The collision view takes the live WireGuard table as well as the
@@ -315,7 +315,7 @@ async fn running_copy(s: &AppState) -> (aether::NetworkConfig, aether::Publicati
 /// handshake attempt, there is no revocation list (ADR-004).
 pub async fn peer_revoke(
     State(s): State<AppState>,
-    Json(body): Json<PeerRevokeRequest>,
+    SafeJson(body): SafeJson<PeerRevokeRequest>,
 ) -> Result<Json<Revocation>, (StatusCode, String)> {
     let (mut updated, basis) = running_copy(&s).await;
     let peer = helios_provisioning::revoke(&mut updated, &body.name).map_err(admission_status)?;
