@@ -1995,13 +1995,36 @@ Limite connue : ils tiennent donc le verrou du fichier pendant qu'ils attendent
 la configuration (et, pour le commit, pendant la relecture de la confiance) ;
 une attente longue peut faire dépasser les deux secondes à un autre écrivain.
 
-Limites connues : le verrou ordonne les écritures, non leur contenu. L'API
-écrit la copie de la configuration courante et peut écraser un changement de la
-CLI (retrait, ajout, préfixe IPv6) non encore relu ; un retrait ainsi écrasé
-peut **réadmettre** le pair. Deux requêtes API concurrentes partent de la même
-vue et la dernière écriture gagne. Une édition à la main ou un script (dont
-`scripts/network-bootstrap.sh` et `scripts/key-negotiation-setup.sh`) ne prend
-pas le verrou.
+Le verrou ordonne les écritures, non leur contenu. Une modification par l'API
+(`POST /api/network`, `POST /api/peers`) est donc refusée (`409`), sans rien
+écrire, si, sous le verrou, la configuration courante n'est plus celle dont
+elle est partie, ou si `network.toml` porte un changement que la gateway n'a
+pas appliqué : elle ne peut pas annuler un retrait qu'elle n'a pas vu. Les
+secrets, les planchers relevés par un commit et les noms des interfaces
+montantes, que la gateway suit seule, ne comptent pas comme un changement.
+Avant de se construire, la requête attend au plus trois secondes que le
+fichier soit appliqué.
+
+`POST /api/peers/revoke` n'est jamais refusé pour cette raison. Il retire le
+pair du fichier tel qu'il est, sans rien y changer d'autre, puis publie ce
+fichier s'il est applicable à chaud, la configuration courante sans le pair
+sinon. Un fichier absent ou qui n'est pas du TOML est réécrit depuis la
+configuration courante.
+
+L'API publie dans l'ordre où elle écrit, et le veilleur lit et publie sous le
+même verrou : la lecture d'un fichier ancien ne suit pas un retrait plus
+récent. Il n'attend un détenteur qu'une période.
+
+Limites connues :
+
+- une configuration écrite que la gateway n'a pas pu appliquer fait refuser
+  les modifications suivantes par l'API, non les retraits : corriger le
+  fichier, ou le réécrire à l'identique (`touch`) si la cause a disparu ;
+- le corps de `POST /api/network` est la déclaration de l'exploitant : un
+  fichier préparé avant un retrait déclare encore le pair, et le réadmet ;
+- un nom d'interface montante modifié à la main et non encore relu est écrasé ;
+- une édition à la main ou un script (dont `scripts/network-bootstrap.sh` et
+  `scripts/key-negotiation-setup.sh`) ne prend pas le verrou.
 
 La persistance du plancher précède la signature, et c'est délibéré. Un plancher
 qui monte alors que le client ne verra jamais le commit reste **exact** : le

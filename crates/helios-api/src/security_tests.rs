@@ -1102,7 +1102,12 @@ async fn readmission_keeps_the_vip_and_only_adds_the_ipv6_one() {
     );
 
     let prefix: aether::net::TunnelPrefixV6 = "fd3c:91a2:7e04::1/64".parse().unwrap();
-    state.network.write().await.wg_address_v6 = Some(prefix);
+    {
+        // The prefix comes with a restart: from the file.
+        let mut restarted = state.network.write().await;
+        restarted.wg_address_v6 = Some(prefix);
+        restarted.save_for_development().expect("network.toml");
+    }
     assert_eq!(admit(state.clone()).await.status(), StatusCode::OK);
     match cmd_rx.recv().await {
         Some(OrchestratorCmd::LoadNetworkConfig(config, _)) => {
@@ -1486,7 +1491,7 @@ async fn client_tls_ca_route_refuses_an_unreadable_body() {
 /// read, so that the orchestrator can tell a stale secret (spec §11.1).
 #[tokio::test]
 async fn every_publishing_route_carries_the_admission_epochs() {
-    let (_lock, _path) = isolated_config().await;
+    let (_lock, path) = isolated_config().await;
     let network = r#"{"wan_iface":"eth1","peers":[{"name":"workstation",
         "public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
         "address":"100.64.1.2/32","admin":true}]}"#;
@@ -1496,6 +1501,8 @@ async fn every_publishing_route_carries_the_admission_epochs() {
         ("/api/peers", admission.as_str()),
         ("/api/peers/revoke", r#"{"name":"workstation"}"#),
     ] {
+        // Another daemon each time: not the file of the previous one.
+        let _ = std::fs::remove_file(&path);
         let (state, mut cmd_rx) = state();
         state
             .admission_epochs
@@ -1528,6 +1535,7 @@ async fn a_config_reload_names_the_psks_the_request_supplies() {
     let supplied = format!(r#","preshared_key":"{}""#, "another-static-psk");
     let repeated = format!(r#","preshared_key":"{PEER_PSK}""#);
     for (psk, expected) in [(supplied.as_str(), 1), (repeated.as_str(), 0), ("", 0)] {
+        let _ = std::fs::remove_file(&path);
         let (state, mut cmd_rx) = state();
         state
             .admission_epochs

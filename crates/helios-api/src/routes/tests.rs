@@ -860,6 +860,15 @@ async fn negotiating_state() -> (AppState, mpsc::Receiver<OrchestratorCmd>) {
     (state, commands)
 }
 
+/// The copy a route edits, with what it was built from.
+async fn edit_of(state: &AppState) -> (NetworkConfig, network::EditBasis) {
+    let running = state.network.read().await;
+    (
+        running.duplicate(),
+        network::EditBasis::new(&running, Default::default()),
+    )
+}
+
 fn floor_after_a_restart() -> Option<ProtectionMode> {
     NetworkConfig::load().expect("network.toml loads").peers[0].minimum_key_negotiation_mode
 }
@@ -870,21 +879,22 @@ fn floor_after_a_restart() -> Option<ProtectionMode> {
 async fn a_publication_built_before_a_floor_raise_does_not_lower_it_on_disk() {
     let (_lock, _path) = crate::security_tests::isolated_config().await;
     let (state, mut commands) = negotiating_state().await;
-    let mut updated = state.network.read().await.duplicate();
-    updated.peers[0].name = "renamed".into();
     {
-        // What a commit does between the request's read and its write.
-        let mut running = state.network.write().await;
-        running.peers[0].minimum_key_negotiation_mode = Some(ProtectionMode::MlKem);
         // A peer the request removes must not come back with the floor.
+        let mut running = state.network.write().await;
         let mut removed = running.peers[0].duplicate();
         removed.name = "removed".into();
         removed.public_key = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into();
         removed.address = "100.64.1.3/32".into();
         running.peers.push(removed);
     }
+    let (mut updated, basis) = edit_of(&state).await;
+    updated.peers[0].name = "renamed".into();
+    updated.peers.truncate(1);
+    // What a commit does between the request's read and its write.
+    state.network.write().await.peers[0].minimum_key_negotiation_mode = Some(ProtectionMode::MlKem);
 
-    network::apply_network(&state, updated, Default::default())
+    network::apply_network(&state, updated, basis)
         .await
         .expect("publication");
 
@@ -907,13 +917,12 @@ async fn a_publication_built_before_a_floor_raise_does_not_lower_it_on_disk() {
 async fn a_publication_is_not_written_while_a_commit_persists_its_floor() {
     let (_lock, path) = crate::security_tests::isolated_config().await;
     let (state, _commands) = negotiating_state().await;
-    let updated = state.network.read().await.duplicate();
+    let (updated, basis) = edit_of(&state).await;
     let mut commit = state.network.write().await;
 
     let publisher = state.clone();
-    let publication = tokio::spawn(async move {
-        network::apply_network(&publisher, updated, Default::default()).await
-    });
+    let publication =
+        tokio::spawn(async move { network::apply_network(&publisher, updated, basis).await });
     for _ in 0..8 {
         tokio::task::yield_now().await;
     }
@@ -933,16 +942,15 @@ async fn a_publication_is_not_written_while_a_commit_persists_its_floor() {
 async fn a_publication_waits_for_the_writer_that_holds_the_file() {
     let (_lock, path) = crate::security_tests::isolated_config().await;
     let (state, _commands) = negotiating_state().await;
-    let updated = state.network.read().await.duplicate();
+    let (updated, basis) = edit_of(&state).await;
     let mut name = path.clone().into_os_string();
     name.push(".lock");
     let held = std::fs::File::create(name).expect("lock file");
     held.try_lock().expect("free");
 
     let publisher = state.clone();
-    let publication = tokio::spawn(async move {
-        network::apply_network(&publisher, updated, Default::default()).await
-    });
+    let publication =
+        tokio::spawn(async move { network::apply_network(&publisher, updated, basis).await });
     tokio::time::sleep(Duration::from_millis(200)).await;
 
     assert!(!path.exists(), "written beside the holder");
@@ -989,4 +997,179 @@ async fn a_revocation_is_applied_past_a_kept_file_lock() {
         panic!("expected a network reload");
     };
     assert!(published.peers.is_empty());
+}
+
+const OTHER_KEY: &str = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=";
+
+/// Takes the lock of `network.toml`, as another process does.
+fn hold_the_file(path: &std::path::Path) -> std::fs::File {
+    let mut name = path.to_owned().into_os_string();
+    name.push(".lock");
+    let held = std::fs::File::create(name).expect("lock file");
+    held.try_lock().expect("free");
+    held
+}
+
+/// The names `network.toml` admits.
+fn admitted_on_disk() -> Vec<String> {
+    let file = NetworkConfig::load().expect("network.toml loads");
+    file.peers.into_iter().map(|peer| peer.name).collect()
+}
+
+/// A daemon whose file and running configuration hold `test-workstation` and
+/// `other`, and the text of the file once `other` is removed.
+async fn two_peers_on_disk(
+    path: &std::path::Path,
+) -> (AppState, mpsc::Receiver<OrchestratorCmd>, String) {
+    let (state, commands) = negotiating_state().await;
+    let mut running = state.network.write().await;
+    running.save_redacted().expect("network.toml");
+    let without_other = std::fs::read_to_string(path).expect("network.toml");
+    let mut other = running.peers[0].duplicate();
+    other.name = "other".into();
+    other.public_key = OTHER_KEY.into();
+    other.address = "100.64.1.3/32".into();
+    other.key_negotiation_certificate_sha256 = Some("cc".repeat(32));
+    other.key_negotiation_pq_certificate_sha256 = Some("dd".repeat(32));
+    running.peers.push(other);
+    running.save_redacted().expect("network.toml");
+    drop(running);
+    (state, commands, without_other)
+}
+
+/// Admits `laptop`, as `POST /api/peers` does.
+async fn admit_laptop(state: AppState) -> Result<(), (StatusCode, String)> {
+    let request = serde_json::json!({
+        "name": "laptop",
+        "public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+        "key_negotiation_certificate_sha256": "ee".repeat(32),
+        "key_negotiation_pq_certificate_sha256": "ff".repeat(32),
+    });
+    let request = serde_json::from_value(request).expect("request");
+    peers::peer_admit(State(state), Json(request))
+        .await
+        .map(|_| ())
+}
+
+async fn revoke(state: &AppState, name: &str) -> Result<serde_json::Value, (StatusCode, String)> {
+    let request = serde_json::from_value(serde_json::json!({ "name": name })).expect("request");
+    peers::peer_revoke(State(state.clone()), Json(request))
+        .await
+        .map(|response| serde_json::to_value(&response.0).expect("body"))
+}
+
+fn published(commands: &mut mpsc::Receiver<OrchestratorCmd>) -> Vec<String> {
+    match commands.try_recv().expect("a publication") {
+        OrchestratorCmd::LoadNetworkConfig(config, _) => {
+            config.peers.into_iter().map(|peer| peer.name).collect()
+        }
+        _ => panic!("expected a network reload"),
+    }
+}
+
+/// D-81: `other` is removed while an admission, already built from the older
+/// configuration, waits for the file. `applied` tells whether the daemon has
+/// applied the removal (another request) or not read it yet (the CLI).
+async fn a_removal_overtakes_an_admission(applied: bool) {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands, without_other) = two_peers_on_disk(&path).await;
+    let held = hold_the_file(&path);
+    let admission = tokio::spawn(admit_laptop(state.clone()));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!admission.is_finished(), "it waits for the file");
+
+    std::fs::write(&path, without_other).expect("the removal");
+    if applied {
+        state.network.write().await.peers.truncate(1);
+    }
+    drop(held);
+
+    let outcome = admission.await.expect("task");
+    assert_eq!(admitted_on_disk(), ["test-workstation"]);
+    assert_eq!(outcome.expect_err("overtaken").0, StatusCode::CONFLICT);
+    assert!(commands.try_recv().is_err(), "nothing is published");
+}
+
+#[tokio::test]
+async fn an_admission_does_not_undo_a_removal_applied_meanwhile() {
+    a_removal_overtakes_an_admission(true).await;
+}
+
+#[tokio::test]
+async fn an_admission_does_not_undo_a_removal_not_read_yet() {
+    a_removal_overtakes_an_admission(false).await;
+}
+
+/// A revocation is not refused, and undoes no other one either.
+#[tokio::test]
+async fn a_revocation_keeps_a_removal_not_read_yet() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands, without_other) = two_peers_on_disk(&path).await;
+    std::fs::write(&path, without_other).expect("the removal by the CLI");
+
+    revoke(&state, "test-workstation").await.expect("revoked");
+
+    assert!(admitted_on_disk().is_empty());
+    assert!(published(&mut commands).is_empty());
+}
+
+/// A file the daemon refuses is edited, not replaced: what it declares is
+/// kept. The running configuration is what gets published.
+#[tokio::test]
+async fn a_revocation_edits_a_file_that_cannot_be_applied() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands, _) = two_peers_on_disk(&path).await;
+    let raw = std::fs::read_to_string(&path).expect("network.toml");
+    let refused = raw.replace("100.64.1.3/32", "not-an-address");
+    assert_ne!(raw, refused);
+    std::fs::write(&path, refused).expect("network.toml");
+
+    revoke(&state, "test-workstation").await.expect("revoked");
+
+    let written = std::fs::read_to_string(&path).expect("network.toml");
+    assert!(!written.contains(PEER_KEY));
+    assert!(written.contains("not-an-address"));
+    assert_eq!(published(&mut commands), ["other"]);
+}
+
+/// A file that is not TOML cannot be edited: it is replaced, so that no
+/// restart brings the peer back.
+#[tokio::test]
+async fn a_revocation_replaces_a_file_that_is_not_toml() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands, _) = two_peers_on_disk(&path).await;
+    std::fs::write(&path, "peers = [").expect("network.toml");
+
+    revoke(&state, "test-workstation").await.expect("revoked");
+
+    assert_eq!(admitted_on_disk(), ["other"]);
+    assert_eq!(published(&mut commands), ["other"]);
+}
+
+/// An edit made while the previous one is being applied waits for it.
+#[tokio::test]
+async fn an_admission_waits_for_the_change_the_daemon_is_applying() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands, without_other) = two_peers_on_disk(&path).await;
+    std::fs::write(&path, without_other).expect("the removal by the CLI");
+
+    let admission = tokio::spawn(admit_laptop(state.clone()));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!admission.is_finished(), "it waits for the daemon");
+    state.network.write().await.peers.truncate(1);
+
+    admission.await.expect("task").expect("admitted");
+    assert_eq!(admitted_on_disk(), ["test-workstation", "laptop"]);
+    assert_eq!(published(&mut commands), ["test-workstation", "laptop"]);
+}
+
+/// The daemon follows the uplinks without rewriting the file: names that
+/// differ from it are not a change to wait for.
+#[tokio::test]
+async fn an_uplink_the_daemon_followed_does_not_block_an_admission() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, _commands, _) = two_peers_on_disk(&path).await;
+    state.network.write().await.wan_ifaces = vec!["wlan0".into()];
+
+    admit_laptop(state).await.expect("admitted");
 }
