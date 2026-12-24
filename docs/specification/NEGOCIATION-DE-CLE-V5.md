@@ -531,7 +531,11 @@ Les certificats client et gateway sont signés par `CA-PQ`. La clé privée de
 cette CA reste sur le poste opérateur. La gateway génère et scelle sa propre clé
 ML-DSA-87, prouve sa possession dans une demande publique, puis reçoit sa leaf
 signée ; elle ne reçoit jamais la clé privée de CA. La v5 refuse une leaf
-gateway auto-signée.
+gateway auto-signée : dès que le profil a une ancre `CA-PQ`, Orion n'accepte
+qu'une leaf qui vérifie sous une ancre en vigueur, à l'import du profil comme à
+chaque réponse, même si la leaf auto-signée est celle que le profil épingle.
+Seul un profil sans ancre, émis avant le domaine de confiance, garde sa leaf
+auto-signée épinglée.
 
 Le profil épingle la CA déjà confirmée hors bande et conserve au plus une leaf
 gateway active et une suivante, conformément à la

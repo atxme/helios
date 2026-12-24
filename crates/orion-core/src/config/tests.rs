@@ -84,6 +84,22 @@ mod pinned_gateway_certificate {
         );
     }
 
+    /// D-66: with an anchor in the profile, a leaf signed by its own key is
+    /// refused, and the message says what is wrong.
+    #[test]
+    fn a_self_signed_gateway_leaf_is_refused_with_a_trust_block() {
+        let trust = trust_of(&domain());
+        let error = verify_pinned_gateway_certificate(
+            &self_signed_gateway_leaf(),
+            SERVER_NAME,
+            &gateway_key().to_base64(),
+            Some(&trust),
+            NOW,
+        )
+        .expect_err("the anchor is the only authority of this profile");
+        assert!(format!("{error}").contains("n'est pas émis par le CA-PQ"));
+    }
+
     /// A second domain's anchor is not this domain's anchor.
     #[test]
     fn a_ca_issued_gateway_leaf_is_refused_under_a_foreign_anchor() {

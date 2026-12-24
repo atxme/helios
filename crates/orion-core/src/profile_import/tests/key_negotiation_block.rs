@@ -42,11 +42,18 @@ fn a_genuine_trust_block_reaches_the_profile() {
     use aether::certificates::encoding::generate_ml_dsa_87_keypair;
     use base64::engine::general_purpose::STANDARD;
 
-    let (_, ca_pq) = generate_ml_dsa_87_keypair().unwrap();
+    let (ca_pq_private, ca_pq) = generate_ml_dsa_87_keypair().unwrap();
     let (_, astra) = generate_ml_dsa_87_keypair().unwrap();
     let ca_tls = aether::certificates::test_x509::certificate_authority("CA-TLS");
 
-    let mut settings = serde_json::to_value(gateway_settings(ProtectionMode::MlKem)).unwrap();
+    // With an anchor, the gateway leaf is one `CA-PQ` issued.
+    let mut gateway = gateway_settings(ProtectionMode::MlKem);
+    let mut leaf = gateway.gateway_pq_certificate().unwrap();
+    leaf.issuer = "CA-PQ".into();
+    let leaf = aether::key_negotiation::issue_pq_certificate(leaf, &ca_pq_private).unwrap();
+    gateway.gateway_pq_certificate = STANDARD.encode(serde_json::to_vec(&leaf).unwrap());
+
+    let mut settings = serde_json::to_value(gateway).unwrap();
     settings.as_object_mut().unwrap().insert(
         "trust".into(),
         serde_json::json!({
