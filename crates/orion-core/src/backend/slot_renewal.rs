@@ -208,8 +208,9 @@ impl Drop for RestorePrevious {
                         Err(error) => sink(ClientEvent::log(
                             "error",
                             format!(
-                                "renouvellement non abouti et ancienne clé post-quantique non remise en place \
-                                 ({error:#}) : la reconnexion automatique prendra le relais"
+                                "renouvellement non abouti, et remise en place de l'ancienne clé \
+                                 post-quantique non confirmée ({error:#}) : la reconnexion \
+                                 automatique prendra le relais"
                             ),
                         )),
                     }

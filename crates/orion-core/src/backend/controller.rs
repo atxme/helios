@@ -317,7 +317,8 @@ fn report_expiry(
     let what_next = if up {
         "Une nouvelle négociation reprendra dès que le handshake sera constaté absent."
     } else {
-        "Si aucune négociation n'est en cours, se reconnecter pour en lancer une."
+        "Si aucune négociation n'est en cours, se déconnecter puis se reconnecter pour en \
+         lancer une."
     };
     let outcome = match withdrawal {
         Some(Ok(())) => format!(
@@ -328,14 +329,14 @@ fn report_expiry(
         Some(Err(error)) => {
             tracing::warn!(
                 error = format!("{error:#}"),
-                "expired PSK still on the data plane, retried at the next tick"
+                "removal of the expired PSK not confirmed, retried at the next tick"
             );
             if !just_expired {
                 return;
             }
             format!(
-                "Le pilote garde encore le PSK échu : remplacement refusé ({error:#}). Nouvel \
-                 essai à chaque sondage."
+                "Le retrait du PSK échu n'a pas pu être confirmé ({error:#}). Nouvel essai à \
+                 chaque sondage."
             )
         }
         None if just_expired => "La copie du reçu est effacée ; le pilote porte déjà la clé d'une \

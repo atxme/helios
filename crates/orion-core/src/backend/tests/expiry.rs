@@ -232,7 +232,7 @@ async fn a_withdrawal_that_fails_is_retried_on_the_next_tick() {
 
         assert!(dry.rekeyed_psks().is_empty());
         assert_eq!(
-            lines_naming(&lines, "garde encore le PSK échu"),
+            lines_naming(&lines, "n'a pas pu être confirmé"),
             1,
             "{lines:?}"
         );
