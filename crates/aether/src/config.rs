@@ -595,8 +595,10 @@ impl NetworkConfigLock {
 
     /// Raises the mode floor of one peer in `network.toml`, editing the
     /// document on disk. `false`, with nothing written, when the file holds no
-    /// negotiating peer of that key: none, or one without a PQ identity, on
-    /// which a floor would make the whole file invalid.
+    /// negotiating peer of that key: none, one without a PQ identity, on
+    /// which a floor would make the whole file invalid, or one whose pins
+    /// `negotiating` does not recognise. It is given the TLS pin, if any, and
+    /// the PQ pin of the entry.
     ///
     /// The running configuration is never written here: while a publication is
     /// being applied it is older than the file, and persisting it would bring
@@ -618,6 +620,7 @@ impl NetworkConfigLock {
         &self,
         public_key: &str,
         mode: crate::key_negotiation::ProtectionMode,
+        negotiating: impl FnOnce(Option<&str>, &str) -> bool,
     ) -> Result<bool> {
         let path = &self.path;
         let Some(raw) = NetworkConfig::read_file(path)? else {
@@ -641,7 +644,11 @@ impl NetworkConfigLock {
         else {
             return Ok(false);
         };
-        if !peer.contains_key(PQ_IDENTITY_KEY) {
+        let pin = |key| peer.get(key).and_then(toml::Value::as_str);
+        let Some(pq) = pin(PQ_IDENTITY_KEY) else {
+            return Ok(false);
+        };
+        if !negotiating(pin(TLS_IDENTITY_KEY), pq) {
             return Ok(false);
         }
         if let Some(written) = peer.get(MINIMUM_MODE_KEY) {
@@ -904,6 +911,7 @@ impl<'a> PersistedNetworkConfig<'a> {
 /// The value `minimum_key_negotiation_mode` had before v5 dropped it.
 const LEGACY_CLASSIC_MODE: &str = "classic";
 const MINIMUM_MODE_KEY: &str = "minimum_key_negotiation_mode";
+const TLS_IDENTITY_KEY: &str = "key_negotiation_certificate_sha256";
 const PQ_IDENTITY_KEY: &str = "key_negotiation_pq_certificate_sha256";
 
 /// A `[[peers]]` entry rewritten by [`NetworkConfig::migrate_legacy_classic_floor`].
