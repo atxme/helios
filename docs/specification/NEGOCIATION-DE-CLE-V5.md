@@ -2412,6 +2412,15 @@ ne le fait pas avant l'échec : sous Linux, l'ancien tunnel peut être le chemin
 de la nouvelle négociation. Dès qu'une pose est tentée, ou après une
 déconnexion, l'ancien pair n'est plus jamais réinscrit.
 
+Deux restes sont connus, où le pilote garde un PSK que rien ne vieillit :
+
+- la pose de la nouvelle connexion échoue avant d'avoir rien modifié : Orion
+  ne sait pas le distinguer d'une pose partielle, l'ancien PSK reste ;
+- le candidat d'un essai échoué sur le même profil n'a pas de reçu propre. La
+  renégociation de [§12.5](#125-redémarrage-de-la-gateway) le remplace quand un
+  reçu non échu est détenu et que son budget n'est pas épuisé ; il reste sinon,
+  en particulier à la première connexion ou après l'échéance de l'ancien reçu.
+
 Si une déconnexion `ml_kem` arrive pendant `preparing`, Orion annule la tâche
 et ferme la connexion de transaction. La garde gateway rollbacke le candidat ;
 aucun `release` n'est envoyé sans commit vérifié et sans tunnel établi. Si le
@@ -2819,15 +2828,24 @@ Le reçu précédent reste détenu jusqu'au commit de son remplaçant. Une
 renégociation qui échoue avant ce commit ne prouve pas que l'ancien slot a
 disparu : une déconnexion peut encore nommer exactement cette transaction dans
 son `release` signé. Orion ne repasse à `Up` sur ce reçu que si son handshake
-revient **et** que le pilote porte encore son PSK : aucune pose n'a été tentée
-par-dessus, ou l'ancien PSK a été remis en place.
+revient, que son commit a été vérifié **et** que le pilote porte encore son
+PSK : aucune pose n'a été tentée par-dessus, ou la remise en place de l'ancien
+PSK a réussi.
 
-Un candidat resté sur le pilote, ou un reçu repointé après une confirmation
-sans réponse par le port public, ne vaut pas preuve : l'état reste en erreur
-même si un handshake paraît, y compris lorsque la gateway avait validé le PSK.
-Le reçu repointé sert encore à la libération et à l'échéance. Ce choix a un
-coût : depuis l'erreur, ni renouvellement ni renégociation de cette section ne
-partent d'eux-mêmes ; l'utilisateur doit se reconnecter.
+Sinon, le reçu ne prouve rien : un candidat est resté sur le pilote, ou la
+confirmation de ce PSK est restée sans réponse vérifiée, par le port public
+comme dans le tunnel. La gateway a pu annuler ce PSK ou le valider. Depuis
+l'erreur, avec ou sans handshake, et dès qu'aucune négociation n'est en cours,
+Orion renégocie alors de lui-même, comme le prévoit
+[§11.5](#115-perte-du-commit--divergence-tolérée) ; `Up` reste réservé au commit
+vérifié. Ces essais sont comptés dans le même budget de trois. Le reçu sert
+encore à la libération et à l'échéance.
+
+Restent à la main, par une reconnexion : une erreur après que le budget est
+épuisé ; un échec qui n'a rien posé avec un reçu vérifié, si son handshake ne
+revient pas ; une erreur sans reçu, dont la première connexion ; un reçu échu ;
+un lien de session perdu. Aucun de ces cas ne déclenche de reconnexion
+automatique depuis l'erreur.
 
 ## 13. Déroulement nominal
 
