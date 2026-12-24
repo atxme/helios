@@ -1761,3 +1761,38 @@ async fn a_change_made_between_the_load_and_the_watcher_is_applied() {
         _ => panic!("the removal was never read"),
     }
 }
+
+/// The order in which the watcher and the API's publication arrive does not
+/// matter once the file's value is held: the PSK the API supplied runs (D-107).
+#[tokio::test]
+async fn a_held_file_psk_never_replaces_the_one_the_api_supplied() {
+    for file_first in [false, true] {
+        let shared = Arc::new(RwLock::new(configured_network()));
+        let epochs = AdmissionEpochs::default();
+        let wireguard = brought_up(&shared).await;
+        let api = built_from_source(&shared, &epochs, |peer| {
+            peer.preshared_key = Some("psk-from-the-api".into());
+        })
+        .await;
+        epochs.record_replaced_psk(PEER_KEY, &"psk-by-hand".into(), true);
+        let file = || {
+            built_from_source(&shared, &epochs, |peer| {
+                peer.preshared_key = Some("psk-by-hand".into());
+            })
+        };
+
+        if file_first {
+            apply(&wireguard, file().await, &shared, &epochs, None).await;
+            apply(&wireguard, api, &shared, &epochs, None).await;
+        } else {
+            apply(&wireguard, api, &shared, &epochs, None).await;
+            apply(&wireguard, file().await, &shared, &epochs, None).await;
+        }
+
+        assert_eq!(
+            running_psk(&shared).await.as_deref(),
+            Some("psk-from-the-api"),
+            "file first: {file_first}"
+        );
+    }
+}

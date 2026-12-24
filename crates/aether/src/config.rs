@@ -447,6 +447,12 @@ impl NetworkConfigLock {
         self.write(config, true, None)
     }
 
+    /// The `preshared_key` values the file holds that a write of `config` by
+    /// [`Self::save_redacted`] would keep, by public key.
+    pub fn file_static_psks(&self, config: &NetworkConfig) -> Result<Vec<(String, SecretString)>> {
+        Self::file_psks(&self.path, config)
+    }
+
     /// [`Self::save_preserving_legacy_identity`], except that the file keeps
     /// the `preshared_key` of the peers for which `keep` answers: the one the
     /// adoption of static PSKs did not seal.

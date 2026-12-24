@@ -1716,3 +1716,50 @@ async fn a_config_reload_repeating_the_static_psk_under_new_pins_is_refused() {
     assert!(!path.exists(), "nothing is written");
     assert!(cmd_rx.try_recv().is_err(), "nothing is published");
 }
+
+/// A `preshared_key` written by hand and never applied stays in the file the API
+/// rewrites: once the API supplies another for that peer, the file's value is
+/// held, so that the watcher's next reading does not put it back (D-107).
+#[tokio::test]
+async fn a_supplied_psk_marks_the_value_the_file_holds_as_already_held() {
+    const PEER: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+    const BY_HAND: &str = "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=";
+    const SUPPLIED: &str = "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY=";
+    let (_guard, path) = isolated_config().await;
+    let file = format!(
+        "wg_address = \"100.64.0.1/10\"\n[[peers]]\nname = \"workstation\"\n\
+         public_key = \"{PEER}\"\naddress = \"100.64.1.2/32\"\nadmin = true\n\
+         preshared_key = \"{BY_HAND}\"\n"
+    );
+    let body = |psk: Option<&str>| {
+        let mut peer = serde_json::json!({
+            "name": "workstation", "public_key": PEER, "address": "100.64.1.2/32", "admin": true,
+        });
+        if let Some(psk) = psk {
+            peer["preshared_key"] = psk.into();
+        }
+        serde_json::json!({
+            "wg_address": "100.64.0.1/10", "admin_iface": "helios0", "peers": [peer],
+        })
+        .to_string()
+    };
+    for supplied in [None, Some(SUPPLIED)] {
+        std::fs::write(&path, &file).unwrap();
+        let (state, mut commands) = state();
+        let epochs = state.admission_epochs.clone();
+
+        let response = router(state)
+            .oneshot(admin_request("/api/network", &body(supplied)))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(commands.try_recv().is_ok(), "published");
+        let held = |psk: &str| epochs.has_held_psk(PEER, &psk.into());
+        assert_eq!(held(BY_HAND), supplied.is_some(), "{supplied:?}");
+        assert!(!held(SUPPLIED), "the supplied PSK is the new one");
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert!(written.contains(BY_HAND), "kept in the file: {written}");
+    }
+    let _ = std::fs::remove_file(&path);
+}
