@@ -94,7 +94,7 @@ fn dev_start_refuses_an_uncompilable_policy_before_opening_services() {
     assert_startup_refused(
         directory.path(),
         "wan_iface = \"wan-test\"\nsplit_tunnel_cidrs = [\"10.0.0.0/33\"]\n",
-        &["10.0.0.0/33", "firewall policy does not compile"],
+        &["split_tunnel_cidrs[0]", "firewall policy does not compile"],
     );
 }
 

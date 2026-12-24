@@ -84,7 +84,8 @@ impl NetlinkBackend {
         // IFNAMSIZ, terminator included.
         if iface.is_empty() || iface.len() >= 16 {
             return Err(Self::err(format!(
-                "interface name `{iface}`: 1 to 15 bytes"
+                "interface name of {} bytes: 1 to 15 bytes",
+                iface.len()
             )));
         }
         let mut bytes = iface.as_bytes().to_vec();
@@ -302,6 +303,17 @@ mod tests {
     };
 
     use super::*;
+
+    /// D-101: a refused interface name may be anything a file or a request put
+    /// there, a secret included.
+    #[test]
+    fn a_refused_interface_name_is_never_repeated() {
+        let witness = "D101+Witness/SecretKeyMaterialDoNotPrint012=";
+        let error = NetlinkBackend::interface_name_bytes(witness).expect_err("too long");
+        let text = format!("{error} {error:?}");
+        assert!(!text.contains("SecretKeyMaterial"), "{text}");
+        assert!(text.contains("44 bytes"), "{text}");
+    }
 
     /// The octets of `reject with icmpx admin-prohibited` as the kernel
     /// receives them, read from a finalized batch rather than from the
