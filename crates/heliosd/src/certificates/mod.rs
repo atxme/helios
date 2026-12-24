@@ -32,7 +32,8 @@
 //! would stop asking. A current caller is told it is up to date; while an
 //! anchor rotation is in preparation, or once the gateway identity has had a
 //! revocation, only after the authority has been asked whether it is owed
-//! something, at a bounded rate.
+//! something. Current or behind, one peer reaches the authority at a bounded
+//! rate.
 //!
 //! # Limite connue : la réponse ne porte jamais de statut signé
 //!

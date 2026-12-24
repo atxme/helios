@@ -237,12 +237,8 @@ impl CertificateService {
             // signed (§0.6).
             None => {
                 drop(registry);
-                if current {
-                    self.check_for_current_peer(&caller, request, undeclared, now)
-                        .await?;
-                } else {
-                    self.prepare_from_authority(&caller, request, now).await?;
-                }
+                self.ask_authority(&caller, request, undeclared, now)
+                    .await?;
                 let mut registry = self.registry.lock().await;
                 registry
                     .take_distribution_chunk(

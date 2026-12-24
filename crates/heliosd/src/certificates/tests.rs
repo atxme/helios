@@ -2470,3 +2470,102 @@ async fn a_newly_installed_rotation_is_asked_about_at_once() {
 
     assert_eq!(authority.asked(), 2);
 }
+
+/// A second admitted peer, and requests behind on the client CA-TLS.
+fn lagging_gateway(
+    answer: Result<::astra_channel::PreparedTrustUpdate, TrustUpdateRefusal>,
+) -> (
+    CertificateService,
+    Arc<CountingAuthority>,
+    tempfile::TempDir,
+) {
+    let mut state = state();
+    state.peers.insert(key(2).to_base64(), peer());
+    state.peers.insert(key(3).to_base64(), peer());
+    let (service, directory) = service(state);
+    let authority = Arc::new(CountingAuthority {
+        asked: Default::default(),
+        answer,
+    });
+    (
+        service.with_authority(authority.clone()),
+        authority,
+        directory,
+    )
+}
+
+/// One poll of `caller`, declaring an outdated client CA-TLS epoch.
+async fn poll_lagging(
+    service: &CertificateService,
+    caller: u8,
+    session: u8,
+) -> Result<TrustUpdateResponse, TrustUpdateRefusal> {
+    let mut request = authenticated_request(&key(caller));
+    let registry = service.registry.lock().await;
+    let peer = registry.peer(&key(caller)).expect("peer");
+    request.request = self::request(registry.state(), peer);
+    request.request.client_wg_public_key = key(caller);
+    request.request.ca_tls_epoch -= 1;
+    request.request.request_id = Id16::new([session; 16]).expect("id");
+    service
+        .answer_verified(registry, key(caller), &request, 0)
+        .await
+}
+
+/// A peer signs the values it declares, so it can declare itself behind at
+/// every request.
+#[tokio::test(start_paused = true)]
+async fn a_lagging_peer_reaches_the_authority_once_per_interval() {
+    let (service, authority, _directory) = lagging_gateway(nothing_to_give());
+
+    for session in 1..=8 {
+        assert!(matches!(
+            poll_lagging(&service, 2, session).await,
+            Err(TrustUpdateRefusal::Unavailable)
+        ));
+    }
+    assert_eq!(authority.asked(), 1);
+
+    tokio::time::advance(std::time::Duration::from_secs(61)).await;
+    assert!(poll_lagging(&service, 2, 9).await.is_err());
+    assert_eq!(authority.asked(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_lagging_peer_has_its_own_bound() {
+    let (service, authority, _directory) = lagging_gateway(nothing_to_give());
+
+    for session in 1..=3 {
+        assert!(poll_lagging(&service, 2, session).await.is_err());
+        assert!(poll_lagging(&service, 3, session).await.is_err());
+    }
+
+    assert_eq!(authority.asked(), 2);
+}
+
+/// The first request is relayed, and the fragments it queued are served
+/// without counting against the bound.
+#[tokio::test(start_paused = true)]
+async fn a_lagging_peer_collects_its_whole_transaction_within_the_interval() {
+    let prepared = distribution(0, 2);
+    let (service, authority, _directory) =
+        lagging_gateway(Ok(::astra_channel::PreparedTrustUpdate {
+            transaction: Some(::astra_channel::PreparedTrustUpdateTransaction {
+                manifest: prepared.manifest,
+                chunks: prepared.chunks,
+            }),
+        }));
+
+    for (session, index) in [(1, 0), (2, 1)] {
+        let answer = poll_lagging(&service, 2, session).await.expect("served");
+        assert_eq!(answer.chunk.expect("fragment").chunk_index, index);
+    }
+    assert_eq!(authority.asked(), 1);
+
+    // Drained: a further request is behind with nothing left, never "current".
+    assert!(matches!(
+        poll_lagging(&service, 2, 3).await,
+        Err(TrustUpdateRefusal::Unavailable)
+    ));
+    assert_eq!(authority.asked(), 1);
+}

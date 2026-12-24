@@ -9,7 +9,7 @@ use tokio::time::Instant;
 
 use aether::certificates::encoding::Fingerprint;
 
-/// How long one question to the authority stands for one current peer.
+/// How long one question to the authority stands for one peer.
 ///
 /// Each question costs a relay, the authority's manifest signature and a write
 /// of the registry, and a peer can poll as fast as it likes.
@@ -53,7 +53,7 @@ impl Undeclared {
     }
 }
 
-/// The last time the authority was asked on behalf of one current peer.
+/// The last time the authority was asked on behalf of one peer.
 struct AuthorityCheck {
     /// What the gateway held then: a later decision is asked at once.
     undeclared: Undeclared,
@@ -180,14 +180,15 @@ impl CertificateService {
         Ok(AuthorityAnswer::Queued)
     }
 
-    /// Asks the authority whether a current peer is owed something, at most
-    /// once per [`AUTHORITY_CHECK_INTERVAL`] and state of [`Undeclared`].
+    /// Asks the authority what this peer is missing, at most once per
+    /// [`AUTHORITY_CHECK_INTERVAL`] and state of [`Undeclared`].
     ///
-    /// The request carries neither the peer's revocation counter nor the
-    /// successors it has staged, so only the authority's answer can bring it
-    /// either. Within the interval the last outcome stands: up to date if the authority answered,
-    /// [`TrustUpdateRefusal::Unavailable`] if it did not.
-    pub(super) async fn check_for_current_peer(
+    /// A peer signs the values it declares, so it can ask, as current or as
+    /// lagging, as often as it likes. Within the interval the last outcome
+    /// stands: `Ok` if the authority answered, so that the caller reads the
+    /// queue and nothing else, [`TrustUpdateRefusal::Unavailable`] if it did
+    /// not.
+    pub(super) async fn ask_authority(
         &self,
         caller: &WireGuardKey,
         request: &aether::certificates::transport::AuthenticatedTrustUpdateRequest,
