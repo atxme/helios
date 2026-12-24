@@ -1008,10 +1008,11 @@ impl NetworkConfig {
     ///
     /// Only the TOML syntax and the edited peer are checked, not the typed
     /// validation of [`Self::load`]: a file it refuses for another reason is
-    /// still edited and stays refused. The edit adds or removes no peer and
-    /// only raises a floor, while the daemon runs on its in-memory
-    /// configuration; refusing would block every such commit on an unrelated
-    /// error.
+    /// still edited and stays refused. A file whose only fault was this peer's
+    /// missing floor becomes valid again, and the watcher applies it. The edit
+    /// adds or removes no peer and only raises a floor, while the daemon runs
+    /// on its in-memory configuration; refusing would block every such commit
+    /// on an unrelated error.
     ///
     /// The caller holds the running configuration's write guard, which the
     /// API's writes exclude. **Limite connue** : no lock ties the read to the

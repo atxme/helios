@@ -1858,7 +1858,9 @@ un pair retiré ne commite pas ([§11.1](#111-états-gateway), priorité 1). Un
 fichier illisible (TOML non analysable, plancher inconnu) ou une écriture
 refusée refuse aussi le commit. La validation complète du fichier n'est pas
 rejouée : un fichier qu'elle refuse pour une autre raison est édité et reste
-refusé, l'édition n'ajoutant ni ne retirant aucun pair.
+refusé, l'édition n'ajoutant ni ne retirant aucun pair, sauf si son seul
+défaut était le plancher absent de ce pair : il redevient valide et le
+veilleur l'applique.
 
 Le commit tient la configuration courante en écriture pendant cette lecture et
 ce renommage, et l'API la tient en lecture pendant qu'elle écrit le fichier :
@@ -1867,7 +1869,11 @@ verrou de fichier ne la couvre. Un retrait qu'elle écrit entre la lecture et le
 renommage du commit est écrasé : le fichier porte de nouveau le pair, et si le
 veilleur avait déjà appliqué le retrait, il peut le **réadmettre**. Une
 écriture de la CLI préparée avant un relèvement peut aussi remettre l'ancien
-plancher dans le fichier.
+plancher dans le fichier. Tout autre changement écrit par la CLI dans cette
+fenêtre (ajout de pair, préfixe IPv6) est perdu.
+
+Deux requêtes API concurrentes ne s'excluent pas entre elles : la dernière
+écriture gagne et peut remettre dans le fichier un pair que l'autre retirait.
 
 La persistance du plancher précède la signature, et c'est délibéré. Un plancher
 qui monte alors que le client ne verra jamais le commit reste **exact** : le
