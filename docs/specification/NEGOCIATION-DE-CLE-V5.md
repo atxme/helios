@@ -1712,8 +1712,17 @@ Les priorités sont normatives :
    cours, y compris répété par la source, un avertissement nomme la clé
    publique du pair ; `POST /api/network` ne le refuse pas pour autant.
    Quand le registre de certificats a une fiche pour la clé, lui seul détermine
-   les certificats acceptés : changer les épingles coupe le pair sans les
-   remplacer.
+   les certificats acceptés. De nouvelles épingles que cette fiche contredit
+   (fiche révoquée, ou aucune de ses générations n'est ce couple) sont donc
+   **refusées** : elles couperaient le pair en laissant son ancien certificat
+   valable. `POST /api/network` répond `409` sans rien écrire. Pour un fichier
+   relu, le pair garde ses épingles en cours et le reste de la publication est
+   appliqué, retraits compris ; le journal nomme le pair en erreur. Pour changer
+   l'identité : renouveler le certificat, ou le révoquer, retirer le pair et
+   l'admettre de nouveau. Une réadmission par `peer add` remplace la fiche :
+   déjà enregistrée ou encore en attente, elle n'est pas un changement refusé.
+   Au démarrage, rien n'est comparé : les épingles d'un pair qui a une fiche
+   sont ignorées.
    Une préparation dont l'identité a été résolue avant la publication qui
    retire le pair, ou change son identité, ne réserve rien après elle.
    La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits

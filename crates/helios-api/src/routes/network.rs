@@ -180,6 +180,8 @@ pub async fn network_get(State(s): State<AppState>) -> Json<NetworkConfigView> {
 /// startup only, so it is changed in `network.toml` followed by a restart. A
 /// body whose firewall policy does not compile — an invalid split-tunnel CIDR
 /// or SSH source — is refused with `400 Bad Request`, also before any write.
+/// So is a body that changes the certificate pins of a peer the certificate
+/// registry has another record of (V5 spec §11.1).
 /// A body supplying a PSK its peer held before is refused with `409 Conflict`
 /// too: the orchestrator would set it aside. The static PSK last supplied,
 /// repeated under the same identity, is accepted and changes nothing.
@@ -194,7 +196,7 @@ pub async fn network_set(
     // the sealed vault and every negotiated PSK — the gateway would stay up,
     // then every handshake would fail with nothing tying the failure to the
     // setting that caused it.
-    let basis = {
+    let (basis, repinned) = {
         let running = s.network.read().await;
         // Read before the adoption, which makes the body's PSKs and the
         // running ones indistinguishable.
@@ -225,8 +227,23 @@ pub async fn network_set(
         new_config
             .check_hot_reload(&running)
             .map_err(|refusal| (StatusCode::CONFLICT, refusal.to_string()))?;
-        basis
+        (basis, repinned_peers(&running, &new_config))
     };
+    if let Some(registry) = &s.trust_update {
+        for peer in &new_config.peers {
+            if repinned.contains(&peer.public_key) && registry.contradicts_pins(peer).await {
+                return Err((
+                    StatusCode::CONFLICT,
+                    format!(
+                        "new certificate pins of peer {} ({}) refused: {}",
+                        peer.name,
+                        peer.public_key,
+                        crate::certificates::PINS_HELD_BY_REGISTRY
+                    ),
+                ));
+            }
+        }
+    }
     // Same reasoning for an address the ruleset compiler refuses — a
     // split-tunnel CIDR, an SSH source: the orchestrator keeps the running
     // configuration, so writing this one would answer "ok" for a change that
@@ -239,6 +256,20 @@ pub async fn network_set(
     })?;
     apply_network(&s, new_config, basis).await?;
     Ok(Json(CmdResponse::ok()))
+}
+
+/// The peers `updated` keeps under other admission pins.
+fn repinned_peers(running: &aether::NetworkConfig, updated: &aether::NetworkConfig) -> Vec<String> {
+    updated
+        .peers
+        .iter()
+        .filter(|peer| {
+            running.peers.iter().any(|known| {
+                known.public_key == peer.public_key && !peer.same_admission_identity(known)
+            })
+        })
+        .map(|peer| peer.public_key.clone())
+        .collect()
 }
 
 /// Whether the PSK `peer` supplies was held before and is not merely the

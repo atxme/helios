@@ -768,6 +768,10 @@ struct RecordingTrustHandler {
 
 #[async_trait::async_trait]
 impl certificates::TrustUpdateHandler for RecordingTrustHandler {
+    async fn contradicts_pins(&self, _peer: &aether::WgPeer) -> bool {
+        true
+    }
+
     async fn trust_enrolment(
         &self,
         _peer_wg_public_key: &str,
@@ -839,6 +843,50 @@ async fn admission_into_a_trust_domain_refuses_fingerprints_alone() {
         message.contains("certificates"),
         "the refusal names what is missing: {message}"
     );
+}
+
+/// D-78: new pins for a peer the registry has another record of are refused
+/// before anything is written; the same pins are not a change.
+#[tokio::test]
+async fn a_config_reload_with_pins_the_registry_contradicts_is_refused() {
+    let (_lock, path) = isolated_config().await;
+    let (mut state, mut cmd_rx) = state();
+    state.trust_update = Some(Arc::new(RecordingTrustHandler {
+        admitted: Default::default(),
+    }));
+    let pins = |digit: &str| {
+        let pin = digit.repeat(64);
+        format!(
+            r#"{{"wan_iface":"eth1","peers":[{{"name":"workstation",
+                "public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+                "address":"100.64.1.2/32","admin":true,
+                "key_negotiation_certificate_sha256":"{pin}",
+                "key_negotiation_pq_certificate_sha256":"{pin}",
+                "minimum_key_negotiation_mode":"ml_kem"}}]}}"#
+        )
+    };
+    {
+        let mut running = state.network.write().await;
+        running.peers[0].key_negotiation_certificate_sha256 = Some("a".repeat(64));
+        running.peers[0].key_negotiation_pq_certificate_sha256 = Some("a".repeat(64));
+    }
+
+    let changed = router(state.clone())
+        .oneshot(admin_request("/api/network", &pins("b")))
+        .await
+        .unwrap();
+    assert_eq!(changed.status(), StatusCode::CONFLICT);
+    let body = to_bytes(changed.into_body(), usize::MAX).await.unwrap();
+    assert!(String::from_utf8_lossy(&body).contains("renew its certificate"));
+    assert!(!path.exists(), "nothing is written");
+    assert!(cmd_rx.try_recv().is_err(), "nothing is published");
+
+    let unchanged = router(state)
+        .oneshot(admin_request("/api/network", &pins("a")))
+        .await
+        .unwrap();
+    assert_eq!(unchanged.status(), StatusCode::OK);
+    let _ = std::fs::remove_file(&path);
 }
 
 /// The peer table pins digests and the registry records objects. If the

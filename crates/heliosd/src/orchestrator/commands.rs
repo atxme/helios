@@ -33,6 +33,40 @@ fn reidentified_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec
         .collect()
 }
 
+/// Gives the peers of `kept` their running pins back, the new ones being
+/// contradicted by the certificate registry, and says so.
+///
+/// The rest of the publication is applied: refusing it whole would also hold
+/// back the removal of another peer.
+fn keep_running_pins(
+    running: &NetworkConfig,
+    published: &mut NetworkConfig,
+    kept: &[String],
+    event_tx: &broadcast::Sender<HeliosEvent>,
+) {
+    for peer in &mut published.peers {
+        let known = running
+            .peers
+            .iter()
+            .find(|known| known.public_key == peer.public_key && kept.contains(&known.public_key));
+        if let Some(known) = known {
+            peer.key_negotiation_certificate_sha256
+                .clone_from(&known.key_negotiation_certificate_sha256);
+            peer.key_negotiation_pq_certificate_sha256
+                .clone_from(&known.key_negotiation_pq_certificate_sha256);
+            emit_log(
+                event_tx,
+                "error",
+                &format!(
+                    "New certificate pins of peer {} refused, the running ones are kept: {}",
+                    peer.public_key,
+                    helios_api::certificates::PINS_HELD_BY_REGISTRY
+                ),
+            );
+        }
+    }
+}
+
 /// The peers `published` keeps with a modified admission pin. A pin added
 /// where there was none is not a modification.
 fn repinned_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec<String> {
@@ -575,7 +609,13 @@ pub(super) async fn handle_external_cmd(
             // The sender adopted the pins and floor of the configuration it
             // read; the running one may have raised them since (§14).
             new_cfg.adopt_negotiation_trust_from(&*shared_network.read().await);
-            let reidentified = reidentified_peers(&*shared_network.read().await, &new_cfg);
+            let mut reidentified = reidentified_peers(&*shared_network.read().await, &new_cfg);
+            if let Some(negotiation) = negotiation {
+                let refused = negotiation.contradicted_pins(&new_cfg, &reidentified).await;
+                reidentified.retain(|peer| !refused.contains(peer));
+                let running = shared_network.read().await;
+                keep_running_pins(&running, &mut new_cfg, &refused, event_tx);
+            }
             let accepted_psks = settle_psks(
                 &*shared_network.read().await,
                 &mut new_cfg,

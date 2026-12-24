@@ -351,6 +351,76 @@ async fn a_reservation_after_a_retiring_publication_is_refused() {
     }
 }
 
+/// D-78: the registry alone decides which certificates of a recorded peer are
+/// accepted. New pins would cut it and leave its former certificate valid:
+/// they are refused, and the rest of the publication is applied.
+#[tokio::test]
+async fn new_pins_the_registry_contradicts_are_refused_and_the_rest_applied() {
+    let gateway = within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+    let shared = gateway.network();
+    let psk = running_psk(&shared).await;
+    assert!(psk.is_some());
+    let wireguard = brought_up(&shared).await;
+
+    let (mut published, seen) = built_from(&shared, gateway.epochs()).await;
+    let pins = published.peers[0].duplicate();
+    published.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+    published.peers[0].key_negotiation_pq_certificate_sha256 = Some("d".repeat(64));
+    published.allow_client_internet = !published.allow_client_internet;
+    let internet = published.allow_client_internet;
+    apply(
+        &wireguard,
+        (published, seen),
+        &shared,
+        gateway.epochs(),
+        Some(gateway.handler()),
+    )
+    .await;
+
+    assert!(shared.read().await.peers[0].same_admission_identity(&pins));
+    assert_eq!(shared.read().await.allow_client_internet, internet);
+    assert_eq!(running_psk(&shared).await, psk, "the peer is not cut");
+    assert_eq!(
+        synced(&wireguard).len(),
+        1,
+        "no removal from the data plane"
+    );
+    assert!(gateway.holds_a_committed_slot().await);
+}
+
+/// `peer remove` then `peer add` within one look of the watcher reads as a
+/// change of pins, but it replaces the record: queued or recorded, the new
+/// identity is applied.
+#[tokio::test]
+async fn new_pins_of_a_console_readmission_are_applied() {
+    for recorded in [false, true] {
+        let gateway =
+            within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+        let shared = gateway.network();
+        let wireguard = brought_up(&shared).await;
+        let (tls, pq) = within(gateway.readmit_on_the_console(recorded)).await;
+
+        let (mut published, seen) = built_from(&shared, gateway.epochs()).await;
+        published.peers[0].key_negotiation_certificate_sha256 = Some(tls.clone());
+        published.peers[0].key_negotiation_pq_certificate_sha256 = Some(pq);
+        apply(
+            &wireguard,
+            (published, seen),
+            &shared,
+            gateway.epochs(),
+            Some(gateway.handler()),
+        )
+        .await;
+
+        assert_eq!(
+            shared.read().await.peers[0].key_negotiation_certificate_sha256,
+            Some(tls),
+            "recorded: {recorded}"
+        );
+        assert_eq!(running_psk(&shared).await, None, "recorded: {recorded}");
+    }
+}
+
 /// A renewal through the certificate registry writes no pin: a publication
 /// that follows it retires nothing, and the peer keeps its PSK and its slot.
 #[tokio::test]

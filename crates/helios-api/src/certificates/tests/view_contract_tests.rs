@@ -13,6 +13,10 @@ struct Registry {
 
 #[async_trait]
 impl TrustUpdateHandler for Registry {
+    async fn contradicts_pins(&self, _peer: &aether::WgPeer) -> bool {
+        panic!("read-only route compared pins")
+    }
+
     async fn trust_enrolment(
         &self,
         peer_wg_public_key: &str,
