@@ -2861,3 +2861,19 @@ fixes:
   - §11.1
   adr: []
   batch: B62
+- id: D-102
+  source: corrections/reviews/B62-vague-4.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par le relecteur des propriétés réalignées après D-86, par lecture du
+    contrat. Deux sections ne disent pas la même chose de la réécriture du PSK précédent quand
+    elle échoue à l’abandon d’une transaction : le §13 étape 4 dit que la sortie de la
+    connexion « la redemande une fois », le §11.3 (vers 1898-1899) qu’elle « peut la
+    redemander ». Le code (`aether-key-negotiation/src/server.rs`, `guard.roll_back()`) la
+    redemande une fois. Gravité faible. Classement proposé : `contrat` (aligner le §11.3).
+  clauses:
+  - §11.3
+  - §13
+  adr: []
+  batch: B62
