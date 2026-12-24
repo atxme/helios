@@ -654,15 +654,18 @@ fn fill_missing(network: &mut aether::NetworkConfig, map: &StaticPskMap) {
 /// instead of the null one, which would let the WireGuard key alone connect
 /// (ADR-006 §4). A PSK installed later, negotiated or supplied, replaces it.
 /// Decided once, at the start: restarting is what reads a repaired table.
+/// `unread` is then set, for the API to publish.
 pub fn withhold_unkeyed(
     wg: Arc<dyn WireguardBackend>,
     path: &std::path::Path,
     gateway_private_key: &str,
     network: &aether::NetworkConfig,
+    unread: &std::sync::atomic::AtomicBool,
 ) -> Arc<dyn WireguardBackend> {
     let Err(error) = read_current(path, gateway_private_key) else {
         return wg;
     };
+    unread.store(true, std::sync::atomic::Ordering::Release);
     let withheld: Vec<&str> = network
         .peers
         .iter()
@@ -672,8 +675,8 @@ pub fn withhold_unkeyed(
     tracing::error!(
         %error,
         peers = %withheld.join(", "),
-        "table des PSK statiques non lue : ces pairs sont posés sous une clé bloquante \
-         et ne pourront pas se connecter sans PSK ; réparer la table puis redémarrer"
+        "static PSK table not read: these peers are posed under a blocking key and cannot \
+         connect without a PSK; repair the table, then restart"
     );
     Arc::new(Withholding(wg))
 }
@@ -1251,14 +1254,18 @@ mod tests {
 
     /// The PSKs posed by each of the three writes of the data plane, for a
     /// peer without one and a peer with one.
-    async fn posed_through(table: &std::path::Path, gateway: &str) -> Vec<Vec<Option<String>>> {
+    async fn posed_through(
+        table: &std::path::Path,
+        gateway: &str,
+    ) -> (Vec<Vec<Option<String>>>, bool) {
         let posed = std::sync::Arc::new(Posed::default());
         let network = aether::NetworkConfig {
             wg_private_key: gateway.into(),
             peers: vec![admitted(&peer(), None)],
             ..aether::NetworkConfig::default()
         };
-        let wg = crate::orchestrator::guarded_wireguard(posed.clone(), &network, table);
+        let unread = std::sync::atomic::AtomicBool::new(false);
+        let wg = crate::orchestrator::guarded_wireguard(posed.clone(), &network, table, &unread);
         let config = |psk: Option<&str>| PeerConfig {
             public_key: peer(),
             allowed_ips: vec!["100.64.1.2/32".into()],
@@ -1281,7 +1288,7 @@ mod tests {
         writes.push(taken());
         wg.configure_peer(&peers[0]).await.expect("configure");
         writes.push(taken());
-        writes
+        (writes, unread.into_inner())
     }
 
     /// D-106: a table that was not read hides which peers must have a PSK, so
@@ -1310,7 +1317,8 @@ mod tests {
                 std::fs::write(&path, content).expect("corrupt");
             }
 
-            let writes = posed_through(&path, &key).await;
+            let (writes, unread) = posed_through(&path, &key).await;
+            assert!(unread, "{case}: published");
 
             for write in &writes {
                 let blocking = write[0].as_deref().expect(case);
@@ -1336,7 +1344,9 @@ mod tests {
             if case == "read" {
                 store(&path, &gateway, &table(&[])).expect("store");
             }
-            for write in posed_through(&path, &gateway).await {
+            let (writes, unread) = posed_through(&path, &gateway).await;
+            assert!(!unread, "{case}");
+            for write in writes {
                 assert_eq!(write[0], None, "{case}");
             }
         }

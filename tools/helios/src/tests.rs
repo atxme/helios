@@ -625,3 +625,42 @@ async fn a_refused_request_reports_the_status_and_the_reason_of_the_gateway() {
     let error = api_status(&client, &base).await.expect_err("refused");
     assert_eq!(error.to_string(), format!("403 Forbidden : {reason}"));
 }
+
+/// A peer kept out by an unread static-PSK table is shown as such, not as one
+/// without a PSK; a gateway that serves neither field reads as before.
+#[test]
+fn an_unread_static_psk_table_and_its_blocked_peers_are_shown() {
+    let answer = |unread: bool| {
+        let mut status = serde_json::json!({
+            "state": "up", "version": "6.8.24", "wan_ifaces": [], "lan_ifaces": [],
+            "wg_peers": [], "allow_ssh_from": [], "wg_iface": "helios0",
+            "wg_listen_port": 51820, "dry_run": false, "split_tunnel_cidrs": [],
+            "mss_clamp": null, "captive_portal_gateway": null,
+            "peers": [
+                {"name": "kept-out", "public_key": "k", "address": "100.64.1.2/32", "post_quantum": false},
+            ]
+        });
+        if unread {
+            status["static_psk_table_unread"] = true.into();
+            status["peers"][0]["psk_blocked"] = true.into();
+        }
+        serde_json::from_value::<Status>(status).unwrap()
+    };
+    let ui = crate::ui::Ui::plain(None);
+
+    for rendered in [
+        crate::inspect::render_status(&ui, &answer(true)),
+        crate::inspect::render_peers(&ui, &answer(true)),
+    ] {
+        assert!(rendered.contains("Static PSK table not read"), "{rendered}");
+    }
+    let peers = crate::inspect::render_peers(&ui, &answer(true));
+    assert!(peers.contains("blocked"), "{peers}");
+    for rendered in [
+        crate::inspect::render_status(&ui, &answer(false)),
+        crate::inspect::render_peers(&ui, &answer(false)),
+    ] {
+        assert!(!rendered.contains("Static PSK"), "{rendered}");
+        assert!(!rendered.contains("blocked"), "{rendered}");
+    }
+}

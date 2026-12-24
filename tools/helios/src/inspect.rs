@@ -307,6 +307,9 @@ fn traffic(rx: u64, tx: u64) -> String {
     }
 }
 
+/// Shown while the gateway serves `static_psk_table_unread`.
+const UNREAD_PSK_TABLE: &str = "Static PSK table not read: peers without a PSK are blocked.";
+
 pub fn render_status(ui: &Ui, status: &Status) -> String {
     let (online, total) = status.online_peers();
     let mode = if status.dry_run {
@@ -377,6 +380,9 @@ pub fn render_status(ui: &Ui, status: &Status) -> String {
     if let Some(gateway) = &status.captive_portal_gateway {
         out.push_str(&ui.field_toned("Captive portal", gateway, Tone::Warn));
     }
+    if status.static_psk_table_unread {
+        out.push_str(&ui.field_toned("Warning", UNREAD_PSK_TABLE, Tone::Warn));
+    }
     let stale = status.handshake_stale_after_seconds;
     let live: Vec<Vec<Cell>> = status
         .peers
@@ -388,7 +394,9 @@ pub fn render_status(ui: &Ui, status: &Status) -> String {
                 Cell::plain(host(&peer.address)),
                 handshake_cell(peer.last_handshake_age_seconds, peer.is_online(stale)),
                 Cell::plain(traffic(peer.rx_bytes, peer.tx_bytes)),
-                if peer.post_quantum {
+                if peer.psk_blocked {
+                    Cell::new("blocked", Tone::Warn)
+                } else if peer.post_quantum {
                     Cell::new("ML-KEM", Tone::Good)
                 } else {
                     Cell::new("–", Tone::Dim)
@@ -455,7 +463,11 @@ pub fn render_peers(ui: &Ui, status: &Status) -> String {
                 } else {
                     Cell::new("–", Tone::Dim)
                 },
-                handshake_cell(peer.last_handshake_age_seconds, peer.is_online(stale)),
+                if peer.psk_blocked {
+                    Cell::new("blocked", Tone::Warn)
+                } else {
+                    handshake_cell(peer.last_handshake_age_seconds, peer.is_online(stale))
+                },
                 Cell::new(traffic(peer.rx_bytes, peer.tx_bytes), Tone::Dim),
             ];
             if !uniform {
@@ -468,6 +480,10 @@ pub fn render_peers(ui: &Ui, status: &Status) -> String {
         })
         .collect();
     out.push_str(&ui.table(2, &headers, &rows));
+    if status.static_psk_table_unread {
+        out.push('\n');
+        out.push_str(&ui.note(UNREAD_PSK_TABLE));
+    }
     if let Some(mode) = modes.first().copied().flatten().filter(|_| uniform) {
         out.push('\n');
         out.push_str(&ui.note(&format!(

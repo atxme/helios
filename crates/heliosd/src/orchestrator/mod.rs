@@ -172,8 +172,15 @@ pub(crate) fn guarded_wireguard(
     backend: Arc<dyn WireguardBackend>,
     network: &NetworkConfig,
     table: &std::path::Path,
+    unread: &AtomicBool,
 ) -> Arc<dyn WireguardBackend> {
-    crate::static_psk::withhold_unkeyed(backend, table, network.wg_private_key.expose(), network)
+    crate::static_psk::withhold_unkeyed(
+        backend,
+        table,
+        network.wg_private_key.expose(),
+        network,
+        unread,
+    )
 }
 
 /// Daemon's main loop.
@@ -247,6 +254,7 @@ pub async fn run(
             Arc::from(wireguard_backend(dry_run, &network.wg_iface)?),
             &network,
             &crate::static_psk::default_path(),
+            &feeds.static_psk_table_unread,
         )
     };
     let (internal_tx, mut internal_rx) = mpsc::channel::<OrchestratorCmd>(8);
@@ -305,6 +313,7 @@ pub async fn run(
         shared_freshness,
         event_tx.clone(),
         internal_tx.clone(),
+        feeds.static_psk_table_unread.load(Ordering::Acquire),
     );
 
     // 4. Network telemetry (/proc/net/dev).

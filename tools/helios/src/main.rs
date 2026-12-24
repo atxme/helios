@@ -406,6 +406,9 @@ struct Status {
     #[serde(default)]
     admin_ifaces: Vec<String>,
     peers: Vec<PeerSummary>,
+    /// Absent from a gateway that read its table, and from older daemons.
+    #[serde(default)]
+    static_psk_table_unread: bool,
     wg_iface: String,
     wg_listen_port: Option<u16>,
     dry_run: bool,
@@ -448,6 +451,10 @@ struct PeerSummary {
     /// for a peer the gateway did not judge.
     #[serde(default)]
     handshake_fresh: Option<bool>,
+    /// No PSK while the gateway's table is unread: the peer cannot connect.
+    /// Served only then.
+    #[serde(default)]
+    psk_blocked: bool,
     #[serde(default)]
     admin: bool,
     /// `null` for a plain WireGuard peer.

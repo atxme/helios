@@ -177,6 +177,18 @@ pub(super) struct PeerMemory {
     /// connected" cannot be distinguished from "this peer has been connected
     /// for an hour", and it would be logged every ten seconds.
     reported: std::collections::HashMap<Vec<u8>, (bool, Option<String>)>,
+    /// A peer without a PSK is then kept out, not connected in classic mode.
+    psk_table_unread: bool,
+}
+
+impl PeerMemory {
+    /// `psk_table_unread` is decided once, at the start.
+    pub(super) fn new(psk_table_unread: bool) -> Self {
+        Self {
+            psk_table_unread,
+            ..Self::default()
+        }
+    }
 }
 
 /// Logs peer connections and disconnections, once each, and says whether any
@@ -263,6 +275,8 @@ pub(super) async fn log_peer_transitions(
             (_, true) => {
                 let protection = match declared.map(|p| p.preshared_key.is_some()) {
                     Some(true) => "post-quantum (ML-KEM PSK applied)",
+                    // Kept out, whatever an older handshake shows.
+                    _ if memory.psk_table_unread => "blocked (static PSK table not read, no PSK)",
                     // Without a PSK, the tunnel is up on Curve25519 alone:
                     // this is step 1 of the ADR-001 sequence, not a flaw.
                     // Saying so avoids believing the session is
@@ -320,6 +334,10 @@ async fn publish_reading(
 /// WireGuard is connectionless: `Up` is never received, it is inferred. The
 /// gateway is `Up` as soon as **at least one** peer has handshaked less than
 /// [`HANDSHAKE_STALE_AFTER`] ago.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "distinct handles of one task, each injected once by `run`"
+)]
 pub(super) fn spawn_handshake_poller(
     wg: Arc<dyn WireguardBackend>,
     shared: Arc<RwLock<TunnelState>>,
@@ -328,10 +346,11 @@ pub(super) fn spawn_handshake_poller(
     shared_freshness: helios_api::PeerFreshness,
     event_tx: broadcast::Sender<HeliosEvent>,
     internal_tx: mpsc::Sender<OrchestratorCmd>,
+    psk_table_unread: bool,
 ) {
     tokio::spawn(async move {
         let mut ticker = time::interval(Duration::from_secs(10));
-        let mut memory = PeerMemory::default();
+        let mut memory = PeerMemory::new(psk_table_unread);
         loop {
             ticker.tick().await;
             if !wg.is_up() {
