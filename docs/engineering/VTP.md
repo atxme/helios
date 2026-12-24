@@ -73,7 +73,7 @@ correspondante du VTR le dit. Un essai non joué se note « non joué », jamais
 
 | Manque | Effet | Ce qui le lève |
 | --- | --- | --- |
-| trois exigences `T` sans test | [RTM §5](RTM.md#5-exigences-sans-test-repéré) | écrire ces tests |
+| deux exigences `T` sans test | [RTM §5](RTM.md#5-exigences-sans-test-repéré) | écrire ces tests |
 | corps des tests non relus un à un | une ligne de RTM peut être fausse | revue par domaine |
 | pas de vecteurs de test publiés pour CRYPTO-SPEC | une seconde implémentation ne peut pas se vérifier | extraire des vecteurs figés du code |
 | résultats cible dispersés ou absents | la plupart des `C` ne sont pas concluants | tenir le VTR à chaque campagne |

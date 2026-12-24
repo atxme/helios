@@ -63,7 +63,7 @@ stateDiagram-v2
     configured_static --> revoked
     committed --> revoked
     preparing --> revoked
-    revoked --> [*]
+    revoked --> empty: réadmission
 ```
 
 Une restauration revient toujours à l'état qui précédait la réservation.
@@ -198,6 +198,11 @@ l'observation du nouveau handshake, puis effacé. Si la MTU du tunnel ne porte
 pas QUIC, la négociation prend le port public : c'est un choix déduit de la MTU,
 pas une reprise après échec.
 
+Orion réinscrit le pair avec le candidat, ce qui force un handshake. Une garde
+remet l'ancien PSK si la tâche échoue ou est annulée avant la preuve ; dès la
+preuve, elle est désarmée et le candidat reste. Un échec programme l'essai
+suivant selon PAR-36. À la limite du PSK, Orion l'efface et cesse d'essayer.
+
 ### SDD-SEQ-05 — Fin de vie d'un PSK
 
 | Cause | Décideur | Observation |
@@ -208,6 +213,11 @@ pas une reprise après échec.
 | révocation | gateway | retrait du pair |
 
 La gateway ne dépend jamais du client pour retirer un secret.
+
+Au changement de profil, Orion libère d'abord l'ancien slot par l'ancien tunnel.
+Il garde le reçu à part jusqu'à la fin de cette tentative : succès, échec ou
+délai PAR-21. Une tentative interrompue est reprise avant tout montage ou
+démontage. Répéter une libération est sans effet.
 
 ### SDD-SEQ-06 — Enrôlement
 
@@ -352,10 +362,9 @@ rejeter les paquets invalides et finit par un rejet par défaut.
 ### SDD-MEC-02 — Ports d'abstraction noyau
 
 WireGuard et le pare-feu sont des traits à deux réalisations : réelle et simulée.
-Le choix se fait une fois, au lancement : par l'option `--dev`, ou de lui-même si
-le noyau est celui de WSL2 et que le module WireGuard n'y est pas chargé. Ce
-second cas contredit SRS-TUN-009 (ECA-20). Hors de WSL2, aucun chemin d'erreur ne
-passe de la réalisation réelle à la simulation.
+Le choix se fait une fois, au lancement, par la seule option `--dev`. Aucun
+chemin d'erreur et aucune détection de plateforme ne passe de la réalisation
+réelle à la simulation.
 
 ### SDD-MEC-03 — Conteneur HVLT
 
@@ -382,7 +391,16 @@ L'adresse candidate est dérivée d'une empreinte BLAKE3 de la clé publique et
 d'un compteur d'essai. Si elle est occupée, l'essai suivant refait l'empreinte
 avec le compteur suivant, dans la limite d'essais. IPv4 et IPv6 utilisent des
 domaines d'empreinte distincts. Le résultat est écrit ; il n'est jamais
-recalculé.
+recalculé. Formules : [CRYPTO-SPEC §6.5](CRYPTO-SPEC.md#65-adresses-de-tunnel).
+
+Une adresse est prise si elle appartient à la gateway, à un pair déclaré, même
+hors ligne, ou aux adresses autorisées d'un pair présent dans le noyau. Un pair
+connu garde ses adresses et ne gagne que la famille qui lui manque.
+
+L'IPv6 est posée si trois conditions tiennent : MTU du tunnel d'au moins PAR-29,
+IPv6 active dans le noyau, adresse acceptée par lui. Sinon la gateway démarre en
+IPv4 seule et publie la raison : `tunnel_mtu_too_small`, `no_kernel_support`,
+`disabled_by_kernel` ou `address_refused`.
 
 ### SDD-MEC-07 — Délégation d'émission
 
@@ -407,6 +425,175 @@ le pair. Les types qui portent un secret n'ont pas de représentation affichable
 La gateway propose, l'utilisateur peut remplacer, l'adaptateur applique. La
 gateway n'est pas elle-même un résolveur : les requêtes traversent le tunnel
 puis son NAT.
+
+### SDD-MEC-11 — Transaction de slot
+
+Le tableau est exhaustif : toute autre combinaison est refusée sans écriture.
+
+| Depuis | Événement | Condition | Vers | Plan de données |
+| --- | --- | --- | --- | --- |
+| `empty`, `configured_static`, `committed` | réservation | pair admis, plancher respecté, repos PAR-19 écoulé, deux générations encore disponibles | `preparing` | inchangé |
+| `preparing` | pose | même transaction, même génération, admission inchangée | `preparing` | PSK candidat |
+| `preparing` | commit | preuve de handshake, client encore admis et valide, plancher écrit | `committed` ou `configured_static` | inchangé |
+| `preparing` | restauration | même transaction | état antérieur | PSK antérieur, si une pose a été tentée |
+| `committed` | libération | la demande nomme la transaction validée | `empty` | PSK retiré |
+| `committed` | échéance, volume, silence | génération inchangée | `empty` | PSK retiré |
+| tous | retrait du pair | aucune | `revoked` | pair retiré |
+| `revoked` | réadmission | génération non épuisée | `empty` | pair posé sans PSK négocié |
+
+Règles d'exécution :
+
+1. **Un verrou couvre la décision et l'écriture.** L'état n'est changé qu'après
+   l'acquittement du plan de données. Une tâche annulée entre les deux
+   n'interrompt pas l'écriture engagée.
+2. **Trois gardes.** La génération écarte une décision périmée. L'identifiant de
+   transaction désigne le propriétaire. Le numéro d'admission écarte une pose
+   décidée avant un retrait, même si la clé a été réadmise depuis.
+3. **Libération, échéance et silence ignorent `preparing`.** Ce qui était dû
+   pendant la préparation s'applique dès la fin de la restauration.
+4. **Une restauration ratée ne libère pas le slot.** Il reste `preparing`, fermé à
+   toute autre transaction.
+5. **Une écriture de retrait ratée ne change rien.** Une libération renvoie une
+   erreur ; une échéance ou un silence est repris à la période PAR-07 suivante.
+6. **Compteur épuisé.** Aucune réservation n'est plus acceptée. Une révocation
+   reste possible, efface les secrets et devient définitive ; les autres pairs
+   continuent d'être traités.
+
+Ordre du commit, sans permutation possible :
+
+1. retrouver la transaction, puis vérifier propriété et génération ;
+2. vérifier le défi et la signature de la confirmation ;
+3. attendre la preuve de handshake, jusqu'à l'échéance comptée depuis la pose ;
+4. revérifier admission, validité et révocation du client ;
+5. élever le plancher et le synchroniser sur disque ;
+6. signer le commit : **point de non-retour** ;
+7. détruire la donnée de restauration, avancer la génération, changer l'état ;
+8. envoyer le commit et fermer la connexion.
+
+Un échec aux étapes 1 à 5 restaure. Un échec à l'étape 8 ne restaure rien : Orion
+a déjà le nouveau PSK et son handshake le confirme.
+
+### SDD-MEC-12 — Preuve de handshake et silence
+
+La **référence** est la date du dernier handshake, lue après l'acquittement de la
+pose. La preuve exige une date observée strictement plus grande.
+
+| Référence | Observation | Preuve |
+| --- | --- | --- |
+| aucun handshake | aucun | non |
+| aucun handshake | une date | oui |
+| une date | date égale ou plus ancienne | non |
+| une date | date plus récente | oui |
+| lecture impossible | indifférent | non, et la pose est défaite |
+
+Poser avant de lire est indispensable : un handshake survenu juste avant la pose
+utilise l'ancien PSK et ne prouve rien. Côté Orion, réinscrire le pair remet la
+référence à « aucun handshake ».
+
+Le **silence** d'un pair est la plus petite de deux durées : l'âge du handshake
+selon l'horloge murale, et le temps monotone écoulé depuis que la date observée
+n'a plus changé, compté au plus tôt depuis le commit. Un saut d'horloge ne touche
+que la première. Il peut retarder une récupération, jamais en causer une.
+
+L'**âge** d'un PSK suit deux échéances, l'une monotone et l'autre murale ; la
+première atteinte s'applique. Le **volume** part du compteur lu au commit et
+repart de zéro si le compteur recule, ce qui signale un pair recréé.
+
+### SDD-MEC-13 — Ordre des règles du pare-feu
+
+Les règles sont évaluées dans cet ordre ; la première qui correspond décide.
+
+| Rang | Chaînes | Règle | État |
+| --- | --- | --- | --- |
+| 1 | entrée, relais, sortie | paquet `invalid` : rejet | tous |
+| 2 | entrée | API : accepté depuis le tunnel, rejeté depuis toute autre origine | tous |
+| 3 | entrée, relais, sortie | boucle locale, puis flux établis | tous |
+| 4 | entrée, sortie | canal privé et origine publique d'Astra | tous |
+| 5 | sortie | services locaux déclarés | tous |
+| 6 | entrée, sortie | WireGuard sur chaque WAN ; négociation sur chaque WAN et dans le tunnel | tous |
+| 7 | sortie | pairs site à site | tous |
+| 8 | entrée, sortie | DHCPv4 et DHCPv6 du WAN, si déclaré | tous |
+| 9 | sortie | DNS, HTTP, HTTPS et NTP de la gateway, si déclaré | tous |
+| 10 | entrée, sortie | contrôle IPv6 du lien | tous |
+| 11 | entrée, relais, sortie | overlay Meshnet déclaré | tous |
+| 12 | entrée, sortie | ICMP, SSH et mesure de débit dans le tunnel | tous |
+| 13 | entrée | SSH par source, puis par interface hors bande | tous |
+| 14 | sortie, relais | portail HTTP/HTTPS, pour la gateway et les LAN | `captive_portal` |
+| 15 | relais | LAN vers les réseaux hors tunnel et vers les WAN ; clients IPv4 vers les WAN, si activé | `up` |
+| 16 | relais | IPv6 d'un client vers un WAN : refus ICMPv6 explicite | tous |
+| 17 | entrée, relais, sortie | politique de chaîne : rejet | tous |
+
+Le rang 2 précède le rang 3 : un flux déjà établi vers l'API depuis une autre
+interface est donc coupé. Dans l'état `up`, le même lot ajoute la réécriture MSS
+et la traduction d'adresses IPv4 sur chaque WAN.
+
+Le refus IPv6 existe aussi en `prerouting`, dont la politique est d'accepter :
+sans relais IPv6 activé dans le noyau, le paquet n'atteindrait jamais la chaîne
+de relais et le client attendrait un délai.
+
+Contrôle IPv6 du lien, sur les WAN et les LAN :
+
+| Message | Entrée | Sortie | Limite de sauts exigée |
+| --- | --- | --- | --- |
+| sollicitation et annonce de voisin | WAN, LAN | WAN, LAN | 255 |
+| sollicitation de routeur | aucune | WAN | 255 |
+| annonce de routeur | WAN | aucune | 255 |
+| MLD (requête, rapport v1 et v2, fin) | WAN, LAN | WAN, LAN | aucune |
+| redirection | aucune | aucune | sans objet |
+
+Une interface qui sert aussi de LAN, de tunnel, d'administration ou d'overlay
+n'est pas un WAN pour les messages de routeur.
+
+### SDD-MEC-14 — Compteurs et registre de certificats
+
+Le registre borne chaque famille : deux ancres, deux identités de gateway et deux
+générations par pair au plus. Un candidat en attente et une génération suivante
+s'excluent.
+
+Une décision portant le compteur `n`, face au compteur courant `c` :
+
+| Cas | Effet |
+| --- | --- |
+| `n = c + 1`, prédécesseur exact | appliquée, puis écrite avant d'être servie |
+| `n = c`, octets identiques | succès sans effet |
+| `n = c`, octets différents | conflit |
+| `n < c` | refus : retour en arrière |
+| `n > c + 1` | refus : décision manquante |
+
+Une époque annulée reste consommée. Un retour de service choisit l'identité à
+présenter sans toucher aux compteurs.
+
+La confiance envers un pair vient du registre dès qu'il y a une fiche. Les
+empreintes de `network.toml` ne servent que sans fiche. Un fichier absent vaut
+« pas de registre » ; un fichier présent mais illisible arrête le démarrage.
+
+Une révocation prend effet à sa date signée. Elle laisse une trace jusqu'à la fin
+de validité du certificat, dans la limite PAR-40. Une trace échue libère sa
+place ; une trace vivante n'est jamais évincée. Les révocations programmées sont
+bornées par PAR-41. Une demande de certificat vaut PAR-42 au plus, une demande de
+récupération PAR-43, et une campagne vise PAR-44 cibles au plus.
+
+Fenêtre d'une transition : `not_before < activation_at < not_after`, avec un
+recouvrement borné par PAR-22. Le candidat n'est accepté que si l'heure de la
+gateway précède la fin du bail.
+
+### SDD-MEC-15 — Mise à jour de confiance
+
+1. Orion signe une demande qui contient l'empreinte de son état complet.
+2. La gateway identifie Orion par son adresse de tunnel et relaie à Astra.
+3. Astra rend un manifeste signé, puis des fragments : PAR-38 objets au plus,
+   PAR-39 par objet.
+4. Orion vérifie le manifeste, puis chaque fragment contre lui.
+5. Orion recalcule l'empreinte de son état. Si elle a changé, il abandonne tout.
+6. Il applique les objets dans l'ordre fixé, sur une copie : autorités, clé de
+   service et émetteur, identité de gateway, génération client, révocations,
+   statuts. Chaque objet est vérifié par sa propre autorité.
+7. Il écrit la copie en une seule opération. Un échec antérieur laisse l'état
+   courant intact.
+
+Un manifeste n'accorde aucun droit : il ordonne des objets qui se vérifient
+seuls. Le document hors ligne suit les étapes 5 à 7 sous la signature de `CA-PQ`,
+prise dans le profil local et jamais dans le document.
 
 ## 5. Limites connues
 

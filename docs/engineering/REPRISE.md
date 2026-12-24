@@ -22,15 +22,15 @@ serait perdu en supprimant le fichier maintenant.
 | --- | --- | --- | --- |
 | [ARCHITECTURE](../ARCHITECTURE.md) | SRS, SAD, SDD | démarrage, états, API, secrets | détails des secours de démarrage, surveillance des files Netlink |
 | [overview](../architecture/overview.md) | SAD | tout | rien |
-| [FIREWALL-V2](../architecture/FIREWALL-V2.md) | SRS §4.2, SDD-MEC-01 | principes | table complète des règles, capacités et limites Netlink |
+| [FIREWALL-V2](../architecture/FIREWALL-V2.md) | SRS §4.2, SDD-MEC-01, SDD-MEC-13 | principes, ordre des règles, contrôle IPv6 du lien | encodage Netlink, limites du backend |
 | [CRATE-REORGANIZATION](../architecture/CRATE-REORGANIZATION.md) | SAD §2 | carte des composants | règles de placement du code |
 | [ETUDE-IPV6](../architecture/ETUDE-IPV6.md) | aucune : étude | | supprimable une fois retiré le renvoi du seul fichier de code qui la cite |
 | [ECOCONCEPTION](../architecture/ECOCONCEPTION.md) | PERF, en partie | mesure de processeur | à garder ou déplacer |
-| [NEGOCIATION-DE-CLE-V5](../specification/NEGOCIATION-DE-CLE-V5.md) | SRS §4.4 à §4.6, SDD, CRYPTO-SPEC §4 à §6 | exigences, états, séquence, octets signés, dérivations | règles détaillées de concurrence (§11), politique de renouvellement (§12), plan d'essais (§20) |
+| [NEGOCIATION-DE-CLE-V5](../specification/NEGOCIATION-DE-CLE-V5.md) | SRS §4.4 à §4.6, SDD, CRYPTO-SPEC §4 à §6 | exigences, états, transitions, ordre du commit, renouvellement, octets signés, dérivations | mesures attendues sur cible (§20) |
 | [NEGOCIATION-DE-CLE-V4](../specification/NEGOCIATION-DE-CLE-V4.md) | aucune : plus servie | | supprimable |
-| [ROTATION-CERTIFICATS](../specification/ROTATION-CERTIFICATS.md) | SRS §4.7, SDD, ICD-07, ICD-08, CRYPTO-SPEC §7 | exigences, états, séquence, liste des contextes signés | octets de chaque objet, formats transportés, cérémonies |
-| [ADRESSAGE-IPV6](../specification/ADRESSAGE-IPV6.md) | SRS §4.3, SDD-MEC-06 | exigences | dérivation octet par octet, plage réservée |
-| [SORTIE-IPV6](../specification/SORTIE-IPV6.md) | SRS §4.2 | exigences | codes ICMPv6 exacts, options écartées |
+| [ROTATION-CERTIFICATS](../specification/ROTATION-CERTIFICATS.md) | SRS §4.7, SDD, ICD-07, ICD-08, CRYPTO-SPEC §7 | exigences, états, compteurs, mise à jour de confiance, octets de chaque objet | formats JSON transportés, gestes des cérémonies |
+| [ADRESSAGE-IPV6](../specification/ADRESSAGE-IPV6.md) | SRS §4.3, SDD-MEC-06, CRYPTO-SPEC §6.5 | exigences, attribution, dérivation | rien |
+| [SORTIE-IPV6](../specification/SORTIE-IPV6.md) | SRS §4.2, SDD-MEC-13 | exigences, règles | options écartées |
 | [SPEEDTEST](../specification/SPEEDTEST.md) | ICD-06 | port, accès | format du protocole |
 
 ### 2.2 Décisions
@@ -80,22 +80,19 @@ déplacées, ils sont supprimables ; l'historique Git les conserve.
 
 ## 3. Reste à écrire
 
-Dans l'ordre conseillé : le premier lot est celui dont la preuve aura besoin.
+Les exigences, la conception et les octets sont écrits. Il reste des résultats et
+des guides, qui ne changent pas la spécification.
 
 | Lot | Contenu | Reprend |
 | --- | --- | --- |
-| 1 | SDD détaillé de la négociation et du slot PSK : contrôles ordonnés, transitions exhaustives, concurrence | V5 §11 à §14 |
-| 2 | SRS : exigences détaillées du même domaine, au grain d'une propriété prouvable | V5 §11, §12, §20 |
-| 3 | CRYPTO-SPEC et SDD : octets et conception des certificats et d'Astra | ROTATION §2 à §12 |
-| 4 | SDD détaillé du pare-feu et de l'adressage | FIREWALL-V2, ADRESSAGE, SORTIE |
 | 5 | VTR : résultats des campagnes sur cible ; PERF : mesures | TESTING, MANUAL-TESTING |
 | 6 | manuel d'exploitation | §2.4 |
 | 7 | réduction des ADR | §2.2 |
 
 ## 4. Registre des écarts
 
-Écarts constatés en rédigeant. Rien n'a été corrigé dans les anciens documents
-ni dans le code.
+Écarts constatés en rédigeant. Rien n'a été corrigé dans les anciens documents.
+Les écarts soldés sont au §4.4.
 
 ### 4.1 Le code et une exigence divergent
 
@@ -107,7 +104,9 @@ ni dans le code.
 | ECA-17 | V5 §4.3 place les clés TLS sous le générateur d'AWS-LC. Les secrets de session TLS du port public viennent de `ring`. Même statut que ECA-16. | aucune | passer QUIC sur AWS-LC, ou restreindre la règle |
 | ECA-18 | `Cargo.lock` contient deux AWS-LC : `aws-lc-sys` 0.47.0 sous `aws-lc-rs`, et 0.45.0 que `aether` appelle directement pour l'aléa **secret**. Les tirages secrets et publics viennent donc de deux copies de la bibliothèque, alors que `aether::random` affirme un moteur unique. La bannière de démarrage nomme la version d'`aws-lc-rs`, pas celle qui tire les secrets. Aucune faiblesse connue n'en découle. | aucune | aligner `aws-lc-sys` sur la version d'`aws-lc-rs`, et le contrôler en CI |
 | ECA-19 | La version minimale de Rust, 1.100, est déclarée à la racine de `Cargo.toml`, mais aucun crate n'en hérite (`rust-version.workspace`). Cargo ne l'impose donc pas : une chaîne plus ancienne compile sans avertissement. La CI, elle, est épinglée. | aucune | faire hériter les crates |
-| ECA-20 | Sans `--dev`, `heliosd run` passe seul en simulation quand le noyau est celui de WSL2 et que le module WireGuard n'est pas chargé, avec un avertissement au journal (`process_guards.rs`). L'invariant 3 de TESTING et `AGENTS.md` demandent un échec. Sans effet sur une gateway Linux ordinaire. Conséquence visible : trois tests de `crates/heliosd/tests/daemon.rs`, qui lancent un démarrage réel, échouent sur un tel poste ([VTR-06](VTR.md#2-campagne-du-23-décembre-2026)). | SRS-TUN-009 | exiger `--dev`, ou inscrire l'exception WSL2 dans l'exigence et faire ignorer ces tests |
+| ECA-21 | ROTATION §7.5 place `format_version` et `protocol_version` dans la demande de récupération d'une identité expirée. Le code n'a pas ces champs et ne les signe pas ; seul le domaine `…-v5` distingue la version. | aucune | ajouter les champs au prochain format, ou corriger ROTATION |
+| ECA-22 | ROTATION §8.1.1 calcule l'empreinte d'un fragment sur les objets complets. Le code hache leurs empreintes. La liaison aux objets est équivalente, les octets diffèrent. | aucune | corriger ROTATION |
+| ECA-23 | ROTATION §8.4 fait signer le document hors ligne sous une forme JCS. Le code signe une forme binaire à empreintes. | aucune | corriger ROTATION |
 | ECA-10 | `POST /api/firewall/rules` répond avec succès et journalise « Custom nftables rules applied », mais n'applique rien. Le pare-feu n'est pas affaibli ; l'administrateur est trompé. | aucune | retirer la route, ou la faire échouer explicitement |
 
 ### 4.2 Deux documents se contredisent
@@ -131,6 +130,12 @@ ni dans le code.
 | ID | Constat |
 | --- | --- |
 | ECA-14 | Le test `undelivered_commit_restores_the_previous_slot` vérifie aujourd'hui l'inverse de son nom : après la signature du commit, rien n'est restauré. Le nom date de la v4. |
+
+### 4.4 Écarts soldés
+
+| ID | Constat | Résolution |
+| --- | --- | --- |
+| ECA-20 | Sans `--dev`, `heliosd run` passait seul en simulation sous WSL2 quand le module WireGuard n'y était pas chargé, contre SRS-TUN-009. | détection retirée : `--dev` est obligatoire partout |
 
 ## 5. Références du code vers l'ancienne documentation
 

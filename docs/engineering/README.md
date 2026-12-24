@@ -26,13 +26,13 @@ est fausse.
 | --- | --- | --- | --- |
 | [CONOPS](CONOPS.md) | Concept of Operations | contexte d'exploitation, acteurs, cas d'utilisation, modes | rédigé |
 | [SyRS](SyRS.md) | System Requirements Specification | exigences du système entier, hypothèses, contraintes | rédigé |
-| [SRS](SRS.md) | Software Requirements Specification | exigences logicielles, paramètres, glossaire | rédigé, haut niveau |
+| [SRS](SRS.md) | Software Requirements Specification | exigences logicielles, paramètres, glossaire | rédigé |
 | [SAD](SAD.md) | Software Architecture Description | contexte, composants, processus et privilèges | rédigé |
-| [SDD](SDD.md) | Software Design Description | états, séquences, données, mécanismes, limites | haut niveau ; à détailler par domaine |
+| [SDD](SDD.md) | Software Design Description | états, séquences, données, mécanismes, limites | rédigé |
 | [ICD](ICD.md) | Interface Control Document | ports, routes, messages, fichiers, commandes | rédigé, hors options secondaires |
 | [ADR](../adr/README.md) | Architecture Decision Records | raisons des choix | existants, à réduire à leur rôle |
 | [SEC](SEC.md) | Security Documentation | biens, adversaires, scénarios, risques résiduels | rédigé |
-| [CRYPTO-SPEC](CRYPTO-SPEC.md) | Cryptographic Specification | algorithmes, clés, octets signés, dérivations | négociation complète ; objets de certificats recensés |
+| [CRYPTO-SPEC](CRYPTO-SPEC.md) | Cryptographic Specification | algorithmes, clés, octets signés, dérivations | rédigé, à l'octet |
 | [VTP](VTP.md) | Verification Test Plan | méthodes, environnements, campagnes, critères | rédigé |
 | [VTR](VTR.md) | Verification Test Report | résultats | première campagne : 3 échecs, aucun essai sur cible |
 | [RTM](RTM.md) | Requirements Traceability Matrix | exigence → conception → code → test | générée, à relire ligne à ligne |

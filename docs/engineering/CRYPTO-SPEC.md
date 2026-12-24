@@ -5,10 +5,8 @@ les algorithmes, les clés, les octets signés et les dérivations. Il ne racont
 pas l'enchaînement des messages ([SDD-SEQ-03](SDD.md#2-séquences)) ni leur
 transport ([ICD](ICD.md)).
 
-Couverture : la négociation, l'enrôlement, les signatures éditeur et les coffres
-sont décrits **à l'octet**. Les objets du cycle de vie des certificats sont
-seulement recensés (§7) ; leurs octets restent dans
-[ROTATION](../specification/ROTATION-CERTIFICATS.md).
+Couverture : la négociation, l'enrôlement, les adresses de tunnel, les
+certificats, les signatures éditeur et les coffres sont décrits **à l'octet**.
 
 Les §5, §6 et §8 ont été relus contre les encodeurs du code au commit `aef81fb4` :
 `crates/aether/src/key_negotiation/` (`authentication.rs`, `derivation.rs`,
@@ -266,48 +264,356 @@ Domaine `helios-key-negotiation-orion-document-v5`, signé par `CA-PQ` :
 `domaine || len(jcs):u32 || jcs`, où `jcs` est la forme RFC 8785 du document
 sans son champ `operator_signature`.
 
+### 6.5 Adresses de tunnel
+
+Pour la clé publique brute `pk` et le numéro d'essai `n`, qui part de 0 :
+
+```text
+v4(n)  = 100.64.0.0/10 | (LE32(BLAKE3(pk || n:u32le)[0..4]) mod 2^22)
+iid(n) = BE64(BLAKE3("helios-ipam-v6-v1" || pk || n:u32le)[0..8])
+v6(n)  = prefixe/64 | iid(n)
+```
+
+En IPv4, l'hôte 0 devient 1 et le dernier hôte devient l'avant-dernier. En IPv6,
+les identifiants 0, 1 et `0xfdffffffffffff80` ou plus sont sautés. Un essai est
+rejeté si l'adresse est déjà prise ; les deux familles comptent séparément, dans
+la limite PAR-28. Vecteur : 32 octets `0x07`, `n = 0`, donnent
+`iid = 0xf545e4780e887a7f`.
+
 ## 7. Cycle de vie des certificats
 
-Chaque ligne est un objet signé en ML-DSA-87 sous le contexte indiqué, préfixe
-`helios-` omis. La liste est fermée : un type absent n'est pas signable.
+Relu contre `crates/aether/src/certificates/` au commit `a254446c`.
 
-| Contexte | Objet |
+### 7.1 Notation et empreintes
+
+| Type | Octets |
 | --- | --- |
-| `trust-base-state-v5` | état de confiance de départ |
-| `gateway-bootstrap-request-v5` | amorçage d'une gateway |
-| `gateway-certificate-request-v5` | demande de certificat de gateway |
-| `gateway-identity-transition-v5` | transition d'identité de gateway |
-| `gateway-identity-transition-abort-v5` | annulation de cette transition |
-| `client-certificate-rotation-request-v5` | demande de génération suivante |
-| `client-certificate-stage-authorization-v5` | autorisation de dépôt du candidat |
-| `gateway-certificate-stage-receipt-v5` | reçu de la gateway |
-| `client-certificate-rotation-grant-v5` | accord final |
-| `client-certificate-stage-commit-v5` | validation du candidat, par les deux clés |
-| `expired-client-certificate-recovery-request-v5` | récupération d'une identité expirée |
-| `astra-credential-binding-v5` | liaison d'une clé matérielle |
-| `astra-credential-approval-request-v5` | ancienne demande d'approbation, encore décodable |
-| `astra-renewal-approval-v5` | approbation de renouvellement |
-| `astra-issuer-authorization-v5` | délégation d'émission |
-| `in-tunnel-trust-update-request-v5` | demande de mise à jour de confiance |
-| `trust-update-transaction-manifest-v5` | manifeste d'une mise à jour |
-| `trust-update-chunk-v5` | fragment d'une mise à jour |
-| `orion-trust-update-document-v5` | mise à jour hors ligne |
-| `astra-certificate-status-v5` | statut d'un certificat |
-| `astra-certificate-status-query-v5` | requête de statut |
-| `astra-signer-request-v5` | demande au poste opérateur |
-| `certificate-service-rollback-authorization-v5` | retour de service temporaire |
-| `ca-transition-v5` | remplacement de `CA-PQ`, deux signatures |
-| `client-tls-ca-transition-v5` | remplacement de `CA-TLS` |
-| `astra-service-key-transition-v5` | remplacement de la clé de service, trois signatures |
-| `astra-service-key-emergency-replacement-v5` | remplacement d'urgence |
-| `certificate-emergency-revocation-v5` | révocation |
+| `u8`, `u16`, `u64` | entier gros-boutiste ; les dates sont des secondes Unix en `u64` |
+| `id` | 16 octets bruts |
+| `key` | clé WireGuard, 32 octets bruts |
+| `fp` | empreinte SHA-256, 32 octets bruts |
+| `len` | longueur `u32`, puis les octets |
+| `text` | `len` d'une chaîne UTF-8 |
+| `fp?` | `0`, ou `1` puis l'empreinte |
+| `leaf?` | `0`, ou `1` puis l'empreinte et sa fin de validité `u64` |
+| `( … )*` | éléments répétés, dans l'ordre transmis |
 
-Domaines qui ne sont **pas** des contextes ML-DSA : défis WebAuthn
-(`astra-client-renewal-approval-v5`, `astra-expired-recovery-approval-v5`,
-`astra-rotation-campaign-approval-v5`), empreintes
-(`astra-issuance-policy-v1`, `astra-webauthn-assertion-fingerprint-v5`,
-`key-negotiation-ca-fingerprint-v5`), chaînage de l'audit (`astra-audit-v5`) et
-clé de jeton (`astra-capability-token-v1`).
+Chaque message commence par son domaine, écrit entre crochets ci-dessous sans le
+préfixe `helios-`. Le même domaine sert de contexte ML-DSA-87. Le champ
+`server_name` d'une révocation de client est la chaîne vide.
+
+L'empreinte d'un objet signé est
+`SHA-256(message || len(signature 1) || signature 1 || …)`, dans l'ordre des
+signataires. Pour `GatewayCertificateRequest`, la seconde signature est
+optionnelle et précédée d'un octet de présence. L'empreinte d'une clé
+d'autorité est `SHA-256("helios-key-negotiation-ca-fingerprint-v5" || clé)`.
+
+### 7.2 Signataires
+
+| Objet | Signé par |
+| --- | --- |
+| `GatewayBootstrapRequest` | nouvelle clé PQ de la gateway |
+| `GatewayCertificateRequest` | nouvelle clé PQ, puis la clé PQ active si elle existe |
+| `GatewayIdentityTransition`, `GatewayTransitionAbort` | `CA-PQ` |
+| `ClientCertificateRotationRequest` | clé PQ active, puis la nouvelle |
+| `ExpiredCertificateRecoveryRequest` | clé PQ expirée, puis la nouvelle |
+| `ClientCertificateStageAuthorization`, `ClientCertificateRotationGrant` | émetteur désigné par `issuer_kind` : `CA-PQ` ou clé déléguée à Astra |
+| `GatewayCertificateStageReceipt` | identité active de la gateway |
+| `ClientCertificateStageCommit` | clé PQ active, puis celle du candidat |
+| `CaTransition` | `CA-PQ` actuelle, puis la suivante |
+| `ClientTlsCaTransition`, `AstraIssuerAuthorization`, `AstraCredentialBinding` | `CA-PQ` |
+| `AstraServiceKeyTransition` | clé de service actuelle, la suivante, puis `CA-PQ` |
+| `EmergencyAstraServiceKeyReplacement` | nouvelle clé de service, puis `CA-PQ` |
+| `EmergencyCertificateRevocation`, `CertificateServiceRollbackAuthorization`, `OrionTrustUpdateDocument` | `CA-PQ` |
+| `AstraCredentialApprovalRequest`, `AstraRenewalApproval`, `AstraCertificateStatus`, `AstraSignerRequest` | clé de service d'Astra |
+| `TrustUpdateRequest`, requête de statut | clé PQ active du client |
+| `TrustUpdateTransactionManifest` | autorité désignée par `manifest_authority_kind` |
+
+### 7.3 Identité de la gateway
+
+```text
+GatewayBootstrapRequest   [gateway-bootstrap-request-v5]
+  format_version:u16 gateway_wg_public_key:key server_name:text
+  ml_dsa_87_public_key:len
+
+GatewayCertificateRequest   [gateway-certificate-request-v5]
+  format_version:u16 trust_domain_id:id gateway_identity_epoch:u64
+  gateway_wg_public_key:key server_name:text new_ml_dsa_87_public_key:len
+  request_id:id created_at:u64 expires_at:u64
+
+GatewayIdentityTransition   [gateway-identity-transition-v5]
+  format_version:u16 protocol_version:u16 trust_domain_id:id ca_epoch:u64
+  gateway_identity_epoch:u64 gateway_wg_public_key:key server_name:text
+  active_gateway_tls_certificate_fingerprint:fp
+  next_tls_certificate_fingerprint:fp?
+  active_gateway_certificate_fingerprint:fp
+  next_pq_certificate_fingerprint:fp? not_before:u64 activation_at:u64
+  not_after:u64 reason:u8
+
+GatewayTransitionAbort   [gateway-identity-transition-abort-v5]
+  format_version:u16 protocol_version:u16 trust_domain_id:id ca_epoch:u64
+  gateway_wg_public_key:key server_name:text gateway_identity_epoch:u64
+  gateway_transition_fingerprint:fp aborted_at:u64 reason:u8
+  campaign_fingerprint:fp
+```
+
+### 7.4 Génération d'un client
+
+```text
+ClientCertificateRotationRequest   [client-certificate-rotation-request-v5]
+  format_version:u16 protocol_version:u16 trust_domain_id:id request_id:id
+  gateway_wg_public_key:key server_name:text client_wg_public_key:key
+  active_generation:u64 requested_generation:u64
+  active_tls_certificate_fingerprint:fp active_pq_certificate_fingerprint:fp
+  tls_csr_fingerprint:fp new_ml_dsa_87_public_key:len created_at:u64
+  expires_at:u64
+
+ClientCertificateStageAuthorization   [client-certificate-stage-authorization-v5]
+  format_version:u16 protocol_version:u16 trust_domain_id:id ca_epoch:u64
+  ca_tls_epoch:u64 issuer_kind:u8 issuer_epoch:u64
+  issuer_authorization_fingerprint:fp stage_id:id request_fingerprint:fp
+  renewal_authorization_fingerprint:fp gateway_wg_public_key:key
+  server_name:text client_wg_public_key:key active_generation:u64
+  next_generation:u64 active_tls_certificate_fingerprint:fp
+  active_pq_certificate_fingerprint:fp
+  next_tls_ca_certificate_fingerprint:fp next_tls_certificate_fingerprint:fp
+  next_pq_certificate_fingerprint:fp issued_at:u64 stage_expires_at:u64
+  not_before:u64 activation_at:u64 not_after:u64 reason:u8
+
+GatewayCertificateStageReceipt   [gateway-certificate-stage-receipt-v5]
+  format_version:u16 protocol_version:u16 trust_domain_id:id stage_id:id
+  stage_authorization_fingerprint:fp request_fingerprint:fp
+  renewal_authorization_fingerprint:fp gateway_wg_public_key:key
+  client_wg_public_key:key active_generation:u64 staged_generation:u64
+  staged_tls_certificate_fingerprint:fp staged_pq_certificate_fingerprint:fp
+  persisted_at:u64 stage_expires_at:u64 active_gateway_identity_epoch:u64
+  gateway_decision_epoch:u64 gateway_certificate_fingerprint:fp
+
+ClientCertificateRotationGrant   [client-certificate-rotation-grant-v5]
+  format_version:u16 protocol_version:u16 trust_domain_id:id ca_epoch:u64
+  ca_tls_epoch:u64 issuer_kind:u8 issuer_epoch:u64
+  issuer_authorization_fingerprint:fp request_fingerprint:fp
+  renewal_authorization_fingerprint:fp stage_receipt_fingerprint:fp
+  gateway_wg_public_key:key server_name:text client_wg_public_key:key
+  active_generation:u64 next_generation:u64
+  active_tls_certificate_fingerprint:fp active_pq_certificate_fingerprint:fp
+  next_tls_ca_certificate_fingerprint:fp next_tls_certificate_fingerprint:fp
+  next_pq_certificate_fingerprint:fp stage_expires_at:u64 not_before:u64
+  activation_at:u64 not_after:u64 reason:u8
+
+ClientCertificateStageCommit   [client-certificate-stage-commit-v5]
+  format_version:u16 protocol_version:u16 trust_domain_id:id stage_id:id
+  grant_fingerprint:fp stage_receipt_fingerprint:fp
+  gateway_wg_public_key:key client_wg_public_key:key active_generation:u64
+  staged_generation:u64 staged_tls_certificate_fingerprint:fp
+  staged_pq_certificate_fingerprint:fp stage_expires_at:u64 committed_at:u64
+
+ExpiredCertificateRecoveryRequest   [expired-client-certificate-recovery-request-v5]
+  trust_domain_id:id astra_challenge:32 request_id:id
+  gateway_wg_public_key:key server_name:text client_wg_public_key:key
+  expired_generation:u64 requested_generation:u64
+  expired_tls_certificate_fingerprint:fp
+  expired_pq_certificate_fingerprint:fp tls_csr_fingerprint:fp
+  new_ml_dsa_87_public_key:len sha256_credential_id:fp created_at:u64
+  expires_at:u64
+```
+
+La demande de récupération ne porte aucun numéro de version (ECA-21).
+
+### 7.5 Autorités et délégation
+
+```text
+CaTransition   [ca-transition-v5]
+  format_version:u16 trust_domain_id:id current_ca_epoch:u64
+  next_ca_epoch:u64 current_ca_fingerprint:fp next_ca_public_key:len
+  next_ca_fingerprint:fp not_before:u64 activation_at:u64 not_after:u64
+
+ClientTlsCaTransition   [client-tls-ca-transition-v5]
+  format_version:u16 trust_domain_id:id ca_epoch:u64
+  current_ca_tls_epoch:u64 next_ca_tls_epoch:u64
+  active_client_tls_ca_fingerprint:fp
+  next_client_tls_ca_certificate_fingerprint:fp not_before:u64
+  activation_at:u64 not_after:u64
+
+AstraServiceKeyTransition   [astra-service-key-transition-v5]
+  format_version:u16 trust_domain_id:id ca_epoch:u64
+  current_service_key_epoch:u64 next_service_key_epoch:u64
+  current_service_key_fingerprint:fp next_service_public_key:len
+  next_service_key_fingerprint:fp not_before:u64 activation_at:u64
+  not_after:u64 reason:u8
+
+EmergencyAstraServiceKeyReplacement   [astra-service-key-emergency-replacement-v5]
+  format_version:u16 trust_domain_id:id ca_epoch:u64
+  current_service_key_epoch:u64 next_service_key_epoch:u64
+  revoked_service_key_fingerprint:fp next_service_public_key:len
+  next_service_key_fingerprint:fp revocation_epoch:u64 effective_at:u64
+  reason:u8
+
+AstraIssuerAuthorization   [astra-issuer-authorization-v5]
+  format_version:u16 trust_domain_id:id ca_epoch:u64 ca_tls_epoch:u64
+  gateway_wg_public_key:key server_name:text issuer_epoch:u64
+  pq_issuer_public_key:len tls_intermediate_certificate_fingerprint:fp
+  allowed_usage:u8 maximum_leaf_lifetime_secs:u64 policy_fingerprint:fp
+  not_before:u64 not_after:u64
+```
+
+### 7.6 Approbation de l'opérateur
+
+```text
+AstraCredentialBinding   [astra-credential-binding-v5]
+  format_version:u16 credential_id:len credential_public_key:len aaguid:16
+  trust_domain_id:id gateway_wg_public_key:key state:u8 credential_epoch:u64
+  credential_registry_epoch:u64 ca_epoch:u64 created_at:u64
+
+AstraCredentialApprovalRequest   [astra-credential-approval-request-v5]
+  format_version:u16 operation_id:id request_fingerprint:fp
+  trust_domain_id:id gateway_wg_public_key:key client_wg_public_key:key
+  active_generation:u64 requested_generation:u64
+  credential_registry_epoch:u64 webauthn_rp_id:text webauthn_origin:text
+  (credential_id:len)* created_at:u64 expires_at:u64 required_credentials:u8
+  astra_service_key_epoch:u64
+
+AstraRenewalApproval   [astra-renewal-approval-v5]
+  format_version:u16 operation_id:id request_fingerprint:fp
+  approval_request_fingerprint:fp credential_fingerprint:fp
+  assertion_fingerprint:fp approved_at:u64 expires_at:u64
+  astra_service_key_epoch:u64
+
+AstraSignerRequest   [astra-signer-request-v5]
+  format_version:u16 operation_id:id campaign_fingerprint:fp
+  authority_url:text encrypted_vault_fingerprint:fp required_credentials:u8
+  created_at:u64 expires_at:u64 astra_service_key_epoch:u64
+```
+
+`AstraCredentialApprovalRequest` reste décodable, mais n'est plus émis. La liste
+`credential_id` n'est précédée d'aucun compte.
+
+### 7.7 Statut, retour de service et révocation
+
+```text
+AstraCertificateStatus   [astra-certificate-status-v5]
+  format_version:u16 trust_domain_id:id certificate_fingerprint:fp
+  certificate_kind:u8 generation:u64 status:u8 suggested_window_start:u64
+  suggested_window_end:u64 produced_at:u64 next_update:u64 status_epoch:u64
+  astra_service_key_epoch:u64
+
+CertificateServiceRollbackAuthorization   [certificate-service-rollback-authorization-v5]
+  format_version:u16 trust_domain_id:id ca_epoch:u64
+  gateway_wg_public_key:key server_name:text transition_fingerprint:fp
+  selected_certificate_fingerprint:fp campaign_fingerprint:fp expires_at:u64
+
+EmergencyCertificateRevocation   [certificate-emergency-revocation-v5]
+  format_version:u16 trust_domain_id:id ca_epoch:u64 scope:u8
+  identity_key:key server_name:text revocation_epoch:u64
+  revoked_tls_leaf:leaf? revoked_pq_leaf:leaf? effective_at:u64 reason:u8
+  replacement_transition_fingerprint:fp?
+```
+
+Requête de statut, sous `astra-certificate-status-query-v5` :
+
+```text
+trust_domain_id:id astra_challenge:32 request_id:id
+gateway_wg_public_key:key client_wg_public_key:key certificate_fingerprint:fp
+```
+
+### 7.8 Mise à jour de confiance
+
+```text
+TrustUpdateRequest   [in-tunnel-trust-update-request-v5]
+  protocol_version:u16 request_id:id trust_domain_id:id
+  gateway_wg_public_key:key client_wg_public_key:key ca_epoch:u64
+  ca_tls_epoch:u64 astra_service_key_epoch:u64 issuer_epoch:u64
+  active_gateway_identity_epoch:u64 gateway_decision_epoch:u64
+  client_identity_generation:u64
+  active_gateway_tls_certificate_fingerprint:fp
+  active_gateway_certificate_fingerprint:fp
+  active_client_tls_certificate_fingerprint:fp
+  active_client_pq_certificate_fingerprint:fp
+  client_pq_certificate_fingerprint:fp base_state_fingerprint:fp
+
+TrustUpdateTransactionManifest   [trust-update-transaction-manifest-v5]
+  format_version:u16 protocol_version:u16 transaction_id:id
+  trust_domain_id:id gateway_wg_public_key:key client_wg_public_key:key
+  base_state_fingerprint:fp created_at:u64 expires_at:u64
+  minimum_activation_at:u64 chunk_count:u16 object_count:u16 (apply_order:u8
+  object_fingerprint:fp prerequisite_bitmap:u64)* manifest_authority_kind:u8
+  manifest_authority_epoch:u64
+
+OrionTrustUpdateDocument   [orion-trust-update-document-v5]
+  format_version:u16 trust_domain_id:id object_count:u16 (apply_order:u8
+  object_fingerprint:fp)*
+```
+
+Le document hors ligne est signé sous cette forme binaire, et non sous une forme
+JCS (ECA-23).
+
+### 7.9 Valeurs hachées, jamais signées
+
+```text
+TrustUpdateChunk   [trust-update-chunk-v5]
+  manifest_fingerprint:fp chunk_index:u16 chunk_count:u16
+  first_object_index:u16 object_count:u16 (object_fingerprint:fp)*
+
+AstraIssuancePolicy   [astra-issuance-policy-v1]
+  format_version:u16 trust_domain_id:id gateway_wg_public_key:key
+  server_name:text allowed_usage:u8 maximum_leaf_lifetime_secs:u64
+  maximum_stage_lease_secs:u64 maximum_overlap_secs:u64
+  renewal_start_percent:u8 scheduled_credentials:u8
+  expired_recovery_credentials:u8 authority_mutation_credentials:u8
+
+WebAuthnAssertion   [astra-webauthn-assertion-fingerprint-v5]
+  authenticator_data:len client_data_json:len signature:len
+
+AstraCredentialApprovalRequest   [astra-client-renewal-approval-v5]
+  format_version:u16 operation_id:id request_fingerprint:fp
+  trust_domain_id:id gateway_wg_public_key:key client_wg_public_key:key
+  active_generation:u64 requested_generation:u64
+  credential_registry_epoch:u64 webauthn_rp_id:text webauthn_origin:text
+  (credential_id:len)* created_at:u64 expires_at:u64
+
+ExpiredRecoveryApproval   [astra-expired-recovery-approval-v5]
+  request_fingerprint:fp astra_challenge:32 expires_at:u64
+
+AstraRotationCampaign   [astra-rotation-campaign-approval-v5]
+  format_version:u16 campaign_id:id trust_domain_id:id
+  gateway_wg_public_key:key server_name:text created_at:u64 expires_at:u64
+  scope:u8 targets_count:u64 (certificate_kind:u8 identity_key:key epoch:u64
+  generation:u64 active_tls_certificate_fingerprint:fp
+  active_pq_certificate_fingerprint:fp)* reason:text requested_by:text
+  policy_fingerprint:fp required_credentials:u8
+```
+
+Les trois derniers blocs donnent des **défis WebAuthn** : l'empreinte SHA-256
+est la valeur que la clé FIDO2 signe. Le fragment hache l'empreinte de chaque
+objet, pas l'objet complet (ECA-22).
+
+`trust-base-state-v5` hache l'état de confiance complet du receveur, dans cet
+ordre : gateway, `CA-TLS`, clé de service, émetteur délégué, pair client,
+révocations puis statuts. L'ordre des champs est celui des fonctions `snapshot`
+de `crates/aether/src/certificates/state/`. Une option absente y vaut `0`, et une
+date absente vaut zéro en `u64`.
+
+Les domaines `trust-base-state-v5` et `trust-update-chunk-v5` figurent au registre
+des contextes ML-DSA du code, sans qu'aucune signature ne les emploie. Deux
+autres domaines servent ailleurs : le chaînage de l'audit (`astra-audit-v5`) et la
+clé des jetons de capacité (`astra-capability-token-v1`).
+
+### 7.10 Valeurs numériques
+
+| Champ | Valeurs |
+| --- | --- |
+| `issuer_kind` | 0 `CA-PQ`, 1 Astra |
+| `allowed_usage` | 1 renouvellement ; aucune autre |
+| `state` d'une clé matérielle | 0 active, 1 perdue, 2 révoquée |
+| `reason` d'une transition ou d'une génération | 0 planifiée, 1 globale manuelle, 2 récupération de clé, 3 récupération après expiration, 4 réadmission, 5 remplacement d'urgence |
+| `reason` d'une annulation | 0 opérateur, 1 remplacée |
+| `reason` d'une révocation | 0 clé compromise, 1 compromission suspectée, 2 cessation, 3 remplacée |
+| `scope` d'une révocation | 0 gateway, 1 client |
+| `scope` d'une campagne | 0 profil Orion, 1 poste Orion, 2 certificats de la flotte, 3 chaîne complète, 4 autorités, 5 révocation d'urgence, 6 identité de gateway, 7 délégation, 8 amorçage de gateway |
+| `certificate_kind` | 0 TLS gateway, 1 PQ gateway, 2 TLS client, 3 PQ client, 4 `CA-PQ`, 5 `CA-TLS`, 6 émetteur Astra, 7 clé de service |
+| `status` | 0 actif, 1 à renouveler, 2 attente d'accord, 3 attente de validation, 4 déposé, 5 publié, 6 annulé, 7 recouvrement, 8 expiré, 9 révoqué, 10 attente de l'opérateur, 11 promu |
+| `manifest_authority_kind` | 0 `CA-PQ`, 1 clé de service |
+| `apply_order` | 0 `CA-PQ`, 1 `CA-TLS`, 2 clé de service ou émetteur, 3 transition ou annulation de gateway, 4 dépôt ou accord client, 5 révocation, 6 statut |
 
 ## 8. Signatures éditeur
 
