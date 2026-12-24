@@ -100,6 +100,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-100, D-101 | code | `f8b45c9d`, `e9b0a93c`, `3387fe7d`, `92dfe52e`, `e0de2f92`, `634dde73`, `aef34031`, `050fb8e3`, `842c969c`, `eab8714f`, `e2dc0a00`, `eb8348a5`, `33df2ce2`, `fb36fae0`, `57e0165e` (`main` `fdbebd87`) | Helios 6.8.23 / Orion 7.8.18 | B62, `DEC-22`. Plus aucune valeur refusée dans un message d’erreur ; `peer remove` échoue quand le démon refuse le fichier. |
 | D-104, D-105, D-109 | code + contrat | `5afbbd40`, `4c3855ce`, `510a290b`, `c6464425`, `61a5078a`, `b0195b13`, `2741b859` (`main` `fdbebd87`) | Orion 7.8.18 | B62, `DEC-22`. Échéance du PSK appliquée par Orion dans tous les états ; avance d’un handshake bornée à 150 secondes ; §12.2 et §12.4 complétés. |
 | D-71 | code (tests) | `ecd9e68a`, `2f59752b`, `c724d845` (`main` `536a5687`) | Orion 7.8.9 | B62. Tests du magasin d’identité exécutés sous Windows par la CI, d’après `docs/engineering/VTR.md` (VTR-22). |
+| D-108 | code | `0ce9b633`, `e6d5d540`, `1bdd65be`, `1af1f8b9`, `f71348b2`, `bf7ff2d4`, `8f2ea97a`, `c4f3c785`, `5d29ad84`, `8cf57bc9`, `67a24137`, `95f304a4` (`main` `95f304a4`) | Helios 6.8.24 / Orion 7.8.19 | B62, `DEC-22`. Clés, adresse de tunnel et PSK statique mal formés refusés à la lecture ; le démon ne sort plus au rechargement ; `400` au lieu de `500`. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -399,6 +400,19 @@ responsable (`docs/engineering/`), dont `FORMAL-MAPPING.md` §8 transmet à la c
 écarts ECA-37 à ECA-43 (fiches D-111 à D-115) et deux corrections du catalogue (VIE-01,
 VIE-09). À recaler : ancres Rust des lots EXP et les lots qui citent les §12.2 et §12.4.
 Relectures : [`corrections/reviews/B62-vague-6.md`](corrections/reviews/B62-vague-6.md).
+
+### D-108 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ne change. Un `network.toml` dont une clé publique de
+pair, le `wg_address` ou un PSK statique n’a pas la forme que le plan de données accepte
+(base64 de 32 octets ou 64 hexadécimaux pour les clés) est refusé à la lecture : au démarrage
+il est traité par la reprise après démarrage refusé, à chaud la configuration en cours est
+gardée et le démon ne sort plus. `POST /api/network` répond `400` au lieu de `500` à un corps
+refusé. `heliosd peer remove` retire toujours l’entrée fautive ; tant qu’une autre reste, le
+retrait n’est pas appliqué à chaud et la commande le dit. Deux cas qui tournaient avec un PSK
+mal formé sont refusés : `--dev` et une passerelle sans identité ou sans `wg_address`.
+`helios-wireguard` dépend désormais d’`aether`. Relectures :
+[`corrections/reviews/B62-vague-7.md`](corrections/reviews/B62-vague-7.md).
 
 ### Textes de gouvernance
 

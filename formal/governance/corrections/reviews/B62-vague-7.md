@@ -9,7 +9,7 @@ résume les verdicts et sert de source aux fiches D-117 et D-118. Il est complé
 
 | Lot | Fiches | Verdict |
 |---|---|---|
-| `fix/formal-D-108` | D-108 | refusé à la première ronde ; ronde 2 en cours |
+| `fix/formal-D-108` | D-108 | refusé, puis approuvé avec réserves |
 
 ## Constats de la première relecture
 
@@ -30,8 +30,22 @@ Constats tirés de la lecture du code, non reproduits par un essai.
   cours est gardée et le démon ne sort plus ; le `500` des erreurs d'écriture est
   intact.
 
+## Ronde 2 et fusion
+
+- Les deux défauts sont levés ; les tests ajoutés échouent quand on remet
+  l'ancien comportement. Huit mutations sur huit détectées.
+- Ajout : un PSK statique que le plan de données refuse est refusé à la lecture
+  (demande du responsable, ECA-30). La règle suit le noyau, hexadécimal compris,
+  alors que V5 §9.1 ne nomme que la base64 : à aligner, question au responsable.
+- Ronde 3 : un test (passé d'emblée) et deux phrases de `docs/ARCHITECTURE.md` ;
+  non relue.
+- Fusion : `main` `95f304a4`, Helios 6.8.24 / Orion 7.8.19 ; régression
+  complète, 32 étapes, code de retour 0. Le fichier `fuzz/Cargo.lock` a été
+  resynchronisé sur `fix/formal-D-108-lock`.
+
 ## Non vérifié
 
-Première relecture : `helios`, `orion-core`, `helios-provisioning` et
+Contre-relecture : `orion-core`, `helios-provisioning` et `orion-engine` non
+exécutés par le relecteur (rejoués par la régression). Première relecture : `helios`, `orion-core`, `helios-provisioning` et
 `orion-engine` non exécutés ; clippy et `fmt --check` non lancés ; aucune
 mutation faite. Aucun essai sur noyau ni sur TPM réels.

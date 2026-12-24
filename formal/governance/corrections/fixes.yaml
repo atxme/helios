@@ -3265,7 +3265,7 @@ fixes:
 - id: D-108
   source: corrections/reviews/B62-vague-6.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -3292,6 +3292,28 @@ fixes:
   clauses: []
   adr: []
   batch: B62
+  branch: fix/formal-D-108
+  commits:
+  - 0ce9b633
+  - e6d5d540
+  - 1bdd65be
+  - 1af1f8b9
+  - f71348b2
+  - bf7ff2d4
+  - 8f2ea97a
+  - c4f3c785
+  - 5d29ad84
+  - 8cf57bc9
+  - 67a24137
+  - 95f304a4
+  tests:
+  - 'aether : a_file_whose_unused_private_key_is_junk_still_loads, recovery_keeps_the_ssh_sources_beside_an_unreadable_tunnel_address, a_static_psk_the_data_plane_cannot_read_is_refused_at_load, another_peer_is_removed_beside_a_malformed_static_psk'
+  - 'heliosd : a_malformed_peer_key_on_disk_is_never_published, a_sealed_vault_starts_beside_an_unreadable_file_key'
+  - 'helios-api : a_body_the_configuration_rules_refuse_is_a_400'
+  - 'régression complète : main 95f304a4 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.24 / Orion 7.8.19'
+  merged_in: 95f304a4
+  reexamen: 'Une clé publique de pair, un `wg_address` ou un PSK statique que le plan de données refuse sont refusés à la lecture du fichier et par `POST /api/network` (400), par une fonction de forme partagée avec les deux backends et calquée sur `Key::try_from` de la bibliothèque du backend noyau (base64 de 32 octets ou 64 hexadécimaux). Au rechargement à chaud le fichier refusé n’est pas publié : la configuration en cours est gardée et le démon ne sort plus. La `wg_private_key` du fichier n’est contrôlée que dans le corps de l’API, pour ne pas refuser une gateway à identité scellée. Première relecture : refusé (gateway saine non démarrée, sources SSH de reprise retirées) ; ronde 2 : approuvé avec réserves, huit mutations sur huit détectées ; ronde 3 (un test, deux phrases de documentation) non relue. À dire au responsable : V5 §9.1 ne nomme que la base64 pour le PSK statique, l’hexadécimal reste accepté parce que le noyau le pose ; un fichier à clé mal formée est désormais traité par la reprise après démarrage refusé ; deux cas qui tournaient avec un PSK mal formé sont refusés (`--dev`, passerelle sans identité ou sans `wg_address`). Aucun essai sur noyau ni TPM réels. Relecture : corrections/reviews/B62-vague-7.md.'
 - id: D-109
   source: corrections/reviews/B62-classement-5.md
   nature: écart
@@ -3496,7 +3518,12 @@ fixes:
     validation et serait refusée par le backend. (3) `helios-api/src/key_negotiation.rs` (vers
     210) journalise l’erreur `serde_json` brute d’un corps refusé. (4) Au rechargement à chaud,
     une `wg_private_key` non vide du fichier remplacerait la clé en mémoire, même avec une
-    identité scellée (`aether/src/config.rs`, vers 1507) ; à confirmer. Classement proposé :
+    identité scellée (`aether/src/config.rs`, vers 1508 ; `orchestrator/reload.rs` 104-144 ;
+    `commands.rs` 712) : confirmé par lecture par le relecteur de D-108, gravité faible, sans
+    élévation de privilège ; la clé publique annoncée et le provisionnement deviennent faux et
+    la purge de la table des PSK échoue. Correction proposée : au rechargement, garder la clé en
+    mémoire quand elle n’est pas vide. (5) Une table scellée déjà porteuse d’un PSK hors forme
+    n’est pas jugée et fait toujours échouer la pose. Classement proposé :
     `code`.
   clauses: []
   adr: []
