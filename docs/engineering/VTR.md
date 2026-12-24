@@ -67,14 +67,16 @@ la campagne précédente.
 | VTR-21 | interface d'Orion : tests | `npm run test:unit` dans `apps/orion` | 680 tests, 0 échec |
 | VTR-22 | Orion et Astra sous Windows | CI « Régression », job `orion-windows`, commit `e099cbbb` | conforme au second passage. Au premier, un test de débit a échoué : port UDP refusé par Windows. Les neuf tests `sealed_store` sont passés |
 | VTR-23 | corrections de D-66, D-78 et D-81 (ECA-27, ECA-26, ECA-24), commit `a8d8eabc` | `clippy` avec et sans features, `cargo test --workspace --all-features`, `cargo test -p heliosd`, interfaces, campagne de provisioning simulée | 5509 tests Rust réussis toutes features, 0 échec ; interfaces : 252 et 680 tests, 0 échec ; campagne simulée conforme. Les nouveaux tests d'ECA-24, d'ECA-26 et d'ECA-27 échouent sans la correction. Relecture par un relecteur distinct à faire |
+| VTR-24 | limite par adresse portée à 32 et texte de V5 §13 (D-70, ECA-28), commit `0ca7f46c` | `clippy` toutes features, `cargo test --workspace --all-features`, `cargo test -p heliosd`, tests des scripts, campagne de provisioning simulée | 5518 tests Rust réussis toutes features, tests de documentation compris, 0 échec, 2 ignorés ; `heliosd` : 0 échec ; scripts : 0 échec ; campagne simulée conforme. Le nouveau test échoue avec l'ancienne limite. Essai de charge et relecture par un relecteur distinct à faire |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
-tous été exécutés et sont passés. La RTM en nomme 513 depuis sa révision du même
-jour : 504 pris dans ces suites, neuf ajoutés par les corrections de VTR-23.
+tous été exécutés et sont passés. La RTM en nomme 514 depuis sa révision du même
+jour : 504 pris dans ces suites, neuf ajoutés par les corrections de VTR-23, un par
+celle de VTR-24.
 
 N'ont pas été joués : les contrôles de construction en `release`, l'audit des
-dépendances et `cargo deny`. La campagne de provisioning simulée et le verrou de
-`fuzz/` ne l'ont été que pour VTR-23.
+dépendances et `cargo deny`. La campagne de provisioning simulée ne l'a été que
+pour VTR-23 et VTR-24, le verrou de `fuzz/` que pour VTR-23.
 
 ## 4. Essais sur cible
 
