@@ -302,6 +302,8 @@ fn select_objects(
     // gateway revocation concerns every peer. A client one concerns only the
     // peer it names: any other refuses the whole batch over it. The gateway
     // gets client revocations over the private channel, not from here.
+    // A revocation is verified under the anchor the peer holds: one signed
+    // under another `ca_epoch` than the request declares is not offered.
     for stored in &state.transitions {
         if let TrustUpdateObject::CertificateRevocation(revocation) = &stored.object {
             let concerns_this_peer = match revocation.scope {
@@ -315,7 +317,8 @@ fn select_objects(
                 .into_iter()
                 .chain(revocation.revoked_pq_not_after)
                 .any(|not_after| now_unix < not_after);
-            if concerns_this_peer && still_relevant {
+            let verifiable = revocation.ca_epoch == request.request.ca_epoch;
+            if concerns_this_peer && still_relevant && verifiable {
                 objects.push(stored.object.clone());
             }
         }
@@ -562,6 +565,21 @@ mod tests {
             credential_registry: None,
         }];
         state
+    }
+
+    /// A peer verifies a revocation under the anchor it holds: one signed under
+    /// another `ca_epoch` would only make it reject the whole batch.
+    #[test]
+    fn a_revocation_of_another_anchor_is_not_offered() {
+        let mut state = state_with_revocation();
+        let TrustUpdateObject::CertificateRevocation(revocation) = &mut state.transitions[0].object
+        else {
+            unreachable!("the fixture holds a revocation");
+        };
+        revocation.identity_key = WireGuardKey::from_bytes([2; 32]);
+
+        assert_eq!(select_objects(&state, &request(1), 3_000).len(), 1);
+        assert!(select_objects(&state, &request(2), 3_000).is_empty());
     }
 
     /// A peer still on the outgoing anchor is exactly who a transition is for.
