@@ -98,6 +98,49 @@ impl CommittedGateway {
             .await = registry;
     }
 
+    /// Readmits the peer under another certificate pair, as `peer add` does:
+    /// queued for the registry, or already `recorded` there. Returns the pins.
+    pub(crate) async fn readmit_on_the_console(&self, recorded: bool) -> (String, String) {
+        use base64::Engine as _;
+
+        let encoder = base64::engine::general_purpose::STANDARD;
+        let tls = aether::certificates::test_x509::client_material("orion").leaf;
+        let mut pq = self.fixture.client_certificate.clone();
+        pq.serial[0] ^= 1;
+        let pins = (tls.fingerprint().to_hex(), pq.fingerprint().expect("pin"));
+        let mut registry = self
+            .handler
+            .registry
+            .as_ref()
+            .expect("a registered gateway")
+            .lock()
+            .await;
+        if recorded {
+            let mut record = registry::record(&self.fixture, &pins.0);
+            record.state.active.pq_certificate_fingerprint =
+                aether::certificates::encoding::Fingerprint::parse_hex(&pins.1).expect("pin");
+            let mut state = crate::certificates::tests::state();
+            state.peers.insert(fixtures::CLIENT_KEY.into(), record);
+            *registry = helios_provisioning::certificates::CertificateRegistry::bootstrap(
+                self.registry_directory.path().join("readmitted.json"),
+                state,
+            )
+            .expect("readmitted registry");
+        } else {
+            crate::certificates::queue_admission(
+                registry.file(),
+                &crate::certificates::QueuedAdmission {
+                    name: "orion".into(),
+                    client_wg_public_key: fixtures::CLIENT_KEY.into(),
+                    tls_certificate: encoder.encode(tls.as_bytes()),
+                    pq_certificate: encoder.encode(serde_json::to_vec(&pq).expect("json")),
+                },
+            )
+            .expect("queued");
+        }
+        pins
+    }
+
     /// Negotiates and commits again with the next generation's certificate.
     pub(crate) async fn renew(&self) {
         use aether_key_negotiation::NegotiationHandler as _;

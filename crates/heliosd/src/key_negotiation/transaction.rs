@@ -599,6 +599,31 @@ impl GatewayHandler {
         issuers
     }
 
+    /// Those of `repinned` whose new pins in `published` the certificate
+    /// registry contradicts (spec §11.1). An admission still queued by the
+    /// console replaces the record, so it is not contradicted.
+    pub async fn contradicted_pins(
+        &self,
+        published: &NetworkConfig,
+        repinned: &[String],
+    ) -> Vec<String> {
+        let Some(registry) = self.registry.as_ref().filter(|_| !repinned.is_empty()) else {
+            return Vec::new();
+        };
+        // One lock for both reads: the queue is emptied after the record.
+        let registry = registry.lock().await;
+        published
+            .peers
+            .iter()
+            .filter(|peer| repinned.contains(&peer.public_key))
+            .filter(|peer| {
+                registry.state().contradicts_pins(peer)
+                    && !crate::certificates::admission_is_queued(registry.file(), peer)
+            })
+            .map(|peer| peer.public_key.clone())
+            .collect()
+    }
+
     /// Records the peers a published configuration dropped or re-identified.
     ///
     /// Synchronous and never awaited with the transaction lock, so the

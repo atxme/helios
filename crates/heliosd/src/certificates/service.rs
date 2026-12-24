@@ -184,29 +184,11 @@ impl CertificateService {
     }
 
     /// Reads one queued admission and records it.
-    ///
-    /// The two certificates are decoded here rather than by the console: the
-    /// daemon is the end that will have to authenticate them, so it is the end
-    /// that decides whether they are readable at all.
     pub(super) async fn record_queued_admission(&self, path: &std::path::Path) -> Result<String> {
-        use base64::Engine as _;
-
         let encoded = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
         let queued: QueuedAdmission =
             serde_json::from_slice(&encoded).context("reading the queued admission")?;
-        let decoder = base64::engine::general_purpose::STANDARD;
-        let tls = aether::certificates::encoding::DerCertificate::new(
-            decoder
-                .decode(queued.tls_certificate.trim())
-                .context("the TLS certificate is not base64")?,
-        )
-        .map_err(|error| anyhow::anyhow!("the TLS certificate is refused: {error}"))?;
-        let pq: aether::key_negotiation::PqCertificate = serde_json::from_slice(
-            &decoder
-                .decode(queued.pq_certificate.trim())
-                .context("the PQ certificate is not base64")?,
-        )
-        .context("the PQ certificate is not a JSON document")?;
+        let (tls, pq) = queued.certificates()?;
         self.record_first_generation(&queued.name, &queued.client_wg_public_key, tls, pq)
             .await
             .map_err(|refusal| anyhow::anyhow!("the registry refused it: {refusal:?}"))?;
