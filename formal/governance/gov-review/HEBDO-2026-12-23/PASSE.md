@@ -201,12 +201,25 @@ sont `classe` et confiées au batch B62 ; D-65, D-66 et D-70 sont `escalade`.
     garder en mémoire dans le démon l’empreinte de la dernière révocation
     appliquée par identité ; elle couvre le rejeu après une réponse perdue
     tant que le démon vit, pas après son redémarrage.
+18. **D-126, corps de `POST /api/network` préparé avant un retrait.** La
+    correction de D-81 refuse une requête dépassée par un changement survenu
+    après son arrivée ; un corps préparé par le client avant un retrait
+    réadmet encore le pair (limite écrite au §11.2). Le fermer demande que
+    `GET /api/network` rende un jeton de version et que `POST` l’exige, donc
+    un changement de l’API. Le responsable le veut-il, ou la limite reste-t-elle ?
+
+19. **D-130, révocation dont l’époque saute.** Un poste qui n’a jamais vu
+    l’époque 1 refuse la seule époque 2 et rejette tout le lot de mises à
+    jour. Peut-on appliquer une révocation signée dont l’époque dépasse
+    `current + 1`, au prix de ne jamais apprendre les empreintes
+    intermédiaires ?
 
 Réponses reçues le 2026-12-24 par `main` `e6029956` (`docs/engineering/`,
 FORMAL-MAPPING §8 point 7 et ECARTS) : la question sur D-66 (§3.4 vaut
 partout), la question 13 (D-78 : épingles contredites refusées) et la
 question 14 (D-81 : modification de l’API refusée après un autre changement,
-retrait jamais refusé) sont tranchées et corrigées par le responsable. Du même
+retrait jamais refusé) sont tranchées et corrigées par le responsable, comme
+D-70 (`main` `2e326001` : le texte ne promet plus de cadence côté Orion). Du même
 jour : ECA-37 et ECA-43 (fiche D-111), ECA-39 (fiche D-112).
 
 ## 4. Non exécuté
