@@ -34,7 +34,7 @@
 
 use std::collections::BTreeMap;
 
-use aether::SecretString;
+use aether::{file_lock::FileLock, SecretString};
 use helios_tpm::Context;
 use zeroize::Zeroizing;
 
@@ -276,7 +276,34 @@ fn context_for(gateway_private_key: &str, map: &StaticPskMap) -> Result<Context,
         .field("peer_table", &map.fingerprint()?))
 }
 
-/// Seals the table under the gateway identity.
+/// The lock of the table ([`aether::file_lock`]). Every writer holds it from
+/// the read its write is built from to the write: the functions that write take
+/// it as their proof. Blocks for at most [`aether::file_lock::LOCK_WAIT`]; a
+/// read alone needs none.
+pub fn lock(path: &std::path::Path) -> Result<FileLock, StaticPskError> {
+    FileLock::acquire(path).map_err(|e| StaticPskError::Io {
+        path: path.display().to_string(),
+        cause: e.to_string(),
+    })
+}
+
+/// [`lock`], waited for on a blocking thread.
+pub async fn lock_off_the_runtime(path: std::path::PathBuf) -> Result<FileLock, StaticPskError> {
+    let shown = path.display().to_string();
+    tokio::task::spawn_blocking(move || lock(&path))
+        .await
+        .map_err(|e| StaticPskError::Io {
+            path: shown,
+            cause: e.to_string(),
+        })?
+}
+
+/// Whether there is anything a writer could drop a peer from.
+pub fn exists(path: &std::path::Path) -> bool {
+    path.exists() || staged_path(path).exists()
+}
+
+/// Seals the table under the gateway identity. The caller holds [`lock`].
 pub fn store(
     path: &std::path::Path,
     gateway_private_key: &str,
@@ -380,11 +407,12 @@ fn staged_path(path: &std::path::Path) -> std::path::PathBuf {
 /// Verifies the result **before** returning, because the caller publishes the
 /// new public key on success.
 pub fn stage_rotation(
+    lock: &FileLock,
     path: &std::path::Path,
     old_private_key: &str,
     new_private_key: &str,
 ) -> Result<Option<usize>, StaticPskError> {
-    recover(path, old_private_key)?;
+    recover(lock, path, old_private_key)?;
     if !path.exists() {
         return Ok(None);
     }
@@ -410,7 +438,7 @@ pub fn stage_rotation(
 }
 
 /// Second half of a rotation: the staged table takes the table's place.
-pub fn promote_rotation(path: &std::path::Path) -> Result<(), StaticPskError> {
+pub fn promote_rotation(_lock: &FileLock, path: &std::path::Path) -> Result<(), StaticPskError> {
     std::fs::rename(staged_path(path), path).map_err(|e| StaticPskError::Io {
         path: path.display().to_string(),
         cause: e.to_string(),
@@ -420,7 +448,11 @@ pub fn promote_rotation(path: &std::path::Path) -> Result<(), StaticPskError> {
 /// Completes a rotation that stopped after the identity was published: the
 /// staged table replaces a table that `gateway_private_key` cannot open, if the
 /// key opens the staged one. Any other case changes nothing.
-pub fn recover(path: &std::path::Path, gateway_private_key: &str) -> Result<(), StaticPskError> {
+pub fn recover(
+    lock: &FileLock,
+    path: &std::path::Path,
+    gateway_private_key: &str,
+) -> Result<(), StaticPskError> {
     let staged = staged_path(path);
     if !staged.exists()
         || !matches!(
@@ -431,13 +463,14 @@ pub fn recover(path: &std::path::Path, gateway_private_key: &str) -> Result<(), 
     {
         return Ok(());
     }
-    promote_rotation(path)
+    promote_rotation(lock, path)
 }
 
 /// Removes what a rotation that never published its identity left behind: a
 /// staged table beside one that `gateway_private_key` opens. Only the daemon
 /// calls it, at start, with the identity it resolved.
 fn discard_abandoned_rotation(
+    _lock: &FileLock,
     path: &std::path::Path,
     gateway_private_key: &str,
 ) -> Result<(), StaticPskError> {
@@ -456,11 +489,12 @@ fn discard_abandoned_rotation(
 /// `keep` answers for one public key. The table is resealed only when an entry
 /// went, and the public keys dropped are returned.
 pub fn purge(
+    lock: &FileLock,
     path: &std::path::Path,
     gateway_private_key: &str,
     keep: impl Fn(&str) -> bool,
 ) -> Result<Vec<String>, StaticPskError> {
-    recover(path, gateway_private_key)?;
+    recover(lock, path, gateway_private_key)?;
     let mut map = load(path, gateway_private_key)?;
     let dropped = map.retain(keep);
     if !dropped.is_empty() {
@@ -486,8 +520,21 @@ pub fn adopt_from_config(
     path: &std::path::Path,
     gateway_private_key: &str,
 ) -> Result<usize, StaticPskError> {
-    recover(path, gateway_private_key)?;
-    discard_abandoned_rotation(path, gateway_private_key)?;
+    // Locked only to write, and before anything is taken out of `network`: a
+    // start with nothing to adopt waits for nobody, and a refused lock leaves
+    // the PSKs of the file in the running configuration.
+    let staged = staged_path(path).exists();
+    let writes = staged
+        || network.peers.iter().any(|peer| {
+            peer.preshared_key
+                .as_ref()
+                .is_some_and(|psk| !psk.is_empty())
+        });
+    let held = writes.then(|| lock(path)).transpose()?;
+    if let Some(held) = held.as_ref().filter(|_| staged) {
+        recover(held, path, gateway_private_key)?;
+        discard_abandoned_rotation(held, path, gateway_private_key)?;
+    }
     let mut map = load(path, gateway_private_key)?;
     let mut adopted = 0usize;
 
@@ -509,6 +556,8 @@ pub fn adopt_from_config(
         // which the PSK exists nowhere: a crash between the two would lose it
         // for good, and a static PSK has no recovery channel.
         store(path, gateway_private_key, &map)?;
+        // Released first: the two locks are never held together.
+        drop(held);
         strip_from_file()?;
     }
 
@@ -581,9 +630,10 @@ mod tests {
     }
 
     fn rotate(path: &std::path::Path, old: &str, new: &str) -> Result<usize, StaticPskError> {
-        let carried = stage_rotation(path, old, new)?;
+        let held = lock(path)?;
+        let carried = stage_rotation(&held, path, old, new)?;
         if carried.is_some() {
-            promote_rotation(path)?;
+            promote_rotation(&held, path)?;
         }
         Ok(carried.unwrap_or_default())
     }
@@ -678,7 +728,7 @@ mod tests {
             let path = dir.join("static-psk.hvlt");
             let (old, new, alice) = (identity(), identity(), peer());
             store(&path, &old, &table(&[(alice.as_str(), "cHNr")])).expect("store");
-            stage_rotation(&path, &old, &new).expect("stage");
+            stage_rotation(&lock(&path).expect("lock"), &path, &old, &new).expect("stage");
             let in_force = if published { &new } else { &old };
 
             let mut network = aether::NetworkConfig::default();
@@ -691,6 +741,47 @@ mod tests {
         }
     }
 
+    /// Adoption is a read and a write of the table: with another writer in it,
+    /// nothing moves, and the configuration keeps the PSK of the file (D-98).
+    #[test]
+    fn an_adoption_of_a_locked_table_changes_nothing() {
+        let dir = dir("adopt-locked");
+        let path = dir.join("static-psk.hvlt");
+        let gateway = identity();
+        let alice = peer();
+        store(&path, &gateway, &StaticPskMap::default()).expect("store");
+        let before = std::fs::read(&path).expect("table");
+        let held = std::fs::File::create(dir.join("static-psk.hvlt.lock")).expect("lock file");
+        held.try_lock().expect("free");
+        let mut network = aether::NetworkConfig {
+            peers: vec![admitted(&alice, Some("cHNr"))],
+            ..aether::NetworkConfig::default()
+        };
+
+        with_network_config(&dir, || {
+            adopt_from_config(&mut network, &path, &gateway).expect_err("the table is locked")
+        });
+
+        assert_eq!(std::fs::read(&path).expect("table"), before);
+        assert!(network.peers[0].preshared_key.is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn admitted(public_key: &str, psk: Option<&str>) -> aether::WgPeer {
+        aether::WgPeer {
+            name: "alice".into(),
+            public_key: public_key.into(),
+            address: "100.64.1.2/32".into(),
+            address_v6: None,
+            admin: false,
+            preshared_key: psk.map(SecretString::new),
+            key_negotiation_certificate_sha256: None,
+            key_negotiation_pq_certificate_sha256: None,
+            minimum_key_negotiation_mode: None,
+            persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
+        }
+    }
+
     /// Neither file opens under an identity that no rotation staged.
     #[test]
     fn a_staged_table_of_another_identity_is_not_promoted() {
@@ -698,9 +789,10 @@ mod tests {
         let path = dir.join("static-psk.hvlt");
         let old = identity();
         store(&path, &old, &table(&[(peer().as_str(), "cHNr")])).expect("store");
-        stage_rotation(&path, &old, &identity()).expect("stage");
+        let held = lock(&path).expect("lock");
+        stage_rotation(&held, &path, &old, &identity()).expect("stage");
 
-        recover(&path, &identity()).expect("nothing to complete");
+        recover(&held, &path, &identity()).expect("nothing to complete");
 
         assert!(load(&path, &old).is_ok(), "the table is left as it was");
         assert!(staged_path(&path).exists());

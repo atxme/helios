@@ -34,6 +34,7 @@ pub mod display_time;
 pub mod enroll;
 pub mod error;
 pub mod events;
+pub mod file_lock;
 /// Fuzz entry points (spec §14.1).
 ///
 /// Compiled by the ordinary build so a harness that stopped working fails

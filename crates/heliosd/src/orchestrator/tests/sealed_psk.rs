@@ -124,6 +124,50 @@ impl Gateway {
     }
 }
 
+/// The table's lock as another writer holds it, taken without the code under
+/// test.
+fn lock_of_the_table() -> std::fs::File {
+    let mut name = table_path().into_os_string();
+    name.push(".lock");
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(name)
+        .expect("lock file");
+    file.try_lock().expect("free");
+    file
+}
+
+/// A purge that cannot have the table to itself writes nothing, keeps the
+/// removal, and is retried by the next publication (D-98).
+#[tokio::test]
+async fn a_purge_of_a_locked_table_is_reported_and_retried() {
+    if run_isolated("a_purge_of_a_locked_table_is_reported_and_retried") {
+        return;
+    }
+    let mut gateway = Gateway::new(configured_network());
+    let held = lock_of_the_table();
+    let mut removal = gateway.copy().await;
+    removal.peers.clear();
+
+    let errors = gateway.publish(removal).await;
+
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("table not purged")),
+        "{errors:?}"
+    );
+    assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK));
+    assert!(gateway.running.read().await.peers.is_empty());
+
+    drop(held);
+    let unchanged = gateway.copy().await;
+    assert!(gateway.publish(unchanged).await.is_empty());
+    assert_eq!(sealed_psk(), None);
+}
+
 fn table_path() -> std::path::PathBuf {
     crate::static_psk::default_path()
 }

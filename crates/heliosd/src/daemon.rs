@@ -247,7 +247,15 @@ pub(crate) async fn run(
         // A copy, because `adopt_from_config` needs `&mut network` and the
         // identity at the same time. Named, and wiped when this block ends.
         let identity = network.wg_private_key.duplicate();
-        match static_psk::adopt_from_config(&mut network, &table, identity.expose()) {
+        // Off the runtime: it may wait for the table's lock.
+        let (adopted_into, adoption) = tokio::task::spawn_blocking(move || {
+            let adoption = static_psk::adopt_from_config(&mut network, &table, identity.expose());
+            (network, adoption)
+        })
+        .await
+        .context("adopting the static PSKs")?;
+        network = adopted_into;
+        match adoption {
             Ok(0) => {}
             Ok(adopted) => warn!(
                 adopted,

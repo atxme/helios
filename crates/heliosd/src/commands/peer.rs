@@ -170,13 +170,16 @@ pub(crate) fn peer_remove(name: &str) -> anyhow::Result<()> {
     if let Some(public_key) = &removal.public_key {
         let table = static_psk::default_path();
         if !identity.is_empty() {
-            let purged = static_psk::load(&table, identity.expose()).and_then(|mut map| {
-                if map.remove(public_key) {
-                    static_psk::store(&table, identity.expose(), &map)?;
-                    info!("static PSK removed with the peer");
-                }
-                Ok(())
-            });
+            let purged = if static_psk::exists(&table) {
+                static_psk::lock(&table).and_then(|held| {
+                    static_psk::purge(&held, &table, identity.expose(), |key| key != public_key)
+                })
+            } else {
+                Ok(Vec::new())
+            };
+            if matches!(&purged, Ok(dropped) if !dropped.is_empty()) {
+                info!("static PSK removed with the peer");
+            }
             if let Err(error) = purged {
                 failures.push(format!(
                     "{name} is removed from network.toml, but the static PSK table was not \
@@ -185,7 +188,7 @@ pub(crate) fn peer_remove(name: &str) -> anyhow::Result<()> {
                      table, and logs \"static PSK of peer {public_key} removed from the sealed \
                      table\". Without that line, do not admit this key again: it may get its old \
                      static PSK back. `peer remove` cannot be run again for a peer that is gone \
-                     from the file. If the cause above can be fixed (permissions, disk), fix it, \
+                     from the file. If the cause above can be fixed (permissions, disk, another writer holding the table), fix it, \
                      then admit the key, let heliosd apply it, and remove it again. Helios has no \
                      procedure to repair a table that cannot be decrypted or decoded."
                 ));
@@ -973,6 +976,35 @@ mod tests {
         assert!(!file.contains(&peer_key(21)), "{file}");
         assert!(file.contains(&peer_key(22)), "{file}");
         assert_eq!(table_peers(), [peer_key(22)]);
+    }
+
+    /// The revocation never waits for the table: a writer that keeps the table
+    /// only keeps the purge from happening, and the command says so (D-98).
+    #[test]
+    fn peer_remove_leaves_a_locked_table_alone() {
+        if run_isolated_scenario("peer_remove_leaves_a_locked_table_alone") {
+            return;
+        }
+        seed_legacy_gateway();
+        let mut name = static_psk::default_path().into_os_string();
+        name.push(".lock");
+        let held = std::fs::File::create(name).expect("lock file");
+        held.try_lock().expect("free");
+        let before = std::fs::read(static_psk::default_path()).expect("table");
+
+        let error = peer_command(NetworkConfig::default(), remove("alice"))
+            .expect_err("the table cannot be purged");
+
+        let message = format!("{error:#}");
+        assert!(
+            message.contains("static PSK table was not updated"),
+            "{message}"
+        );
+        assert_eq!(peers_on_disk().len(), 1, "revoked all the same");
+        assert_eq!(
+            std::fs::read(static_psk::default_path()).expect("table"),
+            before
+        );
     }
 
     #[test]
