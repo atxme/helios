@@ -34,7 +34,7 @@ est fausse.
 | [SEC](SEC.md) | Security Documentation | biens, adversaires, scénarios, risques résiduels | rédigé |
 | [CRYPTO-SPEC](CRYPTO-SPEC.md) | Cryptographic Specification | algorithmes, clés, octets signés, dérivations | rédigé, à l'octet |
 | [VTP](VTP.md) | Verification Test Plan | méthodes, environnements, campagnes, critères | rédigé |
-| [VTR](VTR.md) | Verification Test Report | résultats | première campagne : 3 échecs, aucun essai sur cible |
+| [VTR](VTR.md) | Verification Test Report | résultats | tests automatisés concluants ; aucun essai sur cible |
 | [RTM](RTM.md) | Requirements Traceability Matrix | exigence → conception → code → test | générée, à relire ligne à ligne |
 | [PERF](PERF.md) | Performance Documentation | objectifs, limites, méthodes, mesures | méthodes ; presque aucune mesure |
 | [SBOM](SBOM.md) | Software Bill of Materials | dépendances, licences, contrôles | rédigé ; pas de fichier normalisé |

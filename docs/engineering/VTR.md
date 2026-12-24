@@ -45,7 +45,30 @@ WSL2, n'a pas été relevé.
 campagne de provisioning simulée, les contrôles de construction en `release`,
 `cargo deny` et le contrôle du verrou de `fuzz/`.
 
-## 3. Essais sur cible
+## 3. Campagne du 24 décembre 2026
+
+Commit `e1fd662b` : `main` à Helios 6.8.20 et Orion 7.8.15 (`6a45cdee`), plus le
+correctif qui retire la simulation automatique sous WSL2. Même environnement que
+la campagne précédente.
+
+| ID | Contrôle | Commande | Résultat |
+| --- | --- | --- | --- |
+| VTR-15 | tests Rust, toutes les options | `scripts/wsl-cargo test --workspace --all-features --no-fail-fast` | 5 452 tests passés, 0 échec, 2 ignorés |
+| VTR-16 | tests de `heliosd`, options par défaut | `scripts/wsl-cargo test -p heliosd --no-fail-fast` | 745 tests passés, 0 échec |
+| VTR-17 | Clippy, toutes les options | `scripts/wsl-cargo clippy --workspace --all-targets --all-features -- -D warnings` | aucun avertissement |
+| VTR-18 | Clippy de `heliosd`, options par défaut | `scripts/wsl-cargo clippy -p heliosd --all-targets -- -D warnings` | aucun avertissement |
+| VTR-19 | tests des scripts | comme VTR-02 | 252 tests, 0 échec, 2 ignorés |
+| VTR-20 | console : tests | `npm run test:unit` dans `web` | 252 tests, 0 échec |
+| VTR-21 | interface d'Orion : tests | `npm run test:unit` dans `apps/orion` | 680 tests, 0 échec |
+
+Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
+tous été exécutés et sont passés.
+
+N'ont pas été joués : la campagne de provisioning simulée, les contrôles de
+construction en `release`, l'audit des dépendances, `cargo deny` et le contrôle du
+verrou de `fuzz/`.
+
+## 4. Essais sur cible
 
 Aucun essai sur cible n'a été joué pour ce rapport. Voici ce que l'ancienne
 documentation déclare, sans relevé joint sauf mention contraire. **Ces lignes ne
@@ -64,10 +87,12 @@ Non joués d'après la [ROADMAP](../ROADMAP.md) : campagnes V3, V4, V6 et V7
 (coupures réseau, IPv6 et Windows, TPM et clé FIDO2 réels, fenêtre de mise à
 jour).
 
-## 4. Conclusion
+## 5. Conclusion
 
-- VTR-01 à VTR-05, VTR-07 et VTR-08 sont concluants. **VTR-06 ne l'est pas.**
+- La campagne du 24 décembre est concluante pour les contrôles joués ; elle
+  remplace VTR-05 et VTR-06.
 - Aucune exigence `C` ne peut être déclarée vérifiée sur la base de ce rapport.
-- Trois exigences `T` n'ont pas de test repéré ([RTM §5](RTM.md#5-exigences-sans-test-repéré)).
+- Deux exigences `T` n'ont pas de test repéré ([RTM §5](RTM.md#5-exigences-sans-test-repéré)).
 - SRS-PKI-025 et SRS-SEC-012 ne sont **pas** satisfaites par le code
-  (ECA-04, ECA-09), et SRS-TUN-009 ne l'est pas sous WSL2 (ECA-20).
+  (ECA-04, ECA-09). SRS-PSK-010 et SRS-ADM-006 ne le sont pas face à une requête
+  d'API concurrente (ECA-24).
