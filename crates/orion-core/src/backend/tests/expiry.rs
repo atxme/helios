@@ -386,3 +386,32 @@ async fn an_expiry_during_a_negotiation_keeps_the_candidate_and_restores_nothing
         "the expired PSK must not come back"
     );
 }
+
+/// A rollback whose pose reaches the driver before it fails leaves the
+/// previous PSK there: the expiry still takes it off.
+#[tokio::test(start_paused = true)]
+async fn an_expiry_removes_a_psk_restored_by_a_rollback_that_then_failed() {
+    let (dry, ctrl, _loads) = holding_a_receipt(TunnelState::Up, 0).await;
+    let backend: Arc<dyn VpnBackend> = dry.clone();
+    let current = ctrl.installed.lock().await.as_ref().unwrap().duplicate();
+    dry.hold_handshakes();
+    let renewal = tokio::spawn(async move {
+        renew_slot(&backend, &current, pending(Ok(())), &sink(), owner())
+            .await
+            .map(|_| ())
+    });
+    until_rekeyed(&dry).await;
+    dry.fail_routing_after_rekey(true);
+    assert!(renewal.await.unwrap().is_err(), "no handshake proved it");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(dry.rekeyed_psks(), vec![secret(NEW_PSK), secret(OLD_PSK)]);
+    dry.fail_routing_after_rekey(false);
+    expire_by_volume(&dry);
+
+    ctrl.poll_renewal(sink()).await;
+
+    let rekeyed = dry.rekeyed_psks();
+    assert_eq!(rekeyed.len(), 3, "the restored PSK is withdrawn");
+    assert!(rekeyed[2].is_some());
+    assert!(rekeyed[2] != secret(OLD_PSK) && rekeyed[2] != secret(NEW_PSK));
+}

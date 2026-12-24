@@ -190,11 +190,14 @@ impl Drop for RestorePrevious {
                         ));
                         return;
                     }
+                    // Before the call: it may fail after the pose, and the
+                    // expiry must then still take this PSK off. At worst it
+                    // overwrites a candidate the gateway has rolled back.
+                    if let Some(fate) = fate.as_mut() {
+                        fate.replaced = false;
+                    }
                     match backend.rekey_peer(&previous, &sink).await {
                         Ok(()) => {
-                            if let Some(fate) = fate.as_mut() {
-                                fate.replaced = false;
-                            }
                             sink(ClientEvent::log(
                                 "warn",
                                 "renouvellement non abouti : l'ancienne clé post-quantique est \
