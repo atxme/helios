@@ -52,6 +52,9 @@ pub(super) struct PskFate {
     /// The driver no longer holds it: a candidate, or the key an expiry poses,
     /// was put over it.
     pub(super) replaced: bool,
+    /// A negotiation started posing over it, and the pose may have gone
+    /// through in part: the driver can no longer be said to carry it.
+    pub(super) pose_attempted: bool,
 }
 
 pub(super) type SharedPskFate = Arc<Mutex<PskFate>>;
@@ -195,6 +198,7 @@ impl Drop for RestorePrevious {
                     // overwrites a candidate the gateway has rolled back.
                     if let Some(fate) = fate.as_mut() {
                         fate.replaced = false;
+                        fate.pose_attempted = false;
                     }
                     match backend.rekey_peer(&previous, &sink).await {
                         Ok(()) => {
@@ -464,6 +468,9 @@ pub(super) fn repoint_to_candidate(
         attempt.pose,
         Some(attempt.presented_client_pq),
     );
+    // The confirmation left, but no commit came back verified: the receipt
+    // serves the release and the expiry, and proves no `Up`.
+    candidate.commit_verified = false;
     candidate.failures = receipt.failures;
     candidate.next_attempt = receipt.next_attempt;
     *receipt = candidate;

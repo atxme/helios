@@ -470,6 +470,9 @@ pub(super) struct InstalledNegotiation {
     /// The PSK reached 100 % of a limit: the gateway withdrew its slot, the
     /// in-memory copy is erased and nothing is renewed any more (§12.2).
     pub(super) expired: bool,
+    /// Did the gateway's commit of this PSK come back and verify? Only such a
+    /// receipt can bring a failed tunnel back to `Up` (§13 étape 9).
+    pub(super) commit_verified: bool,
     /// What became of the PSK on the data plane, shared with every duplicate.
     pub(super) fate: SharedPskFate,
     /// Fingerprint of the client PQ leaf the negotiation of this PSK presented
@@ -517,6 +520,7 @@ impl InstalledNegotiation {
             failures: 0,
             next_attempt: None,
             expired: false,
+            commit_verified: true,
             fate: SharedPskFate::default(),
             presented_client_pq,
         }
@@ -531,6 +535,7 @@ impl InstalledNegotiation {
             failures: self.failures,
             next_attempt: self.next_attempt,
             expired: self.expired,
+            commit_verified: self.commit_verified,
             fate: Arc::clone(&self.fate),
             presented_client_pq: self.presented_client_pq.clone(),
         }
@@ -872,19 +877,16 @@ impl VpnController {
             // the mere fact of having attempted a renegotiation.
             self.stale_renegotiations.store(0, Ordering::SeqCst);
         }
-        // An expired receipt no longer proves which tunnel carries traffic.
-        let retained_receipt = self
-            .installed
-            .lock()
-            .await
-            .as_ref()
-            .is_some_and(|receipt| !receipt.expired);
         // Read on both sides of the state: a negotiation ending between the two
         // reads has already written its outcome, and one starting has already
         // raised the count.
         let was_negotiating = self.negotiating();
         let current = self.state();
         let negotiating = was_negotiating || self.negotiating();
+        // Read after the above, and only when it decides something: a pose in
+        // progress holds the lock of the PSK's fate.
+        let retained_receipt =
+            current == TunnelState::Failed && !negotiating && self.receipt_proves_up().await;
         let raw_sink = Arc::clone(&user_sink);
         let sink = self.wrap_sink(user_sink);
 
@@ -897,7 +899,7 @@ impl VpnController {
             // returns, the retained receipt proves which negotiated tunnel is
             // carrying traffic; keeping `Failed` would contradict the data
             // plane and would also strand a releasable gateway slot.
-            (TunnelState::Failed, true) if retained_receipt && !negotiating => {
+            (TunnelState::Failed, true) if retained_receipt => {
                 sink(ClientEvent::state(TunnelState::Up));
             }
             // The closure has just been announced by the link watcher, with the
@@ -923,6 +925,25 @@ impl VpnController {
             }
             _ => {}
         }
+    }
+
+    /// Does the retained receipt prove that the tunnel now handshaking is the
+    /// one whose commit was verified (§13 étape 9)? Not once its PSK expired,
+    /// nor when its confirmation went unanswered, nor when the driver may carry
+    /// another PSK: a candidate that the gateway has rolled back.
+    async fn receipt_proves_up(&self) -> bool {
+        let Some(fate) = self
+            .installed
+            .lock()
+            .await
+            .as_ref()
+            .filter(|receipt| !receipt.expired && receipt.commit_verified)
+            .map(|receipt| Arc::clone(&receipt.fate))
+        else {
+            return false;
+        };
+        let fate = fate.lock().await;
+        !fate.replaced && !fate.pose_attempted
     }
 
     /// Repairs a negotiated tunnel whose gateway slot is gone (spec §12.5).

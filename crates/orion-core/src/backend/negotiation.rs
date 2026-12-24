@@ -644,6 +644,10 @@ pub(super) async fn pose_and_await_proof(
             Some(fate) => Some(fate.lock().await),
             None => None,
         };
+        // Raised before the call too: see `PskFate::pose_attempted`.
+        if let Some(fate) = replaced.as_mut() {
+            fate.pose_attempted = true;
+        }
         backend
             .up(negotiated_profile, sink)
             .await

@@ -48,6 +48,10 @@ pub struct DryRunBackend {
     /// follows the pose does (tests only).
     #[cfg(test)]
     fail_routing: AtomicBool,
+    /// `true` = `up` poses the peer, then fails as a routing step that follows
+    /// the pose does (tests only).
+    #[cfg(test)]
+    fail_up_routing: AtomicBool,
     /// Simulated bytes sent plus received since the peer was registered.
     transfer: AtomicU64,
     /// Run once, right after the next transfer reading (tests only).
@@ -85,6 +89,8 @@ impl Default for DryRunBackend {
             fail_rekey: AtomicBool::new(false),
             #[cfg(test)]
             fail_routing: AtomicBool::new(false),
+            #[cfg(test)]
+            fail_up_routing: AtomicBool::new(false),
             transfer: AtomicU64::new(0),
             #[cfg(test)]
             after_transfer_read: std::sync::Mutex::new(None),
@@ -204,6 +210,12 @@ impl DryRunBackend {
     #[cfg(test)]
     pub(crate) fn fail_routing_after_rekey(&self, fail: bool) {
         self.fail_routing.store(fail, Ordering::SeqCst);
+    }
+
+    /// Makes every following `up` pose the peer and then fail.
+    #[cfg(test)]
+    pub(crate) fn fail_routing_after_up(&self) {
+        self.fail_up_routing.store(true, Ordering::SeqCst);
     }
 
     /// Sets the tunnel MTU the simulation reports (`None` = unknown).
@@ -347,6 +359,10 @@ impl VpnBackend for DryRunBackend {
         *self.handshake_slot() = None;
         self.record_pose_reference(HandshakeReading::Never);
         self.handshake_now();
+        #[cfg(test)]
+        if self.fail_up_routing.load(Ordering::SeqCst) {
+            anyhow::bail!("[dry-run] routage du pair refusé");
+        }
         sink(ClientEvent::state(TunnelState::Up));
         let pq = if profile.has_preshared_key() {
             "slot PresharedKey renseigné"
