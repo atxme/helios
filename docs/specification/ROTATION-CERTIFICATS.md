@@ -1272,9 +1272,22 @@ Les espaces de génération et de révocation sont indépendants :
 
 Une transition ordinaire doit porter exactement `current + 1`. Une valeur
 égale est un rejeu idempotent seulement si tous les octets signés sont
-identiques ; sinon c'est un conflit. Une valeur inférieure est un rollback. Une
-valeur supérieure à `current + 1` est un saut refusé : les transitions
-intermédiaires doivent être validées dans l'ordre.
+identiques ; sinon c'est un conflit. Une valeur inférieure est un rollback,
+sauf pour une révocation déjà appliquée (ci-dessous). Une valeur supérieure à
+`current + 1` est un saut refusé : les transitions intermédiaires doivent être
+validées dans l'ordre.
+
+Une révocation aux octets signés identiques à une décision déjà au registre
+local, d'époque inférieure ou égale au compteur, est sans effet et ne rejette
+pas le lot. Elle est vérifiée comme à la première réception tant que son
+`ca_epoch` est celui de l'ancre épinglée ; après une rotation `CA-PQ`, seule
+l'empreinte de l'objet signé entier, déjà vérifié, l'identifie. Tout autre
+objet d'époque inférieure reste un rollback.
+
+**Limite connue :** le registre garde une décision par feuille révoquée. Il ne
+reconnaît plus une révocation dont toutes les feuilles sont renommées par une
+révocation postérieure, ou ont expiré et dont les entrées sont purgées : son
+rejeu est alors un rollback, ou un conflit à époque égale, et rejette le lot.
 
 `current` désigne ici le plus grand numéro de décision persisté, pas
 nécessairement celui de la leaf encore active. Un avortement signé consomme
@@ -3027,9 +3040,10 @@ lever `revoked` : seule une réadmission explicite crée une nouvelle admission.
 
 Dans la transaction de confiance, Astra n'offre une révocation de portée
 `client` qu'au poste qu'elle nomme ; une révocation de portée `gateway` est
-offerte à tous les postes. Un poste qui reçoit de nouveau une révocation qu'il
-a déjà appliquée, aux octets signés identiques, la vérifie comme la première
-fois et n'en tire aucun effet (§4.2).
+offerte à tous les postes. Astra n'offre pas une révocation dont le
+`ca_epoch` diffère de celui de la requête signée : le poste ne pourrait pas la
+vérifier. Un poste qui reçoit de nouveau une révocation qu'il a déjà
+appliquée, aux octets signés identiques, n'en tire aucun effet (§4.2).
 
 ## 11. Ordre des opérations
 
