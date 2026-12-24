@@ -1581,3 +1581,54 @@ fn a_replaced_static_psk_outlasts_the_negotiated_ones() {
     assert!(!psks.has_held_psk("peer", &psk("never-held")));
     assert!(!psks.has_held_psk("another-peer", &psk("static-at-start")));
 }
+
+/// A PSK the peer held before would be set aside by the orchestrator: the
+/// route refuses it instead of answering "ok", and writes nothing.
+#[tokio::test]
+async fn a_config_reload_with_a_psk_held_before_is_refused() {
+    const HELD: &str = "psk-held-before";
+    let (_lock, path) = isolated_config().await;
+    let _ = std::fs::remove_file(&path);
+    // The admin's own entry, and a peer the running table no longer holds.
+    for readmitted in [false, true] {
+        let (state, mut cmd_rx) = state();
+        let admin = state.network.read().await.peers[0].public_key.clone();
+        let (public_key, removed) = if readmitted {
+            let entry = format!(
+                r#",{{"name":"laptop","public_key":"{NEW_KEY}",
+                    "address":"100.64.1.3/32","preshared_key":"{HELD}"}}"#
+            );
+            (NEW_KEY.to_string(), entry)
+        } else {
+            (admin.clone(), String::new())
+        };
+        state.admission_epochs.record_replaced_psk(
+            &public_key,
+            &aether::SecretString::new(HELD),
+            true,
+        );
+        let psk = if readmitted {
+            String::new()
+        } else {
+            format!(r#","preshared_key":"{HELD}""#)
+        };
+        let body = format!(
+            r#"{{"wan_iface":"eth1","peers":[{{"name":"workstation",
+                "public_key":"{admin}","address":"100.64.1.2/32","admin":true{psk}}}{removed}]}}"#
+        );
+
+        let response = router(state)
+            .oneshot(admin_request("/api/network", &body))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::CONFLICT, "{readmitted}");
+        let answer = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let answer = String::from_utf8(answer.to_vec()).unwrap();
+        assert!(answer.contains(&public_key), "{answer}");
+        assert!(answer.contains("supply a new one"), "{answer}");
+        assert!(!answer.contains(HELD), "{answer}");
+        assert!(!path.exists(), "nothing is written");
+        assert!(cmd_rx.try_recv().is_err(), "nothing is published");
+    }
+}

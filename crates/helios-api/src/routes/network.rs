@@ -180,6 +180,8 @@ pub async fn network_get(State(s): State<AppState>) -> Json<NetworkConfigView> {
 /// startup only, so it is changed in `network.toml` followed by a restart. A
 /// body whose firewall policy does not compile — an invalid split-tunnel CIDR
 /// or SSH source — is refused with `400 Bad Request`, also before any write.
+/// A body supplying a PSK its peer held before is refused with `409 Conflict`
+/// too: the orchestrator would set it aside.
 pub async fn network_set(
     State(s): State<AppState>,
     Json(mut new_config): Json<NetworkConfig>,
@@ -198,6 +200,23 @@ pub async fn network_set(
         let basis = s
             .admission_epochs
             .publication_basis(&running, Some(&new_config));
+        // Under the same read, before anything is written. The orchestrator
+        // checks again, for a write that lands in between.
+        if let Some(peer) = new_config.peers.iter().find(|peer| {
+            basis.supplied_psks.contains(&peer.public_key)
+                && peer
+                    .preshared_key
+                    .as_ref()
+                    .is_some_and(|psk| s.admission_epochs.has_held_psk(&peer.public_key, psk))
+        }) {
+            return Err((
+                StatusCode::CONFLICT,
+                format!(
+                    "PSK of peer {} ({}) refused: the peer held it before; supply a new one",
+                    peer.name, peer.public_key
+                ),
+            ));
+        }
         new_config.adopt_runtime_secrets_from(&running);
         // Refused before anything is written. The orchestrator would not
         // apply such a change anyway, and persisting it here would answer

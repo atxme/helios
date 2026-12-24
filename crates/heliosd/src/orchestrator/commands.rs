@@ -143,7 +143,8 @@ fn settle_psks(
                 "warn",
                 &format!(
                     "PSK supplied for peer {} not applied: it is one the peer held before; \
-                     supply a new one, or restart heliosd to take the file's",
+                     supply a new one; a restart only takes a PSK still written in \
+                     network.toml",
                     peer.public_key
                 ),
             );

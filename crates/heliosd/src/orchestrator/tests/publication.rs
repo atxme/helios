@@ -1263,3 +1263,147 @@ async fn a_supplied_psk_of_a_retired_admission_is_reported() {
         "{warnings:?}"
     );
 }
+
+/// The commit that raises a peer's floor edits `network.toml` and leaves the
+/// static PSK written there. The watcher publishes the edited file: the
+/// negotiated PSK stays (D-94 with D-91). In a child process, as the
+/// configuration path is process-wide.
+#[tokio::test(start_paused = true)]
+async fn a_floor_raise_editing_the_file_does_not_repose_the_static_psk() {
+    const CHILD: &str = "HELIOS_TEST_FLOOR_KEEPS_PSK_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::\
+                 a_floor_raise_editing_the_file_does_not_repose_the_static_psk",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .status()
+            .expect("isolated watcher test starts");
+        assert!(status.success(), "isolated watcher test must succeed");
+        return;
+    }
+
+    let served = ServedGateway::new(0);
+    let peer = crate::key_negotiation::tests::client_key();
+    let static_psk = running_psk(&served.shared).await.expect("static PSK");
+    {
+        let mut running = served.shared.write().await;
+        let complete = configured_network();
+        running.wg_iface = complete.wg_iface;
+        running.wg_private_key = complete.wg_private_key;
+        running.wg_address = complete.wg_address;
+        running.wg_listen_port = complete.wg_listen_port;
+        running.peers[0].minimum_key_negotiation_mode = Some(ProtectionMode::StaticPsk);
+        running.save_redacted().expect("network.toml");
+    }
+    let path = NetworkConfig::path();
+    let written = std::fs::read_to_string(&path).expect("network.toml");
+    let line = format!("public_key = \"{peer}\"");
+    assert!(written.contains(&line), "{written}");
+    let psk_line = format!("preshared_key = \"{static_psk}\"");
+    std::fs::write(
+        &path,
+        written.replace(&line, &format!("{line}\n{psk_line}")),
+    )
+    .expect("the operator's static PSK");
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(
+        Arc::clone(&served.shared),
+        served.gateway.epochs().clone(),
+        sender,
+    );
+    tokio::task::yield_now().await;
+
+    prepare(&served).await;
+    within(served.gateway.commit()).await;
+    let negotiated = running_psk(&served.shared).await;
+    assert_ne!(negotiated.as_deref(), Some(static_psk.as_str()));
+    let edited = std::fs::read_to_string(&path).expect("network.toml");
+    assert!(edited.contains("ml_kem"), "the commit edited the file");
+    assert!(edited.contains(&static_psk), "and left the static PSK");
+    time::advance(Duration::from_secs(3)).await;
+    tokio::task::yield_now().await;
+    let OrchestratorCmd::LoadNetworkConfig(config, basis) =
+        received.try_recv().expect("the edited file is published")
+    else {
+        panic!("expected a network reload");
+    };
+
+    let (iface, peers) = wg_config(
+        &*served.shared.read().await,
+        &Ipv6TunnelStatus::NotConfigured,
+    );
+    served
+        .wireguard
+        .up(&iface, &peers)
+        .await
+        .expect("dry-run bring-up");
+    let warnings = apply_warnings(
+        &served.wireguard,
+        (*config, basis),
+        &served.shared,
+        served.gateway.epochs(),
+    )
+    .await;
+
+    assert_eq!(running_psk(&served.shared).await, negotiated);
+    assert_eq!(
+        synced(&served.wireguard).last(),
+        Some(&vec![(peer.to_string(), negotiated)])
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.contains("held before")
+                && warning.contains("still written in network.toml")),
+        "{warnings:?}"
+    );
+    assert!(warnings
+        .iter()
+        .all(|warning| !warning.contains(&static_psk)));
+}
+
+/// The PSK of a refused pose reached the running configuration: it was held,
+/// and a source naming it does not supply a new one.
+#[tokio::test]
+async fn a_psk_of_a_refused_pose_is_not_new() {
+    let shared = Arc::new(RwLock::new(configured_network()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    wireguard.refused_configure.store(1, Ordering::Relaxed);
+    let (events, _) = broadcast::channel(8);
+    let (reply, response) = tokio::sync::oneshot::channel();
+    install_peer_psk(
+        InstallPskRequest {
+            public_key: PEER_KEY.into(),
+            admission_epoch: 0,
+            address: "100.64.1.2/32".into(),
+            psk: Some("psk-refused".into()),
+            restoration: false,
+            reply,
+        },
+        &shared,
+        &epochs,
+        &wireguard,
+        &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &events,
+    )
+    .await;
+    assert!(response.await.expect("acknowledged").is_err());
+    let publication = built_from_source(&shared, &epochs, |peer| {
+        peer.preshared_key = Some("psk-refused".into());
+    })
+    .await;
+
+    apply(&wireguard, publication, &shared, &epochs, None).await;
+
+    assert_eq!(running_psk(&shared).await.as_deref(), Some("psk-test"));
+}

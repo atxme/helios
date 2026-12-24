@@ -90,8 +90,6 @@ impl Default for SecretString {
     }
 }
 
-/// Reads a secret from a serialized document. See the module documentation
-/// for why the mirror image — `Serialize` — is deliberately absent.
 impl SecretString {
     /// SHA-256 of the value, to recognize a secret held before without
     /// keeping it.
@@ -103,6 +101,8 @@ impl SecretString {
     }
 }
 
+/// Reads a secret from a serialized document. See the module documentation
+/// for why the mirror image — `Serialize` — is deliberately absent.
 impl<'de> Deserialize<'de> for SecretString {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         // Through `String` because that is what the TOML/JSON parser hands
