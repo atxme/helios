@@ -221,11 +221,26 @@ pub fn render(policy: &FirewallPolicy, state: TunnelState) -> Result<Ruleset> {
 /// Public so that a caller accepting an address bound for the policy — the
 /// API's split-tunnel route — refuses it with this exact rule, rather than
 /// with a second parser that could accept what [`render`] then refuses.
+///
+/// The refusal never repeats the value, nor the parser's error, which quotes
+/// it: the value is unvalidated text from a file or a request (D-101).
 pub fn parse_network(value: &str) -> Result<IpNetwork> {
-    value.parse().map_err(|error| {
+    value.parse().map_err(|_| {
         HeliosError::Firewall(format!(
-            "invalid IP network `{value}` in firewall policy: {error}"
+            "invalid IP network in firewall policy: {}",
+            aether::error::value_length(value)
         ))
+    })
+}
+
+/// [`parse_network`] for the entry `index` of the policy list `field`, which
+/// the refusal names.
+fn parse_listed(field: &str, index: usize, value: &str) -> Result<IpNetwork> {
+    parse_network(value).map_err(|error| match error {
+        HeliosError::Firewall(reason) => {
+            HeliosError::Firewall(format!("{field}[{index}]: {reason}"))
+        }
+        other => other,
     })
 }
 

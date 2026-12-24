@@ -123,21 +123,26 @@ impl DryRunBackend {
         }
     }
 
-    /// Decodes a peer's **public** key. The failing value is part of the
-    /// message: a public key is an identity, and naming it is what makes the
-    /// error actionable for the operator.
+    /// Decodes a peer's **public** key. The refused value is not quoted: its
+    /// shape is not checked before it gets here, so it may be a secret.
     fn decode_public_key(b64: &str) -> Result<Vec<u8>> {
-        Self::decode(b64).map_err(|e| WgError::BadKey(format!("`{b64}`: {e}")))
+        Self::decode(b64).map_err(|_| {
+            WgError::BadKey(format!(
+                "peer public key refused: not a 32-byte key, {}",
+                crate::value_length(b64)
+            ))
+        })
     }
 
-    /// Validates the gateway's private key under the same rules, and names
-    /// **nothing** on failure.
-    ///
-    /// The previous single helper put the offending value in the message, and
-    /// `up` validates the private key through it: a mistyped key wrote the
-    /// gateway's identity into an error that the orchestrator logs and
-    /// broadcasts to the console (ADR-006 §5).
+    /// Validates the gateway's private key and quotes **nothing** of it on
+    /// failure: the error is logged and broadcast to the console (ADR-006 §5).
     fn check_private_key(b64: &str) -> Result<()> {
+        let refused = || {
+            WgError::BadKey(format!(
+                "gateway private key refused: not a 32-byte key, {}",
+                crate::value_length(b64)
+            ))
+        };
         // Wrap the decoded buffer before checking its length: malformed keys
         // still contain private material, and the generic public-key helper
         // would otherwise drop that allocation without wiping it on this
@@ -145,15 +150,12 @@ impl DryRunBackend {
         let raw = Zeroizing::new(
             base64::engine::general_purpose::STANDARD
                 .decode(b64)
-                .map_err(|e| WgError::BadKey(format!("gateway private key: {e}")))?,
+                .map_err(|_| refused())?,
         );
         if raw.len() == 32 {
             Ok(())
         } else {
-            Err(WgError::BadKey(format!(
-                "gateway private key: length {} instead of 32",
-                raw.len()
-            )))
+            Err(refused())
         }
     }
 }
@@ -502,5 +504,39 @@ mod tests {
 
         be.up(&iface(), &[]).await.unwrap();
         assert_eq!(be.interface_addresses(), ["100.64.0.1/10"]);
+    }
+
+    /// A 64-character hexadecimal key and a malformed base64 one: the two
+    /// shapes a misplaced secret takes (D-101).
+    #[tokio::test]
+    async fn a_refused_key_is_never_quoted() {
+        let be = DryRunBackend::new();
+        for witness in [
+            "d101d101d101d101d101d101d101d101d101d101d101d101d101d101d101d101",
+            "D101+Witness/SecretKeyMaterialDoNotPrint01!=",
+        ] {
+            let refused = peer(witness, "100.64.1.2/32");
+            let mut gateway = iface();
+            gateway.private_key = Zeroizing::new(witness.into());
+            for error in [
+                be.up(&iface(), std::slice::from_ref(&refused)).await,
+                be.sync_peers(std::slice::from_ref(&refused)).await,
+                be.configure_peer(&refused).await,
+                be.up(&gateway, &[]).await,
+            ] {
+                let error = error.expect_err("must be refused");
+                for text in [format!("{error}"), format!("{error:?}")] {
+                    assert!(!text.contains(witness), "{text}");
+                    assert!(!text.contains("symbol"), "{text}");
+                    assert!(text.contains("not a 32-byte key"), "{text}");
+                }
+                assert!(
+                    error
+                        .to_string()
+                        .contains(&format!("{} characters", witness.len())),
+                    "{error}"
+                );
+            }
+        }
     }
 }

@@ -28,6 +28,7 @@
 //! sealing, it's **`wg_private_key`** — the gateway's real cryptographic
 //! identity, today stored in clear in `network.toml`. Open work item.
 
+use crate::body::SafeJson;
 use std::time::Duration;
 
 use aether::enroll::{EnrollError, ProvisionRequest, ProvisionResponse};
@@ -44,7 +45,7 @@ use crate::AppState;
 pub async fn provision(
     State(s): State<AppState>,
     caller: Option<Extension<crate::auth::Caller>>,
-    Json(request): Json<ProvisionRequest>,
+    SafeJson(request): SafeJson<ProvisionRequest>,
 ) -> Result<Json<ProvisionResponse>, (StatusCode, String)> {
     match caller {
         Some(Extension(caller)) if caller.dev_loopback => {}
@@ -347,7 +348,7 @@ mod tests {
             (psk, address)
         });
 
-        let response = provision(State(state), None, Json(request))
+        let response = provision(State(state), None, SafeJson(request))
             .await
             .expect("provisioning must succeed")
             .0;
@@ -394,7 +395,7 @@ mod tests {
         }
         let (_dk, _nonce, request) = client_request();
 
-        let refusal = provision(State(state), None, Json(request)).await;
+        let refusal = provision(State(state), None, SafeJson(request)).await;
 
         assert!(matches!(refusal, Err((StatusCode::CONFLICT, _))));
         assert!(
@@ -430,7 +431,7 @@ mod tests {
             address
         });
 
-        let response = provision(State(state), None, Json(request))
+        let response = provision(State(state), None, SafeJson(request))
             .await
             .expect("provisioning must succeed")
             .0;
@@ -459,7 +460,7 @@ mod tests {
                 .unwrap();
         });
 
-        let error = provision(State(state), None, Json(request))
+        let error = provision(State(state), None, SafeJson(request))
             .await
             .expect_err("an uninstalled PSK must fail the request");
 
@@ -478,7 +479,7 @@ mod tests {
             dev_loopback: false,
             local: false,
         };
-        let error = provision(State(state), Some(Extension(caller)), Json(request))
+        let error = provision(State(state), Some(Extension(caller)), SafeJson(request))
             .await
             .unwrap_err();
         assert_eq!(error.0, StatusCode::FORBIDDEN);
@@ -491,7 +492,7 @@ mod tests {
         drop(psk_rx);
         let (_dk, _nonce, request) = client_request();
 
-        let error = provision(State(state), None, Json(request))
+        let error = provision(State(state), None, SafeJson(request))
             .await
             .expect_err("without an orchestrator, no PSK must be announced");
 

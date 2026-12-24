@@ -4,12 +4,14 @@
 //! of an admission in the certificate registry's inbox for the running daemon
 //! to drain.
 
-use std::path::Path;
+use std::net::Ipv6Addr;
+use std::path::{Path, PathBuf};
 
 use aether::{config::NetworkConfigLock, NetworkConfig};
 use anyhow::Context;
 use tracing::{info, warn};
 
+use crate::process_guards::instance_lock_path;
 use crate::{certificates, static_psk};
 use crate::{NegotiationMode, PeerCommand};
 
@@ -145,6 +147,149 @@ fn load_network() -> anyhow::Result<NetworkConfig> {
 /// Takes no loaded configuration, so that a file refused for an unrelated
 /// reason, or a PSK it holds for another peer, never keeps a peer admitted.
 pub(crate) fn peer_remove(name: &str) -> anyhow::Result<()> {
+    remove_against(name, &LiveHost::system())
+}
+
+/// Where the console command looks for the running daemon. It only reads.
+struct LiveHost {
+    /// Locked by heliosd for as long as it drives the data plane.
+    instance_lock: PathBuf,
+    /// `/sys/class/net`.
+    interfaces: PathBuf,
+    /// `/proc/net/if_inet6`.
+    if_inet6: PathBuf,
+}
+
+impl LiveHost {
+    fn system() -> Self {
+        Self {
+            instance_lock: instance_lock_path(),
+            interfaces: "/sys/class/net".into(),
+            if_inet6: "/proc/net/if_inet6".into(),
+        }
+    }
+}
+
+/// Whether a heliosd drives the data plane, as its instance lock tells.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Daemon {
+    Running,
+    Stopped,
+    Unknown,
+}
+
+impl LiveHost {
+    fn daemon(&self) -> Daemon {
+        match std::fs::File::open(&self.instance_lock) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Daemon::Stopped,
+            Err(_) => Daemon::Unknown,
+            // Shared, and released at once: it only asks whether the daemon
+            // holds its exclusive one.
+            Ok(file) => match file.try_lock_shared() {
+                Ok(()) => Daemon::Stopped,
+                Err(std::fs::TryLockError::WouldBlock) => Daemon::Running,
+                Err(std::fs::TryLockError::Error(_)) => Daemon::Unknown,
+            },
+        }
+    }
+
+    /// The ULA addresses `iface` carries, `None` when it cannot be read.
+    fn tunnel_addresses(&self, iface: &str) -> Option<Vec<Ipv6Addr>> {
+        // The name comes from the file: never a path.
+        if iface.is_empty() || iface.contains('/') || !self.interfaces.join(iface).exists() {
+            return None;
+        }
+        let table = std::fs::read_to_string(&self.if_inet6).ok()?;
+        Some(
+            table
+                .lines()
+                .filter_map(|line| {
+                    let mut fields = line.split_whitespace();
+                    let address = fields.next()?;
+                    // Index, prefix length, scope and flags precede the name.
+                    (fields.nth(4)? == iface).then_some(())?;
+                    u128::from_str_radix(address, 16).ok().map(Ipv6Addr::from)
+                })
+                .filter(|address| address.octets()[0] == 0xfd)
+                .collect(),
+        )
+    }
+}
+
+/// Why a running heliosd keeps `name` admitted although the file, valid at
+/// load, no longer declares it: it rejects the whole file, on a value it cannot
+/// apply live or on a firewall policy that does not compile.
+///
+/// This process does not know the running configuration. It replays the policy
+/// check and compares the tunnel prefix with what the interface carries; a
+/// stopped daemon reads the file at its next start, and nothing is reported.
+///
+/// **Known limitation**: a success does not prove the daemon applied the file.
+/// A prefix that differs on a host without an installed IPv6 address, and a
+/// data plane that refuses the new peer table, are not visible from here.
+/// Lifting it needs the daemon to acknowledge what it applies.
+fn live_refusal(name: &str, host: &LiveHost) -> Option<String> {
+    let daemon = host.daemon();
+    if daemon == Daemon::Stopped {
+        return None;
+    }
+    let removed = format!("{name} is removed from network.toml");
+    let network = match NetworkConfig::load() {
+        Ok(network) => network,
+        Err(error) => {
+            return Some(format!(
+                "{removed}, effect not confirmed: the file cannot be read back ({error})"
+            ))
+        }
+    };
+    if let Err(error) = helios_firewall::ruleset::check_policy(&network.firewall_policy()) {
+        let effect = match daemon {
+            Daemon::Running => "the revocation is NOT in effect",
+            _ => "effect not confirmed",
+        };
+        return Some(format!(
+            "{removed}, but the firewall policy of the file does not compile ({error}): a \
+             running heliosd refuses the whole file, {effect}. Fix that entry, then check for \
+             \"applied without restart\" in its log."
+        ));
+    }
+    let Some(addresses) = host.tunnel_addresses(&network.wg_iface) else {
+        warn!(
+            "effect not confirmed: the tunnel interface cannot be read; check for \
+             \"applied without restart\" in the heliosd log"
+        );
+        return None;
+    };
+    let declared = network.wg_address_v6.map(|prefix| prefix.gateway());
+    let restart = "Restart heliosd to apply the file (systemctl restart heliosd).";
+    match declared {
+        Some(gateway) if addresses.contains(&gateway) => None,
+        Some(_) if !addresses.is_empty() => {
+            let effect = match daemon {
+                Daemon::Running => "the revocation is NOT in effect",
+                _ => "effect not confirmed",
+            };
+            Some(format!(
+                "{removed}, but wg_address_v6 differs from the prefix the tunnel interface \
+                 carries: a running heliosd refuses the whole file, {effect}. {restart}"
+            ))
+        }
+        // A prefix still to be applied, or a host on which IPv6 could not be
+        // installed: the interface does not tell them apart.
+        Some(_) => Some(format!(
+            "{removed}, effect not confirmed: the file declares wg_address_v6 and the tunnel \
+             interface carries no such address. A running heliosd refuses the whole file if the \
+             prefix is new to it. {restart}"
+        )),
+        None if addresses.is_empty() => None,
+        None => Some(format!(
+            "{removed}, effect not confirmed: the tunnel interface carries an IPv6 prefix and \
+             the file declares no wg_address_v6, which a running heliosd refuses. {restart}"
+        )),
+    }
+}
+
+fn remove_against(name: &str, host: &LiveHost) -> anyhow::Result<()> {
     // Persisted before the table is touched: a file that cannot be written
     // leaves the peer admitted, and its static PSK with it.
     let removal = NetworkConfig::remove_peer_on_disk(name)
@@ -178,6 +323,12 @@ pub(crate) fn peer_remove(name: &str) -> anyhow::Result<()> {
              above, then check for \"applied without restart\" in its log."
         ));
     }
+    let refused_live = match &removal.still_refused {
+        None => live_refusal(name, host),
+        Some(_) => None,
+    };
+    let in_doubt = refused_live.is_some() || removal.still_refused.is_some();
+    failures.extend(refused_live);
     if removal.namesake_remains {
         failures.push(format!(
             "another peer named {name} is still admitted: run `peer remove` again to revoke it"
@@ -233,10 +384,12 @@ pub(crate) fn peer_remove(name: &str) -> anyhow::Result<()> {
     if !identity.is_empty() {
         warn_plaintext_identity();
     }
-    warn!(
-        "the peer will drop at its next handshake; no cryptographic \
-         revocation exists (ADR-004)"
-    );
+    if !in_doubt {
+        warn!(
+            "the peer will drop at its next handshake; no cryptographic \
+             revocation exists (ADR-004)"
+        );
+    }
     if failures.is_empty() {
         Ok(())
     } else {
@@ -351,6 +504,7 @@ fn admission_floor(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aether::net::TunnelPrefixV6;
     use base64::Engine as _;
 
     #[test]
@@ -1091,6 +1245,188 @@ mod tests {
             file
         );
         assert_eq!(table_peers(), [peer_key(21), peer_key(22)]);
+    }
+
+    /// A host under a temporary directory, and the lock a daemon would hold.
+    struct Bench {
+        directory: tempfile::TempDir,
+        held: Option<std::fs::File>,
+    }
+
+    impl Bench {
+        fn new() -> Self {
+            Self {
+                directory: tempfile::tempdir().expect("temporary directory"),
+                held: None,
+            }
+        }
+
+        fn host(&self) -> LiveHost {
+            LiveHost {
+                instance_lock: self.directory.path().join("heliosd.lock"),
+                interfaces: self.directory.path().join("net"),
+                if_inet6: self.directory.path().join("if_inet6"),
+            }
+        }
+
+        fn running(mut self) -> Self {
+            let file = std::fs::File::create(self.host().instance_lock).expect("lock file");
+            file.try_lock().expect("free");
+            self.held = Some(file);
+            self
+        }
+
+        /// The tunnel interface, carrying `addresses`.
+        fn interface(self, addresses: &[Ipv6Addr]) -> Self {
+            std::fs::create_dir_all(self.host().interfaces.join("helios0")).expect("interface");
+            let table: String = addresses
+                .iter()
+                .map(|address| {
+                    format!(
+                        "{:032x} 07 40 00 80   helios0\n",
+                        u128::from_be_bytes(address.octets())
+                    )
+                })
+                .collect();
+            std::fs::write(self.host().if_inet6, table).expect("address table");
+            self
+        }
+    }
+
+    fn prefix(last: u8) -> TunnelPrefixV6 {
+        TunnelPrefixV6::from_global_id([0x12, 0x34, 0x56, 0x78, last])
+    }
+
+    /// The gateway with `file`'s prefix written in `network.toml`.
+    fn seed_with_prefix(file: Option<TunnelPrefixV6>) {
+        seed_legacy_gateway();
+        if let Some(prefix) = file {
+            edit_file(|text| format!("wg_address_v6 = \"{prefix}\"\n{text}"));
+        }
+    }
+
+    fn alice_is_gone() {
+        assert_eq!(peers_on_disk(), [("bob".to_string(), peer_key(22))]);
+        assert_eq!(table_peers(), [peer_key(22)]);
+    }
+
+    fn refusal_of(bench: &Bench) -> String {
+        let error = remove_against("alice", &bench.host()).expect_err("not in effect");
+        alice_is_gone();
+        format!("{error:#}")
+    }
+
+    /// D-100: the file is valid, but the running daemon rejects the whole of
+    /// it, and keeps the peer admitted.
+    #[test]
+    fn peer_remove_reports_a_prefix_change_the_running_daemon_refuses() {
+        if run_isolated_scenario("peer_remove_reports_a_prefix_change_the_running_daemon_refuses") {
+            return;
+        }
+        seed_with_prefix(Some(prefix(2)));
+        let bench = Bench::new().running().interface(&[prefix(1).gateway()]);
+        let message = refusal_of(&bench);
+        for expected in ["NOT in effect", "wg_address_v6", "restart"] {
+            assert!(message.contains(expected), "{message}");
+        }
+    }
+
+    #[test]
+    fn peer_remove_reports_a_policy_the_running_daemon_refuses() {
+        if run_isolated_scenario("peer_remove_reports_a_policy_the_running_daemon_refuses") {
+            return;
+        }
+        seed_legacy_gateway();
+        edit_file(|text| {
+            assert!(text.contains("split_tunnel_cidrs = []"), "{text}");
+            text.replace(
+                "split_tunnel_cidrs = []",
+                "split_tunnel_cidrs = [\"nope/99\"]",
+            )
+        });
+        let bench = Bench::new().running().interface(&[]);
+        let message = refusal_of(&bench);
+        for expected in ["NOT in effect", "split_tunnel_cidrs[0]"] {
+            assert!(message.contains(expected), "{message}");
+        }
+    }
+
+    #[test]
+    fn peer_remove_reports_a_prefix_removed_from_the_file() {
+        if run_isolated_scenario("peer_remove_reports_a_prefix_removed_from_the_file") {
+            return;
+        }
+        seed_with_prefix(None);
+        let bench = Bench::new().running().interface(&[prefix(1).gateway()]);
+        let message = refusal_of(&bench);
+        assert!(message.contains("effect not confirmed"), "{message}");
+    }
+
+    #[test]
+    fn peer_remove_does_not_confirm_a_prefix_the_interface_lacks() {
+        if run_isolated_scenario("peer_remove_does_not_confirm_a_prefix_the_interface_lacks") {
+            return;
+        }
+        seed_with_prefix(Some(prefix(1)));
+        let bench = Bench::new().running().interface(&[]);
+        let message = refusal_of(&bench);
+        assert!(message.contains("effect not confirmed"), "{message}");
+    }
+
+    /// The daemon cannot be told from stopped: a mismatch is not dismissed.
+    #[test]
+    fn peer_remove_does_not_dismiss_a_mismatch_when_the_lock_cannot_be_read() {
+        if run_isolated_scenario(
+            "peer_remove_does_not_dismiss_a_mismatch_when_the_lock_cannot_be_read",
+        ) {
+            return;
+        }
+        seed_with_prefix(Some(prefix(2)));
+        let bench = Bench::new().interface(&[prefix(1).gateway()]);
+        let mut host = bench.host();
+        // Below a file: neither present nor absent can be established.
+        host.instance_lock = bench.host().if_inet6.join("heliosd.lock");
+        let error = remove_against("alice", &host).expect_err("not in effect");
+        alice_is_gone();
+        let message = format!("{error:#}");
+        assert!(message.contains("effect not confirmed"), "{message}");
+    }
+
+    #[test]
+    fn peer_remove_succeeds_when_the_interface_agrees_with_the_file() {
+        if run_isolated_scenario("peer_remove_succeeds_when_the_interface_agrees_with_the_file") {
+            return;
+        }
+        seed_with_prefix(Some(prefix(1)));
+        let bench = Bench::new().running().interface(&[prefix(1).gateway()]);
+        remove_against("alice", &bench.host()).expect("nothing is refused");
+        alice_is_gone();
+    }
+
+    #[test]
+    fn peer_remove_succeeds_on_a_stopped_daemon_whatever_the_interface() {
+        if run_isolated_scenario("peer_remove_succeeds_on_a_stopped_daemon_whatever_the_interface")
+        {
+            return;
+        }
+        seed_with_prefix(Some(prefix(2)));
+        let bench = Bench::new().interface(&[prefix(1).gateway()]);
+        // A lock file left by a daemon that stopped is free.
+        std::fs::write(bench.host().instance_lock, "").expect("stale lock file");
+        remove_against("alice", &bench.host()).expect("applies at the next start");
+        alice_is_gone();
+    }
+
+    /// Nothing to compare with: nothing is claimed either way.
+    #[test]
+    fn peer_remove_claims_no_refusal_without_an_interface_to_read() {
+        if run_isolated_scenario("peer_remove_claims_no_refusal_without_an_interface_to_read") {
+            return;
+        }
+        seed_with_prefix(Some(prefix(1)));
+        let bench = Bench::new().running();
+        remove_against("alice", &bench.host()).expect("no refusal is established");
+        alice_is_gone();
     }
 
     fn peers_on_disk() -> Vec<(String, String)> {

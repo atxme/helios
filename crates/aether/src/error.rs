@@ -130,3 +130,64 @@ pub fn toml_error_without_content(raw: &str, error: &toml::de::Error) -> String 
     let key = key.map(|key| format!(" (key `{key}`)")).unwrap_or_default();
     format!("TOML parse error at line {line}, column {column}{key}{kept}")
 }
+
+/// Longest free name an error repeats. A 32-byte key or PSK takes 44 base64
+/// characters or 64 hexadecimal ones, and never fits.
+const MAX_QUOTED_NAME: usize = 32;
+
+/// `IFNAMSIZ` minus its terminating zero.
+const MAX_QUOTED_IFACE: usize = 15;
+
+fn plain(value: &str, max: usize) -> bool {
+    (1..=max).contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+}
+
+/// `name` if an error may repeat it: short, made of `[A-Za-z0-9._-]`, and not
+/// a full-length run of hexadecimal digits, which reads as key material.
+pub fn quotable_name(name: &str) -> Option<&str> {
+    let hexadecimal =
+        name.len() >= MAX_QUOTED_NAME && name.bytes().all(|byte| byte.is_ascii_hexdigit());
+    (plain(name, MAX_QUOTED_NAME) && !hexadecimal).then_some(name)
+}
+
+/// What an error says of a refused value: its length, never its content.
+pub fn value_length(value: &str) -> String {
+    format!("a value of {} characters", value.chars().count())
+}
+
+/// Designates `list[index]`, with the entry's name when it is quotable.
+pub fn entry_label(list: &str, index: usize, name: &str) -> String {
+    match quotable_name(name) {
+        Some(name) => format!("{list}[{index}] ({name})"),
+        None => format!("{list}[{index}]"),
+    }
+}
+
+/// An interface name as an error shows it: repeated only if it has the shape
+/// of one.
+pub(crate) fn shown_iface(value: &str) -> String {
+    if plain(value, MAX_QUOTED_IFACE) {
+        value.to_string()
+    } else {
+        value_length(value)
+    }
+}
+
+/// An `address/length` as an error shows it: repeated only if it is one.
+pub(crate) fn shown_cidr(value: &str) -> String {
+    let is_cidr = value.split_once('/').is_some_and(|(address, length)| {
+        address
+            .parse::<std::net::IpAddr>()
+            .ok()
+            .zip(length.parse::<u8>().ok())
+            .is_some_and(|(address, length)| length <= if address.is_ipv4() { 32 } else { 128 })
+    });
+    if is_cidr {
+        value.to_string()
+    } else {
+        value_length(value)
+    }
+}

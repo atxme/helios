@@ -12,6 +12,7 @@ use helios_provisioning::AdmissionOutcome;
 use helios_wireguard::PeerStatus;
 use serde::{Deserialize, Serialize};
 
+use crate::body::SafeJson;
 use crate::certificates::TrustUpdateRefusalStatus;
 use crate::AppState;
 
@@ -29,5 +30,7 @@ pub use network::*;
 pub use peers::*;
 pub use status::*;
 
+#[cfg(test)]
+mod error_values;
 #[cfg(test)]
 mod tests;

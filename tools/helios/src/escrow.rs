@@ -158,7 +158,8 @@ fn read_operator_private_key(path: &Path) -> Result<Zeroizing<Vec<u8>>> {
         std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
     let private_key = Zeroizing::new(
         B64.decode(text.trim())
-            .context("unreadable escrow private key (expected base64)")?,
+            // The decoder names a byte of the key and its position.
+            .map_err(|_| anyhow!("unreadable escrow private key (expected base64)"))?,
     );
     if private_key.len() != helios_escrow::KEY_LEN {
         bail!(
@@ -452,5 +453,22 @@ mod tests {
         assert!(!output.exists());
 
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn an_unreadable_operator_key_gives_none_of_its_bytes() {
+        let directory = test_directory("unreadable-key");
+        std::fs::create_dir_all(&directory).expect("directory");
+        let path = directory.join("operator.key");
+        std::fs::write(&path, "AAAA!AAA").expect("key file");
+
+        let error = read_operator_private_key(&path).expect_err("not base64");
+
+        let _ = std::fs::remove_dir_all(&directory);
+        for text in [format!("{error:#}"), format!("{error:?}")] {
+            assert!(!text.to_ascii_lowercase().contains("symbol"), "{text}");
+            assert!(!text.contains("offset"), "{text}");
+            assert!(text.contains("expected base64"), "{text}");
+        }
     }
 }

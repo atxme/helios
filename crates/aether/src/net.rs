@@ -92,6 +92,22 @@ pub enum AddressError {
     V6WithoutTunnelPrefix(Ipv6Addr),
 }
 
+impl AddressError {
+    /// The reason without the refused text: the variants that carry it are
+    /// replaced, the others only print parsed values.
+    pub(crate) fn without_text(&self) -> String {
+        match self {
+            Self::ZoneId(_) => {
+                "carries a zone identifier: a tunnel address is not scoped to a link".into()
+            }
+            Self::MissingPrefixLength(_) => "is not in address/length form".into(),
+            Self::InvalidPrefixLength(_) => "is not a canonical decimal prefix length".into(),
+            Self::InvalidAddress(_) => "is not an IP address".into(),
+            other => other.to_string(),
+        }
+    }
+}
+
 /// Whether an interface identifier may never be a peer's (§3.2).
 ///
 /// `0` is the subnet-router anycast (RFC 4291), `1` the gateway, and

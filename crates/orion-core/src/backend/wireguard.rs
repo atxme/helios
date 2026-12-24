@@ -86,7 +86,7 @@ use crate::config::ClientProfile;
 use crate::dns::{decide, DnsDecision};
 use crate::events::{CaptureCheck, ClientEvent, DnsCheck};
 
-use super::{EventSink, HandshakeReading, VpnBackend};
+use super::{handshake_age, EventSink, HandshakeReading, VpnBackend};
 
 /// `defguard` implementation chosen for the current platform (see table
 /// at the top of the module).
@@ -206,8 +206,12 @@ impl WireGuardBackend {
 
     /// Translates the profile into a `defguard` WireGuard peer.
     fn build_peer(profile: &ClientProfile) -> anyhow::Result<Peer> {
-        let public_key = Key::try_from(profile.peer_public_key.as_str())
-            .map_err(|e| anyhow::anyhow!("clé publique du pair invalide : {e}"))?;
+        let public_key = Key::try_from(profile.peer_public_key.as_str()).map_err(|_| {
+            anyhow::anyhow!(
+                "clé publique du pair invalide ({})",
+                characters(&profile.peer_public_key)
+            )
+        })?;
 
         let mut peer = Peer::new(public_key);
 
@@ -215,8 +219,17 @@ impl WireGuardBackend {
         // `getaddrinfo` and keep the first answer, which may be the other
         // family than the address the controller chose (and, for a
         // negotiated profile, than the one that negotiated).
-        let endpoint = crate::endpoint_resolution::literal_endpoint(&profile.endpoint)
-            .map_err(|e| anyhow::anyhow!("endpoint `{}` invalide : {e}", profile.endpoint))?;
+        let endpoint =
+            crate::endpoint_resolution::literal_endpoint(&profile.endpoint).map_err(|e| {
+                // Quoted only if it is an address: anything else may be a
+                // value pasted in the wrong field.
+                let shown = if is_endpoint_shaped(&profile.endpoint) {
+                    format!("`{}`", profile.endpoint)
+                } else {
+                    format!("({})", characters(&profile.endpoint))
+                };
+                anyhow::anyhow!("endpoint {shown} invalide : {e}")
+            })?;
         peer.endpoint = Some(endpoint);
 
         // Several prefixes, because `AllowedIPs` is the cryptographic routing
@@ -229,9 +242,15 @@ impl WireGuardBackend {
         }
         let allowed = entries
             .iter()
-            .map(|entry| {
-                IpAddrMask::from_str(entry)
-                    .map_err(|e| anyhow::anyhow!("allowed_ips : préfixe `{entry}` invalide : {e}"))
+            .zip(1_usize..)
+            .map(|(entry, position)| {
+                IpAddrMask::from_str(entry).map_err(|_| {
+                    anyhow::anyhow!(
+                        "allowed_ips : préfixe n° {} invalide ({})",
+                        position,
+                        characters(entry)
+                    )
+                })
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
         peer.set_allowed_ips(allowed);
@@ -247,7 +266,8 @@ impl WireGuardBackend {
             .map(aether::SecretString::expose)
             .filter(|k| !k.trim().is_empty())
         {
-            let psk = Key::try_from(psk).map_err(|e| anyhow::anyhow!("PSK invalide : {e}"))?;
+            let psk = Key::try_from(psk)
+                .map_err(|_| anyhow::anyhow!("PSK invalide ({})", characters(psk)))?;
             peer.preshared_key = Some(psk);
         }
 
@@ -769,6 +789,29 @@ fn missing_addresses(requested: &[IpAddrMask], carried: &[IpAddrMask]) -> Vec<Ip
     missing
 }
 
+/// `address:port` or `host.name:port`: a shape a key does not take.
+fn is_endpoint_shaped(value: &str) -> bool {
+    value.parse::<std::net::SocketAddr>().is_ok()
+        || value.rsplit_once(':').is_some_and(|(host, port)| {
+            port.parse::<u16>().is_ok()
+                && host.len() <= 253
+                // A long run without a dot reads as key material, not a name.
+                && (host.contains('.') || host.len() < 32)
+                && host
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-'))
+        })
+}
+
+fn private_key_refusal(key: &str) -> anyhow::Error {
+    anyhow::anyhow!("clé privée du client invalide ({})", characters(key))
+}
+
+/// What an error says of a refused value: its length, never its content.
+fn characters(value: &str) -> String {
+    format!("{} caractères", value.chars().count())
+}
+
 /// The profile's addresses, as the adapter is given them: the virtual address,
 /// then the IPv6 address when the profile has one (`ADRESSAGE-IPV6.md` §7.3).
 ///
@@ -784,7 +827,7 @@ fn adapter_addresses(profile: &ClientProfile) -> anyhow::Result<Vec<IpAddrMask>>
             anyhow::anyhow!("adresse virtuelle absente du profil (enrôlement non effectué ?)")
         })?;
     let address = IpAddrMask::from_str(address)
-        .map_err(|e| anyhow::anyhow!("adresse `{address}` invalide : {e}"))?;
+        .map_err(|_| anyhow::anyhow!("adresse invalide ({})", characters(address)))?;
     let mut addresses = vec![address];
     if let Some(address_v6) = profile
         .address_v6
@@ -995,7 +1038,7 @@ impl VpnBackend for WireGuardBackend {
         // encoded in `InterfaceConfiguration::prvkey` and would only reject
         // it after the interface is created — too late to fail cleanly.
         Key::try_from(profile.private_key.expose())
-            .map_err(|e| anyhow::anyhow!("clé privée du client invalide : {e}"))?;
+            .map_err(|_| private_key_refusal(profile.private_key.expose()))?;
 
         let peer = Self::build_peer(profile)?;
         *self.peer_key() = Some(peer.public_key.clone());
@@ -1262,7 +1305,7 @@ impl VpnBackend for WireGuardBackend {
         if last == UNIX_EPOCH {
             return None;
         }
-        SystemTime::now().duration_since(last).ok()
+        handshake_age(last, SystemTime::now())
     }
 
     async fn last_handshake(&self) -> anyhow::Result<Option<SystemTime>> {
@@ -1342,6 +1385,35 @@ mod tests {
             peer_public_key: "bBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbBA=".into(),
             address: Some("100.64.1.2/32".into()),
             ..ClientProfile::default()
+        }
+    }
+
+    #[test]
+    fn a_refused_profile_field_is_never_quoted() {
+        const WITNESS: &str = "D101+Witness/SecretKeyMaterialDoNotPrint01!=";
+        let edits: [fn(&mut ClientProfile); 6] = [
+            |p| p.peer_public_key = WITNESS.into(),
+            |p| p.endpoint = WITNESS.into(),
+            |p| p.allowed_ips = format!("10.0.0.0/{WITNESS}"),
+            |p| p.preshared_key = Some(WITNESS.into()),
+            |p| p.address = Some(format!("100.64.1.2/{WITNESS}")),
+            |p| p.private_key = WITNESS.into(),
+        ];
+        for (index, edit) in edits.iter().enumerate() {
+            let mut p = profile();
+            edit(&mut p);
+            let error = match index {
+                0..=3 => WireGuardBackend::build_peer(&p).map(drop),
+                4 => adapter_addresses(&p).map(drop),
+                _ => Key::try_from(p.private_key.expose())
+                    .map(drop)
+                    .map_err(|_| private_key_refusal(p.private_key.expose())),
+            }
+            .expect_err("must be refused");
+            for text in [format!("{error:#}"), format!("{error:?}")] {
+                assert!(!text.contains("Witness"), "{index}: {text}");
+                assert!(!text.contains("symbol"), "{index}: {text}");
+            }
         }
     }
 

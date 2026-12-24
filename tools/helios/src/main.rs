@@ -520,26 +520,22 @@ fn hh_mm_ss() -> String {
 // ─── HTTP ─────────────────────────────────────────────────────────────────────
 
 async fn api_status(client: &Client, base: &str) -> Result<Status> {
-    client
+    let response = client
         .get(format!("{base}/api/status"))
         .send()
         .await
-        .context("connection refused — is heliosd running? (cargo run -p heliosd -- run --dev)")?
-        .json::<Status>()
-        .await
-        .context("unexpected JSON response")
+        .context("connection refused — is heliosd running? (cargo run -p heliosd -- run --dev)")?;
+    api::read_response(response, "/api/status").await
 }
 
 async fn api_post(client: &Client, base: &str, path: &str) -> Result<CmdResp> {
-    client
+    let response = client
         .post(format!("{base}{path}"))
         .json(&serde_json::json!({}))
         .send()
         .await
-        .context("connection refused")?
-        .json::<CmdResp>()
-        .await
-        .context("unexpected JSON response")
+        .context("connection refused")?;
+    api::read_response(response, path).await
 }
 
 // ─── Commands ─────────────────────────────────────────────────────────────────
@@ -603,16 +599,14 @@ async fn cmd_network_load(client: &Client, base: &str, file: &PathBuf) -> Result
     // `POST /api/network`, which is what installs it.
     let document: toml::Value = toml::from_str(&raw).map_err(refused)?;
     let body = serde_json::to_string(&document)?;
-    let resp: CmdResp = client
+    let response = client
         .post(format!("{base}/api/network"))
         .header("Content-Type", "application/json")
         .body(body)
         .send()
         .await
-        .context("connection refused")?
-        .json()
-        .await
-        .context("unexpected JSON response")?;
+        .context("connection refused")?;
+    let resp: CmdResp = api::read_response(response, "/api/network").await?;
 
     accepted(resp)?;
     print!(

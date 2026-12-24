@@ -410,8 +410,8 @@ pub(super) struct InstalledNegotiation {
     pub(super) clock: renewal::RenewalClock,
     /// Renewals failed since this PSK was committed.
     pub(super) failures: u32,
-    /// No automatic renewal before this instant (back-off).
-    pub(super) next_attempt: Option<std::time::Instant>,
+    /// No automatic renewal while this pause lasts (back-off).
+    pub(super) next_attempt: Option<renewal::Backoff>,
     /// The PSK reached 100 % of a limit: the gateway withdrew its slot, the
     /// in-memory copy is erased and nothing is renewed any more (§12.2).
     pub(super) expired: bool,
@@ -479,10 +479,10 @@ impl InstalledNegotiation {
 
     /// Counts a failed renewal and schedules the next attempt after the
     /// back-off, from `now`. Returns the pause.
-    pub(super) fn defer_next_attempt(&mut self, now: std::time::Instant) -> std::time::Duration {
+    pub(super) fn defer_next_attempt(&mut self, now: renewal::Clocks) -> std::time::Duration {
         self.failures = self.failures.saturating_add(1);
         let delay = renewal::retry_delay(self.failures);
-        self.next_attempt = Some(deadline::after(now, delay));
+        self.next_attempt = Some(renewal::Backoff::start(now, delay));
         delay
     }
 }
@@ -785,15 +785,12 @@ impl VpnController {
                 None
             }
         };
-        // A handshake dated after now means the clock stepped back since: it
-        // is recent, not stale.
+        // A stamp too far ahead of the clock counts as a stale one: see
+        // `handshake_age`.
         let fresh = !link_lost
-            && last_handshake.is_some_and(|last| {
-                std::time::SystemTime::now()
-                    .duration_since(last)
-                    .unwrap_or_default()
-                    < HANDSHAKE_STALE_AFTER
-            });
+            && last_handshake
+                .and_then(|last| handshake_age(last, std::time::SystemTime::now()))
+                .is_some_and(|age| age < HANDSHAKE_STALE_AFTER);
         if fresh {
             // The repair worked — or none was ever needed. Either way the
             // budget of §12.5 is restored by the handshake itself, never by
@@ -904,24 +901,38 @@ impl VpnController {
         true
     }
 
-    /// Renews the negotiated PSK through the tunnel once it is due.
+    /// Renews the negotiated PSK through the tunnel once it is due, and erases
+    /// it at 100 % of a limit.
     ///
-    /// Called by the shell's state loop beside [`Self::poll_handshake`].
-    /// Never unmounts the adapter: a narrow tunnel renews on the public port
+    /// Called by the shell's state loop beside [`Self::poll_handshake`]. The
+    /// 100 % deadline applies to any receipt held, whatever the state (§12.2);
+    /// renewing, reading the presented identity and retrying are for a tunnel
+    /// that is up. Never unmounts the adapter: a narrow tunnel renews on the public port
     /// instead of in the tunnel (see [`Self::renegotiate_on_narrow_link`]).
     pub async fn poll_renewal(&self, user_sink: EventSink) {
-        if self.state() != TunnelState::Up {
-            return;
-        }
+        let up = self.state() == TunnelState::Up;
         // Read before taking the receipt lock: the counters come from the
-        // data plane, and the lock is not held across that call.
+        // data plane, and the lock is not held across that call. The receipt
+        // they are read for is named first: one that replaced it meanwhile
+        // counts from another peer.
+        let held = self
+            .installed
+            .lock()
+            .await
+            .as_ref()
+            .map(|receipt| receipt.transaction_id);
         let bytes = self.backend.transfer_bytes().await;
         // Same reason, and the provider reads the protected store: refreshed
         // at most once a minute, outside the receipt lock.
-        self.refresh_presented_identity().await;
+        if up {
+            self.refresh_presented_identity().await;
+        }
         let (trigger, path) = {
             let mut installed = self.installed.lock().await;
-            let Some(receipt) = installed.as_mut() else {
+            let Some(receipt) = installed
+                .as_mut()
+                .filter(|receipt| Some(receipt.transaction_id) == held)
+            else {
                 return;
             };
             if receipt.expired {
@@ -940,16 +951,26 @@ impl VpnController {
                 receipt.next_attempt = None;
                 receipt.data_plane.preshared_key = None;
                 drop(installed);
+                // Outside `Up`, no handshake ageing is left to trigger §12.5.
+                let what_next = if up {
+                    "Une nouvelle négociation reprendra quand le handshake aura vieilli."
+                } else {
+                    "Si aucune négociation n'est en cours, se reconnecter pour en lancer une."
+                };
                 self.wrap_sink(user_sink)(ClientEvent::log(
                     "warn",
-                    "PSK post-quantique arrivé à échéance (durée de vie ou volume) : la gateway a \
-                     retiré son slot, plus aucun renouvellement dans le tunnel. Une nouvelle \
-                     négociation reprendra quand le handshake aura vieilli."
-                        .to_string(),
+                    format!(
+                        "PSK post-quantique arrivé à échéance (durée de vie ou volume) : la \
+                         gateway a retiré son slot, plus aucun renouvellement dans le tunnel. \
+                         {what_next}"
+                    ),
                 ));
                 return;
             }
-            if receipt.next_attempt.is_some_and(|at| now.at < at) {
+            if !up {
+                return;
+            }
+            if receipt.next_attempt.is_some_and(|pause| pause.holds(now)) {
                 return;
             }
             // The 80 % deadlines first; failing that, a renewed client identity
@@ -1105,7 +1126,7 @@ impl VpnController {
             let Some(receipt) = installed.as_mut() else {
                 return false;
             };
-            receipt.defer_next_attempt(std::time::Instant::now());
+            receipt.defer_next_attempt(renewal::Clocks::now());
             (
                 receipt.profile.duplicate(),
                 receipt.data_plane.duplicate(),

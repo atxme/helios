@@ -401,20 +401,36 @@ pub(super) fn split_interface_address(value: &str) -> Result<(Option<String>, Op
     }
     let mut ipv4: Vec<&str> = Vec::new();
     let mut ipv6: Vec<&str> = Vec::new();
-    for entry in &entries {
+    for (index, entry) in entries.iter().enumerate() {
         let host = entry.split_once('/').map_or(*entry, |(host, _)| host);
         match host.trim().parse::<IpAddr>() {
             Ok(IpAddr::V4(_)) => ipv4.push(entry),
             Ok(IpAddr::V6(_)) => ipv6.push(entry),
-            Err(_) => anyhow::bail!("Address invalide : « {entry} » n'est pas une adresse IP"),
+            // Never the entry itself: it is whatever the file holds there.
+            Err(_) => anyhow::bail!(
+                "Address invalide : l'entrée {} ({} caractères) n'est pas une adresse IP",
+                index.saturating_add(1),
+                entry.chars().count()
+            ),
         }
     }
     for (family, found) in [("IPv4", &ipv4), ("IPv6", &ipv6)] {
         if found.len() > 1 {
+            // An entry is repeated only when it is an address or a prefix.
+            let shown: Vec<String> = found
+                .iter()
+                .map(|entry| {
+                    if entry.parse::<IpAddr>().is_ok() || validate_cidr(entry, "Address").is_ok() {
+                        (*entry).to_string()
+                    } else {
+                        format!("{} caractères", entry.chars().count())
+                    }
+                })
+                .collect();
             anyhow::bail!(
                 "Address porte plusieurs adresses {family} ({}) : Orion en pose une seule par \
                  famille, et choisir laquelle reviendrait à deviner",
-                found.join(", ")
+                shown.join(", ")
             );
         }
     }

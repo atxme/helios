@@ -1,5 +1,6 @@
 //! Administration API for signed application updates.
 
+use crate::body::SafeJson;
 use aether::sig::SignedBinaryRelease;
 use axum::{extract::State, http::StatusCode, Json};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -85,7 +86,7 @@ pub async fn status(
 
 pub async fn stage(
     State(state): State<AppState>,
-    Json(request): Json<StageRequest>,
+    SafeJson(request): SafeJson<StageRequest>,
 ) -> Result<Json<StageResponse>, (StatusCode, String)> {
     on_store(&state, move |store| store.stage_manifest(&request.manifest))
         .await?
@@ -95,7 +96,7 @@ pub async fn stage(
 
 pub async fn chunk(
     State(state): State<AppState>,
-    Json(request): Json<ChunkRequest>,
+    SafeJson(request): SafeJson<ChunkRequest>,
 ) -> Result<Json<ChunkResponse>, (StatusCode, String)> {
     let data = STANDARD.decode(request.data).map_err(|e| {
         (
@@ -114,7 +115,7 @@ pub async fn chunk(
 
 pub async fn finalize(
     State(state): State<AppState>,
-    Json(request): Json<SequenceRequest>,
+    SafeJson(request): SafeJson<SequenceRequest>,
 ) -> Result<Json<StageResponse>, (StatusCode, String)> {
     on_store(&state, move |store| {
         store.finalize(request.release_sequence)
@@ -126,7 +127,7 @@ pub async fn finalize(
 
 pub async fn activate(
     State(state): State<AppState>,
-    Json(request): Json<ActivateRequest>,
+    SafeJson(request): SafeJson<ActivateRequest>,
 ) -> Result<(StatusCode, Json<ActivationResponse>), (StatusCode, String)> {
     let sequence = request.release_sequence;
     on_store(&state, move |store| {
@@ -214,7 +215,7 @@ mod tests {
         let (state, root) = state("base64");
         let error = match chunk(
             State(state),
-            Json(ChunkRequest {
+            SafeJson(ChunkRequest {
                 release_sequence: 7,
                 offset: 0,
                 data: "%%%".into(),
@@ -240,7 +241,7 @@ mod tests {
 
         let chunk_error = match chunk(
             State(state.clone()),
-            Json(ChunkRequest {
+            SafeJson(ChunkRequest {
                 release_sequence: 9,
                 offset: 0,
                 data: STANDARD.encode(b"fragment"),
@@ -255,7 +256,7 @@ mod tests {
 
         let finalize_error = match finalize(
             State(state.clone()),
-            Json(SequenceRequest {
+            SafeJson(SequenceRequest {
                 release_sequence: 9,
             }),
         )
@@ -268,7 +269,7 @@ mod tests {
 
         let activation_error = match activate(
             State(state),
-            Json(ActivateRequest {
+            SafeJson(ActivateRequest {
                 release_sequence: 9,
                 confirmation: "wrong".into(),
             }),

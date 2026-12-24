@@ -2276,6 +2276,12 @@ les cas suivants, et seulement ceux-là :
 | échéance de durée de vie ou plafond d'octets ([§12.3](#123-politique-de-renouvellement)) | slot vidé | PSK zéroïsé |
 | redémarrage de `heliosd` ([§12.5](#125-redémarrage-de-la-gateway)) | tous les slots vidés | PSK conservé jusqu'à renégociation |
 
+Limite connue : à l'échéance, Orion efface la copie que tient son contrôleur ;
+le pilote WireGuard garde le PSK sur le pair jusqu'à son remplacement ou au
+démontage de l'adaptateur, car l'effacer laisserait le tunnel continuer sans
+PSK. Une fois le slot vidé par la gateway, à ses propres échéances, ce PSK
+n'établit plus de nouvelle session avec elle.
+
 Une déconnexion VPN explicite en mode `ml_kem` déclenche un `release` sur l'API
 interne **avant** la zéroïsation de sa copie locale du PSK, puis le démontage de
 l'adaptateur. La tentative est faite dans le tunnel, bornée à deux secondes,
@@ -2608,6 +2614,17 @@ avant de l'horloge murale ne périme pas un handshake que la gateway a vu
 changer ; pour une valeur seulement trouvée, l'horloge murale compte aussi. Un
 handshake daté après l'horloge murale, ou une horloge incluant la veille
 illisible, ne prouve aucune présence.
+
+Limite : un handshake dont l'horodatage recule (horloge murale reculée entre
+deux handshakes) est bien vu comme un changement, mais son âge, à la lecture
+qui voit ce changement, se lit à l'horloge murale seule. Un saut avant de cette
+horloge avant cette lecture peut le faire juger périmé à tort, côté fermé,
+jusqu'au handshake suivant.
+
+Côté Orion, un handshake daté d'au plus 150 secondes après l'horloge murale
+est tenu pour frais, en tolérance à un recul de cette horloge ; au-delà, il ne
+prouve aucune présence. Pour juger la fraîcheur, la gateway, elle, n'accorde
+aucune tolérance.
 
 #### Ce qui reste en deçà de la v4
 
