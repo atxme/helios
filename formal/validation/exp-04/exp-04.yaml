@@ -161,7 +161,7 @@ conversions:
   to: nanosecondes depuis 1970-01-01 UTC
   factor_ns_per_unit: 1000000000
   offset_100ns: 0
-  zero_means: 'pair sans handshake : l''époque Unix, filtrée par la gateway (kernel.rs l. 291) et par Orion (wireguard.rs l. 1311)'
+  zero_means: 'pair sans handshake : l''époque Unix, filtrée par la gateway (kernel.rs l. 297) et par Orion (wireguard.rs l. 1310)'
   note: 'peer.rs l. 136 de defguard 0.12.6 : secondes converties en u64 sans contrôle de signe, nanosecondes additionnées avec saturation (lu, non mesuré)'
 - id: CV-02
   from: intervalles de 100 ns depuis 1601-01-01 UTC (champ LastHandshake de WIREGUARD_PEER)
@@ -363,7 +363,7 @@ boundary_observations:
 - id: BO-03
   text: 'Gateway, due_reclamation (CP-06, CP-07, CP-08) : le silence est SystemTime::now() moins la valeur lue, borné par l''âge du PSK (maximum des trois horloges, CP-05) ; hypothèse non confirmée, dépendant de TD-01 : si la valeur est un instant mural réel, un saut en avant J d''un hôte dont le dernier handshake date de
     s secondes porte le silence à s + J, et le seuil de 300 s (CP-08) est franchi dès J ≥ 300 − s, donc 300 s est une condition suffisante, non nécessaire ; le PSK
-    d''un pair vivant serait alors effacé ; relever, avec un slot commité et un pair vivant (S-06), le journal « reclaiming a negotiated PSK » après CI-05, CI-01
+    d''un pair vivant serait alors effacé ; relever, avec un slot commité et un pair vivant (S-06), le journal « reclaimed a negotiated PSK » après CI-05, CI-01
     et CI-03 (EXP-12 tient les seuils).'
 - id: BO-04
   text: 'Orion, preuve (CP-20) et gateway, preuve (CP-11) : les comparaisons portent sur les valeurs brutes publiées (strictement supérieure) ; relever, après CI-02,
@@ -483,7 +483,7 @@ code_path:
 - id: CP-02
   side: gateway
   file: crates/helios-wireguard/src/kernel.rs
-  line: 291
+  line: 297
   symbol: 'last_handshake: p.last_handshake.filter'
   role: 'lecture du pair par le noyau : l''époque Unix vaut « aucun handshake » (filtre) ; les compteurs sont lus avec la valeur'
 - id: CP-03
@@ -495,7 +495,7 @@ code_path:
 - id: CP-04
   side: gateway
   file: crates/heliosd/src/orchestrator/observation.rs
-  line: 347
+  line: 366
   symbol: wg.peers().await
   role: sondeur de handshake (toutes les 10 s) qui fait passer le pair entre Up et Connecting sur HandshakeWatch::is_fresh
 - id: CP-05
@@ -525,13 +525,13 @@ code_path:
 - id: CP-09
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 766
+  line: 791
   symbol: pub(super) async fn observe_handshake
   role: lecture de la valeur du pair pour la transaction de renouvellement
 - id: CP-10
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 1008
+  line: 1033
   symbol: let handshake_at_pose
   role: valeur de référence lue après la pose ; le commentaire dit que tout handshake rapporté dès lors a été fait avec le candidat (prémisse sur le noyau, éprouvée
     par CE-03)
@@ -545,43 +545,43 @@ code_path:
 - id: CP-12
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 1221
+  line: 1246
   symbol: pub(super) async fn reclaimable
   role: 'récupération : lecture du pair prise sur un instantané vieux de 10 s au plus'
 - id: CP-13
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 1482
+  line: 1507
   symbol: async fn apply(self, public_key
   role: récupération appliquée juste après un rollback (D-16), sur une lecture directe
 - id: CP-14
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 1298
+  line: 1297
   symbol: async fn last_handshake_age
   role: âge du dernier handshake lu pour Orion, sur l'horloge murale
 - id: CP-15
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 1308
+  line: 1307
   symbol: handshake_age(last, SystemTime::now())
   role: 'âge rendu par handshake_age : maintenant moins la valeur lue ; une valeur datée d''au plus 150 s après maintenant donne un âge nul, au-delà aucun âge (D-109)'
 - id: CP-16
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 1311
+  line: 1310
   symbol: async fn last_handshake
   role: lecture de la valeur du pair par Orion (get_config sous Windows, netlink sous Linux), valeur brute
 - id: CP-17
   side: orion
   file: crates/orion-core/src/backend/controller.rs
-  line: 767
+  line: 842
   symbol: pub async fn poll_handshake
-  role: 'état du tunnel publié par Orion : frais si handshake_age rend un âge inférieur à HANDSHAKE_STALE_AFTER ; un handshake daté d''au plus 150 s après maintenant (saut en arrière) compte comme récent, au-delà il ne prouve aucune présence (D-109)'
+  role: 'état du tunnel publié par Orion : frais si handshake_age rend un âge inférieur à HANDSHAKE_STALE_AFTER ; un handshake daté d''au plus 150 s après maintenant (saut en arrière) compte comme récent, au-delà il ne prouve aucune présence (D-109) ; un handshake ne fait pas passer à Up pendant qu''une négociation est en cours, et un reçu échu ne compte plus comme reçu retenu (D-114)'
 - id: CP-18
   side: orion
   file: crates/orion-core/src/backend/controller.rs
-  line: 792
+  line: 867
   symbol: handshake_age(last, std::time::SystemTime::now())
   role: 'l''horloge murale locale de l''âge d''Orion, passée à handshake_age (mod.rs) : une avance d''au plus 150 s est tolérée et lue comme un âge nul ; au-delà, aucun âge'
 - id: CP-19
@@ -593,7 +593,7 @@ code_path:
 - id: CP-20
   side: orion
   file: crates/orion-core/src/backend/negotiation.rs
-  line: 678
+  line: 713
   symbol: pub(super) async fn wait_for_new_handshake
   role: 'preuve d''Orion : référence Never, toute valeur non nulle prouve ; At(précédente), valeur strictement supérieure ; Unknown échoue (D-56) ; la logique elle-même
     n''est pas mise à l''épreuve ici'
@@ -747,8 +747,7 @@ protocol:
     text: 'Survie de l''accès de gestion et restauration prévues : accès hors bande à la cible dédiée, kill-switch engagé, allow_ssh_from, retrait des règles d''essai,
       heure remise à l''heure (AC-05, AC-06).'
   - id: PC-07
-    text: 'Configuration du réseau figée pendant chaque essai : aucune publication qui retire ou réadmet le pair (D-57 est ouverte : une course peut atteindre le
-      plan de données d''un pair réadmis) ; un essai où une publication non prévue a eu lieu est écarté et consigné.'
+    text: 'Configuration du réseau figée pendant chaque essai : aucune publication qui retire ou réadmet le pair (D-57 est corrigée ; D-125 et D-126 (ouvertes) décrivent encore des réadmissions d''un pair retiré par une publication) ; un essai où une publication non prévue a eu lieu est écarté et consigné.'
   population:
     nominal_per_mode: 20
     counter_test_each: 10
@@ -847,7 +846,7 @@ protocol:
     platforms: *id001
     action: 'Variante avec slot négocié, sur l''hôte gateway dédié : négocier un slot ml_kem jusqu''au commit, laisser le pair vivant (trafic actif, keep-alive),
       relever l''âge s du dernier handshake (Q-07) puis appliquer CI-05, CI-01 et CI-03 en avant, chacun après un nouveau commit ; relever le journal de récupération
-      de la gateway (« reclaiming a negotiated PSK ») et l''état du slot après chaque saut, jusqu''à la renégociation par Orion ou la restauration.'
+      de la gateway (« reclaimed a negotiated PSK ») et l''état du slot après chaque saut, jusqu''à la renégociation par Orion ou la restauration.'
     instrument:
     - INS-11
     - INS-02
@@ -1355,8 +1354,4 @@ trace_schema:
       side: orion
       case_id: SC-04
       t_mono_ns: '12000000000'
-open: 'Aucune trace. À mesurer : le délai de publication de la valeur du handshake sous Linux et sous WireGuard-NT (HC-01 b) ; la valeur lue après un retrait et une
-  réinscription du pair (prémisse de D-56 côté noyau et pilote) ; le domaine temporel de CK-DRV-LINUX et de CK-DRV-NT (TD-01, TD-02) par un saut d''horloge murale
-  ; la provenance d''une valeur ancienne ; la restauration de l''horloge. Reste ouvert et non mesuré : les seuils de fraîcheur, d''obsolescence et de récupération
-  sous saut d''horloge (EXP-12), la course D-57, la suspension de la cible (G-10, INS-11 ne propose ici que le saut), l''atomicité d''un saut sur un hôte qui exécute
-  aussi la gateway. Module noyau WireGuard et pilote WireGuardNT non lus. Outil d''injection INS-11, lecteurs INS-02 et INS-09 à écrire. Aucune cible réelle autorisée.'
+open: 'Aucune trace. À mesurer : le délai de publication de la valeur du handshake sous Linux et sous WireGuard-NT (HC-01 b) ; la valeur lue après un retrait et une réinscription du pair (prémisse de D-56 côté noyau et pilote) ; le domaine temporel de CK-DRV-LINUX et de CK-DRV-NT (TD-01, TD-02) par un saut d''horloge murale ; la provenance d''une valeur ancienne ; la restauration de l''horloge. Reste ouvert et non mesuré : les seuils de fraîcheur, d''obsolescence et de récupération sous saut d''horloge (EXP-12), la course D-57 (corrigée, non jouée), la suspension de la cible (G-10, INS-11 ne propose ici que le saut), l''atomicité d''un saut sur un hôte qui exécute aussi la gateway. Module noyau WireGuard et pilote WireGuardNT non lus. Outil d''injection INS-11, lecteurs INS-02 et INS-09 à écrire. Aucune cible réelle autorisée.'
