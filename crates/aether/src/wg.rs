@@ -129,12 +129,13 @@ pub fn read_backend_key(text: &str) -> Option<Zeroizing<[u8; KEY_LEN]>> {
     Some(key)
 }
 
-/// The one spelling a peer key is stored and compared under: the padded
-/// standard base64 of the bytes [`read_backend_key`] finds in `text`. A text
-/// the backend cannot read is returned as written, for validation to refuse.
+/// The one spelling a key is held and compared under: the padded standard
+/// base64 of the bytes [`read_backend_key`] finds in `text`. A text the backend
+/// cannot read is returned as written, for validation to refuse.
 ///
-/// For **public** keys: the returned `String` is not wiped.
-pub fn canonical_public_key(text: &str) -> String {
+/// The returned `String` is not wiped: a caller holding a private key moves it
+/// into a [`crate::SecretString`].
+pub fn canonical_key(text: &str) -> String {
     read_backend_key(text).map_or_else(|| text.to_string(), |key| B64.encode(key.as_slice()))
 }
 

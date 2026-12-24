@@ -124,3 +124,41 @@ fn a_redacted_save_keeps_the_psk_of_a_peer_written_in_hexadecimal() {
         );
     });
 }
+
+/// D-118: the identity is read in one form too. Hexadecimal is what the kernel
+/// accepts and what the rest of the gateway cannot derive a public key from; a
+/// spaced value passes the check of a supplied key, and the kernel refuses it.
+#[test]
+fn a_private_key_is_read_under_its_base64_form() {
+    for spelling in [
+        HEX.to_string(),
+        format!("  {}\n", b64()),
+        format!(" {HEX} "),
+        b64(),
+    ] {
+        let posted: NetworkConfig =
+            serde_json::from_value(serde_json::json!({ "wg_private_key": spelling }))
+                .expect("an API body");
+        assert_eq!(posted.wg_private_key.expose(), b64());
+    }
+    // What is no key stays as written, for the checks to refuse.
+    let posted: NetworkConfig =
+        serde_json::from_value(serde_json::json!({ "wg_private_key": " no-key " }))
+            .expect("an API body");
+    assert_eq!(posted.wg_private_key.expose(), " no-key ");
+}
+
+/// D-118: a removal hands the file's identity to the purge of the sealed table.
+#[test]
+fn a_removal_on_disk_hands_the_identity_over_in_base64() {
+    let content = format!(
+        "wg_private_key = \"{HEX}\"\n{}",
+        file(&[entry("alice", &b64(), 2, "")])
+    );
+    with_network_file("key-form-identity", Some(&content), |_| {
+        let removal = NetworkConfig::remove_peer_on_disk("alice")
+            .expect("edit")
+            .expect("an entry named alice");
+        assert_eq!(removal.identity.expose(), b64());
+    });
+}

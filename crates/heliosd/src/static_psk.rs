@@ -174,7 +174,7 @@ impl StaticPskMap {
     fn under_canonical_keys(self) -> Self {
         let mut map = BTreeMap::new();
         for (written, psk) in self.0 {
-            let public_key = aether::wg::canonical_public_key(&written);
+            let public_key = aether::wg::canonical_key(&written);
             if public_key == written {
                 map.insert(public_key, psk);
             } else {
