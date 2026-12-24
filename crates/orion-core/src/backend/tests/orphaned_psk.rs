@@ -167,3 +167,25 @@ async fn a_negotiated_pose_ends_the_claim_on_the_previous_psk() {
 
     assert!(dry.rekeyed_psks().is_empty());
 }
+
+/// A new connection suspends a withdrawal still due: the previous tunnel may be
+/// what carries its negotiation.
+#[tokio::test(start_paused = true)]
+async fn a_new_connection_suspends_a_withdrawal_still_due() {
+    let (dry, ctrl) = holding_a_previous_psk().await;
+    dry.fail_rekeys(true);
+    ctrl.connect(another_negotiated_profile(), sink()).await;
+    await_connection(&ctrl).await;
+    let events: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
+    let ctrl = ctrl.with_key_negotiation_identities(Arc::new(StallingOnceIdentityProvider {
+        events: Arc::clone(&events),
+        stalled: AtomicBool::new(false),
+    }));
+    ctrl.connect(another_negotiated_profile(), sink()).await;
+    tokio::task::yield_now().await;
+    dry.fail_rekeys(false);
+
+    ctrl.poll_renewal(sink()).await;
+
+    assert!(dry.rekeyed_psks().is_empty());
+}
