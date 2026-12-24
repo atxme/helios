@@ -1021,6 +1021,7 @@ Adversaire : ADV-PEER. Obtient : une requête à signature invalide, hors fenêt
 | R-13 | 2026-12-24, relecture : FRA-03-P08 et P09 bornent le plancher à la fenêtre de la réservation au refus et exigent la demande de restauration ; traces PT-PEER-10 et 11 ; ordre des traces de restauration et de classement de tunnel corrigé ; adversaire de FRA-02-P09 aligné sur les rangs 2 à 15. | P08 et P09 étaient fausses après un commit ultérieur du même pair et vraies sans restauration. |
 | R-14 | 2026-12-24, relecture : FRA-03-P08 et P09 n'interdisent plus le plancher d'une autre transaction du même pair réservée après l'abandon (traces PT-PEER-12 et 13) et excluent le retrait et la révocation concurrents ; citations de FRA-01-P07, E02 et E04 recalées sur le §6.1 règle 4 (D-90). | Réserves du relecteur et fusion de main 2695fb53. |
 | R-15 | 2026-12-24, relecture : FRA-03-P08 et P09 n'excusent un plancher que par la confirmation acceptée d'une autre transaction du pair (§11.2), et non par sa seule réservation ; marge de latence du challenge maintenue à TIM-01. | La clause de R-14 excusait le plancher synchronisé par la transaction abandonnée. |
+| R-16 | 2026-12-24, fusion de main 6a45cdee : limite sur la seconde demande de restauration mise à jour, le §11.3 ne hésitant plus ; énoncés inchangés. | D-102. |
 
 | Événement | Arguments ajoutés | Arguments retirés |
 | --- | --- | --- |
@@ -1054,7 +1055,7 @@ Adversaire : ADV-PEER. Obtient : une requête à signature invalide, hors fenêt
 ## Limites et écarts relevés
 
 <!-- BEGIN:limites -->
-- Seconde demande de restauration : le §13 étape 4 dit « la sortie de la connexion la redemande une fois », le §11.3 « la sortie de la connexion peut la redemander » ; le contrat hésite, FRA-03-P08 et P09 n'en exigent pas.
+- Seconde demande de restauration : depuis D-102, les §11.3 et §13 étape 4 disent que la sortie de la connexion la redemande une fois, sauf si la connexion est détruite quand le processus n'a plus de runtime (arrêt) ; FRA-03-P08 et P09 ne l'exigent pas encore, leur énoncé restant à relire.
 - FRA-03-P08 et P09 n'ordonnent pas la demande de restauration et le refus : le contrat ne le fixe pas ; les traces suivent le code (abandon avant le refus).
 - Énoncés seulement : aucun modèle exécuté, aucun verdict ; la falsifiabilité des mutations personnalisées n'est pas vérifiée par exécution.
 - Écart clos par D-86 : le §13 étape 4 ordonne désormais clé WireGuard (rang 3), cible (4), plancher (5), horodatage (6), ordre suivi par server.rs puis protocol.rs et messages.rs.

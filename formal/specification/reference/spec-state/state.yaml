@@ -658,7 +658,7 @@ variables:
 - id: orion.lifetime_clock
   domain: orion_app
   type: '{monotonic_start, wall_start, bytes_baseline}'
-  description: Horloge et point de départ d'octets d'Orion pour la durée de vie ; échéance la plus proche des horloges monotone et murale à 80 %.
+  description: Horloge et point de départ d'octets d'Orion pour la durée de vie ; âge le plus long des temps monotone, mural et, sous Linux et Windows, incluant la veille, à 80 % comme à 100 % (§12.3).
   persistence: volatile
   writers: [LifetimeClockStarted, OrionReceiptStored, OrionPskExpired]
   survives: {restart: non, crash: non, hot_reload: sans objet}
@@ -1584,6 +1584,10 @@ revisions:
   date: '2026-12-24'
   change: '2026-12-24 : TR-C05 part de tout état du challenge de la connexion, sa garde couvrant le challenge absent. Limite (D-90) : la validité de 45 s court désormais depuis l''acceptation du flux, et non depuis l''émission ; gw.connection_challenge (issued_at) ne porte pas cet instant. TR-C03, TR-C04 et TR-X04 restent vraies, les citations de la baseline sont inchangées.'
   reason: Réserves du relecteur et fusion de main 2695fb53.
+- id: ST-R03
+  date: '2026-12-24'
+  change: '2026-12-24 : orion.lifetime_clock décrit l''âge du PSK côté Orion selon le §12.3 (D-88). Les variantes d''implémentation lues à la baseline ne sont pas reprises.'
+  reason: Fusion de main 6a45cdee.
 transitions:
 - id: TR-S00
   name: état initial d'un pair non admis ou jamais touché

@@ -143,7 +143,7 @@ Survie : restart = redémarrage ordinaire du processus propriétaire ; crash = a
 | `orion.retry_state` Prochain délai de reprise : 2 s, 11 s ou repos de 10 s (CT-01) ; calendrier 1, 2, 4, 8, 15 min au renouvellement | volatile | non, non, sans objet | `RetryScheduled`, `ProcessStopped` (Orion, environnement) | gate |
 | `orion.tunnel_state` État du tunnel côté Orion : `Up` après vérification du commit, `Failed` après épuisement du budget, `Up` de nouveau si … | volatile | non, non, sans objet | `OrionDeclaredUp`, `AttemptBudgetExhausted`, `OrionDisconnectRequested`, `OrionNegotiationStarted` (Orion) | texte |
 | `orion.restore_guard` Garde de restauration de l'ancien PSK au renouvellement ; doit survivre à l'annulation de la tâche | volatile | non, non, sans objet | `OrionRollbackTriggered`, `OrionPreviousPskReinscribed`, `OrionRestoreFailed` (Orion, backend WireGuard Orion) | texte |
-| `orion.lifetime_clock` Horloge et point de départ d'octets d'Orion pour la durée de vie ; échéance la plus proche des horloges monotone et … | volatile | non, non, sans objet | `LifetimeClockStarted`, `OrionReceiptStored`, `OrionPskExpired` (Orion, gateway) | ouvert Q-06 |
+| `orion.lifetime_clock` Horloge et point de départ d'octets d'Orion pour la durée de vie ; âge le plus long des temps monotone, mural et, sous Linux … | volatile | non, non, sans objet | `LifetimeClockStarted`, `OrionReceiptStored`, `OrionPskExpired` (Orion, gateway) | ouvert Q-06 |
 | `orion.pending_enrollment` Enregistrement de demande en attente, scellé avant le retour du fichier de demande et gardé jusqu'à l'import du document | durable | oui, oui, sans objet | `EnrollmentRequestCreated`, `EnrollmentDocumentImported` (Orion) | texte |
 
 ### Plan de données WireGuard côté gateway

@@ -4039,6 +4039,9 @@ revisions:
 - id: R-15
   change: '2026-12-24, relecture : FRA-03-P08 et P09 n''excusent un plancher que par la confirmation acceptée d''une autre transaction du pair (§11.2), et non par sa seule réservation ; marge de latence du challenge maintenue à TIM-01.'
   reason: La clause de R-14 excusait le plancher synchronisé par la transaction abandonnée.
+- id: R-16
+  change: '2026-12-24, fusion de main 6a45cdee : limite sur la seconde demande de restauration mise à jour, le §11.3 ne hésitant plus ; énoncés inchangés.'
+  reason: D-102.
 ambiguities:
 - id: AMB-36
   reading: 'Résolue par le texte de B61 (§6.1 règle 5) : consommation à la lecture de la première requête, avant tout contrôle.'
@@ -4061,7 +4064,7 @@ ambiguities:
 - id: AMB-81
   reading: FRA-03 ne porte que la liaison à la transaction (t,c) ; gateway et identités relèvent d'AUT-01 et AUT-02.
 limits:
-- 'Seconde demande de restauration : le §13 étape 4 dit « la sortie de la connexion la redemande une fois », le §11.3 « la sortie de la connexion peut la redemander » ; le contrat hésite, FRA-03-P08 et P09 n''en exigent pas.'
+- 'Seconde demande de restauration : depuis D-102, les §11.3 et §13 étape 4 disent que la sortie de la connexion la redemande une fois, sauf si la connexion est détruite quand le processus n''a plus de runtime (arrêt) ; FRA-03-P08 et P09 ne l''exigent pas encore, leur énoncé restant à relire.'
 - 'FRA-03-P08 et P09 n''ordonnent pas la demande de restauration et le refus : le contrat ne le fixe pas ; les traces suivent le code (abandon avant le refus).'
 - 'Énoncés seulement : aucun modèle exécuté, aucun verdict ; la falsifiabilité des mutations personnalisées n''est pas vérifiée par exécution.'
 - 'Écart clos par D-86 : le §13 étape 4 ordonne désormais clé WireGuard (rang 3), cible (4), plancher (5), horodatage (6), ordre suivi par server.rs puis protocol.rs et messages.rs.'
