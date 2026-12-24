@@ -62,6 +62,10 @@ ni les renommer. Une commande qui ne peut pas obtenir un verrou en deux
 secondes échoue et le dit : terminer le processus qui le tient. La révocation
 (`peer remove`) passe outre et le signale : vérifier ensuite `peer list`.
 
+Une ligne `preshared_key` restée dans `network.toml` l'emporte au redémarrage
+sur la table scellée, même après un autre PSK fourni par l'API : après un tel
+remplacement, retirer la ligne à la main.
+
 Ce chemin est nécessairement local. `POST /api/gateway/wireguard-key` vit
 derrière `helios0`, donc derrière un tunnel qui suppose déjà une identité et un
 pair administrateur : c'est un chemin de rotation, pas de bootstrap.

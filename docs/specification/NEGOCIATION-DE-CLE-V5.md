@@ -1748,6 +1748,9 @@ Les priorités sont normatives :
    porte pour un pair gardé sous la même identité d'admission : il peut n'être
    attesté nulle part ailleurs. Seule l'adoption au démarrage le retire, après
    avoir écrit la table. L'API n'y écrit aucun PSK tenu en mémoire.
+   Ce PSK du fichier l'emporte au redémarrage sur la table, même après un autre
+   PSK fourni par l'API ; retirer la ligne à la main après un tel
+   remplacement.
    La rotation d'identité ré-enveloppe la table, vide comprise. La table
    ré-enveloppée est d'abord écrite à côté (`static-psk.hvlt.next`), puis
    l'identité est scellée, puis ce fichier prend la place de la table. Après un
@@ -2041,7 +2044,8 @@ transaction entre-temps, le rollback est un no-op
 La restauration réinstalle le PSK précédent ou vide le slot ; elle réécrit le
 PSK précédent que la pose du candidat ait commencé ou non. La pose comme la
 restauration n'écrivent que le pair concerné (`configure_peer`), et un slot
-vidé écrit une clé nulle, seule forme que le noyau lit comme un effacement.
+vidé écrit une clé nulle, seule forme que le noyau lit comme un effacement
+(sauf table non lue, §11.1 : clé aléatoire).
 Après un rollback survenu une fois l'installation du candidat tentée, que la
 pose ait abouti, échoué ou été annulée, le pair entre dans la période de repos
 de dix secondes de §4.5 avant d'accepter une nouvelle pose.
