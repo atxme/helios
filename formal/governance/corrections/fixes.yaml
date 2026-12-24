@@ -1804,7 +1804,7 @@ fixes:
   - 'aether, orion-core : a_self_signed_gateway_leaf_is_refused_with_an_anchor, a_self_signed_gateway_leaf_is_refused_with_a_trust_block'
   version: 'Helios 6.8.26 / Orion 7.8.21'
   merged_in: e6029956
-  reexamen: 'Orion n’accepte plus qu’une feuille de gateway vérifiée sous une ancre en vigueur dès qu’il en tient une, à l’import du profil et à chaque réponse ; un profil sans ancre garde sa feuille auto-signée épinglée. Corrigé le 2026-12-24 par le responsable, hors de la campagne (`docs/engineering/FORMAL-MAPPING.md` §8, point 7) ; la campagne le reçoit en fusionnant `main`. La régression rejouée sur `main` est consignée par le responsable (commit 86995b1f) ; Fable ne l’a pas rejouée sur e6029956. Relecture par un relecteur distinct : à faire, demandée par le responsable. Lots de la campagne à recaler.'
+  reexamen: 'Orion n’accepte plus qu’une feuille de gateway vérifiée sous une ancre en vigueur dès qu’il en tient une, à l’import du profil et à chaque réponse ; un profil sans ancre garde sa feuille auto-signée épinglée. Corrigé le 2026-12-24 par le responsable, hors de la campagne (`docs/engineering/FORMAL-MAPPING.md` §8, point 7) ; la campagne le reçoit en fusionnant `main`. La régression rejouée sur `main` est consignée par le responsable (commit 86995b1f) ; Fable ne l’a pas rejouée sur e6029956. Relecture par un relecteur distinct faite le 2026-12-24 sur e6029956 : conforme ; mutations toutes détectées ; corrections/reviews/B62-relecture-responsable.md. Lots de la campagne à recaler.'
 - id: D-67
   source: corrections/reviews/D-60/revue.md
   nature: écart
@@ -2278,7 +2278,7 @@ fixes:
   - 'heliosd, helios-api : a_config_reload_with_pins_the_registry_contradicts_is_refused, new_pins_the_registry_contradicts_are_refused_and_the_rest_applied'
   version: 'Helios 6.8.26 / Orion 7.8.21'
   merged_in: e6029956
-  reexamen: '`POST /api/network` répond 409 sans rien écrire ; pour un fichier relu, le pair garde ses épingles en service et le reste de la publication est appliqué, retraits compris. Corrigé le 2026-12-24 par le responsable, hors de la campagne (`docs/engineering/FORMAL-MAPPING.md` §8, point 7) ; la campagne le reçoit en fusionnant `main`. La régression rejouée sur `main` est consignée par le responsable (commit 86995b1f) ; Fable ne l’a pas rejouée sur e6029956. Relecture par un relecteur distinct : à faire, demandée par le responsable. Lots de la campagne à recaler.'
+  reexamen: '`POST /api/network` répond 409 sans rien écrire ; pour un fichier relu, le pair garde ses épingles en service et le reste de la publication est appliqué, retraits compris. Corrigé le 2026-12-24 par le responsable, hors de la campagne (`docs/engineering/FORMAL-MAPPING.md` §8, point 7) ; la campagne le reçoit en fusionnant `main`. La régression rejouée sur `main` est consignée par le responsable (commit 86995b1f) ; Fable ne l’a pas rejouée sur e6029956. Relecture par un relecteur distinct faite le 2026-12-24 sur e6029956 : conforme avec réserves (fiche D-127) ; mutations toutes détectées ; corrections/reviews/B62-relecture-responsable.md. Lots de la campagne à recaler.'
 - id: D-79
   source: corrections/reviews/B62-classement.md
   nature: écart
@@ -2385,7 +2385,7 @@ fixes:
   - 'helios-api, heliosd : an_admission_does_not_undo_a_removal_applied_meanwhile, an_admission_does_not_undo_a_removal_not_read_yet, the_watcher_waits_once_for_the_writer_that_holds_the_file'
   version: 'Helios 6.8.26 / Orion 7.8.21'
   merged_in: e6029956
-  reexamen: 'Sous le verrou, une modification de l’API n’écrit rien quand la configuration courante n’est plus celle dont elle est partie ou quand `network.toml` porte un changement non appliqué ; l’API publie dans l’ordre où elle écrit et le veilleur lit et publie sous le même verrou. Corrigé le 2026-12-24 par le responsable, hors de la campagne (`docs/engineering/FORMAL-MAPPING.md` §8, point 7) ; la campagne le reçoit en fusionnant `main`. La régression rejouée sur `main` est consignée par le responsable (commit 86995b1f) ; Fable ne l’a pas rejouée sur e6029956. Relecture par un relecteur distinct : à faire, demandée par le responsable. Lots de la campagne à recaler.'
+  reexamen: 'Sous le verrou, une modification de l’API n’écrit rien quand la configuration courante n’est plus celle dont elle est partie ou quand `network.toml` porte un changement non appliqué ; l’API publie dans l’ordre où elle écrit et le veilleur lit et publie sous le même verrou. Corrigé le 2026-12-24 par le responsable, hors de la campagne (`docs/engineering/FORMAL-MAPPING.md` §8, point 7) ; la campagne le reçoit en fusionnant `main`. La régression rejouée sur `main` est consignée par le responsable (commit 86995b1f) ; Fable ne l’a pas rejouée sur e6029956. Relecture par un relecteur distinct faite le 2026-12-24 sur e6029956 : conforme avec réserves (fiches D-125 et D-126) ; mutations toutes détectées ; corrections/reviews/B62-relecture-responsable.md. Lots de la campagne à recaler.'
 - id: D-82
   source: corrections/reviews/B62-classement.md
   nature: écart
@@ -3692,5 +3692,100 @@ fixes:
     tombstone purgé, le rejeu rend `GenerationConflict`, atteignable si l’horloge d’Orion
     avance sur celle d’Astra. Hors du contrat de négociation V5 (rotation).
   clauses: []
+  adr: []
+  batch: B62
+- id: D-125
+  source: corrections/reviews/B62-relecture-responsable.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-81 après sa correction par le responsable, relevé le 2026-12-24 par le relecteur
+    distinct, sur `main` e6029956. (1) Reproduit par un essai temporaire : si `network.toml`
+    n’est pas applicable à chaud (préfixe IPv6 en attente de redémarrage, fichier invalide), la
+    révocation publie « configuration courante moins le pair » ; une deuxième révocation émise
+    avant l’application de la première republie le premier pair
+    (`helios-api/src/routes/network.rs`, vers 475-520). Par lecture, l’orchestrateur le
+    réinstalle et le veilleur refuse le fichier : pair réadmis jusqu’au redémarrage.
+    Proposition du relecteur : l’orchestrateur écarte d’une publication tout pair dont l’époque
+    d’admission a avancé depuis sa base. (2) Par lecture : la révocation répond 200 après les
+    seuls contrôles `check_hot_reload` et `check_policy` ; si l’orchestrateur échoue à
+    appliquer le pare-feu, le pair reste actif. (3) Reproduit : révoquer par l’API un pair
+    admis dans le fichier mais pas encore appliqué répond 404. (4) V5 §11.2 : « le veilleur lit
+    et publie sous le même verrou » est faux après une période d’attente, où il lit sans
+    verrou (`heliosd/src/orchestrator/reload.rs`, vers 110-120). Gravité de (1) : élevée,
+    conditions étroites. Correction à coordonner avec le responsable, qui s’est réservé D-81.
+  clauses:
+  - §11.2
+  adr: []
+  batch: B62
+- id: D-126
+  source: corrections/reviews/B62-relecture-responsable.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-81, relevé le 2026-12-24 par le relecteur distinct sur `main` e6029956. (1)
+    Limite déclarée par le responsable au §11.2, constat d’origine resté ouvert pour cette
+    route : un corps de `POST /api/network` préparé avant un retrait réadmet le pair avec 200
+    (`network.rs`, vers 194) ; le 409 ne voit que les changements postérieurs à l’arrivée de la
+    requête ; la fiche du registre n’étant pas révoquée, l’ancien certificat refonctionne (par
+    lecture). La console web ne fait que lire cette route. Proposition du relecteur : jeton de
+    version rendu par GET et exigé par POST (changement de l’API : décision du responsable).
+    (2) Reproduit : une requête construite avant qu’une autre change `wan_iface` passe et
+    réécrit l’ancienne valeur (`aether/src/config.rs`, vers 1577), les noms d’interfaces
+    montantes étant exclus de la comparaison. Proposition : les comparer strictement.
+  clauses:
+  - §11.2
+  adr: []
+  batch: B62
+- id: D-127
+  source: corrections/reviews/B62-relecture-responsable.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-78 après sa correction par le responsable, relevé le 2026-12-24 par le relecteur
+    distinct sur `main` e6029956. (1) Par lecture : retirer le pair puis le rajouter avec
+    d’autres épingles, par fichier ou `POST /api/network`, est accepté ; la fiche du registre
+    reste et l’ancien certificat est accepté
+    (`heliosd/src/key_negotiation/transaction.rs`, vers 540) : la phrase du §11.1 « de
+    nouvelles épingles que cette fiche contredit sont refusées » est fausse dans ce cas.
+    Proposition : révoquer la fiche au retrait, ou contrôler aussi les pairs ajoutés. (2)
+    Interaction avec D-81, reproduite en partie : les épingles refusées restent dans le
+    fichier, donc toute modification par l’API répond 409, y compris celle qui voudrait le
+    réparer ; le journal ne dit pas de rétablir les épingles. (3) Mineurs, par lecture :
+    `keep_running_pins` peut créer des épingles en double ; le commentaire de
+    `heliosd/src/certificates/admission.rs` (vers 95) est faux, `peer add` écrit le fichier
+    avant de mettre l’admission en file ; une gateway à registre qui sert encore une feuille
+    auto-signée ne reçoit pas d’avertissement (D-66). Correction à coordonner avec le
+    responsable.
+  clauses:
+  - §11.1
+  adr: []
+  batch: B62
+- id: D-128
+  source: corrections/reviews/B62-relecture-responsable.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par le relecteur de D-116, par lecture, non reproduit, antérieur au
+    lot. `heliosd/src/certificates/mod.rs` (vers 189, `stale_fields`) n’a aucun critère de
+    révocation et la demande ne porte pas ce compteur : la gateway n’interroge pas Astra pour
+    un poste à jour par ailleurs, et une révocation de gateway ne lui parviendrait que s’il est
+    en retard sur un autre champ. Hors du contrat V5 (rotation).
+  clauses: []
+  adr: []
+  batch: B62
+- id: D-129
+  source: corrections/reviews/B62-relecture-responsable.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par l’implémenteur et le relecteur de D-107, confirmé par lecture.
+    Après un `peer remove` suivi d’un `peer add` de la même clé sans PSK, l’ancien PSK statique
+    reste en mémoire jusqu’au redémarrage : `fill_missing` ne l’écrase pas
+    (`heliosd/src/static_psk.rs`, vers 639) et le veilleur le reprend
+    (`aether/src/config.rs`, vers 1547). Depuis D-107 il n’est plus scellé. Voisin de D-93.
+    Aussi : aucun test ne tient « un 409 de D-81 ne marque aucun PSK comme déjà tenu ».
+  clauses:
+  - §11.1
   adr: []
   batch: B62
