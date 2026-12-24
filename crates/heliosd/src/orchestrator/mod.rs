@@ -165,6 +165,16 @@ fn record_state(clock: &std::sync::Mutex<Option<(TunnelState, Instant)>>, state:
     }
 }
 
+/// The backend [`run`] writes peers through. Every write of a peer goes
+/// through it, so the guard of an unread static-PSK table sits there.
+pub(crate) fn guarded_wireguard(
+    backend: Arc<dyn WireguardBackend>,
+    network: &NetworkConfig,
+    table: &std::path::Path,
+) -> Arc<dyn WireguardBackend> {
+    crate::static_psk::withhold_unkeyed(backend, table, network.wg_private_key.expose(), network)
+}
+
 /// Daemon's main loop.
 ///
 /// Many parameters, but each is a distinct dependency injected once from
@@ -230,13 +240,10 @@ pub async fn run(
     let fw = firewall_backend(dry_run, firewall_mode)?;
     let wg: Arc<dyn WireguardBackend> = {
         let network = shared_network.read().await;
-        // Every write of a peer goes through this backend: the guard of an
-        // unread static-PSK table sits there.
-        crate::static_psk::withhold_unkeyed(
+        guarded_wireguard(
             Arc::from(wireguard_backend(dry_run, &network.wg_iface)?),
-            &crate::static_psk::default_path(),
-            network.wg_private_key.expose(),
             &network,
+            &crate::static_psk::default_path(),
         )
     };
     let (internal_tx, mut internal_rx) = mpsc::channel::<OrchestratorCmd>(8);

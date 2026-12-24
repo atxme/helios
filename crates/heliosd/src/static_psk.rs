@@ -1094,10 +1094,11 @@ mod tests {
     async fn posed_through(table: &std::path::Path, gateway: &str) -> Vec<Vec<Option<String>>> {
         let posed = std::sync::Arc::new(Posed::default());
         let network = aether::NetworkConfig {
+            wg_private_key: gateway.into(),
             peers: vec![admitted(&peer(), None)],
             ..aether::NetworkConfig::default()
         };
-        let wg = withhold_unkeyed(posed.clone(), table, gateway, &network);
+        let wg = crate::orchestrator::guarded_wireguard(posed.clone(), &network, table);
         let config = |psk: Option<&str>| PeerConfig {
             public_key: peer(),
             allowed_ips: vec!["100.64.1.2/32".into()],
