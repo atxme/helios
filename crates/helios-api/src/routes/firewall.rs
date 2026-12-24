@@ -105,7 +105,7 @@ pub async fn firewall_rules_get(
 
 pub async fn firewall_rules_apply(
     State(s): State<AppState>,
-    Json(body): Json<ApplyRulesRequest>,
+    SafeJson(body): SafeJson<ApplyRulesRequest>,
 ) -> Json<CmdResponse> {
     let ok = s
         .cmd_tx
@@ -136,17 +136,18 @@ pub async fn captive_portal_release(State(s): State<AppState>) -> Json<CmdRespon
 ///
 /// `OrchestratorCmd` has no reply channel, so this check is the refusal the
 /// caller sees: each entry goes through the parser the ruleset compiler uses,
-/// and one it would refuse is answered `400`, naming it, with nothing sent.
+/// and one it would refuse is answered `400`, naming its position, with nothing
+/// sent.
 /// The orchestrator checks the resulting policy again before applying it.
 pub async fn split_tunnel_set(
     State(s): State<AppState>,
-    Json(body): Json<SplitTunnelRequest>,
+    SafeJson(body): SafeJson<SplitTunnelRequest>,
 ) -> Result<Json<CmdResponse>, (StatusCode, String)> {
-    for cidr in &body.cidrs {
+    for (index, cidr) in body.cidrs.iter().enumerate() {
         ruleset::parse_network(cidr).map_err(|error| {
             (
                 StatusCode::BAD_REQUEST,
-                format!("split-tunnel CIDR refused: {error}"),
+                format!("split-tunnel CIDR refused: cidrs[{index}]: {error}"),
             )
         })?;
     }

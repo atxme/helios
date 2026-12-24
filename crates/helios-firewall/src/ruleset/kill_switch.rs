@@ -8,10 +8,10 @@
 //! split-tunnel bypasses (from the LAN only), the LAN forward and, on request,
 //! the road-warrior egress.
 
-use aether::{FirewallPolicy, Result, TunnelState};
+use aether::{FirewallPolicy, HeliosError, Result, TunnelState};
 
 use super::ChainKind::{Forward, Output};
-use super::{parse_network, MasqueradeRule, Match, Rule, Verdict, L4};
+use super::{parse_listed, parse_network, MasqueradeRule, Match, Rule, Verdict, L4};
 
 pub(super) fn state_gated_openings(
     rules: &mut Vec<Rule>,
@@ -32,7 +32,12 @@ pub(super) fn state_gated_openings(
         // whatever the topology.
         let (destination, note) = match &policy.captive_portal_gateway {
             Some(gw) => (
-                Some(parse_network(gw)?),
+                Some(parse_network(gw).map_err(|error| match error {
+                    HeliosError::Firewall(reason) => {
+                        HeliosError::Firewall(format!("captive_portal_gateway: {reason}"))
+                    }
+                    other => other,
+                })?),
                 format!("captive portal: HTTP/HTTPS to {gw}"),
             ),
             None => (None, "captive portal: unknown gateway".to_string()),
@@ -99,7 +104,8 @@ pub(super) fn state_gated_openings(
         let destinations = policy
             .split_tunnel_cidrs
             .iter()
-            .map(|cidr| parse_network(cidr))
+            .enumerate()
+            .map(|(index, cidr)| parse_listed("split_tunnel_cidrs", index, cidr))
             .collect::<Result<Vec<_>>>()?;
         for lan in &policy.lan_ifaces {
             for destination in &destinations {

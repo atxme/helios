@@ -2,6 +2,7 @@
 //! rolls back, and the CA transition.
 
 use super::*;
+use crate::body::SafeJson;
 
 /// What the console asks of a gateway renewal (spec §12.2, §11.1 steps 1-2).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -219,7 +220,7 @@ impl axum::response::IntoResponse for GatewayActionRefusal {
 /// `POST /api/certificates/gateway-renewal`, on the admin surface.
 pub async fn gateway_renewal(
     State(s): State<AppState>,
-    Json(request): Json<GatewayRenewalRequest>,
+    SafeJson(request): SafeJson<GatewayRenewalRequest>,
 ) -> Response {
     let Some(handler) = s.gateway_identity.as_ref() else {
         return gateway_identity_absent();
@@ -281,7 +282,7 @@ pub async fn gateway_transition_staged(State(s): State<AppState>) -> Response {
 /// `POST /api/certificates/gateway-transition`, on the admin surface.
 pub async fn gateway_transition_install(
     State(s): State<AppState>,
-    Json(transition): Json<aether::certificates::gateway::GatewayIdentityTransition>,
+    SafeJson(transition): SafeJson<aether::certificates::gateway::GatewayIdentityTransition>,
 ) -> Response {
     let Some(handler) = s.gateway_identity.as_ref() else {
         return gateway_identity_absent();
@@ -295,7 +296,7 @@ pub async fn gateway_transition_install(
 /// `POST /api/certificates/gateway-transition/abort`, on the admin surface.
 pub async fn gateway_transition_abort(
     State(s): State<AppState>,
-    Json(abort): Json<aether::certificates::gateway::GatewayTransitionAbort>,
+    SafeJson(abort): SafeJson<aether::certificates::gateway::GatewayTransitionAbort>,
 ) -> Response {
     let Some(handler) = s.gateway_identity.as_ref() else {
         return gateway_identity_absent();
@@ -309,7 +310,7 @@ pub async fn gateway_transition_abort(
 /// `POST /api/certificates/gateway-transition/rollback`, on the admin surface.
 pub async fn gateway_transition_rollback(
     State(s): State<AppState>,
-    Json(authorization): Json<
+    SafeJson(authorization): SafeJson<
         aether::certificates::status::CertificateServiceRollbackAuthorization,
     >,
 ) -> Response {
@@ -325,7 +326,7 @@ pub async fn gateway_transition_rollback(
 /// `POST /api/certificates/ca-transition`, on the admin surface.
 pub async fn ca_transition_install(
     State(s): State<AppState>,
-    Json(transition): Json<aether::certificates::authority::CaTransition>,
+    SafeJson(transition): SafeJson<aether::certificates::authority::CaTransition>,
 ) -> Response {
     let Some(handler) = s.gateway_identity.as_ref() else {
         return gateway_identity_absent();
@@ -339,7 +340,7 @@ pub async fn ca_transition_install(
 /// `POST /api/certificates/client-tls-ca-transition`, on the admin surface.
 pub async fn client_tls_ca_transition_install(
     State(s): State<AppState>,
-    Json(transition): Json<aether::certificates::authority::ClientTlsCaTransition>,
+    SafeJson(transition): SafeJson<aether::certificates::authority::ClientTlsCaTransition>,
 ) -> Response {
     let Some(handler) = s.gateway_identity.as_ref() else {
         return gateway_identity_absent();

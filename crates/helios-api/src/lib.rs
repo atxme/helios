@@ -41,6 +41,7 @@
 )]
 
 pub mod auth;
+pub mod body;
 pub mod certificates;
 pub mod embed;
 pub mod health;

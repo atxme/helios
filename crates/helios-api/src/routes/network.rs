@@ -136,14 +136,20 @@ pub struct GatewayKeyRequest {
 /// key never travels all the way to the TPM.
 pub async fn gateway_key_set(
     State(s): State<AppState>,
-    Json(body): Json<GatewayKeyRequest>,
+    SafeJson(body): SafeJson<GatewayKeyRequest>,
 ) -> Result<Json<CmdResponse>, (StatusCode, String)> {
     use base64::Engine as _;
 
     let key = body.private_key.expose().trim();
     let raw = base64::engine::general_purpose::STANDARD
         .decode(key)
-        .map_err(|e| (StatusCode::BAD_REQUEST, format!("undecodable key: {e}")))?;
+        // The decoder's error names a byte of the private key.
+        .map_err(|_| {
+            (
+                StatusCode::BAD_REQUEST,
+                "undecodable key: not standard base64".to_string(),
+            )
+        })?;
     if raw.len() != 32 {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -185,7 +191,7 @@ pub async fn network_get(State(s): State<AppState>) -> Json<NetworkConfigView> {
 /// repeated under the same identity, is accepted and changes nothing.
 pub async fn network_set(
     State(s): State<AppState>,
-    Json(mut new_config): Json<NetworkConfig>,
+    SafeJson(mut new_config): SafeJson<NetworkConfig>,
 ) -> Result<Json<CmdResponse>, (StatusCode, String)> {
     // `GET /api/network` exposes neither the private key nor the PSKs: a
     // configuration read back and reposted by the UI therefore necessarily
@@ -204,16 +210,18 @@ pub async fn network_set(
         new_config.adopt_runtime_secrets_from(&running);
         // Under the same read, before anything is written. The orchestrator
         // checks again, for a write that lands in between.
-        if let Some(peer) = new_config.peers.iter().find(|peer| {
+        if let Some((index, peer)) = new_config.peers.iter().enumerate().find(|(_, peer)| {
             basis.supplied_psks.contains(&peer.public_key)
                 && refused_psk(&s.admission_epochs, &running, peer)
         }) {
+            // The body is not validated: neither its key nor a name that
+            // could be a secret is repeated.
             return Err((
                 StatusCode::CONFLICT,
                 format!(
-                    "PSK of peer {} ({}) refused: the peer held it before and it is not \
-                     the static PSK last supplied for it under this identity; supply a new one",
-                    peer.name, peer.public_key
+                    "PSK of {} refused: the peer held it before and it is not the static PSK \
+                     last supplied for it under this identity; supply a new one",
+                    aether::error::entry_label("peers", index, &peer.name)
                 ),
             ));
         }

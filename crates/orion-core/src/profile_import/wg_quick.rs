@@ -45,6 +45,12 @@ const WG_APPLIED_PEER: &[&str] = &[
 /// So each one is imported as a notice naming the consequence.
 fn wg_unapplied_notice(field: &str, value: &str) -> Option<String> {
     let value = value.trim();
+    let integer = value.parse::<u32>().is_ok()
+        || value
+            .strip_prefix("0x")
+            .is_some_and(|hex| u32::from_str_radix(hex, 16).is_ok());
+    let keyword = matches!(field, "table" | "fwmark") && matches!(value, "off" | "auto");
+    let value = shown_value(value, integer || keyword);
     Some(match field {
         "mtu" => format!(
             "MTU = {value} : Orion laisse l'adaptateur choisir son MTU. Un chemin qui exigeait \
@@ -61,6 +67,39 @@ fn wg_unapplied_notice(field: &str, value: &str) -> Option<String> {
     })
 }
 
+/// A value of an unapplied line, repeated only when it was understood: the line
+/// may hold a key pasted in the wrong place.
+fn shown_value(value: &str, understood: bool) -> String {
+    if understood {
+        value.to_string()
+    } else {
+        format!("({} caractères)", value.chars().count())
+    }
+}
+
+/// A name a `DNS =` line may carry as a search domain: short labels, and
+/// either one short word or a name ending in an alphabetic label. A key, in
+/// base64 or in hexadecimal, has neither shape.
+fn is_search_domain(value: &str) -> bool {
+    let labels: Vec<&str> = value.split('.').collect();
+    value.len() <= 253
+        && labels.iter().all(|label| {
+            (1..=31).contains(&label.len())
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        })
+        && if labels.len() == 1 {
+            value.len() <= 15
+        } else {
+            labels
+                .last()
+                .is_some_and(|label| label.bytes().all(|byte| byte.is_ascii_alphabetic()))
+        }
+}
+
 /// Reads the `DNS =` line of a wg-quick file into the profile's resolvers.
 ///
 /// Each entry is tried in order against the rules the gateway's list obeys
@@ -69,7 +108,8 @@ fn wg_unapplied_notice(field: &str, value: &str) -> Option<String> {
 /// domain or an IPv6 resolver is not a choice Orion may make for its author.
 fn import_dns_line(value: &str, notices: &mut Vec<String>) -> Option<Vec<Ipv4Addr>> {
     let mut kept: Vec<Ipv4Addr> = Vec::new();
-    let mut refused: Vec<&str> = Vec::new();
+    let mut refused: Vec<String> = Vec::new();
+    let mut line: Vec<String> = Vec::new();
     for entry in value
         .split(',')
         .map(str::trim)
@@ -80,14 +120,20 @@ fn import_dns_line(value: &str, notices: &mut Vec<String>) -> Option<Vec<Ipv4Add
             trial.push(*address);
             validate_resolvers(&trial).is_ok()
         });
+        let shown = shown_value(
+            entry,
+            entry.parse::<std::net::IpAddr>().is_ok() || is_search_domain(entry),
+        );
         match accepted {
             Some(address) => kept.push(address),
-            None => refused.push(entry),
+            None => refused.push(shown.clone()),
         }
+        line.push(shown);
     }
     if !refused.is_empty() {
+        let line = line.join(", ");
         notices.push(format!(
-            "DNS = {value} : non appliqué(s) par Orion : {} — seuls les résolveurs IPv4 publics \
+            "DNS = {line} : non appliqué(s) par Orion : {} — seuls les résolveurs IPv4 publics \
              ({CLIENT_DNS_MAX} au plus) le sont.",
             refused.join(", ")
         ));
@@ -107,6 +153,19 @@ fn wg_executable_field(field: &str) -> bool {
         field,
         "preup" | "postup" | "predown" | "postdown" | "saveconfig"
     )
+}
+
+/// A section or property name as an error shows it. A line holding only a
+/// base64 key reads as a property named after it, so a long or unusual name is
+/// described by its length (D-101).
+fn shown_name(name: &str) -> String {
+    if name.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        && aether::error::quotable_name(name).is_some()
+    {
+        name.to_string()
+    } else {
+        format!("({} caractères)", name.chars().count())
+    }
 }
 
 pub(super) fn parse_wg_quick(contents: &str, file_name: &str) -> Result<WgQuickImport> {
@@ -146,7 +205,10 @@ pub(super) fn parse_wg_quick(contents: &str, file_name: &str) -> Result<WgQuickI
                     }
                     Some(WgSection::Peer)
                 }
-                other => anyhow::bail!("ligne {line_number} : section [{other}] inconnue"),
+                other => anyhow::bail!(
+                    "ligne {line_number} : section [{}] inconnue",
+                    shown_name(other)
+                ),
             };
             continue;
         }
@@ -164,7 +226,10 @@ pub(super) fn parse_wg_quick(contents: &str, file_name: &str) -> Result<WgQuickI
             }
         };
         if fields.insert(key.clone(), value).is_some() {
-            anyhow::bail!("ligne {line_number} : propriété {key} déclarée plusieurs fois");
+            anyhow::bail!(
+                "ligne {line_number} : propriété {} déclarée plusieurs fois",
+                shown_name(&key)
+            );
         }
     }
 
@@ -260,8 +325,9 @@ fn classify_wg_fields(
             // guessing which half of the trade it falls on is how a silent
             // behaviour change gets shipped.
             None => anyhow::bail!(
-                "propriété {field} de {section} inconnue d'Orion ; la retirer modifierait \
-                 peut-être le comportement du profil"
+                "propriété {} de {section} inconnue d'Orion ; la retirer modifierait \
+                 peut-être le comportement du profil",
+                shown_name(field)
             ),
         }
     }

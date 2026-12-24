@@ -1289,9 +1289,12 @@ async fn a_config_reload_with_an_invalid_firewall_address_is_refused() {
     let (_lock, path) = isolated_config().await;
     let (state, mut cmd_rx) = state();
 
-    for field in [
-        r#""split_tunnel_cidrs":["192.168.1.0/24","fd00::/129"]"#,
-        r#""allow_ssh_from":["fd00::/129"]"#,
+    for (field, entry) in [
+        (
+            r#""split_tunnel_cidrs":["192.168.1.0/24","fd00::/129"]"#,
+            "split_tunnel_cidrs[1]",
+        ),
+        (r#""allow_ssh_from":["fd00::/129"]"#, "allow_ssh_from[0]"),
     ] {
         let response = router(state.clone())
             .oneshot(admin_request(
@@ -1303,7 +1306,7 @@ async fn a_config_reload_with_an_invalid_firewall_address_is_refused() {
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{field}");
         let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         let message = String::from_utf8(body.to_vec()).unwrap();
-        assert!(message.contains("`fd00::/129`"), "{message}");
+        assert!(message.contains(entry), "{message}");
     }
     assert!(
         cmd_rx.try_recv().is_err(),
@@ -1625,7 +1628,13 @@ async fn a_config_reload_with_a_psk_held_before_is_refused() {
         assert_eq!(response.status(), StatusCode::CONFLICT, "{readmitted}");
         let answer = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         let answer = String::from_utf8(answer.to_vec()).unwrap();
-        assert!(answer.contains(&public_key), "{answer}");
+        let entry = if readmitted {
+            "peers[1] (laptop)"
+        } else {
+            "peers[0] (workstation)"
+        };
+        assert!(answer.contains(entry), "{answer}");
+        assert!(!answer.contains(&public_key), "{answer}");
         assert!(answer.contains("supply a new one"), "{answer}");
         assert!(!answer.contains(HELD), "{answer}");
         assert!(!path.exists(), "nothing is written");

@@ -25,7 +25,7 @@ use aether::{FirewallPolicy, Result};
 use ipnetwork::IpNetwork;
 
 use super::ChainKind::{Forward, Input, Output};
-use super::{local_networks, parse_network, AddressFamily, Match, Rule, Verdict, L4};
+use super::{local_networks, parse_listed, parse_network, AddressFamily, Match, Rule, Verdict, L4};
 
 /// The family a peer-scoped rule must select to ever match that peer.
 fn family_of(peer: &IpNetwork) -> AddressFamily {
@@ -65,13 +65,14 @@ pub(super) fn nordvpn_meshnet(
             );
         }
 
-        for peer in &meshnet.peer_cidrs {
+        for (index, peer) in meshnet.peer_cidrs.iter().enumerate() {
+            let peer_net = parse_listed("nordvpn_meshnet.peer_cidrs", index, peer)?;
             rules.push(
                 Rule::new(
                     Output,
                     vec![
                         Match::OutIface(meshnet.iface.clone()),
-                        Match::DestNet(parse_network(peer)?),
+                        Match::DestNet(peer_net),
                     ],
                     Verdict::Accept,
                 )
@@ -79,7 +80,7 @@ pub(super) fn nordvpn_meshnet(
             );
 
             if meshnet.allow_icmp {
-                let source = parse_network(peer)?;
+                let source = peer_net;
                 rules.push(
                     Rule::new(
                         Input,
@@ -103,7 +104,7 @@ pub(super) fn nordvpn_meshnet(
                             Input,
                             vec![
                                 Match::InIface(meshnet.iface.clone()),
-                                Match::SourceNet(parse_network(peer)?),
+                                Match::SourceNet(peer_net),
                                 Match::DestPortSet {
                                     ports: ports.clone(),
                                     proto,
@@ -117,11 +118,12 @@ pub(super) fn nordvpn_meshnet(
             }
         }
 
-        for peer in &meshnet.traffic_routing_peer_cidrs {
+        for (index, peer) in meshnet.traffic_routing_peer_cidrs.iter().enumerate() {
+            let peer_net = parse_listed("nordvpn_meshnet.traffic_routing_peer_cidrs", index, peer)?;
             let may_reach_local_network = meshnet.local_network_peer_cidrs.contains(peer);
 
             if !may_reach_local_network {
-                let source = parse_network(peer)?;
+                let source = peer_net;
                 for private_network in local_networks(family_of(&source)) {
                     rules.push(
                         Rule::new(
@@ -152,7 +154,7 @@ pub(super) fn nordvpn_meshnet(
                         Forward,
                         vec![
                             Match::InIface(meshnet.iface.clone()),
-                            Match::SourceNet(parse_network(peer)?),
+                            Match::SourceNet(peer_net),
                             Match::OutIface(out_iface),
                         ],
                         Verdict::Accept,

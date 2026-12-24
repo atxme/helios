@@ -8,7 +8,7 @@
 use std::net::Ipv4Addr;
 
 use super::NetworkConfig;
-use crate::error::{HeliosError, Result};
+use crate::error::{value_length, HeliosError, Result};
 use crate::policy::LocalService;
 
 /// More than a gateway needs, few enough to read in a ruleset.
@@ -35,7 +35,7 @@ impl NetworkConfig {
             )));
         }
         for (index, service) in self.local_services.iter().enumerate() {
-            self.validate_local_service(service)?;
+            self.validate_local_service(index, service)?;
             for earlier in self.local_services.iter().take(index) {
                 if earlier.name == service.name {
                     return Err(refuse(format!("name {} is declared twice", service.name)));
@@ -57,18 +57,20 @@ impl NetworkConfig {
         Ok(())
     }
 
-    fn validate_local_service(&self, service: &LocalService) -> Result<()> {
+    fn validate_local_service(&self, index: usize, service: &LocalService) -> Result<()> {
         if !valid_name(&service.name) {
             return Err(refuse(format!(
-                "name {:?} must be 1 to {MAX_NAME_LEN} lowercase letters, digits or hyphens",
-                service.name
+                "local_services[{index}]: name must be 1 to {MAX_NAME_LEN} lowercase letters, \
+                 digits or hyphens, not {}",
+                value_length(&service.name)
             )));
         }
         let iface = service.iface.as_str();
         if !valid_iface(iface) {
             return Err(refuse(format!(
-                "iface {iface:?} must be an exact interface name of at most {MAX_IFACE_LEN} \
-                 characters, without wildcard"
+                "local_services[{index}]: iface must be an exact interface name of at most \
+                 {MAX_IFACE_LEN} characters, without wildcard, not {}",
+                value_length(iface)
             )));
         }
         if let Some(role) = self.role_of(iface) {

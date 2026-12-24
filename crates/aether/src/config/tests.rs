@@ -1,5 +1,6 @@
 use super::*;
 
+mod error_values;
 mod ipv6;
 mod local_services;
 
@@ -522,7 +523,8 @@ fn identities_require_unique_host_vips() {
 }
 
 /// §3.3: a client TLS or PQ fingerprint belongs to one peer only. Loading
-/// and hot reload refuse a table that shares one, naming both keys.
+/// and hot reload refuse a table that shares one, designating both entries and
+/// repeating neither key of a refused table (D-101).
 #[test]
 fn identities_require_unique_negotiation_certificates() {
     let peer = |name: &str, key: &str, address: &str, tls: char, pq: char| WgPeer {
@@ -554,7 +556,11 @@ fn identities_require_unique_negotiation_certificates() {
             .expect_err("a shared certificate is refused")
             .to_string();
         assert!(
-            refusal.contains(kind) && refusal.contains("cle-a") && refusal.contains("cle-b"),
+            refusal.contains(kind)
+                && refusal.contains("peers[0] (a)")
+                && refusal.contains("peers[1] (b)")
+                && !refusal.contains("cle-a")
+                && !refusal.contains("cle-b"),
             "{refusal}"
         );
     }
@@ -691,7 +697,14 @@ fn a_wg_address_without_an_ipv4_host_is_refused() {
         for bind in [cfg.api_bind(), cfg.speedtest_bind()] {
             match bind {
                 Err(HeliosError::Config(message)) => {
-                    assert!(message.contains(wg_address), "{message}");
+                    // Repeated only when it is an address; the length otherwise.
+                    let shown = if wg_address == "fd00::1/64" {
+                        wg_address.to_string()
+                    } else {
+                        format!("{} characters", wg_address.len())
+                    };
+                    assert!(message.contains("wg_address"), "{message}");
+                    assert!(message.contains(&shown), "{message}");
                 }
                 other => panic!("{wg_address}: expected a config error, got {other:?}"),
             }
