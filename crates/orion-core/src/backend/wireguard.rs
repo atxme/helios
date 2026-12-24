@@ -86,7 +86,7 @@ use crate::config::ClientProfile;
 use crate::dns::{decide, DnsDecision};
 use crate::events::{CaptureCheck, ClientEvent, DnsCheck};
 
-use super::{EventSink, HandshakeReading, VpnBackend};
+use super::{handshake_age, EventSink, HandshakeReading, VpnBackend};
 
 /// `defguard` implementation chosen for the current platform (see table
 /// at the top of the module).
@@ -1262,7 +1262,7 @@ impl VpnBackend for WireGuardBackend {
         if last == UNIX_EPOCH {
             return None;
         }
-        SystemTime::now().duration_since(last).ok()
+        handshake_age(last, SystemTime::now())
     }
 
     async fn last_handshake(&self) -> anyhow::Result<Option<SystemTime>> {

@@ -785,15 +785,12 @@ impl VpnController {
                 None
             }
         };
-        // A handshake dated after now means the clock stepped back since: it
-        // is recent, not stale.
+        // A stamp too far ahead of the clock counts as a stale one: see
+        // `handshake_age`.
         let fresh = !link_lost
-            && last_handshake.is_some_and(|last| {
-                std::time::SystemTime::now()
-                    .duration_since(last)
-                    .unwrap_or_default()
-                    < HANDSHAKE_STALE_AFTER
-            });
+            && last_handshake
+                .and_then(|last| handshake_age(last, std::time::SystemTime::now()))
+                .is_some_and(|age| age < HANDSHAKE_STALE_AFTER);
         if fresh {
             // The repair worked — or none was ever needed. Either way the
             // budget of §12.5 is restored by the handshake itself, never by

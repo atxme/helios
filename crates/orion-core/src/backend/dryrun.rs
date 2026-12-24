@@ -16,7 +16,7 @@ use crate::config::ClientProfile;
 use crate::dns::{decide, DnsDecision};
 use crate::events::{ClientEvent, DnsCheck};
 
-use super::{EventSink, HandshakeReading, VpnBackend};
+use super::{handshake_age, EventSink, HandshakeReading, VpnBackend};
 
 /// Sentinel: "transfer counter unreadable".
 const NO_COUNTER: u64 = u64::MAX;
@@ -108,6 +108,12 @@ impl DryRunBackend {
         )]
         let aged = age.map(|age| std::time::SystemTime::now() - age);
         *self.handshake_slot() = aged;
+    }
+
+    /// Forces the stamp of the last handshake, which may be later than now.
+    #[cfg(test)]
+    pub(crate) fn set_handshake_at(&self, at: std::time::SystemTime) {
+        *self.handshake_slot() = Some(at);
     }
 
     /// Makes every handshake read fail, as an unreadable data plane does.
@@ -409,9 +415,7 @@ impl VpnBackend for DryRunBackend {
     async fn last_handshake_age(&self) -> Option<Duration> {
         let last = (*self.handshake_slot())?;
         // Whole seconds, as the simulation always reported them.
-        let age = std::time::SystemTime::now()
-            .duration_since(last)
-            .unwrap_or_default();
+        let age = handshake_age(last, std::time::SystemTime::now())?;
         Some(Duration::from_secs(age.as_secs()))
     }
 
