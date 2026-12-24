@@ -244,7 +244,7 @@ Accès : AC-03, AC-06, AC-07. Restauration : détacher le témoin (les fils repr
 
 | Correction ouverte | Statut | Texte |
 |---|---|---|
-| D-91 | a_classer | ouverte, relevée par lecture et sans essai : une publication de configuration construite pendant qu'un slot est preparing et appliquée après une restauration peut reposer le candidat jamais commité ; le protocole ne joue pas ce cas, la configuration étant figée pendant l'essai (PC-06) |
+| D-91 | classe | ouverte, relevée par lecture et sans essai : une publication de configuration construite pendant qu'un slot est preparing et appliquée après une restauration peut reposer le candidat jamais commité ; le protocole ne joue pas ce cas, la configuration étant figée pendant l'essai (PC-06) |
 
 ### 2.9 Ce que l'état du pair permet de conclure
 
