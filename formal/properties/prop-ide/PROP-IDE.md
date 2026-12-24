@@ -1616,7 +1616,7 @@ Adversaire : ADV-NET, ADV-PEER. Obtient : ADV-NET : une trame modifiée ; ADV-PE
 
 Natures : Fonctions, Audit. Modes : ml_kem. Menaces : MEN-10, MEN-29. Lots porteurs : RUST-01, RUST-05.
 Contrat : §4.2, §9.2.
-Adversaire : ADV-NET, ADV-PEER. Obtient : ADV-NET : une trame modifiée ; ADV-PEER : une trame qu'il compose avec ses clés. Présente : ADV-PEER : sur sa propre connexion vers la gateway ; côté Orion les trames viennent d'une gateway honnête ou d'une copie (ADV-NET).
+Adversaire : ADV-NET, ADV-GW-ALT. Obtient : ADV-NET : une trame modifiée ; ADV-GW-ALT : une réponse qu'elle compose avec ses propres clés. Présente : ADV-NET : sur le réseau vers Orion ; ADV-GW-ALT : comme gateway distincte sous la même CA, qui reçoit, relaie ou rejoue.
 
 ```text
 ∀ w. decapsulated(w) ⇒ decaps_input_ok(w)
@@ -1634,7 +1634,7 @@ Adversaire : ADV-NET, ADV-PEER. Obtient : ADV-NET : une trame modifiée ; ADV-PE
 
 Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-10, MEN-29. Lots porteurs : RUST-01, RUST-05.
 Contrat : §4.1, §13.
-Adversaire : ADV-NET, ADV-PEER. Obtient : aucun objet adverse : trace nominale. Présente : aucun.
+Adversaire : ADV-NET, ADV-PEER, ADV-GW-ALT. Obtient : aucun objet adverse : trace nominale. Présente : aucun.
 
 ```text
 ∃ g,p,s,c,t,m,tgt,ts,req,to,resp,gen,gb,ga,prev,r,j,a,b,d,e,f,i. honnete(p) ∧ ChallengeVerifiedByOrion(s,c,accepted)@f ∧ RequestReceived(s,t;req)@r ∧ RequestChecksPassed(s,t,ranks_1_12)@j ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@a ∧ SlotReserved(p,t,gb,ga,prev,m)@i ∧ ResponseVerifiedByOrion(t,accepted,to;s,c,g,resp)@b ∧ ConfirmationAccepted(p,t,c,gen)@d ∧ CommitVerifiedByOrion(t,accepted;s,c,g)@e ∧ f < r ∧ r < j ∧ j < a ∧ a < i ∧ i < b ∧ b < d ∧ d < e
@@ -3047,7 +3047,7 @@ client seule, ML-DSA seule, WireGuard seule, TLS plus ML-DSA, mélange de géné
 | FIL-01-P08 | ADV-NET (fonction de décodage : l'adversaire ne change que la trame); ADV-PEER (idem) | aucun |
 | FIL-01-P10 | ADV-NET (fonction de décodage : l'adversaire ne change que la trame); ADV-PEER (idem) | aucun |
 | FIL-01-P11 | ADV-NET (fonction de décodage : l'adversaire ne change que la trame); ADV-PEER (idem) | aucun |
-| FIL-01-P12 | ADV-NET (fonction de décodage : l'adversaire ne change que la trame); ADV-PEER (idem) | aucun |
+| FIL-01-P12 | ADV-NET (fonction de décodage : l'adversaire ne change que la trame); ADV-GW-ALT (idem) | aucun |
 | FIL-02-P01 | ADV-C-TLS (fonction d'encodage : l'adversaire ne change que l'objet); ADV-C-MLDSA (idem); ADV-C-WG (idem); ADV-G-TLS (idem); ADV-G-MLDSA (idem) | ADV-C-TLS-MLDSA (non revendiqué par cette fiche : la divulgation sort du cas que l'énoncé examine ; la revendication correspondante est portée par la fiche nommée dans la table des compromissions du .md, ou reste ouverte (lecture la plus défavorable)); ADV-C-GEN-MIX (non revendiqué par cette fiche : la divulgation sort du cas que l'énoncé examine ; la revendication correspondante est portée par la fiche nommée dans la table des compromissions du .md, ou reste ouverte (lecture la plus défavorable)) |
 | FIL-02-P02 | ADV-C-TLS (fonction d'encodage : l'adversaire ne change que l'objet); ADV-C-MLDSA (idem); ADV-C-WG (idem); ADV-G-TLS (idem); ADV-G-MLDSA (idem) | ADV-C-TLS-MLDSA (non revendiqué par cette fiche : la divulgation sort du cas que l'énoncé examine ; la revendication correspondante est portée par la fiche nommée dans la table des compromissions du .md, ou reste ouverte (lecture la plus défavorable)); ADV-C-GEN-MIX (non revendiqué par cette fiche : la divulgation sort du cas que l'énoncé examine ; la revendication correspondante est portée par la fiche nommée dans la table des compromissions du .md, ou reste ouverte (lecture la plus défavorable)) |
 | FIL-02-P03 | ADV-C-TLS (fonction d'encodage : l'adversaire ne change que l'objet); ADV-C-MLDSA (idem); ADV-C-WG (idem); ADV-G-TLS (idem); ADV-G-MLDSA (idem) | ADV-C-TLS-MLDSA (non revendiqué par cette fiche : la divulgation sort du cas que l'énoncé examine ; la revendication correspondante est portée par la fiche nommée dans la table des compromissions du .md, ou reste ouverte (lecture la plus défavorable)); ADV-C-GEN-MIX (non revendiqué par cette fiche : la divulgation sort du cas que l'énoncé examine ; la revendication correspondante est portée par la fiche nommée dans la table des compromissions du .md, ou reste ouverte (lecture la plus défavorable)) |
@@ -3404,6 +3404,7 @@ ou les refuse. Une fiche ne peut citer une hypothèse inconnue que si elle figur
 | R-16 | Réalignement sur le §13 étape 4 récrit par D-86 : conventions.stages recopiées de PROP-FRA (citations, rangs, ordre), rang cité et écart d'ordre d'IDE-02-P08. | Correction de contrat D-86 ; aucun énoncé formel n'est modifié. |
 | R-17 | 2026-12-24 : FIL-01-P05 limitée aux longueurs et formes du décodage (prédicat crypto_shape_ok à la place de crypto_inputs_ok) ; FIL-01-P10 (FIPS 204) et P11 (FIPS 203) ajoutées ; étages recopiés de PROP-FRA ; littéral ranks_1_11 remplacé par ranks_1_12. | Arbitrage de Fable après D-86. |
 | R-18 | 2026-12-24, relecture : FIL-01-P12 ajoutée (FIPS 203 avant décapsulation) ; portée de FIL-01-P11 limitée à l'encapsulation par la gateway ; malformed cite le seul rang 2. | La limitation de FIL-01-P05 avait perdu la décapsulation ; malformed ne désigne que les formes. |
+| R-19 | 2026-12-24, relecture : adversaire de FIL-01-P12 corrigé (ADV-NET et ADV-GW-ALT au lieu de ADV-PEER), profil ADV-GW-ALT ajouté à l'atteignabilité FIL-01-E01. | Profil recopié à tort de FIL-01-P11. |
 
 | Événement | Arguments ajoutés | Arguments retirés |
 | --- | --- | --- |

@@ -1580,6 +1580,10 @@ revisions:
   date: '2026-12-24'
   change: 'TR-C05 : rangs 1 à 12 du §13 étape 4 (avant la réservation), numérotation postérieure à D-86 ; garde, arrivée et effet repris : le challenge est consommé au rang 1.'
   reason: Arbitrage de Fable après D-86.
+- id: ST-R02
+  date: '2026-12-24'
+  change: '2026-12-24 : TR-C05 part de tout état du challenge de la connexion, sa garde couvrant le challenge absent. Limite (D-90) : la validité de 45 s court désormais depuis l''acceptation du flux, et non depuis l''émission ; gw.connection_challenge (issued_at) ne porte pas cet instant. TR-C03, TR-C04 et TR-X04 restent vraies, les citations de la baseline sont inchangées.'
+  reason: Réserves du relecteur et fusion de main 2695fb53.
 transitions:
 - id: TR-S00
   name: état initial d'un pair non admis ou jamais touché
@@ -1740,7 +1744,7 @@ transitions:
 - id: TR-C05
   name: requête rejetée au rang 1 à 12
   layer: logique
-  from: challenge présent
+  from: tout état du challenge de la connexion
   to: aucun challenge
   trigger: RequestRejected
   related_events: []

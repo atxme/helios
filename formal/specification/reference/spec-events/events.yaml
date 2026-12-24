@@ -14,6 +14,10 @@ revisions:
   date: '2026-12-24'
   change: '2026-12-24 : RequestChecksPassed couvre les rangs 1 à 12 du §13 étape 4 (tout ce qui précède la réservation, numérotation postérieure à D-86) au lieu des rangs 1 à 11. Références à l''ordre des contrôles reprises après D-86 : consommation au rang 1, réservation au rang 13 (variantes de RequestChecksPassed et ChallengeConsumed, instant de SlotReserved, LIN-01).'
   reason: Arbitrage de Fable après D-86.
+- id: EV-R02
+  date: '2026-12-24'
+  change: '2026-12-24 : instant de ChallengeConsumed et sujet de LIN-01 repris sur le §6.1 règle 5. Limite (D-90) : la validité du challenge (45 s) court désormais depuis l''acceptation du flux, qui précède ChallengeIssued et n''a pas d''événement ; ChallengeDestroyed et TimerExpired restent vrais, les citations de la baseline sont inchangées.'
+  reason: Réserves du relecteur et fusion de main 2695fb53.
 events:
 - id: EnrollmentInvitationIssued
   group: enrolment
@@ -508,7 +512,7 @@ events:
   actor: gateway
   exogenous: false
   params: [connection, challenge_id, transaction_id]
-  instant: 'Le point d''usage unique a retiré l''autorisation attachée au challenge : plus aucune requête ne peut l''invoquer. Distinct de RequestAccepted ; le texte les veut dans la même opération (C-06.1-13), la lecture de travail les sépare pour que l''ordre et l''atomicité soient vérifiés (écart D-10).'
+  instant: 'Le point d''usage unique a retiré l''autorisation attachée au challenge : plus aucune requête ne peut l''invoquer. Distinct de RequestAccepted ; le texte de la baseline les voulait dans la même opération (C-06.1-13) ; depuis D-86, la consommation (rang 1, locale à la connexion) précède l''acceptation (§6.1 règle 5). La lecture de travail les sépare pour que l''ordre et l''atomicité soient vérifiés (écart D-10).'
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : gate rust_divergences D-10, Q-05'
   clauses:
@@ -2909,7 +2913,7 @@ model_semantics_map:
   note: 'AMB-30 : trois classes de panne (arrêt du processus, coupure de courant, restauration d''un instantané). Le redémarrage est exogène à instant libre (CT-27).'
 linearization_points:
 - id: LIN-01
-  subject: Consommation du challenge et décision d'acceptation (« la même opération, sous le même verrou »)
+  subject: Consommation du challenge et décision d'acceptation (baseline « la même opération, sous le même verrou » ; depuis D-86 la consommation précède l'acceptation)
   events: [ChallengeConsumed, RequestAccepted, RequestChecksPassed, SlotReserved]
   clauses:
   - {clause: C-06.1-12, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [917, 918], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 5. Il est **consommé atomiquement** au moment où la gateway accepte la requête}

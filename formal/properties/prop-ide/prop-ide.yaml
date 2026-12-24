@@ -9961,14 +9961,14 @@ properties:
   adversary:
     profiles:
     - ADV-NET
-    - ADV-PEER
-    obtains: 'ADV-NET : une trame modifiée ; ADV-PEER : une trame qu''il compose avec ses clés'
-    presents: 'ADV-PEER : sur sa propre connexion vers la gateway ; côté Orion les trames viennent d''une gateway honnête ou d''une copie (ADV-NET)'
+    - ADV-GW-ALT
+    obtains: 'ADV-NET : une trame modifiée ; ADV-GW-ALT : une réponse qu''elle compose avec ses propres clés'
+    presents: 'ADV-NET : sur le réseau vers Orion ; ADV-GW-ALT : comme gateway distincte sous la même CA, qui reçoit, relaie ou rejoue'
   compromise:
     claimed:
     - profile: ADV-NET
       reading: 'fonction de décodage : l''adversaire ne change que la trame'
-    - profile: ADV-PEER
+    - profile: ADV-GW-ALT
       reading: idem
     not_claimed: []
   static_note: 'Non énonçable en static_psk : aucune décapsulation n''y existe, NV-01 et NV-02 ne s''appliquent pas.'
@@ -10271,6 +10271,7 @@ properties:
     profiles:
     - ADV-NET
     - ADV-PEER
+    - ADV-GW-ALT
     obtains: 'aucun objet adverse : trace nominale'
     presents: aucun
 - id: FIL-01-E02
@@ -19978,6 +19979,9 @@ revisions:
 - id: R-18
   change: '2026-12-24, relecture : FIL-01-P12 ajoutée (FIPS 203 avant décapsulation) ; portée de FIL-01-P11 limitée à l''encapsulation par la gateway ; malformed cite le seul rang 2.'
   reason: La limitation de FIL-01-P05 avait perdu la décapsulation ; malformed ne désigne que les formes.
+- id: R-19
+  change: '2026-12-24, relecture : adversaire de FIL-01-P12 corrigé (ADV-NET et ADV-GW-ALT au lieu de ADV-PEER), profil ADV-GW-ALT ajouté à l''atteignabilité FIL-01-E01.'
+  reason: Profil recopié à tort de FIL-01-P11.
 ambiguities:
 - id: AMB-22
   reading: 'Instant de la fenêtre de validité d''un certificat PQ : l''horloge murale du vérificateur à l''instant de la vérification (IDE-04-P07) puis au commit (IDE-04-P10).'
