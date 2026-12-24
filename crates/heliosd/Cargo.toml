@@ -1,6 +1,6 @@
 [package]
 name = "heliosd"
-version = "6.8.35"
+version = "6.8.36"
 publish = false
 edition.workspace = true
 license.workspace = true
