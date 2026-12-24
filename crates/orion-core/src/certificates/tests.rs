@@ -1678,3 +1678,74 @@ fn a_revocation_superseded_on_the_same_leaf_is_no_longer_recognised() {
         ))
     ));
 }
+
+/// A gateway preparing a rotation offers it at each connection, so a client
+/// that already staged the successor receives it again, beside whatever else
+/// the batch carries.
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn a_staged_ca_rotation_offered_again_does_not_reject_the_batch() {
+    use aether::certificates::authority::{CaTransition, ClientTlsCaTransition};
+    use aether::certificates::encoding::{generate_ml_dsa_87_keypair, MlDsa87Signature};
+    use aether::certificates::test_x509;
+    use aether::certificates::window::TransitionWindow;
+    use aether::certificates::CERTIFICATE_FORMAT_VERSION;
+
+    let directory = tempfile::tempdir().expect("temp");
+    let (anchor_private, anchor_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (next_private, next_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (_, service_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let mut store = store(
+        directory.path().join("trust.json"),
+        anchor_public.clone(),
+        service_public,
+    );
+    let window = TransitionWindow::new(1_000, 2_000, 3_000).expect("window");
+    let ca = CaTransition {
+        format_version: CERTIFICATE_FORMAT_VERSION,
+        trust_domain_id: TrustDomainId::new([1; 16]).expect("domain"),
+        current_ca_epoch: 1,
+        next_ca_epoch: 2,
+        current_ca_fingerprint: anchor_public.authority_fingerprint(),
+        next_ca_public_key: next_public.clone(),
+        next_ca_fingerprint: next_public.authority_fingerprint(),
+        window,
+        current_ca_signature: MlDsa87Signature::placeholder(),
+        next_ca_signature: MlDsa87Signature::placeholder(),
+    }
+    .sign(&anchor_private, &next_private)
+    .expect("signed CA-PQ rotation");
+    let tls = ClientTlsCaTransition {
+        format_version: CERTIFICATE_FORMAT_VERSION,
+        trust_domain_id: TrustDomainId::new([1; 16]).expect("domain"),
+        ca_epoch: 1,
+        current_ca_tls_epoch: 1,
+        next_ca_tls_epoch: 2,
+        active_client_tls_ca_fingerprint: store
+            .state()
+            .client_tls_ca
+            .active_client_tls_ca_certificate
+            .fingerprint(),
+        next_client_tls_ca_certificate: test_x509::certificate_authority("CA-TLS new"),
+        window,
+        ca_pq_signature: MlDsa87Signature::placeholder(),
+    }
+    .sign(&anchor_private)
+    .expect("signed client TLS CA rotation");
+    let rotations = [
+        TrustUpdateObject::CaTransition(Box::new(ca)),
+        TrustUpdateObject::ClientTlsCaTransition(Box::new(tls)),
+    ];
+    assert_eq!(store.apply(&rotations, 1_100).expect("staged"), 2);
+    let staged = store.state().clone();
+
+    assert_eq!(store.apply(&rotations, 1_200).expect("offered again"), 0);
+    assert_eq!(store.state(), &staged);
+
+    let mut batch = rotations.to_vec();
+    batch.push(revocation_object(&signed_revocation(&anchor_private, 9_000)));
+    assert_eq!(store.apply(&batch, 1_300).expect("with a revocation"), 1);
+    assert_eq!(store.state().certificates.revocation_epoch, 1);
+    assert_eq!(store.state().gateway, staged.gateway);
+    assert_eq!(store.state().client_tls_ca, staged.client_tls_ca);
+}
