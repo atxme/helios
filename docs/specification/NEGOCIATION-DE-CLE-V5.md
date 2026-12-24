@@ -2609,6 +2609,12 @@ changer ; pour une valeur seulement trouvée, l'horloge murale compte aussi. Un
 handshake daté après l'horloge murale, ou une horloge incluant la veille
 illisible, ne prouve aucune présence.
 
+Limite : un handshake dont l'horodatage recule (horloge murale reculée entre
+deux handshakes) est bien vu comme un changement, mais son âge se compte à
+l'horloge murale seule. Un saut avant de cette horloge avant la lecture qui
+voit ce changement peut le faire juger périmé à tort, côté fermé, jusqu'au
+handshake suivant.
+
 #### Ce qui reste en deçà de la v4
 
 À 300 secondes contre 35, la fenêtre pendant laquelle un slot survit à son
