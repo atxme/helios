@@ -2734,7 +2734,13 @@ fixes:
 - id: D-95
   source: corrections/reviews/B62-classement-3.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    L’API réadopte planchers et épingles puis écrit le fichier sous une même garde de lecture, qui exclut le commit en cours de persistance ; pas de repersistance à l’application d’une publication.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-vague-4.md
   proposition: >-
     Relevé le 2026-12-23 par le relecteur du classement de D-94, par lecture, non testé. Cas
     miroir de D-94 : une publication de l’API construite AVANT qu’un commit relève le plancher
@@ -2745,6 +2751,113 @@ fixes:
     réadopté, par la même édition du document que D-94).
   clauses:
   - §14
+  - §11.1
+  adr: []
+  batch: B62
+- id: D-96
+  source: corrections/reviews/B62-vague-4.md
+  nature: écart
+  status: escalade
+  disposition: escalade
+  decided_by: Fable
+  rationale: >-
+    Fermer la course demande un verrou de fichier entre processus ou de faire passer la CLI par le démon : c’est la question de qui écrit `network.toml`, déjà chez le responsable avec D-81 (question 14 de PASSE.md).
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-vague-4.md
+  proposition: >-
+    Relevé le 2026-12-24 par l’implémenteur et le relecteur de D-94, par lecture, non reproduit.
+    La CLI (`heliosd/src/commands/peer.rs` vers 95 et 154, `commands/ipv6_prefix.rs` vers 35)
+    écrit `network.toml` depuis un autre processus, sans verrou partagé avec le démon. (1) Un
+    retrait fait par la CLI entre la lecture et le renommage d’un commit qui relève un plancher
+    est écrasé : la mémoire applique le retrait, puis le veilleur relit un fichier qui contient
+    encore le pair et peut le réadmettre (échec ouvert, fenêtre étroite : c’est le défaut de
+    D-94 réduit à la durée d’une écriture). (2) Une écriture de la CLI chargée avant un
+    relèvement remet l’ancien plancher sur disque (cas de D-95, fermé pour l’API seulement).
+    Le fermer demande un verrou de fichier entre processus ou de faire passer la CLI par le
+    démon : à rapprocher de D-81 (qui écrit `network.toml`), escaladée.
+  clauses:
+  - §11.1
+  - §11.2
+  - §14
+  adr: []
+  batch: B62
+- id: D-97
+  source: corrections/reviews/B62-vague-4.md
+  nature: écart
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    L’erreur de chargement ne porte que la position et, si elle est connue, la clé ; jamais l’extrait du fichier ni une valeur.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-vague-4.md
+  proposition: >-
+    Relevé le 2026-12-24 par le relecteur et l’implémenteur de D-94, par lecture, antérieur à
+    la campagne. `aether/src/config.rs` (vers 922, 932, et 955 pour la migration au démarrage)
+    met le texte de l’erreur d’analyse TOML dans l’erreur de chargement ; le `Display` de
+    `toml_edit` cite la ligne fautive, et `heliosd/src/orchestrator/reload.rs` (vers 108) la
+    journalise (`warn!(%error, …)`). Une ligne `preshared_key` ou `wg_private_key` mal écrite
+    dans `network.toml` part donc au journal avec le secret. Invariant sur les secrets dans les
+    journaux. Classement proposé : `code` (ne garder que la position de l’erreur, jamais
+    l’extrait).
+  clauses: []
+  adr: []
+  batch: B62
+- id: D-98
+  source: corrections/reviews/B62-vague-4.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par l’implémenteur et le relecteur de D-92, par lecture, non reproduit,
+    antérieur à la campagne. La table scellée des PSK statiques a plusieurs écrivains sans
+    verrou (`static_psk::store`) : la CLI (`heliosd/src/commands/peer.rs` vers 143), l’adoption
+    au démarrage, la rotation d’identité (`gateway_key.rs` vers 598) et la purge du démon
+    (`orchestrator/commands.rs` vers 85). Un chargement par la CLI, puis une rotation, puis
+    l’écriture de la CLI rendent la table illisible et perdent tous les PSK statiques ; sinon
+    une mise à jour est perdue. Fenêtre étroite ; côté CLI il faut une identité en clair.
+    Gravité moyenne (disponibilité, perte de secrets configurés). Aucune procédure de
+    réparation d’une table illisible n’existe dans le code ni dans la documentation : la
+    supprimer puis ressaisir tous les PSK marcherait d’après `adopt_from_config`, sans avoir
+    été validé. Même famille que D-96 (écrivains concurrents hors du démon).
+  clauses:
+  - §11.1
+  adr: []
+  batch: B62
+- id: D-99
+  source: corrections/reviews/B62-vague-4.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par le relecteur et l’implémenteur de D-97 et de D-92, par lecture,
+    antérieur à la campagne. Après D-97 l’erreur d’analyse TOML ne cite plus le fichier, mais
+    `NetworkConfig::validate()` (`aether/src/config.rs`, vers 1274 et une dizaine d’autres
+    messages) cite des valeurs brutes : `address` et `name` d’un pair, `public_key`, CIDR
+    `nordvpn_meshnet`, `name` et `iface` de `local_services`, `wg_address`, `wg_iface`. Le
+    veilleur les journalise (`orchestrator/reload.rs`) et `peer remove` les affiche pour un
+    fichier refusé. Un secret collé par erreur dans un de ces champs sort en clair. Restent
+    aussi bruts, repérés sans essai : l’erreur `serde_json` de
+    `orion-core/src/profile_import/json.rs` (vers 191-247) et le rejet axum d’un corps de
+    `POST /api/network`, renvoyé à l’appelant. Classement proposé : `code` (nommer le champ et
+    le pair par sa position ou sa clé publique, jamais la valeur refusée).
+  clauses: []
+  adr: []
+  batch: B62
+- id: D-100
+  source: corrections/reviews/B62-vague-4.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par les relecteurs de D-91 et de D-92, par lecture, antérieur à la
+    campagne. (1) `heliosd peer remove` rend le code 0 pour un fichier valide que le démon
+    refuse à chaud (`check_hot_reload`, par exemple `wg_address_v6` changé) : le veilleur
+    rejette tout le fichier et garde la configuration courante, le pair reste admis jusqu’au
+    redémarrage alors que la commande a annoncé son retrait (échec ouvert, sur un fichier déjà
+    en attente de redémarrage). (2) `helios network load` (`tools/helios/src/main.rs` vers 590)
+    décode toute réponse en JSON : un `409` ou un `400` de l’API s’affiche « unexpected JSON
+    response » et le motif est perdu, dont le refus d’un PSK déjà tenu ajouté par D-91.
+    Classement proposé : `code` (la CLI vérifie aussi le refus à chaud ou passe par le démon ;
+    l’outil affiche le corps d’erreur).
+  clauses:
   - §11.1
   adr: []
   batch: B62
