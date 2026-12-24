@@ -594,12 +594,12 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
     time::advance(Duration::from_secs(3)).await;
     tokio::task::yield_now().await;
     let command = received.try_recv().expect("reload command");
-    let OrchestratorCmd::LoadNetworkConfig(config, epochs_seen) = command else {
+    let OrchestratorCmd::LoadNetworkConfig(config, basis) = command else {
         panic!("expected a network reload");
     };
     assert_eq!(config.peers[0].name, "renamed workstation");
     assert_eq!(
-        epochs_seen,
+        basis.admission_epochs,
         epochs.snapshot(),
         "the reload must carry the epochs of the configuration it read"
     );
@@ -612,6 +612,10 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
             .expose(),
         "psk-test"
     );
+    assert!(
+        basis.supplied_psks.is_empty(),
+        "the file supplies no PSK: the adopted one is not the operator's"
+    );
     *shared.write().await = *config;
     time::advance(Duration::from_secs(4)).await;
     tokio::task::yield_now().await;
@@ -619,6 +623,31 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
         received.try_recv().is_err(),
         "unchanged config must not reload twice"
     );
+
+    // A static PSK written in the file by the operator is told apart from
+    // the adopted ones, and travels with the write count it was read under.
+    epochs.record_psk_write(PEER_KEY);
+    std::fs::write(
+        &path,
+        std::fs::read_to_string(&path)
+            .expect("public config")
+            .replace(
+                &format!("public_key = \"{PEER_KEY}\""),
+                &format!("public_key = \"{PEER_KEY}\"\npreshared_key = \"psk-of-the-operator\""),
+            ),
+    )
+    .expect("edited config");
+    time::advance(Duration::from_secs(3)).await;
+    tokio::task::yield_now().await;
+    let OrchestratorCmd::LoadNetworkConfig(_, basis) = received.try_recv().expect("reload command")
+    else {
+        panic!("expected a network reload");
+    };
+    assert_eq!(
+        basis.supplied_psks,
+        std::collections::HashSet::from([PEER_KEY.to_string()])
+    );
+    assert_eq!(basis.psk_writes.get(PEER_KEY), Some(&1));
 }
 
 /// The poller must **not** write the state itself: it holds neither the
@@ -1354,6 +1383,10 @@ struct RecordingWireguard {
     /// A configuration whose first peer gets the `ml_kem` floor during a
     /// synchronization, as a commit running meanwhile would raise it.
     floor_raised_during_sync: std::sync::OnceLock<Arc<RwLock<NetworkConfig>>>,
+    /// A publication built during a single-peer write, as the file watcher
+    /// could while the backend is awaited.
+    read_during_configure: std::sync::OnceLock<(Arc<RwLock<NetworkConfig>>, AdmissionEpochs)>,
+    published_during_configure: std::sync::Mutex<Option<(NetworkConfig, aether::PublicationBasis)>>,
 }
 
 #[async_trait::async_trait]
@@ -1401,6 +1434,16 @@ impl WireguardBackend for RecordingWireguard {
             configured.push(peer.public_key.clone());
             configured.len()
         };
+        if let Some((network, epochs)) = self.read_during_configure.get() {
+            let running = network.read().await;
+            *self
+                .published_during_configure
+                .lock()
+                .expect("recorded publication") = Some((
+                running.duplicate(),
+                epochs.publication_basis(&running, None),
+            ));
+        }
         if self.refused_configure.load(Ordering::Relaxed) == call {
             return Err(WgError::Unavailable("peer write refused".into()));
         }
@@ -3570,10 +3613,12 @@ async fn publish(
         .iter()
         .map(|peer| peer.public_key.clone())
         .collect();
+    // Read before the call: the publication takes the write lock.
+    let basis = admission_epochs.publication_basis(&*shared_network.read().await, None);
     within(publish_over(
         &helios_wireguard::DryRunBackend::new(),
         &Arc::new(RwLock::new(TunnelState::Down)),
-        (network, admission_epochs.snapshot()),
+        (network, basis),
         shared_network,
         admission_epochs,
         negotiation,
@@ -3595,22 +3640,44 @@ async fn publish(
 async fn publish_over(
     wg: &dyn WireguardBackend,
     state: &Arc<RwLock<TunnelState>>,
-    (network, epochs_seen): (NetworkConfig, std::collections::HashMap<String, u64>),
+    (network, basis): (NetworkConfig, aether::PublicationBasis),
     shared_network: &Arc<RwLock<NetworkConfig>>,
     admission_epochs: &AdmissionEpochs,
     negotiation: Option<&crate::key_negotiation::GatewayHandler>,
 ) -> anyhow::Result<()> {
     let (events, _) = broadcast::channel(8);
+    publish_logged(
+        wg,
+        state,
+        (network, basis),
+        shared_network,
+        admission_epochs,
+        negotiation,
+        &events,
+    )
+    .await
+}
+
+/// [`publish_over`], with the events it emits sent to `events`.
+async fn publish_logged(
+    wg: &dyn WireguardBackend,
+    state: &Arc<RwLock<TunnelState>>,
+    (network, basis): (NetworkConfig, aether::PublicationBasis),
+    shared_network: &Arc<RwLock<NetworkConfig>>,
+    admission_epochs: &AdmissionEpochs,
+    negotiation: Option<&crate::key_negotiation::GatewayHandler>,
+    events: &broadcast::Sender<HeliosEvent>,
+) -> anyhow::Result<()> {
     let (internal_tx, _internal_rx) = mpsc::channel(1);
     let mut policy = shared_network.read().await.firewall_policy();
     let shared_policy = Arc::new(RwLock::new(policy.clone()));
     handle_external_cmd(
-        OrchestratorCmd::LoadNetworkConfig(Box::new(network), epochs_seen),
+        OrchestratorCmd::LoadNetworkConfig(Box::new(network), basis),
         shared_network,
         true,
         wg,
         state,
-        &events,
+        events,
         &DryRunBackend,
         &mut policy,
         &internal_tx,

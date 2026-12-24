@@ -1056,6 +1056,242 @@ fn a_missing_network_file_has_nothing_to_migrate() {
     });
 }
 
+/// A floor raise rewrites one value of the document: a removed peer is not
+/// brought back, another peer's PSK and the gateway identity stay, and a floor
+/// is never lowered.
+#[cfg(unix)]
+#[test]
+fn a_floor_raise_edits_one_value_of_the_file() {
+    use crate::key_negotiation::ProtectionMode;
+    let file = LEGACY_CLASSIC_FILE
+        .replace("\"classic\"", "\"static_psk\"")
+        .replace(
+            "name = \"poste\"",
+            "name = \"poste\"\npreshared_key = \"PSK-NOT-YET-READ\"",
+        );
+    // `poste` has no PQ identity: its floor is not one a negotiation raises.
+    with_network_file("raise", Some(&file), |path| {
+        let raised = NetworkConfig::raise_peer_floor_on_disk("CLE-NEGOCIE", ProtectionMode::MlKem)
+            .expect("raise");
+        assert!(raised);
+        let mut expected: toml::Value = toml::from_str(&file).expect("seed parses");
+        expected["peers"][1]["minimum_key_negotiation_mode"] = "ml_kem".into();
+        let written = std::fs::read_to_string(path).expect("read");
+        assert_eq!(
+            written,
+            toml::to_string_pretty(&expected).expect("serialize")
+        );
+        assert!(written.contains("PSK-NOT-YET-READ"), "{written}");
+
+        assert!(
+            NetworkConfig::raise_peer_floor_on_disk("CLE-NEGOCIE", ProtectionMode::StaticPsk)
+                .expect("no lowering")
+        );
+        for absent in ["CLE-RETIREE", "CLE-POSTE"] {
+            assert!(
+                !NetworkConfig::raise_peer_floor_on_disk(absent, ProtectionMode::MlKem)
+                    .expect("absent"),
+                "{absent}"
+            );
+        }
+        assert_eq!(std::fs::read_to_string(path).expect("read"), written);
+    });
+}
+
+/// The typed validation is not run: a file it already refuses is edited, and
+/// stays refused.
+#[cfg(unix)]
+#[test]
+fn a_floor_raise_edits_a_file_the_typed_load_refuses() {
+    use crate::key_negotiation::ProtectionMode;
+    let file = LEGACY_CLASSIC_FILE
+        .replace("\"classic\"", "\"static_psk\"")
+        .replace(
+            "persistent_keepalive_secs = 25",
+            "persistent_keepalive_secs = 0",
+        );
+    with_network_file("invalid", Some(&file), |_| {
+        NetworkConfig::load().expect_err("a negotiating peer without keep-alives");
+        assert!(
+            NetworkConfig::raise_peer_floor_on_disk("CLE-NEGOCIE", ProtectionMode::MlKem)
+                .expect("raise")
+        );
+        NetworkConfig::load().expect_err("still refused");
+    });
+}
+
+/// The error of an unreadable file must not quote it: it may hold secrets.
+#[cfg(unix)]
+#[test]
+fn a_floor_raise_refuses_an_unreadable_file_without_quoting_it() {
+    use crate::key_negotiation::ProtectionMode;
+    let file = "[[peers]]\npreshared_key = \"PSK-SECRET\" trailing\n";
+    with_network_file("unreadable", Some(file), |path| {
+        let error = NetworkConfig::raise_peer_floor_on_disk("CLE", ProtectionMode::MlKem)
+            .expect_err("unreadable");
+        assert!(!error.to_string().contains("PSK-SECRET"), "{error}");
+        assert_eq!(std::fs::read_to_string(path).expect("read"), file);
+    });
+}
+
+/// Every path that parses `network.toml` reports where it failed, never what
+/// the line holds: the error reaches the journal and the operator's terminal.
+#[test]
+fn a_parse_error_gives_its_position_and_never_quotes_the_file() {
+    use crate::key_negotiation::ProtectionMode;
+    let peer = "[[peers]]\nname = \"a\"\npublic_key = \"CLE\"\n";
+    // The file, the position and key expected, and whether it parses as TOML.
+    let files = [
+        (
+            format!("{peer}preshared_key = \"SECRET-SENTINEL\n"),
+            "line 4",
+            "preshared_key",
+            false,
+        ),
+        (
+            "wg_private_key = SECRET-SENTINEL\n".to_string(),
+            "line 1",
+            "wg_private_key",
+            false,
+        ),
+        (
+            "wg_listen_port = \"SECRET-SENTINEL\"\n".to_string(),
+            "line 1",
+            "wg_listen_port",
+            true,
+        ),
+        (
+            "wg_address = \"100.64.0.1/10\"\nwg_private_key = 8675309\n".to_string(),
+            "line 2",
+            "wg_private_key",
+            true,
+        ),
+        // The address refusals are kept, but not for what is no address.
+        (
+            "wg_address_v6 = \"SECRET-SENTINEL\"\n".to_string(),
+            "line 1",
+            "wg_address_v6",
+            true,
+        ),
+        // A value alone on its line must not pass for a key.
+        (
+            "wg_address = \"100.64.0.1/10\"\nSECRET-SENTINEL=\n".to_string(),
+            "line 2",
+            "TOML parse error",
+            false,
+        ),
+    ];
+    for (file, position, key, is_toml) in files {
+        with_network_file("parse-error", Some(&file), |_| {
+            let mut errors = vec![NetworkConfig::load().expect_err("refused")];
+            if !is_toml {
+                errors.push(
+                    NetworkConfig::migrate_legacy_classic_floor().expect_err("refused at startup"),
+                );
+                errors.push(
+                    NetworkConfig::raise_peer_floor_on_disk("CLE", ProtectionMode::MlKem)
+                        .expect_err("refused at commit"),
+                );
+            }
+            for error in errors {
+                for text in [error.to_string(), format!("{error:?}")] {
+                    assert!(!text.contains("SENTINEL"), "{text}");
+                    assert!(!text.contains("8675309"), "{text}");
+                    assert!(text.contains(position), "{file}: {text}");
+                    assert!(text.contains(key), "{file}: {text}");
+                }
+            }
+        });
+    }
+}
+
+/// What is kept of an error must not carry a secret pasted where it does not
+/// belong, through any of the ways an error is printed.
+#[test]
+fn a_parse_error_never_carries_a_misplaced_secret() {
+    let peer = "[[peers]]\nname = \"a\"\npublic_key = \"CLE\"\naddress = \"100.64.1.2/32\"\n";
+    let files = [
+        format!("{peer}address_v6 = \"admin:SENTINEL\"\n"),
+        "wg_address_v6 = \"aaaa.SENTINEL\"\n".to_string(),
+        // Lines of a multi-line string, not keys of the file.
+        "note = \"\"\"\nsentinel_secret = \\q\n\"\"\"\n".to_string(),
+        "note = '''\nsentinel_secret = \u{1}\n'''\n".to_string(),
+        // Quotes that a count of delimiters takes for a closed string.
+        "note = \"\"\"\n\\\"\"\"\nsentinel_secret = \\q\n\"\"\"\n".to_string(),
+        "# \"\"\"\nnote = \"\"\"\nsentinel_secret = \\q\n\"\"\"\n".to_string(),
+        "x = '\"\"\"'\nnote = \"\"\"\nsentinel_secret = \\q\n\"\"\"\n".to_string(),
+    ];
+    for file in files {
+        with_network_file("misplaced", Some(&file), |_| {
+            let error = NetworkConfig::load().expect_err("refused");
+            let mut texts = vec![error.to_string(), format!("{error:?}")];
+            let mut source = std::error::Error::source(&error);
+            while let Some(cause) = source {
+                texts.push(cause.to_string());
+                source = cause.source();
+            }
+            for text in texts {
+                assert!(!text.to_lowercase().contains("sentinel"), "{file}: {text}");
+                assert!(text.contains("line "), "{file}: {text}");
+            }
+        });
+    }
+}
+
+/// The field names serde knows of `T`, aliases included.
+fn serde_fields<T: for<'de> serde::Deserialize<'de>>() -> &'static [&'static str] {
+    use serde::de::{value::Error, Error as _, Visitor};
+
+    struct Fields<'a>(&'a mut &'static [&'static str]);
+
+    impl<'de> serde::Deserializer<'de> for Fields<'_> {
+        type Error = Error;
+
+        fn deserialize_any<V: Visitor<'de>>(self, _: V) -> std::result::Result<V::Value, Error> {
+            Err(Error::custom("not a structure"))
+        }
+
+        fn deserialize_struct<V: Visitor<'de>>(
+            self,
+            _: &'static str,
+            fields: &'static [&'static str],
+            _: V,
+        ) -> std::result::Result<V::Value, Error> {
+            *self.0 = fields;
+            Err(Error::custom("fields recorded"))
+        }
+
+        serde::forward_to_deserialize_any! {
+            bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+            bytes byte_buf option unit unit_struct newtype_struct seq tuple
+            tuple_struct map enum identifier ignored_any
+        }
+    }
+
+    let mut fields: &'static [&'static str] = &[];
+    assert!(T::deserialize(Fields(&mut fields)).is_err());
+    assert!(!fields.is_empty(), "a structure with fields");
+    fields
+}
+
+/// A parse error only names the keys of this list.
+#[test]
+fn every_configuration_field_is_a_key_an_error_may_name() {
+    for field in [
+        serde_fields::<NetworkConfig>(),
+        serde_fields::<WgPeer>(),
+        serde_fields::<NordvpnMeshnetConfig>(),
+        serde_fields::<crate::policy::LocalService>(),
+    ]
+    .concat()
+    {
+        assert!(
+            crate::error::CONFIGURATION_KEYS.contains(&field),
+            "{field} is missing from CONFIGURATION_KEYS"
+        );
+    }
+}
+
 #[test]
 fn client_dns_refuses_private_and_ipv6_entries() {
     let toml = r#"

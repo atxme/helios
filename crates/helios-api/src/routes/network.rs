@@ -180,6 +180,9 @@ pub async fn network_get(State(s): State<AppState>) -> Json<NetworkConfigView> {
 /// startup only, so it is changed in `network.toml` followed by a restart. A
 /// body whose firewall policy does not compile — an invalid split-tunnel CIDR
 /// or SSH source — is refused with `400 Bad Request`, also before any write.
+/// A body supplying a PSK its peer held before is refused with `409 Conflict`
+/// too: the orchestrator would set it aside. The static PSK last supplied,
+/// repeated under the same identity, is accepted and changes nothing.
 pub async fn network_set(
     State(s): State<AppState>,
     Json(mut new_config): Json<NetworkConfig>,
@@ -191,9 +194,29 @@ pub async fn network_set(
     // the sealed vault and every negotiated PSK — the gateway would stay up,
     // then every handshake would fail with nothing tying the failure to the
     // setting that caused it.
-    let epochs_seen = {
+    let basis = {
         let running = s.network.read().await;
+        // Read before the adoption, which makes the body's PSKs and the
+        // running ones indistinguishable.
+        let basis = s
+            .admission_epochs
+            .publication_basis(&running, Some(&new_config));
         new_config.adopt_runtime_secrets_from(&running);
+        // Under the same read, before anything is written. The orchestrator
+        // checks again, for a write that lands in between.
+        if let Some(peer) = new_config.peers.iter().find(|peer| {
+            basis.supplied_psks.contains(&peer.public_key)
+                && refused_psk(&s.admission_epochs, &running, peer)
+        }) {
+            return Err((
+                StatusCode::CONFLICT,
+                format!(
+                    "PSK of peer {} ({}) refused: the peer held it before and it is not \
+                     the static PSK last supplied for it under this identity; supply a new one",
+                    peer.name, peer.public_key
+                ),
+            ));
+        }
         // Refused before anything is written. The orchestrator would not
         // apply such a change anyway, and persisting it here would answer
         // "ok" for a change that is not in force — or, from a body that
@@ -202,7 +225,7 @@ pub async fn network_set(
         new_config
             .check_hot_reload(&running)
             .map_err(|refusal| (StatusCode::CONFLICT, refusal.to_string()))?;
-        s.admission_epochs.snapshot()
+        basis
     };
     // Same reasoning for an address the ruleset compiler refuses — a
     // split-tunnel CIDR, an SSH source: the orchestrator keeps the running
@@ -214,8 +237,41 @@ pub async fn network_set(
             format!("network configuration refused: {error}"),
         )
     })?;
-    apply_network(&s, new_config, epochs_seen).await?;
+    apply_network(&s, new_config, basis).await?;
     Ok(Json(CmdResponse::ok()))
+}
+
+/// Whether the PSK `peer` supplies was held before and is not merely the
+/// static one repeated under the same admission identity, which asks for no
+/// change.
+fn refused_psk(
+    epochs: &crate::AdmissionEpochs,
+    running: &aether::NetworkConfig,
+    peer: &aether::WgPeer,
+) -> bool {
+    let Some(psk) = &peer.preshared_key else {
+        return false;
+    };
+    let repeated = epochs.is_static_base(&peer.public_key, psk)
+        && running.peers.iter().any(|known| {
+            known.public_key == peer.public_key && peer.same_admission_identity(known)
+        });
+    !repeated && epochs.has_held_psk(&peer.public_key, psk)
+}
+
+/// Writes `updated` to `network.toml`, never below the floors and pins of
+/// `running`.
+fn persist_over(
+    running: &aether::NetworkConfig,
+    updated: &mut aether::NetworkConfig,
+    dry_run: bool,
+) -> aether::Result<()> {
+    updated.adopt_negotiation_trust_from(running);
+    if dry_run {
+        updated.save_for_development()
+    } else {
+        updated.save_redacted()
+    }
 }
 
 /// Persists a mutated configuration then forwards it to the orchestrator.
@@ -233,23 +289,23 @@ pub async fn network_set(
 ///
 /// The orchestrator, meanwhile, receives the complete configuration: it is
 /// the one that brings up the interface and installs the peers.
+///
+/// The floors and pins of the running configuration are adopted again, and
+/// the file written, under one read guard: a commit holds the write guard
+/// while it raises a floor in the file, so neither overwrites the other, and
+/// `updated`, built before that commit, cannot lower the floor on disk (V5
+/// spec §14). The write is synchronous, so no `await` runs under the guard.
 pub(super) async fn apply_network(
     s: &AppState,
-    updated: aether::NetworkConfig,
-    epochs_seen: std::collections::HashMap<String, u64>,
+    mut updated: aether::NetworkConfig,
+    basis: aether::PublicationBasis,
 ) -> Result<(), (StatusCode, String)> {
-    let persisted = if s.dry_run {
-        updated.save_for_development()
-    } else {
-        updated.save_redacted()
-    };
-    persisted.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    // The borrow keeps the guard until the file is written.
+    persist_over(&*s.network.read().await, &mut updated, s.dry_run)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
     s.cmd_tx
-        .send(OrchestratorCmd::LoadNetworkConfig(
-            Box::new(updated),
-            epochs_seen,
-        ))
+        .send(OrchestratorCmd::LoadNetworkConfig(Box::new(updated), basis))
         .await
         .map_err(|_| {
             (

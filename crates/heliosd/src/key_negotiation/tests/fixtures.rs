@@ -571,7 +571,6 @@ pub(super) fn gateway_with(
         gateway_pq_certificate: fixture.gateway_certificate.clone(),
         served_certificate_fingerprint: fixture.gateway_certificate.fingerprint().unwrap(),
         gateway_pq_private_key: Zeroizing::new(fixture.gateway_private_key.clone()),
-        dry_run: true,
         static_psks: RwLock::new(HashMap::from([(
             CLIENT_KEY.into(),
             SecretString::new(previous_psk),

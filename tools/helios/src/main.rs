@@ -574,8 +574,15 @@ async fn cmd_network_load(client: &Client, base: &str, file: &PathBuf) -> Result
 
     // Parsed once to fail here rather than on the gateway: an invalid file
     // must not travel.
-    let config: NetworkConfig =
-        toml::from_str(&raw).with_context(|| format!("invalid TOML in {}", file.display()))?;
+    // Never the `toml` error itself: it quotes the file, which holds secrets.
+    let refused = |e: toml::de::Error| {
+        anyhow::anyhow!(
+            "invalid TOML in {}: {}",
+            file.display(),
+            aether::error::toml_error_without_content(&raw, &e)
+        )
+    };
+    let config: NetworkConfig = toml::from_str(&raw).map_err(refused)?;
 
     // What travels is the operator's document, not a re-serialized
     // `NetworkConfig`. `NetworkConfig` deliberately has no `Serialize`: it
@@ -584,8 +591,7 @@ async fn cmd_network_load(client: &Client, base: &str, file: &PathBuf) -> Result
     // Sending the document keeps this command's behaviour exactly as it was —
     // a legacy file carrying a plaintext identity still reaches
     // `POST /api/network`, which is what installs it.
-    let document: toml::Value =
-        toml::from_str(&raw).with_context(|| format!("invalid TOML in {}", file.display()))?;
+    let document: toml::Value = toml::from_str(&raw).map_err(refused)?;
     let body = serde_json::to_string(&document)?;
     let resp: CmdResp = client
         .post(format!("{base}/api/network"))

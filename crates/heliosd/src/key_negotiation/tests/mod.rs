@@ -163,6 +163,23 @@ impl CommittedGateway {
     }
 }
 
+/// Raises a peer's floor as a commit does, over the orchestrator's running
+/// configuration.
+pub(crate) async fn raise_floor_as_a_commit_does(
+    running: &std::sync::Arc<tokio::sync::RwLock<aether::NetworkConfig>>,
+    public_key: &str,
+    mode: fixtures::ProtectionMode,
+) -> bool {
+    use base64::Engine as _;
+
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = fixtures::pq_fixture();
+    let (mut handler, _plane) =
+        fixtures::gateway_with(&fixture, &previous_psk, fixtures::ProtectionMode::MlKem);
+    handler.network = std::sync::Arc::clone(running);
+    handler.raise_security_floor(public_key, mode).await.is_ok()
+}
+
 /// A gateway whose PSK requests the test receives itself, so it can publish
 /// configurations between the emission of a request and its application.
 pub(crate) struct InterceptedGateway {

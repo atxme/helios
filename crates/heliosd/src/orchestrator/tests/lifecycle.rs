@@ -31,6 +31,7 @@ struct Running {
     state: Arc<RwLock<TunnelState>>,
     network: Arc<RwLock<NetworkConfig>>,
     policy: Arc<RwLock<FirewallPolicy>>,
+    epochs: helios_api::AdmissionEpochs,
 }
 
 impl Running {
@@ -43,6 +44,7 @@ impl Running {
         let (commands, cmd_rx) = mpsc::channel(4);
         let (installs, psk_rx) = mpsc::channel(4);
         let (observations, handshake_rx) = mpsc::channel(4);
+        let epochs = helios_api::AdmissionEpochs::default();
         let task = tokio::spawn(run(
             Arc::clone(&network),
             true,
@@ -51,7 +53,7 @@ impl Running {
             event_tx,
             cmd_rx,
             psk_rx,
-            helios_api::AdmissionEpochs::default(),
+            epochs.clone(),
             handshake_rx,
             Arc::clone(&policy),
             Arc::clone(&peers),
@@ -73,6 +75,7 @@ impl Running {
             state,
             network,
             policy,
+            epochs,
         }
     }
 
@@ -224,6 +227,23 @@ async fn an_api_that_never_binds_does_not_publish_readiness_or_promote_the_tunne
         .contains("API did not reach its ready state"));
     assert!(!path.exists());
     assert_ne!(*running.state.read().await, TunnelState::Up);
+}
+
+/// The static PSKs the gateway starts with are recorded as such: a source
+/// repeating one later asks for no change.
+#[tokio::test(start_paused = true)]
+async fn startup_records_the_static_psks_it_starts_with() {
+    let Some(_) = isolated_ready_path() else {
+        return;
+    };
+    let mut config = network();
+    config.peers[0].preshared_key = Some("psk-at-start".into());
+    let running = Running::start(config, true);
+    running.wait_for_peers(&[PEER_KEY]).await;
+
+    assert!(running
+        .epochs
+        .is_static_base(PEER_KEY, &"psk-at-start".into()));
 }
 
 #[tokio::test(start_paused = true)]
