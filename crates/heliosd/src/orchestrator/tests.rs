@@ -563,7 +563,7 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
     let epochs = AdmissionEpochs::default();
     // A removal published before the file changes: the reload must say so.
     epochs.advance(&[PEER_KEY.to_string()]);
-    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender, config_stamp());
     tokio::task::yield_now().await;
 
     std::fs::write(&path, "invalid = [").expect("invalid config");
@@ -677,6 +677,7 @@ async fn handshake_promotion_goes_through_the_main_loop() {
         helios_api::PeerFreshness::default(),
         event_tx,
         internal_tx,
+        false,
     );
 
     let received = time::timeout(Duration::from_secs(5), internal_rx.recv())
@@ -752,6 +753,7 @@ async fn the_poller_remembers_a_peer_from_one_round_to_the_next() {
         Arc::clone(&verdicts),
         broadcast::channel(16).0,
         internal_tx,
+        false,
     );
 
     let received = time::timeout(Duration::from_secs(60), internal_rx.recv())
@@ -823,6 +825,7 @@ async fn published_after_one_reading(then: impl FnOnce(&OneReadingBackend)) -> (
         Arc::clone(&verdicts),
         broadcast::channel(16).0,
         internal_tx,
+        false,
     );
     // The promotion is sent once the first reading is published.
     time::timeout(Duration::from_secs(5), internal_rx.recv())
@@ -1019,6 +1022,32 @@ async fn a_session_without_psk_is_reported_as_classic() {
         other => panic!("unexpected event: {other:?}"),
     };
     assert!(message.contains("classic"), "message: {message}");
+}
+
+/// With the static-PSK table unread, a peer without a PSK is kept out: the
+/// journal must not call that a classic session (D-107).
+#[tokio::test]
+async fn a_peer_blocked_by_an_unread_table_is_not_reported_as_classic() {
+    let network = Arc::new(RwLock::new(network_without_psk()));
+    let (event_tx, mut events) = broadcast::channel(16);
+    let mut seen = PeerMemory::new(true);
+    let peers = vec![helios_wireguard::PeerStatus {
+        public_key: base64::Engine::decode(&base64::engine::general_purpose::STANDARD, PEER_KEY)
+            .unwrap(),
+        allowed_ips: vec!["100.64.1.2/32".into()],
+        last_handshake: Some(std::time::SystemTime::now()),
+        endpoint: None,
+        rx_bytes: 0,
+        tx_bytes: 0,
+    }];
+
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
+    let message = match events.try_recv() {
+        Ok(HeliosEvent::Log { message, .. }) => message,
+        other => panic!("unexpected event: {other:?}"),
+    };
+    assert!(!message.contains("classic"), "message: {message}");
+    assert!(message.contains("blocked"), "message: {message}");
 }
 
 #[test]
@@ -4070,4 +4099,21 @@ async fn a_readmitted_peer_negotiates_again() {
 
     assert!(within(preparation).await.expect("preparation task"));
     assert!(shared_network.read().await.peers[0].preshared_key.is_some());
+}
+
+/// A change made while the daemon loads the file is older than nothing: the
+/// stamp the watcher starts from is the one taken before the load (D-107).
+#[test]
+fn the_stamp_is_taken_before_the_load() {
+    let directory = tempfile::tempdir().expect("temporary configuration directory");
+    let path = directory.path().join("network.toml");
+    crate::with_network_config_test(&path, || {
+        std::fs::write(&path, "before").expect("network.toml");
+
+        let (stamp, ()) = behind_stamp(|| {
+            std::fs::write(&path, "changed during the load").expect("rewrite");
+        });
+
+        assert_ne!(stamp, config_stamp());
+    });
 }

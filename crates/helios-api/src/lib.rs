@@ -110,6 +110,10 @@ pub struct ConsoleFeeds {
     /// a browser stamping its own first `state_changed` would restart it.
     /// std Mutex: never held across an await, only copied in and out.
     pub tunnel_since: Arc<std::sync::Mutex<Option<(TunnelState, std::time::Instant)>>>,
+    /// Set by the orchestrator when a sealed static-PSK table exists and was
+    /// not read at the start: peers without a PSK are then posed under a key
+    /// nobody holds. Never cleared: a restart is what reads a repaired table.
+    pub static_psk_table_unread: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Admission epoch of each peer key: how many published configurations have

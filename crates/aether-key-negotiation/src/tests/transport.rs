@@ -558,3 +558,60 @@ async fn a_pending_challenge_reports_the_tls_leaf_of_its_own_connection() {
         task.abort();
     }
 }
+
+/// A source holding its share of connections is refused another one, without
+/// costing anything to a neighbour, and gets its place back once one ends.
+#[tokio::test]
+async fn a_source_holding_its_share_of_connections_is_refused_until_one_ends() {
+    let pki = test_pki();
+    let server = server_endpoint(
+        "127.0.0.1:0".parse().unwrap(),
+        &pki.server,
+        std::slice::from_ref(&pki.ca_der),
+    )
+    .unwrap();
+    let server_addr = server.local_addr().unwrap();
+    let handler = Arc::new(Handler::new(&pki));
+    let task = tokio::spawn(crate::server::serve_with_source_limit(
+        server,
+        handler as Arc<dyn NegotiationHandler>,
+        2,
+    ));
+    let client_on = |address: &str| {
+        client_endpoint(address.parse().unwrap(), &pki.client, pki.ca_der.clone()).unwrap()
+    };
+    let client = client_on("127.0.0.1:0");
+    let neighbour = client_on("127.0.0.2:0");
+    let connect = |from: &quinn::Endpoint| {
+        let from = from.clone();
+        async move { request_challenge(&from, server_addr, "localhost", GATEWAY_WG_KEY).await }
+    };
+
+    let first = connect(&client).await.expect("first connection");
+    let second = connect(&client).await.expect("second connection");
+    assert!(
+        connect(&client).await.is_err(),
+        "a third connection held at once exceeds the share"
+    );
+    let elsewhere = connect(&neighbour)
+        .await
+        .expect("another address keeps its own share");
+
+    drop(first);
+    let mut readmitted = false;
+    // The gateway learns of the closure asynchronously. Few enough tries to
+    // stay inside the per-identity budget, which this test must not measure.
+    for _ in 0..3 {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        if connect(&client).await.is_ok() {
+            readmitted = true;
+            break;
+        }
+    }
+    assert!(readmitted, "ending a connection gives its place back");
+
+    drop((second, elsewhere));
+    client.close(0u32.into(), b"test complete");
+    neighbour.close(0u32.into(), b"test complete");
+    task.abort();
+}

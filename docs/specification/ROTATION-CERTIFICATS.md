@@ -3025,6 +3025,12 @@ gagne, aucun reçu de staging valide n'est produit, et si le staging avait été
 persisté elle retire les deux générations. Aucun credential YubiKey ne peut
 lever `revoked` : seule une réadmission explicite crée une nouvelle admission.
 
+Dans la transaction de confiance, Astra n'offre une révocation de portée
+`client` qu'au poste qu'elle nomme ; une révocation de portée `gateway` est
+offerte à tous les postes. Un poste qui reçoit de nouveau une révocation qu'il
+a déjà appliquée, aux octets signés identiques, la vérifie comme la première
+fois et n'en tire aucun effet (§4.2).
+
 ## 11. Ordre des opérations
 
 Ce chapitre est la projection opérationnelle des machines et transports des

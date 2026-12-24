@@ -255,6 +255,19 @@ if [ ! -f "$CONF" ]; then
     echo "$CONF introuvable : la gateway n'est pas installée." >&2
     exit 1
 fi
+umask 077
+# Every writer of network.toml holds this lock from its read to its rename
+# (aether/src/file_lock.rs): flock(2), exclusive, on the sibling file, waited
+# for two seconds at most. It is released when the script exits.
+LOCK="$CONF.lock"
+command -v flock >/dev/null 2>&1 ||
+    { echo "flock(1) is required to edit $CONF" >&2; exit 1; }
+[ ! -L "$LOCK" ] || { echo "lock file is a symbolic link: $LOCK" >&2; exit 1; }
+exec 9>>"$LOCK"
+flock -x -w 2 9 || {
+    echo "$LOCK is still locked by another writer after 2 s; nothing written" >&2
+    exit 1
+}
 cp -a "$CONF" "$CONF.bak"
 TMP="${CONF}.key-negotiation.tmp"
 awk -v port="$PORT" '

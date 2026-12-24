@@ -99,7 +99,7 @@ Bilan : 49 complètes, 2 divergences, déjà tranchées.
 | VIE-09 | divergence | ORI-001, ORI-002, ORI-023 à ORI-026, PSK-050 | **tranché le 24 décembre 2026 : ADR-001 §3 bis amendé**. Une connexion demandée qui échoue, ou un plantage d'Orion, rétablit l'accès ; un tunnel établi puis perdu garde sa protection. V5 §11.4 et §17.1 et le catalogue sont à corriger ; ECA-37, ECA-43 |
 | OBS-01 | complète | NEG-006, NEG-013, NEG-025, OPS-001, NEG-051 | le temps de réponse n'est pas promis constant (V5 §17.3, SEC-RIS-11) |
 | OBS-02 | complète | PSK-020, PSK-049, PSK-063 | — |
-| OBS-03 | complète | NEG-014, NEG-015, NEG-016, NEG-030, NEG-031 | — |
+| OBS-03 | complète | NEG-014, NEG-015, NEG-016, NEG-030, NEG-031, NEG-052 | — |
 | OBS-04 | complète | NEG-012, NEG-020, API-011 | — |
 | OBS-05 | complète | FW-014, FW-027, NEG-018, SEC-001, SEC-004, SEC-009 | dépend de SYRS-ENV-03 et SYRS-ENV-06 |
 
@@ -182,7 +182,7 @@ l'exploitation :
 
 | Campagne | Sujet | Dossier |
 | --- | --- | --- |
-| HC-07 | huit connexions par minute et par adresse : des postes légitimes derrière un même NAT peuvent se gêner | limite connue, PERF §3 |
+| HC-07 | 32 connexions par minute et par adresse : des postes légitimes derrière un même NAT peuvent se gêner | limite connue, PERF §3 |
 | HC-09 | un seul programme pilote l'interface WireGuard | SRS-TUN-008, SYRS-ENV-15 |
 | HC-10 | l'état du générateur n'est pas dupliqué par un clone ou un instantané | SYRS-ENV-05 |
 
@@ -216,7 +216,7 @@ branche de la campagne à `15637539`.
 | --- | --- | --- | --- |
 | D-65 | ECA-04 | certificat PQ de plus de 825 jours | décidé par le responsable (DEC-23), correction à faire |
 | D-66 | ECA-27 | certificat de gateway auto-signé | décidé et corrigé, voir ci-dessous |
-| D-70 | ECA-28 | cadence des négociations d'Orion | attend le responsable |
+| D-70 | ECA-28 | cadence des négociations d'Orion | décidé et corrigé, voir ci-dessous |
 | D-71 | ECA-34 | magasin d'identité sous Windows | preuve disponible, voir ci-dessous |
 | D-78 | ECA-26 | épingles modifiées sans révocation | décidé et corrigé, voir ci-dessous |
 | D-81 | ECA-24 | poste retiré puis réadmis | décidé et corrigé, voir ci-dessous |
@@ -254,10 +254,15 @@ branche de la campagne à `15637539`.
      les siennes et le reste de la publication est appliqué.
    - D-81 : une modification par l'API est refusée si la configuration courante ou le
      fichier a changé depuis sa construction ; un retrait n'est jamais refusé pour cela.
+8. **D-70 est tranché** le 24 décembre 2026, par le texte : V5 §13 étape 7 ne promet plus
+   de nombre de négociations par minute. Le même jour, la limite par adresse passe de 8 à
+   32 par minute (V5 §4.5) : l'hypothèse HC-07 et toute borne tirée de l'ancienne valeur
+   sont à reprendre. La limite par identité reste à 8. S'y ajoute une borne nouvelle, 32
+   négociations simultanées par adresse (SRS-NEG-052), à reporter dans OBS-03.
 
 **Corrections.** La campagne corrige elle-même ses écarts, depuis `main` (DEC-22). Tant
 qu'elle est en cours, personne d'autre ne corrige un écart de ce tableau sans se
-coordonner avec elle. D-66, D-78 et D-81 ont été confiés à part par le responsable.
+coordonner avec elle. D-66, D-70, D-78 et D-81 ont été confiés à part par le responsable.
 
 ## 9. Accueillir les résultats
 

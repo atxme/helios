@@ -10,6 +10,23 @@ use super::*;
 /// the cost between two admissions is one `stat` every two seconds.
 const NETWORK_CONFIG_POLL_INTERVAL: Duration = Duration::from_secs(2);
 
+/// What the watcher compares to notice a rewrite without reading the file:
+/// its modification time and its size.
+pub(crate) type ConfigStamp = Option<(std::time::SystemTime, u64)>;
+
+/// The stamp of `network.toml` as it stands.
+pub(crate) fn config_stamp() -> ConfigStamp {
+    let metadata = std::fs::metadata(NetworkConfig::path()).ok()?;
+    Some((metadata.modified().ok()?, metadata.len()))
+}
+
+/// Runs `load` behind the stamp of the file it reads: a change made while it
+/// loads leaves the stamp behind, and the watcher reads the file again.
+pub(crate) fn behind_stamp<T>(load: impl FnOnce() -> T) -> (ConfigStamp, T) {
+    let stamp = config_stamp();
+    (stamp, load())
+}
+
 /// Applies `network.toml` to the running gateway when it changes on disk.
 ///
 /// # Why watch a file rather than take an order
@@ -41,17 +58,16 @@ const NETWORK_CONFIG_POLL_INTERVAL: Duration = Duration::from_secs(2);
 /// configuration by [`NetworkConfig::adopt_runtime_secrets_from`]. Skipping
 /// that step would erase the sealed private key and every negotiated PSK on
 /// the first admission — the exact accident this reload exists to avoid.
+///
+/// `loaded` is the stamp taken **before** the daemon loaded the file: a change
+/// made while the start was under way, a removal above all, is read at the
+/// first look (D-107).
 pub(super) fn spawn_network_config_watcher(
     shared_network: Arc<RwLock<NetworkConfig>>,
     admission_epochs: helios_api::AdmissionEpochs,
     cmd_tx: mpsc::Sender<OrchestratorCmd>,
+    loaded: ConfigStamp,
 ) {
-    /// Timestamp and size: enough to notice a rewrite without reading it.
-    fn stamp(path: &std::path::Path) -> Option<(std::time::SystemTime, u64)> {
-        let metadata = std::fs::metadata(path).ok()?;
-        Some((metadata.modified().ok()?, metadata.len()))
-    }
-
     /// Removes the keys a file may still carry, and tells whether it did.
     fn without_secrets(config: NetworkConfig) -> (NetworkConfig, bool) {
         let held = !config.wg_private_key.is_empty()
@@ -60,8 +76,7 @@ pub(super) fn spawn_network_config_watcher(
     }
 
     tokio::spawn(async move {
-        let path = NetworkConfig::path();
-        let mut seen = stamp(&path);
+        let mut seen = loaded;
         let mut ticker = time::interval(NETWORK_CONFIG_POLL_INTERVAL);
         // The last publication sent, as read from the file, secrets removed,
         // until it is seen applied; and whether the file held any. Without
@@ -91,7 +106,7 @@ pub(super) fn spawn_network_config_watcher(
                     }
                 }
             }
-            let current = stamp(&path);
+            let current = config_stamp();
             if current == seen {
                 continue;
             }
@@ -120,7 +135,7 @@ pub(super) fn spawn_network_config_watcher(
             };
             waited = false;
             // Again under the lock: the file may have been replaced since.
-            seen = stamp(&path);
+            seen = config_stamp();
 
             // `save()` writes to a temporary file then renames: a partial
             // file is never observed. A parse error therefore reports a
@@ -138,6 +153,22 @@ pub(super) fn spawn_network_config_watcher(
             let basis = {
                 let running = shared_network.read().await;
                 merged.adopt_runtime_secrets_from(&running);
+                // The identity in use comes from the sealed vault, or from the
+                // file as the start read it. A different key found in the file
+                // now would be announced, and would purge the static-PSK
+                // table, as an identity nothing runs under.
+                if !running.wg_private_key.is_empty() {
+                    if merged.wg_private_key != running.wg_private_key {
+                        warn!(
+                            "network.toml holds a wg_private_key that differs from the \
+                             identity in use; it is not applied while heliosd runs. At the \
+                             next start a sealed identity takes precedence; without one, \
+                             the file's key is used, and a static PSK table sealed under \
+                             the identity in use will not open"
+                        );
+                    }
+                    merged.wg_private_key = running.wg_private_key.duplicate();
+                }
                 // The API also rewrites the file: without this comparison,
                 // every mutation through the API would be applied twice —
                 // once by the route, once by this watcher.

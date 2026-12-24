@@ -155,7 +155,7 @@ sources abrégées sont : `V5` = [négociation v5](../specification/NEGOCIATION-
 | SRS-NEG-012 | **Taille d'un message.** Un message de négociation plus long que PAR-18 doit être refusé. | Le refus a lieu sur la longueur annoncée, avant lecture du contenu. | V5 §5.1 | T |
 | SRS-NEG-013 | **Erreurs publiques.** Une erreur renvoyée sur le port public ne doit révéler que l'un des trois codes `protocol`, `rejected`, `internal`. | Aucune trame d'erreur ne contient de texte, de nom ou de motif. | V5 §5.3 | T |
 | SRS-NEG-014 | **Adresse source validée.** L'adresse source d'une connexion doit être validée avant toute allocation d'état ou calcul cryptographique pour elle. | Une source falsifiée ne reçoit qu'un paquet Retry de QUIC. | V5 §4.5 | I C |
-| SRS-NEG-015 | **Quota par source.** La gateway doit limiter les handshakes d'une même source à PAR-15. | Le neuvième en 60 s est refusé ; une autre source n'est pas touchée ; un préfixe IPv6 `/64` compte pour une source. | V5 §4.5 | T |
+| SRS-NEG-015 | **Quota par source.** La gateway doit limiter les handshakes d'une même source à PAR-15. | Le trente-troisième en 60 s est refusé ; une autre source n'est pas touchée ; un préfixe IPv6 `/64` compte pour une source. | V5 §4.5 | T |
 | SRS-NEG-016 | **Durée d'une connexion.** Une connexion de négociation doit prendre fin au plus tard PAR-13 après son ouverture. | Un échange de trames continu ne repousse pas cette échéance. | V5 §4.5 | T |
 | SRS-NEG-017 | **Panne d'aléa.** Un échec du générateur aléatoire doit faire échouer l'opération. | Aucun octet n'est rendu à l'appelant. | V5 §4.3 | T |
 | SRS-NEG-018 | **Contrôles FIPS 203.** Une clé ou un chiffré ML-KEM qui échoue aux contrôles d'entrée de FIPS 203 doit être refusé. | Vrai de la clé reçue par la gateway et du chiffré reçu par Orion. | V5 §9.2 | T |
@@ -192,6 +192,7 @@ sources abrégées sont : `V5` = [négociation v5](../specification/NEGOCIATION-
 | SRS-NEG-049 | **Clés volées plus tard.** La divulgation ultérieure des clés de longue durée ne doit révéler aucun PSK `ml_kem` déjà détruit. | Clés visées : TLS, ML-DSA-87 et WireGuard des deux extrémités. Le raisonnement cite SYRS-ENV-03 et SYRS-ENV-04. | V5 §2.1, §17.1 | A |
 | SRS-NEG-050 | **Forme du PSK statique.** La gateway doit refuser au chargement un PSK statique qui ne fait pas exactement 32 octets. | La configuration entière est refusée, au démarrage comme au rechargement ; l'erreur ne cite pas la valeur. | V5 §9.1 | T |
 | SRS-NEG-051 | **Fermeture après refus.** La gateway doit fermer la connexion après chaque réponse `rejected`. | Un nouvel essai demande une nouvelle connexion, donc un nouveau décompte des quotas. | V5 §5.3 | T |
+| SRS-NEG-052 | **Places par source.** La gateway ne doit pas servir plus de PAR-57 connexions de négociation à la fois pour une même source. | Une source qui tient PAR-57 connexions est refusée ; une autre source est admise ; la fin d'une connexion rend une place ; un préfixe IPv6 `/64` compte pour une source. | V5 §4.5 | T |
 
 ### 4.5 PSK — Cycle de vie du slot PSK
 
@@ -536,7 +537,7 @@ nomme la constante qui fait foi.
 | PAR-12 | seuil de renouvellement du PSK | 80 % | `PSK_RENEWAL_THRESHOLD_PERCENT` |
 | PAR-13 | durée absolue d'une connexion | 90 s | `MAX_CONNECTION_LIFETIME` |
 | PAR-14 | négociations simultanées | 128 | `MAX_ACTIVE_NEGOTIATIONS` |
-| PAR-15 | handshakes par IPv4 ou préfixe IPv6 `/64` | 8 par 60 s | `MAX_HANDSHAKES_PER_SOURCE` |
+| PAR-15 | handshakes par IPv4 ou préfixe IPv6 `/64` | 32 par 60 s | `MAX_HANDSHAKES_PER_SOURCE` |
 | PAR-16 | négociations par identité | 8 par 60 s | `MAX_NEGOTIATIONS_PER_IDENTITY` |
 | PAR-17 | écart d'horloge toléré | 30 s | `MAX_REQUEST_CLOCK_SKEW_SECS` |
 | PAR-18 | taille d'un message de négociation | 64 Kio | `MAX_KEY_NEGOTIATION_MESSAGE_BYTES` |
@@ -578,6 +579,7 @@ nomme la constante qui fait foi.
 | PAR-54 | durée par défaut d'une fenêtre de mise à jour TPM | 30 min | `update_window_seconds` |
 | PAR-55 | âge au-delà duquel un PSK `ml_kem` ne sert plus, quoi qu'il arrive | 25 h | aucune : plafond d'exigence |
 | PAR-56 | volume au-delà duquel un PSK `ml_kem` ne sert plus, quoi qu'il arrive | 120 Gio | aucune : plafond d'exigence |
+| PAR-57 | négociations simultanées par IPv4 ou préfixe IPv6 `/64` | 32 | `MAX_ACTIVE_NEGOTIATIONS_PER_SOURCE` |
 
 ## 6. Glossaire
 

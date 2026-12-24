@@ -780,9 +780,10 @@ casserait `aether::sig` et donc toute la chaîne de livraison.
 | validité d'un `server_challenge` | 45 s depuis l'acceptation du flux |
 | challenges vivants par connexion | 1 |
 | demandes de challenge par connexion | 1 |
-| handshakes par adresse | 8 par fenêtre de 60 secondes, par IPv4 ou préfixe IPv6 `/64` |
+| handshakes par adresse | 32 par fenêtre de 60 secondes, par IPv4 ou préfixe IPv6 `/64` |
 | négociations par identité admise | 8 par fenêtre de 60 secondes |
 | **négociations** simultanées | 128 |
+| négociations simultanées par adresse | 32, par IPv4 ou préfixe IPv6 `/64` |
 | identifiants anti-rejeu conservés | 4096, défense en profondeur seulement |
 | délai d'ouverture QUIC | 10 secondes |
 | délai de réponse au `challenge_request` | 5 secondes |
@@ -803,6 +804,20 @@ casserait `aether::sig` et donc toute la chaîne de livraison.
 | période d'observation du plan de données | 10 secondes |
 | âge de handshake déclenchant la renégociation Orion | 150 secondes |
 | âge de handshake déclenchant la récupération gateway | 300 secondes |
+
+La limite par adresse est plus large que la limite par identité, car les postes
+d'un même site partagent souvent une adresse. À 32, dix postes qui reviennent
+ensemble après une coupure ont chacun leurs trois essais. Elle valait 8 avant le
+24 décembre 2026. La valeur 32 reste à confirmer par un essai de charge.
+
+Cette limite ne dit pas combien de connexions une adresse garde ouvertes. Une
+connexion peut durer 90 secondes, plus que la fenêtre de 60 : une seule adresse
+pourrait en accumuler jusqu'à 96. Une seconde limite borne donc les connexions
+**tenues en même temps** par une adresse à 32, soit un quart des 128 places. La
+place est rendue dès que la connexion se termine, quelle qu'en soit la cause. Il
+faut au moins quatre adresses pour occuper toutes les places ; un attaquant qui en
+détient davantage peut toujours saturer le port. Les tunnels déjà montés n'en
+dépendent pas, jusqu'à leur renouvellement.
 
 Les deux derniers seuils sont les seuls signaux de vivacité du protocole, et ils
 se lisent tous deux sur le plan de données. Ils encadrent les 180 secondes au
@@ -1756,7 +1771,26 @@ Les priorités sont normatives :
    ne sait pas quels pairs doivent un PSK : tout pair sans PSK en mémoire est
    posé sous une clé aléatoire que personne ne détient, jamais sous la clé
    nulle. Il reste injoignable jusqu'à la pose d'un PSK (négocié ou fourni) ou
-   jusqu'au redémarrage sur une table lisible.
+   jusqu'au redémarrage sur une table lisible. `GET /api/status` porte alors
+   `static_psk_table_unread` et, par pair, `psk_blocked`, sans clé, chemin ni
+   texte d'erreur ; les deux champs sont absents sinon. La console et
+   `helios` montrent ces pairs comme bloqués, non comme sans PSK.
+   L'adoption au démarrage relit `network.toml` sous le verrou de la table,
+   sans prendre celui du fichier : elle n'inscrit un PSK que pour un pair que
+   le fichier déclare encore sous la même identité d'admission et avec la même
+   valeur, et ne retire du fichier que les valeurs que la table tient. Le
+   veilleur part de l'état du fichier relevé avant son chargement initial : un
+   changement fait pendant le démarrage, un retrait en premier lieu, est
+   appliqué. Une relecture ne remplace jamais l'identité de gateway en mémoire
+   par un `wg_private_key` différent trouvé dans le fichier : un tel changement
+   ne prend effet qu'au redémarrage, où une identité scellée l'emporte. Le
+   démon en avertit l'opérateur à chaque relecture qui le trouve. Sans identité
+   scellée, la clé du fichier est prise au redémarrage, et une table des PSK
+   statiques scellée sous l'identité précédente ne s'ouvre pas.
+   Avec une identité en clair dans `network.toml`, `peer remove` cherche la
+   table sous son verrou, et purge donc aussi celle qu'un démarrage est en
+   train de créer ; avec une identité scellée, la commande ne purge rien et
+   seule la purge du démon, à l'application du retrait, agit.
    L'API ne retire jamais de `network.toml` un `preshared_key` que le fichier
    porte pour un pair gardé sous la même identité d'admission : il peut n'être
    attesté nulle part ailleurs. Seule l'adoption au démarrage le retire, après
@@ -1850,6 +1884,12 @@ Les priorités sont normatives :
    pour ce qui change entre cette réponse et l'application. Un PSK fourni pour
    un pair retiré depuis la lecture est écarté lui aussi, avec un
    avertissement.
+   Quand une requête d'API fournit un PSK pour un pair, la valeur différente
+   que `network.toml` porte pour lui est notée comme déjà tenue, avant
+   l'écriture : écrite à la main et jamais appliquée, elle ne remplace donc pas
+   le PSK fourni à la relecture suivante. Elle reste dans le fichier. La marque
+   étant posée avant l'écriture, si celle-ci échoue ou si le PSK fourni est
+   écarté, la valeur du fichier reste refusée en 409 jusqu'au redémarrage.
    Pour cela la gateway garde en mémoire des empreintes SHA-256, jamais
    journalisées ni persistées, conservées au retrait du pair : sans limite pour
    le premier PSK remplacé depuis le démarrage et pour ceux qu'une publication
@@ -2036,8 +2076,9 @@ Limites connues :
 - le corps de `POST /api/network` est la déclaration de l'exploitant : un
   fichier préparé avant un retrait déclare encore le pair, et le réadmet ;
 - un nom d'interface montante modifié à la main et non encore relu est écrasé ;
-- une édition à la main ou un script (dont `scripts/network-bootstrap.sh` et
-  `scripts/key-negotiation-setup.sh`) ne prend pas le verrou.
+- `scripts/network-bootstrap.sh` et `scripts/key-negotiation-setup.sh` prennent
+  ce verrou par `flock(1)`, avec la même attente, et n'écrivent rien à
+  l'échéance ; une édition à la main ou un autre script ne le prend pas.
 
 La persistance du plancher précède la signature, et c'est délibéré. Un plancher
 qui monte alors que le client ne verra jamais le commit reste **exact** : le
@@ -2813,13 +2854,14 @@ façon pas être signée avant.
 La gateway applique les limites dans cet ordre :
 
 1. Retry QUIC pour valider l'adresse source ;
-2. limite de 8 handshakes par IPv4 ou préfixe IPv6 `/64` et par minute ;
-3. limite globale de 128 négociations simultanées ;
-4. TLS 1.3 mutuel sans reprise ni 0-RTT, ALPN dédié ;
-5. résolution de l'empreinte TLS vers son unique pair admis, puis limite par
+2. limite de 32 handshakes par IPv4 ou préfixe IPv6 `/64` et par minute ;
+3. limite de 32 négociations simultanées par IPv4 ou préfixe IPv6 `/64` ;
+4. limite globale de 128 négociations simultanées ;
+5. TLS 1.3 mutuel sans reprise ni 0-RTT, ALPN dédié ;
+6. résolution de l'empreinte TLS vers son unique pair admis, puis limite par
    identité ;
-6. un seul flux bidirectionnel, aucun flux unidirectionnel, fenêtres bornées ;
-7. durée absolue de 90 secondes.
+7. un seul flux bidirectionnel, aucun flux unidirectionnel, fenêtres bornées ;
+8. durée absolue de 90 secondes.
 
 Une adresse source falsifiée n'atteint donc jamais TLS.
 
@@ -2950,9 +2992,13 @@ encore été acceptée par le processus — au premier essai, et après tout
 redémarrage qui efface cette mémoire —, il vise d'abord la paire suivante, puis
 l'autre sur `rejected`. Cet ordre d'essai n'élargit aucune confiance : chaque
 cible reste vérifiée contre la feuille TLS de la connexion, la paire autorisée
-et l'ancre en vigueur. Au pire, il coûte une requête refusée de plus, soit six
-négociations au plus par fenêtre de 60 secondes, sous la limite de huit du
-[§4.5](#45-délais-et-limites). Il exige ensuite `confirmation_timeout_secs` dans
+et l'ancre en vigueur. Au pire, il coûte une requête refusée de plus par essai.
+Une séquence compte trois essais au plus, séparés de 11 secondes, donc six requêtes
+au plus. Ce n'est pas un débit : les connexions perdantes de la course entre
+adresses comptent aussi dans les quotas, et une nouvelle séquence peut commencer
+dans la même minute. Orion ne promet donc aucun nombre de négociations par minute ;
+la gateway seule le limite ([§4.5](#45-délais-et-limites)). Un poste qui dépasse un
+quota est refusé, et peut réessayer à la fenêtre suivante. Orion exige ensuite `confirmation_timeout_secs` dans
 `[1, 45]` et `psk_lifetime_secs = 86400` en `ml_kem` ou `0` en `static_psk` ;
 une valeur hors borne est refusée, jamais corrigée.
 
@@ -3327,7 +3373,7 @@ Trois règles complètent le tableau :
 | **immobilisation par délai signé** | **`confirmation_timeout_secs` strictement refusé hors borne** |
 | source UDP falsifiée | Retry QUIC avant TLS |
 | abus CPU par source réelle | limites par IPv4/préfixe IPv6, identité et plafond global |
-| rétention des permis QUIC | une phase par connexion et échéance absolue non renouvelable |
+| rétention des permis QUIC | une phase par connexion, échéance absolue non renouvelable et 32 places au plus par adresse |
 | concurrence par pair | génération et sérialiseur commun à toutes les mutations |
 | PSK annoncé avant pose | installation gateway avant réponse |
 | confirmation sans clé WireGuard | progression du handshake vérifiée sur le backend gateway |
@@ -3519,6 +3565,8 @@ déclarer la v5 implémentée.
 - rétention des permis : 128 connexions lentes sont toutes libérées à leur
   échéance absolue ; un flux de paquets ne la repousse pas ; 0-RTT et reprise
   TLS sont refusés ;
+- places par adresse : une adresse qui tient sa part est refusée, une autre ne
+  l'est pas, et la fin d'une connexion rend sa place ;
 - limite réseau : plusieurs adresses d'un même préfixe IPv6 `/64` partagent le
   même budget ; après mTLS, plusieurs adresses d'un même pair partagent aussi
   son budget ;

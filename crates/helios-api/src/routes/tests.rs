@@ -999,6 +999,50 @@ async fn a_revocation_is_applied_past_a_kept_file_lock() {
     assert!(published.peers.is_empty());
 }
 
+/// An unread static-PSK table is told apart from a gateway whose peers have no
+/// PSK (D-107): the fields appear, and name the peers it keeps out.
+#[tokio::test]
+async fn status_publishes_an_unread_static_psk_table_and_the_peers_it_blocks() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    app.feeds
+        .static_psk_table_unread
+        .store(true, std::sync::atomic::Ordering::Release);
+    {
+        let mut network = app.network.write().await;
+        let mut keyed = network.peers[0].duplicate();
+        keyed.name = "keyed".into();
+        keyed.public_key = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into();
+        keyed.address = "100.64.1.3/32".into();
+        keyed.preshared_key = Some("Hx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8=".into());
+        network.peers[0].preshared_key = None;
+        network.peers.push(keyed);
+    }
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    assert_eq!(response["static_psk_table_unread"], true, "{response}");
+    assert_eq!(response["peers"][0]["psk_blocked"], true, "{response}");
+    assert_eq!(response["peers"][1]["psk_blocked"], false, "{response}");
+    assert!(!response.to_string().contains("Hx8fHx8f"), "{response}");
+}
+
+/// A healthy gateway answers as before: neither field is served.
+#[tokio::test]
+async fn status_serves_no_static_psk_field_when_the_table_was_read() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    assert!(
+        response.get("static_psk_table_unread").is_none(),
+        "{response}"
+    );
+    assert!(
+        response["peers"][0].get("psk_blocked").is_none(),
+        "{response}"
+    );
+}
+
 const OTHER_KEY: &str = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=";
 
 /// Takes the lock of `network.toml`, as another process does.

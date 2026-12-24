@@ -29,7 +29,6 @@ seul logiciel n'apparaissent que là-bas.
 | ECA-09 | ADR-008 §3 | la clé d'émission d'Astra est scellée | il l'écrit en clair dans un fichier privé | corriger le code |
 | ECA-16 | V5 §4.3 | réamorçage avant chaque clé privée | il ajoute une entrée, sans forcer le réamorçage | corriger le texte, avec sa justification |
 | ECA-17 | V5 §4.3 | les clés TLS viennent du générateur d'AWS-LC | celles du port public viennent de `ring` | corriger le code, ou restreindre le texte |
-| ECA-28 | V5 §13 | six négociations au plus par minute | il peut en faire plus | corriger le code |
 | ECA-32 | V5 §12.4 | rien sur un recul d'horloge suivi d'un saut avant | le tunnel peut tomber jusqu'au handshake suivant | écrire la limite, comme la campagne le propose |
 | ECA-35 | ROTATION §10.1, champ `effective_at` | la fonction existe | seul Orion sait la retenir, pour une gateway | retirer la fonction du texte tant qu'elle n'est pas réalisée |
 | ECA-38 | ROTATION §4.2 | répéter la même décision est sans effet | il refuse la répétition | écrire l'exception |
@@ -50,3 +49,4 @@ effet sur le logiciel, restent dans [REPRISE §4](REPRISE.md#4-contradictions-en
 | ECA-24 | V5 §11.2 : une modification par l'API est refusée si la configuration a changé ; un retrait ne l'est jamais | 24 décembre 2026 |
 | ECA-26 | V5 §11.1 : des épingles que la fiche du registre contredit sont refusées | 24 décembre 2026 |
 | ECA-27 | V5 §3.4, ROTATION §0.2 et §13.2 : aucune tolérance d'un certificat auto-signé dès que le profil a une ancre `CA-PQ` | 24 décembre 2026 |
+| ECA-28 | V5 §4.5 et §13 : aucun nombre de négociations par minute promis par Orion ; 32 handshakes par minute et 32 négociations simultanées par adresse sur la gateway | 24 décembre 2026 |

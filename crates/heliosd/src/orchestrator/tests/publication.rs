@@ -647,7 +647,7 @@ async fn a_return_to_the_running_configuration_overtakes_a_queued_publication() 
     let epochs = AdmissionEpochs::default();
     let wireguard = brought_up(&shared).await;
     let (sender, mut received) = mpsc::channel(4);
-    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender, config_stamp());
     tokio::task::yield_now().await;
 
     b.save_redacted().expect("B on disk");
@@ -722,7 +722,7 @@ async fn the_watcher_waits_once_for_the_writer_that_holds_the_file() {
     running.save_redacted().expect("network.toml");
     let shared = Arc::new(RwLock::new(running.duplicate()));
     let (sender, mut received) = mpsc::channel(4);
-    spawn_network_config_watcher(shared, AdmissionEpochs::default(), sender);
+    spawn_network_config_watcher(shared, AdmissionEpochs::default(), sender, config_stamp());
     tokio::task::yield_now().await;
 
     let mut two = running.duplicate();
@@ -790,7 +790,7 @@ async fn a_floor_raise_during_a_removal(watcher_reads_first: bool, test: &str) {
     let epochs = AdmissionEpochs::default();
     let wireguard = brought_up(&shared).await;
     let (sender, mut received) = mpsc::channel(4);
-    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender, config_stamp());
     tokio::task::yield_now().await;
 
     // The API writes the file, then hands the publication over.
@@ -1464,6 +1464,7 @@ async fn a_floor_raise_editing_the_file_does_not_repose_the_static_psk() {
         Arc::clone(&served.shared),
         served.gateway.epochs().clone(),
         sender,
+        config_stamp(),
     );
     tokio::task::yield_now().await;
 
@@ -1831,7 +1832,7 @@ async fn a_malformed_peer_key_on_disk_is_never_published() {
     let shared = Arc::new(RwLock::new(running));
     let epochs = AdmissionEpochs::default();
     let (sender, mut received) = mpsc::channel(4);
-    spawn_network_config_watcher(Arc::clone(&shared), epochs, sender);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs, sender, config_stamp());
     tokio::task::yield_now().await;
 
     let edited = std::fs::read_to_string(&path)
@@ -1843,4 +1844,282 @@ async fn a_malformed_peer_key_on_disk_is_never_published() {
 
     assert!(received.try_recv().is_err(), "the file must be refused");
     assert_eq!(shared.read().await.peers[0].public_key, PEER_KEY);
+}
+
+/// The daemon loads `network.toml` long before the watcher starts: a change made
+/// in between is read, not taken for what was loaded (D-107).
+#[tokio::test(start_paused = true)]
+async fn a_change_made_between_the_load_and_the_watcher_is_applied() {
+    const CHILD: &str = "HELIOS_TEST_CHANGE_DURING_START_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::a_change_made_between_the_load_and_the_watcher_is_applied",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .output()
+            .expect("isolated watcher test starts");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("running 1 test"),
+            "isolated watcher test failed:\n{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    configured_network().save_redacted().expect("network.toml");
+    let loaded = config_stamp();
+    let shared = Arc::new(RwLock::new(configured_network()));
+    // `peer remove`, while the start is still under way.
+    let mut removed = configured_network();
+    removed.peers.clear();
+    removed.save_redacted().expect("revocation");
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(
+        Arc::clone(&shared),
+        AdmissionEpochs::default(),
+        sender,
+        loaded,
+    );
+    for _ in 0..3 {
+        time::advance(Duration::from_secs(3)).await;
+        tokio::task::yield_now().await;
+    }
+
+    match received.try_recv() {
+        Ok(OrchestratorCmd::LoadNetworkConfig(config, _)) => {
+            assert!(config.peers.is_empty(), "the removal is what is applied");
+        }
+        _ => panic!("the removal was never read"),
+    }
+}
+
+/// The order in which the watcher and the API's publication arrive does not
+/// matter once the file's value is held: the PSK the API supplied runs (D-107).
+#[tokio::test]
+async fn a_held_file_psk_never_replaces_the_one_the_api_supplied() {
+    for file_first in [false, true] {
+        let shared = Arc::new(RwLock::new(configured_network()));
+        let epochs = AdmissionEpochs::default();
+        let wireguard = brought_up(&shared).await;
+        let api = built_from_source(&shared, &epochs, |peer| {
+            peer.preshared_key = Some("psk-from-the-api".into());
+        })
+        .await;
+        epochs.record_replaced_psk(PEER_KEY, &"psk-by-hand".into(), true);
+        let file = || {
+            built_from_source(&shared, &epochs, |peer| {
+                peer.preshared_key = Some("psk-by-hand".into());
+            })
+        };
+
+        if file_first {
+            apply(&wireguard, file().await, &shared, &epochs, None).await;
+            apply(&wireguard, api, &shared, &epochs, None).await;
+        } else {
+            apply(&wireguard, api, &shared, &epochs, None).await;
+            apply(&wireguard, file().await, &shared, &epochs, None).await;
+        }
+
+        assert_eq!(
+            running_psk(&shared).await.as_deref(),
+            Some("psk-from-the-api"),
+            "file first: {file_first}"
+        );
+    }
+}
+
+/// The identity in use is the one the daemon holds, sealed or taken from the
+/// file at start: a different `wg_private_key` found in the file at a reload is
+/// not published over it (D-107). A gateway holding none takes the file's.
+#[tokio::test(start_paused = true)]
+async fn a_reload_never_replaces_the_identity_in_use() {
+    const CHILD: &str = "HELIOS_TEST_IDENTITY_AT_RELOAD_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::a_reload_never_replaces_the_identity_in_use",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .output()
+            .expect("isolated watcher test starts");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("running 1 test"),
+            "isolated watcher test failed:\n{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    async fn poll() {
+        time::advance(Duration::from_secs(3)).await;
+        tokio::task::yield_now().await;
+    }
+    let stale = || aether::SecretString::new("CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=");
+
+    let running = configured_network();
+    running.save_redacted().expect("public config");
+    let in_use = running.wg_private_key.expose().to_owned();
+    let shared = Arc::new(RwLock::new(running));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender, config_stamp());
+    tokio::task::yield_now().await;
+
+    let mut file = configured_network();
+    file.wg_private_key = stale();
+    file.save_for_development()
+        .expect("another key in the file");
+    poll().await;
+    assert!(received.try_recv().is_err(), "only the key differs");
+
+    file.peers[0].name = "renamed".into();
+    file.save_for_development().expect("an edit beside it");
+    poll().await;
+    let Ok(OrchestratorCmd::LoadNetworkConfig(config, basis)) = received.try_recv() else {
+        panic!("the edit is published");
+    };
+    assert_eq!(config.wg_private_key.expose(), in_use);
+    apply(&wireguard, (*config, basis), &shared, &epochs, None).await;
+    assert_eq!(shared.read().await.peers[0].name, "renamed");
+    assert_eq!(shared.read().await.wg_private_key.expose(), in_use);
+
+    // No identity in use: the key an operator writes is still read.
+    let mut unkeyed = configured_network();
+    unkeyed.wg_private_key = aether::SecretString::default();
+    unkeyed.save_redacted().expect("no key anywhere");
+    let shared = Arc::new(RwLock::new(unkeyed));
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(
+        Arc::clone(&shared),
+        AdmissionEpochs::default(),
+        sender,
+        config_stamp(),
+    );
+    tokio::task::yield_now().await;
+    file.save_for_development().expect("the operator's key");
+    poll().await;
+    let Ok(OrchestratorCmd::LoadNetworkConfig(config, _)) = received.try_recv() else {
+        panic!("the key is published");
+    };
+    assert_eq!(config.wg_private_key.expose(), stale().expose());
+}
+
+/// The operator is told that the key written in the file is not the one in
+/// use, without a byte of either (D-107).
+#[tokio::test(start_paused = true)]
+async fn a_reload_warns_of_a_key_it_does_not_apply() {
+    const CHILD: &str = "HELIOS_TEST_IDENTITY_WARNING_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::a_reload_warns_of_a_key_it_does_not_apply",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .output()
+            .expect("isolated watcher test starts");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("running 1 test"),
+            "isolated watcher test failed:\n{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    #[derive(Clone, Default)]
+    struct Journal(Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Journal {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("journal").extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    impl Journal {
+        fn text(&self) -> String {
+            String::from_utf8_lossy(&self.0.lock().expect("journal")).into_owned()
+        }
+        fn warnings(&self) -> usize {
+            self.text()
+                .matches("differs from the identity in use")
+                .count()
+        }
+    }
+    async fn poll() {
+        time::advance(Duration::from_secs(3)).await;
+        tokio::task::yield_now().await;
+    }
+    const OTHER_KEY: &str = "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=";
+
+    let journal = Journal::default();
+    let writer = journal.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .finish();
+    let _capture = tracing::subscriber::set_default(subscriber);
+
+    let running = configured_network();
+    running.save_redacted().expect("public config");
+    let in_use = running.wg_private_key.expose().to_owned();
+    let shared = Arc::new(RwLock::new(running));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender, config_stamp());
+    tokio::task::yield_now().await;
+
+    let mut file = configured_network();
+    for (name, with_key) in [("the same key", true), ("no key in the file", false)] {
+        file.peers[0].name = name.into();
+        if with_key {
+            file.save_for_development().expect("network.toml");
+        } else {
+            file.save_redacted().expect("network.toml");
+        }
+        poll().await;
+        let Ok(OrchestratorCmd::LoadNetworkConfig(config, basis)) = received.try_recv() else {
+            panic!("the edit is published: {name}");
+        };
+        apply(&wireguard, (*config, basis), &shared, &epochs, None).await;
+        assert_eq!(journal.warnings(), 0, "{name}");
+    }
+
+    file.wg_private_key = aether::SecretString::new(OTHER_KEY);
+    file.save_for_development()
+        .expect("another key in the file");
+    for _ in 0..3 {
+        poll().await;
+    }
+    assert_eq!(journal.warnings(), 1, "{}", journal.text());
+    assert!(received.try_recv().is_err(), "only the key differs");
+    for key in [OTHER_KEY, in_use.as_str()] {
+        assert!(!journal.text().contains(key.trim_end_matches('=')));
+    }
 }

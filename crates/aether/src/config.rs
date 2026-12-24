@@ -425,16 +425,20 @@ pub struct DiskRemoval {
     pub unlocked: Option<String>,
 }
 
+/// Which `preshared_key` of the file a write keeps, told by public key and
+/// value.
+pub type KeepFilePsk<'a> = dyn Fn(&str, &SecretString) -> bool + 'a;
+
 impl NetworkConfigLock {
     /// [`NetworkConfig::save`] under this lock.
     pub fn save(&self, config: &NetworkConfig) -> Result<()> {
         config.refuse_runtime_secrets()?;
-        self.write(config, false, false)
+        self.write(config, false, None)
     }
 
     /// [`NetworkConfig::save_redacted`] under this lock.
     pub fn save_redacted(&self, config: &NetworkConfig) -> Result<()> {
-        self.write(config, false, true)
+        self.write(config, false, Some(&|_, _| true))
     }
 
     /// Takes out of the file every entry of that name or that key, and keeps
@@ -469,32 +473,53 @@ impl NetworkConfigLock {
 
     /// [`NetworkConfig::save_for_development`] under this lock.
     pub fn save_for_development(&self, config: &NetworkConfig) -> Result<()> {
-        self.write(config, true, true)
+        self.write(config, true, Some(&|_, _| true))
     }
 
     /// [`NetworkConfig::save_preserving_legacy_identity`] under this lock.
     pub fn save_preserving_legacy_identity(&self, config: &NetworkConfig) -> Result<()> {
-        self.write(config, true, false)
+        self.write(config, true, None)
+    }
+
+    /// The `preshared_key` values the file holds that a write of `config` by
+    /// [`Self::save_redacted`] would keep, by public key.
+    pub fn file_static_psks(&self, config: &NetworkConfig) -> Result<Vec<(String, SecretString)>> {
+        Self::file_psks(&self.path, config)
+    }
+
+    /// [`Self::save_preserving_legacy_identity`], except that the file keeps
+    /// the `preshared_key` of the peers for which `keep` answers: the one the
+    /// adoption of static PSKs did not seal.
+    pub fn save_redacting_psks(
+        &self,
+        config: &NetworkConfig,
+        keep: &KeepFilePsk<'_>,
+    ) -> Result<()> {
+        self.write(config, true, Some(keep))
     }
 
     /// `keep_file_psks`: a `preshared_key` the file still holds may be attested
     /// nowhere else (the static-PSK table was not written), so it stays for a
-    /// peer kept under the same admission identity. Only the file's own value
-    /// is written back, never one held in memory.
+    /// peer kept under the same admission identity, if the predicate answers
+    /// for it. Only the file's own value is written back, never one held in
+    /// memory.
     fn write(
         &self,
         config: &NetworkConfig,
         include_development_identity: bool,
-        keep_file_psks: bool,
+        keep_file_psks: Option<&KeepFilePsk<'_>>,
     ) -> Result<()> {
         config.validate()?;
         let path = &self.path;
         let persisted = PersistedNetworkConfig::new(config, include_development_identity);
         let serialized = |e: toml::ser::Error| HeliosError::Config(e.to_string());
-        let kept = if keep_file_psks {
-            Self::file_psks(path, config)?
-        } else {
-            Vec::new()
+        let kept = match keep_file_psks {
+            Some(keep) => {
+                let mut held = Self::file_psks(path, config)?;
+                held.retain(|(public_key, psk)| keep(public_key, psk));
+                held
+            }
+            None => Vec::new(),
         };
         let raw = zeroize::Zeroizing::new(if kept.is_empty() {
             toml::to_string_pretty(&persisted).map_err(serialized)?

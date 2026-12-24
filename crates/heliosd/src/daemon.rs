@@ -162,6 +162,8 @@ pub(crate) fn open_startup_registry(
 
 pub(crate) async fn run(
     mut network: NetworkConfig,
+    // Taken before `network` was loaded, for the watcher of the file.
+    loaded: orchestrator::ConfigStamp,
     dry_run: bool,
     firewall_mode: orchestrator::FirewallMode,
     kill_switch: &orchestrator::KillSwitch<'_>,
@@ -519,6 +521,7 @@ pub(crate) async fn run(
         tpm,
         api_ready,
         wan_auto,
+        loaded,
     )
     .await;
     raw_speedtest_shutdown.send_replace(true);
@@ -809,6 +812,7 @@ mod tests {
             guard_startup(&plane, Default::default, async |kill_switch| {
                 super::run(
                     network,
+                    None,
                     false,
                     FirewallMode::Enforced,
                     kill_switch,

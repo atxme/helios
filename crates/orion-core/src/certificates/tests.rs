@@ -1312,3 +1312,246 @@ fn an_epoch_at_its_maximum_has_no_successor() {
     assert_eq!(next_epoch(41).ok(), Some(42));
     assert!(next_epoch(u64::MAX).is_err());
 }
+
+/// A signed client revocation of generation 4, epoch 1, for `key(2)`.
+#[cfg(feature = "certificate-signing")]
+fn signed_revocation(
+    anchor_private: &[u8],
+    effective_at: u64,
+) -> aether::certificates::revocation::EmergencyCertificateRevocation {
+    use aether::certificates::encoding::MlDsa87Signature;
+    use aether::certificates::revocation::{
+        EmergencyCertificateRevocation, RevocationReason, RevocationScope,
+    };
+
+    let active = generation(4);
+    EmergencyCertificateRevocation {
+        format_version: aether::certificates::CERTIFICATE_FORMAT_VERSION,
+        trust_domain_id: TrustDomainId::new([1; 16]).expect("domain"),
+        ca_epoch: 1,
+        scope: RevocationScope::Client,
+        identity_key: key(2),
+        server_name: None,
+        revocation_epoch: 1,
+        revoked_tls_fingerprint: Some(active.tls_certificate_fingerprint),
+        revoked_tls_not_after: Some(active.not_after),
+        revoked_pq_fingerprint: None,
+        revoked_pq_not_after: None,
+        effective_at,
+        reason: RevocationReason::KeyCompromise,
+        replacement_transition_fingerprint: None,
+        ca_signature: MlDsa87Signature::placeholder(),
+    }
+    .sign(anchor_private)
+    .expect("sign")
+}
+
+/// The gateway counterpart of [`signed_revocation`], at `epoch`.
+#[cfg(feature = "certificate-signing")]
+fn signed_gateway_revocation(
+    anchor_private: &[u8],
+    epoch: u64,
+) -> aether::certificates::revocation::EmergencyCertificateRevocation {
+    use aether::certificates::revocation::RevocationScope;
+
+    let mut revocation = signed_revocation(anchor_private, 9_000);
+    revocation.scope = RevocationScope::Gateway;
+    revocation.identity_key = key(9);
+    revocation.server_name = Some("gateway.example".into());
+    revocation.revocation_epoch = epoch;
+    revocation.revoked_tls_fingerprint = Some(Fingerprint::of(b"a gateway leaf never held"));
+    revocation.sign(anchor_private).expect("sign")
+}
+
+#[cfg(feature = "certificate-signing")]
+fn revocation_object(
+    revocation: &aether::certificates::revocation::EmergencyCertificateRevocation,
+) -> TrustUpdateObject {
+    TrustUpdateObject::CertificateRevocation(Box::new(revocation.clone()))
+}
+
+/// Replays `objects` and asserts that nothing moved: neither the live state nor
+/// the disk. The file is removed first, so any write would recreate it.
+#[cfg(feature = "certificate-signing")]
+fn assert_replay_without_effect(
+    store: &mut TrustStore,
+    objects: &[TrustUpdateObject],
+    now_unix: u64,
+) {
+    let before = store.state().clone();
+    let _ = std::fs::remove_file(&store.path);
+    let applied = store
+        .apply(objects, now_unix)
+        .expect("the identical signed object is accepted again");
+    assert_eq!(applied, 0);
+    assert_eq!(store.state(), &before);
+    assert!(!store.path.exists(), "a replay must not write the store");
+}
+
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn an_identical_revocation_replay_has_no_effect() {
+    use aether::certificates::encoding::generate_ml_dsa_87_keypair;
+
+    let directory = tempfile::tempdir().expect("temp dir");
+    let (anchor_private, anchor_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (_, service_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let mut store = store(
+        directory.path().join("trust.json"),
+        anchor_public,
+        service_public,
+    );
+    let client = revocation_object(&signed_revocation(&anchor_private, 9_000));
+    let gateway = revocation_object(&signed_gateway_revocation(&anchor_private, 1));
+    let objects = [client, gateway];
+    assert_eq!(store.apply(&objects, 1_000).expect("first delivery"), 2);
+
+    // Still queued for its instant.
+    assert_replay_without_effect(&mut store, &objects, 1_100);
+
+    // In force, and remembered by its tombstone alone.
+    store.refresh(9_000).expect("refresh");
+    assert!(store.state().certificates.revoked);
+    assert!(store.state().ledger.scheduled_revocations.is_empty());
+    assert_replay_without_effect(&mut store, &objects, 9_100);
+}
+
+/// Astra offers a revocation with every manifest until the leaf expires: the
+/// rest of the batch must still land.
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn a_replayed_revocation_does_not_reject_the_rest_of_the_batch() {
+    use aether::certificates::encoding::generate_ml_dsa_87_keypair;
+
+    let directory = tempfile::tempdir().expect("temp dir");
+    let (anchor_private, anchor_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (_, service_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let mut store = store(
+        directory.path().join("trust.json"),
+        anchor_public,
+        service_public,
+    );
+    let client = revocation_object(&signed_revocation(&anchor_private, 9_000));
+    store
+        .apply(std::slice::from_ref(&client), 1_000)
+        .expect("first delivery");
+
+    let gateway = revocation_object(&signed_gateway_revocation(&anchor_private, 1));
+    let applied = store
+        .apply(&[client, gateway], 1_100)
+        .expect("the new decision lands beside the replayed one");
+
+    assert_eq!(applied, 1);
+    assert_eq!(store.state().ledger.gateway_revocation_epoch, 1);
+    assert_eq!(store.state().ledger.scheduled_revocations.len(), 2);
+    let reloaded = TrustStore::load(&store.path)
+        .expect("load")
+        .expect("written");
+    assert_eq!(reloaded.state(), store.state());
+}
+
+/// Only the very same signed object is a replay. Each refusal below also drops
+/// the fresh object offered beside it.
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn a_revocation_differing_from_the_applied_one_is_still_refused() {
+    use aether::certificates::encoding::generate_ml_dsa_87_keypair;
+    use aether::certificates::revocation::RevocationReason;
+
+    let directory = tempfile::tempdir().expect("temp dir");
+    let (anchor_private, anchor_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (stranger_private, stranger_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (_, service_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let mut store = store(
+        directory.path().join("trust.json"),
+        anchor_public,
+        service_public,
+    );
+    let applied = signed_revocation(&anchor_private, 9_000);
+    store
+        .apply(&[revocation_object(&applied)], 1_000)
+        .expect("first delivery");
+    let before = store.state().clone();
+    let fresh = revocation_object(&signed_gateway_revocation(&anchor_private, 1));
+
+    // Other bytes under the same counter.
+    let mut other = applied.clone();
+    other.reason = RevocationReason::Cessation;
+    let other = other.sign(&anchor_private).expect("sign");
+    // The same content under a signature that does not come from the anchor.
+    let forged = applied.clone().sign(&stranger_private).expect("sign");
+    for refused in [other, forged] {
+        assert!(matches!(
+            store.apply(&[fresh.clone(), revocation_object(&refused)], 1_100),
+            Err(TrustError::Certificate(
+                CertificateError::GenerationConflict { .. }
+            ))
+        ));
+        assert_eq!(store.state(), &before);
+    }
+
+    // The identical bytes are verified like a first delivery: an anchor that
+    // no longer matches refuses them.
+    store.state.gateway.current_ca_public_key = stranger_public;
+    assert!(matches!(
+        store.apply(&[revocation_object(&applied)], 1_100),
+        Err(TrustError::Certificate(CertificateError::InvalidSignature))
+    ));
+}
+
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn a_revocation_below_the_counter_is_still_a_rollback() {
+    use aether::certificates::encoding::generate_ml_dsa_87_keypair;
+
+    let directory = tempfile::tempdir().expect("temp dir");
+    let (anchor_private, anchor_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (_, service_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let mut store = store(
+        directory.path().join("trust.json"),
+        anchor_public,
+        service_public,
+    );
+    let first = revocation_object(&signed_gateway_revocation(&anchor_private, 1));
+    let second = revocation_object(&signed_gateway_revocation(&anchor_private, 2));
+    store
+        .apply(std::slice::from_ref(&first), 1_000)
+        .expect("epoch 1");
+    store.apply(&[second], 1_000).expect("epoch 2");
+
+    assert!(matches!(
+        store.apply(&[first], 1_100),
+        Err(TrustError::Certificate(
+            CertificateError::GenerationRollback { .. }
+        ))
+    ));
+}
+
+/// A batch made only of replays writes nothing, unless a queued revocation
+/// reached its instant in the meantime: that change must be kept.
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn a_replay_that_finds_the_revocation_due_applies_and_persists_it() {
+    use aether::certificates::encoding::generate_ml_dsa_87_keypair;
+
+    let directory = tempfile::tempdir().expect("temp dir");
+    let (anchor_private, anchor_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (_, service_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let mut store = store(
+        directory.path().join("trust.json"),
+        anchor_public,
+        service_public,
+    );
+    let client = revocation_object(&signed_revocation(&anchor_private, 9_000));
+    store
+        .apply(std::slice::from_ref(&client), 1_000)
+        .expect("first delivery");
+    assert!(!store.state().certificates.revoked);
+
+    assert_eq!(store.apply(&[client], 9_100).expect("replay"), 0);
+    assert!(store.state().certificates.revoked);
+    let reloaded = TrustStore::load(&store.path)
+        .expect("load")
+        .expect("written");
+    assert!(reloaded.state().certificates.revoked);
+}
