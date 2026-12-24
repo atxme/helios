@@ -233,17 +233,27 @@ pub async fn network_set(
 ///
 /// The orchestrator, meanwhile, receives the complete configuration: it is
 /// the one that brings up the interface and installs the peers.
+///
+/// The floors and pins of the running configuration are adopted again, and
+/// the file written, under one read guard: a commit holds the write guard
+/// while it raises a floor in the file, so neither overwrites the other, and
+/// `updated`, built before that commit, cannot lower the floor on disk (V5
+/// spec §14). The write is synchronous, so no `await` runs under the guard.
 pub(super) async fn apply_network(
     s: &AppState,
-    updated: aether::NetworkConfig,
+    mut updated: aether::NetworkConfig,
     epochs_seen: std::collections::HashMap<String, u64>,
 ) -> Result<(), (StatusCode, String)> {
-    let persisted = if s.dry_run {
-        updated.save_for_development()
-    } else {
-        updated.save_redacted()
-    };
-    persisted.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    {
+        let running = s.network.read().await;
+        updated.adopt_negotiation_trust_from(&running);
+        let persisted = if s.dry_run {
+            updated.save_for_development()
+        } else {
+            updated.save_redacted()
+        };
+        persisted.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    }
 
     s.cmd_tx
         .send(OrchestratorCmd::LoadNetworkConfig(

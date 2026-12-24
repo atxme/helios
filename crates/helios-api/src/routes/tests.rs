@@ -815,3 +815,84 @@ async fn status_has_no_duration_before_the_clock_saw_a_transition() {
 
     assert_eq!(response.state_since_seconds, None);
 }
+
+/// The running configuration with a negotiating peer at the `static_psk`
+/// floor.
+async fn negotiating_state() -> (AppState, mpsc::Receiver<OrchestratorCmd>) {
+    let (state, commands) = app_state(TunnelState::Down);
+    {
+        let mut running = state.network.write().await;
+        let peer = &mut running.peers[0];
+        peer.key_negotiation_certificate_sha256 = Some("bb".repeat(32));
+        peer.minimum_key_negotiation_mode = Some(ProtectionMode::StaticPsk);
+    }
+    (state, commands)
+}
+
+fn floor_after_a_restart() -> Option<ProtectionMode> {
+    NetworkConfig::load().expect("network.toml loads").peers[0].minimum_key_negotiation_mode
+}
+
+/// V5 spec §14: a publication built before a commit raised a floor is written
+/// with the raised floor, and with the change it carries.
+#[tokio::test]
+async fn a_publication_built_before_a_floor_raise_does_not_lower_it_on_disk() {
+    let (_lock, _path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands) = negotiating_state().await;
+    let mut updated = state.network.read().await.duplicate();
+    updated.peers[0].name = "renamed".into();
+    {
+        // What a commit does between the request's read and its write.
+        let mut running = state.network.write().await;
+        running.peers[0].minimum_key_negotiation_mode = Some(ProtectionMode::MlKem);
+        // A peer the request removes must not come back with the floor.
+        let mut removed = running.peers[0].duplicate();
+        removed.name = "removed".into();
+        removed.public_key = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into();
+        removed.address = "100.64.1.3/32".into();
+        running.peers.push(removed);
+    }
+
+    network::apply_network(&state, updated, Default::default())
+        .await
+        .expect("publication");
+
+    assert_eq!(floor_after_a_restart(), Some(ProtectionMode::MlKem));
+    let written = NetworkConfig::load().expect("network.toml loads");
+    assert_eq!(written.peers.len(), 1);
+    assert_eq!(written.peers[0].name, "renamed");
+    let Some(OrchestratorCmd::LoadNetworkConfig(published, _)) = commands.recv().await else {
+        panic!("expected a network reload");
+    };
+    assert_eq!(
+        published.peers[0].minimum_key_negotiation_mode,
+        Some(ProtectionMode::MlKem)
+    );
+}
+
+/// A commit holds the network write guard while it edits the file: the API
+/// writes it only after, so neither overwrites the other.
+#[tokio::test]
+async fn a_publication_is_not_written_while_a_commit_persists_its_floor() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, _commands) = negotiating_state().await;
+    let updated = state.network.read().await.duplicate();
+    let mut commit = state.network.write().await;
+
+    let publisher = state.clone();
+    let publication = tokio::spawn(async move {
+        network::apply_network(&publisher, updated, Default::default()).await
+    });
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+
+    assert!(!path.exists(), "written under the commit's guard");
+    commit.peers[0].minimum_key_negotiation_mode = Some(ProtectionMode::MlKem);
+    drop(commit);
+    publication
+        .await
+        .expect("publication task")
+        .expect("publication");
+    assert_eq!(floor_after_a_restart(), Some(ProtectionMode::MlKem));
+}
