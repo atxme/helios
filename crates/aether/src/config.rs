@@ -482,8 +482,9 @@ impl NetworkConfigLock {
     }
 
     /// The `preshared_key` the file holds for each peer `config` keeps under
-    /// the same admission identity, by public key. A file that does not parse
-    /// holds none the next start could read either.
+    /// the same admission identity, by public key. Read from the document, so
+    /// that a value the typed read refuses elsewhere in the file costs no
+    /// peer its PSK. A file that is not TOML holds none that can be told.
     fn file_psks(
         path: &std::path::Path,
         config: &NetworkConfig,
@@ -491,20 +492,31 @@ impl NetworkConfigLock {
         let Some(raw) = NetworkConfig::read_file(path)? else {
             return Ok(Vec::new());
         };
-        let Ok(on_disk) = toml::from_str::<NetworkConfig>(&raw) else {
+        let Ok(document) = toml::from_str::<toml::Value>(&raw) else {
             return Ok(Vec::new());
         };
-        Ok(on_disk
-            .peers
+        fn text<'a>(held: &'a toml::Value, key: &str) -> Option<&'a str> {
+            held.get(key).and_then(toml::Value::as_str)
+        }
+        Ok(document
+            .get("peers")
+            .and_then(toml::Value::as_array)
             .into_iter()
-            .filter(|held| {
-                config.peers.iter().any(|peer| {
-                    peer.public_key == held.public_key && peer.same_admission_identity(held)
-                })
-            })
+            .flatten()
             .filter_map(|held| {
-                let psk = held.preshared_key.filter(|psk| !psk.is_empty())?;
-                Some((held.public_key, psk))
+                let public_key = text(held, "public_key")?;
+                let psk = text(held, "preshared_key").filter(|psk| !psk.is_empty())?;
+                config
+                    .peers
+                    .iter()
+                    .any(|peer| {
+                        peer.public_key == public_key
+                            && peer.key_negotiation_certificate_sha256.as_deref()
+                                == text(held, "key_negotiation_certificate_sha256")
+                            && peer.key_negotiation_pq_certificate_sha256.as_deref()
+                                == text(held, PQ_IDENTITY_KEY)
+                    })
+                    .then(|| (public_key.to_string(), SecretString::from(psk)))
             })
             .collect())
     }

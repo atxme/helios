@@ -1714,3 +1714,21 @@ fn a_redacted_save_keeps_the_psk_the_file_still_holds() {
         NetworkConfig::load().expect("the written file loads");
     });
 }
+
+/// A value the typed read refuses, written by hand, must not make the file
+/// lose the `preshared_key` it holds.
+#[test]
+fn a_redacted_save_keeps_the_psk_of_a_file_the_typed_read_refuses() {
+    let file = "[[peers]]\nname = \"kept\"\npublic_key = \"KEY-0\"\naddress = \"100.64.1.2/32\"\n\
+                preshared_key = \"FILE-PSK-0\"\n";
+    let refused = format!("{file}minimum_key_negotiation_mode = \"unknown\"\n");
+    with_network_file("refused-psk", Some(file), |path| {
+        let running = NetworkConfig::load().expect("load");
+        std::fs::write(path, &refused).expect("hand edit");
+
+        running.save_redacted().expect("save");
+
+        let written = std::fs::read_to_string(path).expect("read");
+        assert!(written.contains("FILE-PSK-0"), "{written}");
+    });
+}
