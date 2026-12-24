@@ -55,18 +55,18 @@ raison comprises.
 
 | Étage de refus | Source | Citation du contrat |
 | --- | --- | --- |
-| challenge | §13 étape 4 rang 1 ; §5.3 (challenge absent, expiré ou déjà consommé : un challenge expiré est refusé à ce rang, étage challenge) | challenge présent dans l'état de la connexion, non expiré, non consommé, puis |
-| forms | §13 étape 4 rang 2 | version, représentations canoniques, formes, matériaux de mode, exclusivité |
-| freshness | §13 étape 4 rang 3 | fraîcheur de l'horodatage avec abs_diff ou calcul vérifié, avant toute |
+| challenge | §13 étape 4 rang 1 ; §5.3 (challenge absent, expiré ou déjà consommé : un challenge expiré est refusé à ce rang, étage challenge) | challenge présent dans l'état de la connexion, non expiré, non consommé, égal |
+| forms | §13 étape 4 rang 2 | version, représentations canoniques, formes, dont les longueurs, matériaux de |
+| wireguard_key | §13 étape 4 rang 3 | client_wg_public_key égale à celle du pair déjà lié par l'empreinte TLS |
 | target | §13 étape 4 rang 4 | égaux à l'identité effectivement servie |
-| wireguard_key | §13 étape 4 rang 5 | client_wg_public_key égale à celle du pair déjà lié par l'empreinte TLS |
-| floor | §13 étape 4 rang 6 | vérification du plancher du pair |
-| certificate | §13 étape 4 rang 7 | certificat PQ client signé par CA-PQ |
-| fingerprint | §13 étape 4 rang 8 | empreinte du certificat PQ admise pour le pair |
+| floor | §13 étape 4 rang 5 | vérification du plancher du pair |
+| freshness | §13 étape 4 rang 6 | fraîcheur de l'horodatage avec abs_diff ou calcul vérifié, avant toute |
+| fingerprint | §13 étape 4 rang 7 | empreinte du certificat PQ admise pour le pair |
+| certificate | §13 étape 4 rang 8 | certificat PQ client signé par CA-PQ |
 | signature | §13 étape 4 rang 9 | signature ML-DSA-87 de la requête |
 | cache | §13 étape 4 rang 10 | identifiant absent du cache de défense en profondeur |
 | concurrency | §13 étape 4 rang 11 | absence de transaction concurrente et de période de repos pour ce pair |
-| reservation | §13 étape 4 rang 12 | réservation de la génération, sous le sérialiseur du pair |
+| reservation | §13 étape 4 rang 13 | réservation de la génération, sous le sérialiseur du pair |
 | protocol | §5.3 ; §6.1 règle 3 (hors étape 4) | trame, encodage ou version invalides |
 | peer | §5.3 (hors étape 4) | Une empreinte inconnue est refusée avant émission d'un challenge |
 | confirmation | §11.3 (hors étape 4) : tout refus pendant l'attente de la confirmation, dont une trame qui n'est pas la confirmation attendue, une transaction ou un challenge invalide et une signature de confirmation qui échoue | la lecture de la confirmation échoue ou la connexion se ferme |
@@ -682,7 +682,7 @@ Adversaire : ADV-C-TLS, ADV-PEER. Obtient : ADV-C-TLS : la clé TLS d'un pair ad
 #### IDE-02-P08 : La clé WireGuard déclarée par la requête acceptée est celle du pair résolu.
 
 Natures : Authentification. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-06, MEN-27. Lots porteurs : TAM-02, TAM-07.
-Contrat : §5.3, §13 étape 4 rang 5.
+Contrat : §5.3, §13 étape 4 rang 3.
 Adversaire : ADV-PEER, ADV-C-TLS. Obtient : ADV-PEER : sa propre requête signée déclarant la clé WireGuard d'un autre pair ; ADV-C-TLS : seulement la connexion. Présente : la requête signée par le pair malveillant sur sa propre connexion.
 
 ```text
@@ -3332,6 +3332,7 @@ ou les refuse. Une fiche ne peut citer une hypothèse inconnue que si elle figur
 | R-13 | Changements d'observable et de condition, à approuver (SG-7) : identifiant de tentative sur OrionTrustStateRead (détail en R-14) ; points pt_reload_entry et pt_reload_failed de GatewayTrustStateRead (connexion none) ; IDE-02-P06 compare les deux instantanés du rechargement, sans liste d'exclusions, sous H-RELOAD-SER (hypothèse proposée), et IDE-02-E02 suit ; IDE-04-P10 lit l'instantané du commit et cert_checks_ok reçoit instantané, clé attendue et empreinte ; AUT-03-P10 lie le pair du handshake à la gateway du profil. | Constats C-R2-1, I-R2-1, I-R3-1, m-R2-1, m-R2-2. |
 | R-14 | Ronde 4, à approuver (SG-7). Observables : argument attempt ajouté à OrionNegotiationStarted, qui porte l'identifiant de la tentative qu'il ouvre, et à OrionTrustStateRead ; fonction att(s). Fiche nouvelle IDE-03-P16 : deux débuts de tentative ne portent jamais le même identifiant. Changements de forme imposés par l'arité, sans changement de sens : IDE-01-P13 et AUT-03-P08 quantifient l'identifiant sans le contraindre, AUT-03-E02 de même ; IDE-01-E01 lie sa lecture et son début à att(s). IDE-03-E04 : deux connexions d'une même tentative sur un seul instantané, sans mise à jour avant la réponse. Définition de pq_target : « une feuille appariée » et non « la seule ». IDE-02-P06 : l'hypothèse proposée H-RELOAD-SER est inscrite (proposed_hypotheses) et citée dans le champ hypotheses de la fiche ; l'énoncé ne change pas. | Constats C-R2-1, I-R3-1, m-R3-1. L'unicité ne peut s'énoncer que sur l'événement qui ouvre la tentative : attempt_no recommence à chaque séquence. |
 | R-15 | Vague finale de B15, à approuver (SG-7). AUT-03-P08 est affaiblie : elle n'exige plus l'échec enregistré avant une tentative de raison connect ou repair. Ancien énoncé : « ∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k ». Nouvel énoncé : « ∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ∧ r ≠ connect ∧ r ≠ repair ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k ». Un état intermédiaire de la vague (raison retry et numéro attempt_of(t) + 1 seulement) est écarté : il laissait passer un renouvellement après la perte du commit de la dernière tentative (cas REG-R5e). IDE-03-E02 est renforcée : elle exige deux débuts de tentative du profil, de même raison et de même numéro, aux identifiants distincts, et IDE-03-P16 la cite (m-R4-1). Sans changement d'énoncé : une seule lecture de l'état d'Orion par tentative dans toutes les traces (réserve 3) ; cas REG-R4e (lecture après l'événement) et REG-R5a à REG-R5h ; AUT-03-P05 déclarée dans conventions.never_reached (X-25). | Réserve 6 de la ronde 4 et constat I-1 de la revue d'ensemble : sous deux boucles concurrentes du même profil, l'ancien AUT-03-P08 était faux sur une trace fidèle. VpnController::connect interrompt la tâche en cours sans attendre sa fin (controller.rs, abort_task) et lance une nouvelle boucle, dont le début peut précéder l'enregistrement de l'échec de la tentative interrompue ; la réparation par handshake vieilli passe par le même appel (renegotiate_on_stale_handshake), d'où l'exclusion de repair avec connect. m-R4-1 : IDE-03-E04 n'a qu'une tentative et ne pouvait pas atteindre l'antécédent de IDE-03-P16 avec deux instants distincts. |
+| R-16 | Réalignement sur le §13 étape 4 récrit par D-86 : conventions.stages recopiées de PROP-FRA (citations, rangs, ordre), rang cité et écart d'ordre d'IDE-02-P08. | Correction de contrat D-86 ; aucun énoncé formel n'est modifié. |
 
 | Événement | Arguments ajoutés | Arguments retirés |
 | --- | --- | --- |
@@ -3381,6 +3382,8 @@ ou les refuse. Une fiche ne peut citer une hypothèse inconnue que si elle figur
 ## Limites
 
 <!-- BEGIN:limites -->
+- D-86, non arbitré : FIL-01-P05 (decoded(w) ⇒ crypto_inputs_ok(w), avant tout usage) et la lecture A de CT-52 et AMB-45 situent les contrôles FIPS 203 et 204 au décodage ; le §13 étape 4 place les contrôles FIPS 204 aux rangs 8 et 9 et le contrôle FIPS 203 au rang 14, après la réservation, fait par l'encapsulation.
+- D-86, non porté : les rangs 12 (renouvellement par le tunnel), 14 et 15 (engagement de PSK statique) n'ont ni étage ni énoncé ; RequestChecksPassed (ranks_1_11), employé par FIL-01-P09 et la définition de malformed, s'arrête avant le rang 12.
 - Énoncés seulement : aucun modèle de protocole, aucun Tamarin ni TLC, aucun test Rust exécuté ; la falsifiabilité des mutations personnalisées n'est pas vérifiée par exécution.
 - Les validateurs évaluent les énoncés d'événements sur des traces finies écrites à la main (matrice atteignabilités par propriétés, une trace par couple propriété et profil). Une trace ne démontre pas un énoncé ; les propriétés de fonction (conventions.exempt) ne sont pas évaluées. Ni le sens des énoncés ni les citations en paraphrase ne sont contrôlés.
 - Forme forte non revendiquée : aucune propriété ne dit qu'aucun événement n'a lieu après la décision de révocation, le retrait ou not_after ; seules les lectures faites au point de contrôle sont revendiquées (R-09).

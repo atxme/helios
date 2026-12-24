@@ -2621,7 +2621,7 @@ properties:
   summary: La clé WireGuard déclarée par la requête acceptée est celle du pair résolu.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-    section: §5.3, §13 étape 4 rang 5
+    section: §5.3, §13 étape 4 rang 3
     clause: 'paraphrase : la clé WireGuard déclarée doit correspondre au pair résolu'
   threats:
   - MEN-06
@@ -2684,7 +2684,7 @@ properties:
       line: 525
       contains: if request.request.client_wg_public_key != admitted_peer
     tests: []
-    gaps: 'La comparaison est dans server.rs avant prepare : l''ordre du §13 (rang 5 après la cible) diffère, déjà rapporté par PROP-FRA.'
+    gaps: 'La comparaison est dans server.rs avant prepare, au rang 3 du §13, avant la cible (rang 4) : ordre conforme depuis D-86.'
     validations_remaining: Chemin de la génération suivante.
   adversary:
     profiles:
@@ -9514,7 +9514,7 @@ properties:
     revision: null
     correspondence: À établir.
     tests: []
-    gaps: 'CT-52 : la lecture A (contrôles de forme au rang 1) est retenue ; sous la lecture B cette fiche est rapportée avec réserve.'
+    gaps: 'CT-52 : la lecture A (contrôles de forme au rang 1) est retenue ; sous la lecture B cette fiche est rapportée avec réserve. Depuis D-86 le §13 place ces contrôles aux rangs 8, 9 et 14 (voir limites).'
     validations_remaining: Toute la correspondance.
   adversary:
     profiles:
@@ -19750,6 +19750,9 @@ revisions:
 - id: R-15
   change: 'Vague finale de B15, à approuver (SG-7). AUT-03-P08 est affaiblie : elle n''exige plus l''échec enregistré avant une tentative de raison connect ou repair. Ancien énoncé : « ∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k ». Nouvel énoncé : « ∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ∧ r ≠ connect ∧ r ≠ repair ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k ». Un état intermédiaire de la vague (raison retry et numéro attempt_of(t) + 1 seulement) est écarté : il laissait passer un renouvellement après la perte du commit de la dernière tentative (cas REG-R5e). IDE-03-E02 est renforcée : elle exige deux débuts de tentative du profil, de même raison et de même numéro, aux identifiants distincts, et IDE-03-P16 la cite (m-R4-1). Sans changement d''énoncé : une seule lecture de l''état d''Orion par tentative dans toutes les traces (réserve 3) ; cas REG-R4e (lecture après l''événement) et REG-R5a à REG-R5h ; AUT-03-P05 déclarée dans conventions.never_reached (X-25).'
   reason: 'Réserve 6 de la ronde 4 et constat I-1 de la revue d''ensemble : sous deux boucles concurrentes du même profil, l''ancien AUT-03-P08 était faux sur une trace fidèle. VpnController::connect interrompt la tâche en cours sans attendre sa fin (controller.rs, abort_task) et lance une nouvelle boucle, dont le début peut précéder l''enregistrement de l''échec de la tentative interrompue ; la réparation par handshake vieilli passe par le même appel (renegotiate_on_stale_handshake), d''où l''exclusion de repair avec connect. m-R4-1 : IDE-03-E04 n''a qu''une tentative et ne pouvait pas atteindre l''antécédent de IDE-03-P16 avec deux instants distincts.'
+- id: R-16
+  change: 'Réalignement sur le §13 étape 4 récrit par D-86 : conventions.stages recopiées de PROP-FRA (citations, rangs, ordre), rang cité et écart d''ordre d''IDE-02-P08.'
+  reason: Correction de contrat D-86 ; aucun énoncé formel n'est modifié.
 ambiguities:
 - id: AMB-22
   reading: 'Instant de la fenêtre de validité d''un certificat PQ : l''horloge murale du vérificateur à l''instant de la vérification (IDE-04-P07) puis au commit (IDE-04-P10).'
@@ -19800,6 +19803,8 @@ ambiguities:
 - id: CT-RPL09
   reading: 'Le contrat ne lie pas la requête au canal TLS d''Orion (§8 : TLS n''est pas l''ancre PQ) : lecture retenue, AUT-01-P19 et la limite correspondante.'
 limits:
+- 'D-86, non arbitré : FIL-01-P05 (decoded(w) ⇒ crypto_inputs_ok(w), avant tout usage) et la lecture A de CT-52 et AMB-45 situent les contrôles FIPS 203 et 204 au décodage ; le §13 étape 4 place les contrôles FIPS 204 aux rangs 8 et 9 et le contrôle FIPS 203 au rang 14, après la réservation, fait par l''encapsulation.'
+- 'D-86, non porté : les rangs 12 (renouvellement par le tunnel), 14 et 15 (engagement de PSK statique) n''ont ni étage ni énoncé ; RequestChecksPassed (ranks_1_11), employé par FIL-01-P09 et la définition de malformed, s''arrête avant le rang 12.'
 - 'Énoncés seulement : aucun modèle de protocole, aucun Tamarin ni TLC, aucun test Rust exécuté ; la falsifiabilité des mutations personnalisées n''est pas vérifiée par exécution.'
 - Les validateurs évaluent les énoncés d'événements sur des traces finies écrites à la main (matrice atteignabilités par propriétés, une trace par couple propriété et profil). Une trace ne démontre pas un énoncé ; les propriétés de fonction (conventions.exempt) ne sont pas évaluées. Ni le sens des énoncés ni les citations en paraphrase ne sont contrôlés.
 - 'Forme forte non revendiquée : aucune propriété ne dit qu''aucun événement n''a lieu après la décision de révocation, le retrait ou not_after ; seules les lectures faites au point de contrôle sont revendiquées (R-09).'
@@ -26248,42 +26253,42 @@ conventions:
     source:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
       section: '§13 étape 4 rang 1 ; §5.3 (challenge absent, expiré ou déjà consommé : un challenge expiré est refusé à ce rang, étage challenge)'
-    quote: challenge présent dans l'état de la connexion, non expiré, non consommé, puis
+    quote: challenge présent dans l'état de la connexion, non expiré, non consommé, égal
   - id: forms
     source:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
       section: §13 étape 4 rang 2
-    quote: version, représentations canoniques, formes, matériaux de mode, exclusivité
-  - id: freshness
+    quote: version, représentations canoniques, formes, dont les longueurs, matériaux de
+  - id: wireguard_key
     source:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
       section: §13 étape 4 rang 3
-    quote: fraîcheur de l'horodatage avec abs_diff ou calcul vérifié, avant toute
+    quote: client_wg_public_key égale à celle du pair déjà lié par l'empreinte TLS
   - id: target
     source:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
       section: §13 étape 4 rang 4
     quote: égaux à l'identité effectivement servie
-  - id: wireguard_key
-    source:
-      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-      section: §13 étape 4 rang 5
-    quote: client_wg_public_key égale à celle du pair déjà lié par l'empreinte TLS
   - id: floor
     source:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-      section: §13 étape 4 rang 6
+      section: §13 étape 4 rang 5
     quote: vérification du plancher du pair
-  - id: certificate
+  - id: freshness
     source:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-      section: §13 étape 4 rang 7
-    quote: certificat PQ client signé par CA-PQ
+      section: §13 étape 4 rang 6
+    quote: fraîcheur de l'horodatage avec abs_diff ou calcul vérifié, avant toute
   - id: fingerprint
     source:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-      section: §13 étape 4 rang 8
+      section: §13 étape 4 rang 7
     quote: empreinte du certificat PQ admise pour le pair
+  - id: certificate
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §13 étape 4 rang 8
+    quote: certificat PQ client signé par CA-PQ
   - id: signature
     source:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -26302,7 +26307,7 @@ conventions:
   - id: reservation
     source:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-      section: §13 étape 4 rang 12
+      section: §13 étape 4 rang 13
     quote: réservation de la génération, sous le sérialiseur du pair
   - id: protocol
     source:

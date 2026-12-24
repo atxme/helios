@@ -71,7 +71,7 @@ cases:
 - {id: INV-67, expect: X-18, message: "FRA-02-P02: say how", patch: [{set: properties/FRA-02-P02/adversary/obtains, value: ""}]}
 - {id: INV-68, expect: X-24, message: "FRA-04-E01: FRA-02-P09 is false on this trace", patch: [{del: properties/FRA-04-E01/formal/trace/9}]}
 - {id: INV-69, expect: X-24, message: "FRA-03-E02: FRA-03-P03 is false on this trace", patch: [{del: properties/FRA-03-E02/formal/trace/26}]}
-- {id: INV-70, expect: X-24, message: "FRA-02-E04: its own statement is false on its own trace", patch: [{del: properties/FRA-02-E04/formal/trace/6}]}
+- {id: INV-70, expect: X-24, message: "FRA-02-E04: its own statement is false on its own trace", patch: [{del: properties/FRA-02-E04/formal/trace/5}]}
 - {id: INV-71, expect: X-19, message: "FRA-04-P04: the statement requires an Orion event", patch: [{set: properties/FRA-04-P04/formal/statement, value: "∀ g,p,s,c,t,m,tgt,ts,req,i. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ⇒ ∃ b,s0,j,k. ChallengeIssued(g,s,chal(req),b,p)@j ∧ RequestSent(s0,t;chal(req),tgt,ts,m,req)@k ∧ j < k ∧ k < i"}]}
 - {id: INV-72, expect: X-20, message: "FRA-04-P03: refusal stage freshnes is outside", patch: [{set: properties/FRA-04-P03/formal/statement, value: "∀ s,t,r,k,now,req. RequestReceived(s,t;req)@r ∧ ClockRead(gateway,wall,now,freshness(s))@k ∧ r < k ∧ ¬fresh(ts_of(req), now) ⇒ ∃ code,why,j. RequestRejected(s,freshnes,code,why)@j ∧ k < j"}]}
 - {id: INV-73, expect: X-20, message: "stage freshness: identifier repeated or quote not found", patch: [{set: conventions/stages/freshness/quote, value: "quote that is not in the contract"}]}
