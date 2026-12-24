@@ -611,6 +611,76 @@ async fn a_return_to_the_running_configuration_overtakes_a_queued_publication() 
     assert!(received.try_recv().is_err(), "applied twice");
 }
 
+/// D-81: the watcher does not publish a file another writer is replacing: a
+/// removal would be followed by the older file, still holding the peer. A lock
+/// that stays taken is waited for once only.
+#[tokio::test(start_paused = true)]
+async fn the_watcher_waits_once_for_the_writer_that_holds_the_file() {
+    const CHILD: &str = "HELIOS_TEST_WATCHER_LOCK_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::\
+                 the_watcher_waits_once_for_the_writer_that_holds_the_file",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .status()
+            .expect("isolated watcher test starts");
+        assert!(status.success(), "isolated watcher test must succeed");
+        return;
+    }
+
+    async fn poll() {
+        time::advance(Duration::from_secs(3)).await;
+        tokio::task::yield_now().await;
+    }
+    fn published(received: &mut mpsc::Receiver<OrchestratorCmd>) -> Option<usize> {
+        match received.try_recv().ok()? {
+            OrchestratorCmd::LoadNetworkConfig(config, _) => Some(config.peers.len()),
+            _ => panic!("expected a network reload"),
+        }
+    }
+
+    let running = configured_network();
+    running.save_redacted().expect("network.toml");
+    let shared = Arc::new(RwLock::new(running.duplicate()));
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(shared, AdmissionEpochs::default(), sender);
+    tokio::task::yield_now().await;
+
+    let mut two = running.duplicate();
+    two.peers
+        .push(two_peer_test_network().peers.pop().expect("second peer"));
+    let mut none = running.duplicate();
+    none.peers.clear();
+    let writer = NetworkConfig::lock().expect("the file");
+    writer.save_redacted(&two).expect("a first write");
+    poll().await;
+    assert_eq!(published(&mut received), None, "read under the writer");
+    writer.save_redacted(&none).expect("the removal");
+    drop(writer);
+    poll().await;
+    assert_eq!(published(&mut received), Some(0));
+
+    let kept = NetworkConfig::lock().expect("the file");
+    kept.save_redacted(&two).expect("a write");
+    poll().await;
+    assert_eq!(published(&mut received), None);
+    poll().await;
+    assert_eq!(
+        published(&mut received),
+        Some(2),
+        "held back by a kept lock"
+    );
+}
+
 /// A commit raises peer A's floor while the publication that removes peer B
 /// is still being applied: the file already holds the publication, the running
 /// configuration does not yet. The watcher reads the file either before or

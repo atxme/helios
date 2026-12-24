@@ -62,6 +62,11 @@ ni les renommer. Une commande qui ne peut pas obtenir un verrou en deux
 secondes échoue et le dit : terminer le processus qui le tient. La révocation
 (`peer remove`) passe outre et le signale : vérifier ensuite `peer list`.
 
+Une modification par l'API répond `409`, sans rien écrire, si la configuration
+a changé entre-temps ou si `network.toml` porte un changement non appliqué :
+recommencer. Si le refus persiste, le journal de `heliosd` dit pourquoi le
+fichier n'est pas appliqué.
+
 Une ligne `preshared_key` restée dans `network.toml` l'emporte au redémarrage
 sur la table scellée, même après un autre PSK fourni par l'API : après un tel
 remplacement, retirer la ligne à la main.
