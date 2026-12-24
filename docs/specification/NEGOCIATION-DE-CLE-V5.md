@@ -2287,8 +2287,8 @@ départ et retire le slot committé à 100 % du temps ou du volume, dans la bouc
 qui applique déjà les 24 heures. Si le compteur courant est inférieur au point
 de départ (pair recréé), le point de départ prend la valeur courante. Ces
 limites ne visent jamais un candidat `preparing`. Le journal nomme la cause :
-durée ou volume. Orion applique la même règle de point de départ ; à 80 % du
-temps, il retient l'échéance la plus proche des horloges monotone et murale.
+durée ou volume. Orion applique la même règle de point de départ ; son âge est
+défini ci-dessous.
 
 La gateway mesure les 24 heures depuis la pose du candidat avec une source de
 temps écoulé monotone qui inclut la suspension du système (`CLOCK_BOOTTIME`
