@@ -3,6 +3,7 @@ use super::*;
 mod error_values;
 mod ipv6;
 mod local_services;
+mod wg_key_form;
 mod wg_shape;
 
 /// A configuration reloaded from disk carries no secret — by design.
