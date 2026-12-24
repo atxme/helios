@@ -1708,9 +1708,12 @@ Les priorités sont normatives :
    avant d'y être reposé sans PSK, son slot est révoqué et son cache PSK
    runtime effacé. Seule exception : un PSK statique neuf, au sens du point 4,
    fourni par la source de la publication (fichier ou requête), est posé avec
-   la nouvelle identité. Quand le registre de certificats a une fiche pour la
-   clé, lui seul détermine les certificats acceptés : changer les épingles
-   coupe le pair sans les remplacer.
+   la nouvelle identité. Quand la nouvelle identité fait tomber un PSK en
+   cours, y compris répété par la source, un avertissement nomme la clé
+   publique du pair ; `POST /api/network` ne le refuse pas pour autant.
+   Quand le registre de certificats a une fiche pour la clé, lui seul détermine
+   les certificats acceptés : changer les épingles coupe le pair sans les
+   remplacer.
    Une préparation dont l'identité a été résolue avant la publication qui
    retire le pair, ou change son identité, ne réserve rien après elle.
    La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits
@@ -1814,8 +1817,10 @@ Les priorités sont normatives :
    préparation et la pose de son candidat est recouvert par cette pose, puis
    remplacé par le précédent au rollback. Le `release`, l'échéance ou la
    récupération d'un slot `committed` l'effacent comme le PSK du slot. Dans ces
-   cas, le fournir de nouveau le repose, puisqu'il reste le dernier PSK
-   statique fourni (une réécriture du fichier qui le porte suffit).
+   cas, il reste le dernier PSK statique fourni : le fournir de nouveau (une
+   réécriture du fichier qui le porte suffit) le repose s'il n'y a pas de PSK
+   négocié en cours. Si le précédent remis est un PSK négocié, la répétition
+   est sans effet et sans avertissement : fournir un PSK neuf.
 5. Un rollback n'est exécuté que si l'état est encore `preparing` avec la même
    génération et la même transaction. Sinon il est un no-op.
 
