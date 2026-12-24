@@ -895,11 +895,14 @@ results:
   state: périmé
   state_reasons:
   - 'entrée modifiée : Cargo.lock'
+  - 'entrée modifiée : crates/helios-wireguard/src/kernel.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
   - 'entrée modifiée : crates/heliosd/src/orchestrator/data_plane.rs'
   - 'entrée modifiée : crates/heliosd/src/orchestrator/observation.rs'
   - 'entrée modifiée : crates/orion-core/src/backend/mod.rs'
+  - 'entrée modifiée : crates/orion-core/src/backend/slot_renewal.rs'
+  - 'entrée modifiée : crates/orion-core/src/backend/wireguard.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : docs/testing/TESTING.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
@@ -912,11 +915,14 @@ results:
   stale:
     inputs:
     - Cargo.lock
+    - crates/helios-wireguard/src/kernel.rs
     - crates/heliosd/src/key_negotiation/protocol.rs
     - crates/heliosd/src/key_negotiation/transaction.rs
     - crates/heliosd/src/orchestrator/data_plane.rs
     - crates/heliosd/src/orchestrator/observation.rs
     - crates/orion-core/src/backend/mod.rs
+    - crates/orion-core/src/backend/slot_renewal.rs
+    - crates/orion-core/src/backend/wireguard.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - docs/testing/TESTING.md
     - formal/BATCHES.yaml
@@ -995,6 +1001,8 @@ results:
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
   - 'entrée modifiée : crates/heliosd/src/orchestrator/data_plane.rs'
   - 'entrée modifiée : crates/orion-core/src/backend/mod.rs'
+  - 'entrée modifiée : crates/orion-core/src/backend/slot_renewal.rs'
+  - 'entrée modifiée : crates/orion-core/src/backend/wireguard.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : docs/testing/TESTING.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
@@ -1011,6 +1019,8 @@ results:
     - crates/heliosd/src/key_negotiation/transaction.rs
     - crates/heliosd/src/orchestrator/data_plane.rs
     - crates/orion-core/src/backend/mod.rs
+    - crates/orion-core/src/backend/slot_renewal.rs
+    - crates/orion-core/src/backend/wireguard.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - docs/testing/TESTING.md
     - formal/BATCHES.yaml
@@ -1086,10 +1096,13 @@ results:
   state: périmé
   state_reasons:
   - 'entrée modifiée : Cargo.lock'
+  - 'entrée modifiée : crates/helios-wireguard/src/kernel.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
   - 'entrée modifiée : crates/heliosd/src/orchestrator/data_plane.rs'
   - 'entrée modifiée : crates/heliosd/src/orchestrator/observation.rs'
   - 'entrée modifiée : crates/orion-core/src/backend/mod.rs'
+  - 'entrée modifiée : crates/orion-core/src/backend/slot_renewal.rs'
+  - 'entrée modifiée : crates/orion-core/src/backend/wireguard.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : docs/testing/TESTING.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
@@ -1106,10 +1119,13 @@ results:
   stale:
     inputs:
     - Cargo.lock
+    - crates/helios-wireguard/src/kernel.rs
     - crates/heliosd/src/key_negotiation/transaction.rs
     - crates/heliosd/src/orchestrator/data_plane.rs
     - crates/heliosd/src/orchestrator/observation.rs
     - crates/orion-core/src/backend/mod.rs
+    - crates/orion-core/src/backend/slot_renewal.rs
+    - crates/orion-core/src/backend/wireguard.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - docs/testing/TESTING.md
     - formal/BATCHES.yaml
@@ -1197,11 +1213,14 @@ results:
   state: périmé
   state_reasons:
   - 'entrée modifiée : Cargo.lock'
+  - 'entrée modifiée : crates/helios-wireguard/src/kernel.rs'
+  - 'entrée modifiée : crates/helios-wireguard/src/lib.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
   - 'entrée modifiée : crates/heliosd/src/orchestrator/observation.rs'
   - 'entrée modifiée : crates/orion-core/src/backend/controller.rs'
   - 'entrée modifiée : crates/orion-core/src/backend/mod.rs'
+  - 'entrée modifiée : crates/orion-core/src/backend/wireguard.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : docs/testing/TESTING.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
@@ -1218,11 +1237,14 @@ results:
   stale:
     inputs:
     - Cargo.lock
+    - crates/helios-wireguard/src/kernel.rs
+    - crates/helios-wireguard/src/lib.rs
     - crates/heliosd/src/key_negotiation/protocol.rs
     - crates/heliosd/src/key_negotiation/transaction.rs
     - crates/heliosd/src/orchestrator/observation.rs
     - crates/orion-core/src/backend/controller.rs
     - crates/orion-core/src/backend/mod.rs
+    - crates/orion-core/src/backend/wireguard.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - docs/testing/TESTING.md
     - formal/BATCHES.yaml
@@ -1315,6 +1337,7 @@ results:
   state_reasons:
   - 'entrée modifiée : Cargo.lock'
   - 'entrée modifiée : crates/aether-key-negotiation/src/server.rs'
+  - 'entrée modifiée : crates/helios-wireguard/src/kernel.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/tests/reclaimer.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/tests/transaction.rs'
@@ -1338,6 +1361,7 @@ results:
     inputs:
     - Cargo.lock
     - crates/aether-key-negotiation/src/server.rs
+    - crates/helios-wireguard/src/kernel.rs
     - crates/heliosd/src/key_negotiation/protocol.rs
     - crates/heliosd/src/key_negotiation/tests/reclaimer.rs
     - crates/heliosd/src/key_negotiation/tests/transaction.rs
@@ -1405,6 +1429,7 @@ results:
   state: périmé
   state_reasons:
   - 'entrée modifiée : Cargo.lock'
+  - 'entrée modifiée : crates/helios-wireguard/src/kernel.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
   - 'entrée modifiée : crates/heliosd/src/orchestrator/data_plane.rs'
@@ -1422,6 +1447,7 @@ results:
   stale:
     inputs:
     - Cargo.lock
+    - crates/helios-wireguard/src/kernel.rs
     - crates/heliosd/src/key_negotiation/protocol.rs
     - crates/heliosd/src/key_negotiation/transaction.rs
     - crates/heliosd/src/orchestrator/data_plane.rs
