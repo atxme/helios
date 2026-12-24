@@ -141,7 +141,7 @@ fn readable_wg_address(value: &str) -> bool {
     value.trim().is_empty() || value.parse::<Ipv4Addr>().is_ok() || valid_ipv4_cidr(value)
 }
 
-/// What a refused key is said to be.
+/// What a refused key or PSK is said to be.
 const NOT_A_KEY: &str = "not a 32-byte key (base64 or 64 hexadecimal characters)";
 
 /// Network configuration loadable by the operator via CLI or graphical interface.
@@ -1171,6 +1171,7 @@ impl NetworkConfig {
         }
         let config: Self = toml::from_str(raw).map_err(refused)?;
         config.validate()?;
+        config.check_static_psk_shape()?;
         Ok(config)
     }
 
@@ -1860,8 +1861,11 @@ impl NetworkConfig {
     /// and the gateway with it. No value is quoted: any of them may be a
     /// secret written on the wrong line.
     ///
-    /// `wg_private_key` is not judged here: with a sealed identity the file's
-    /// value is never read. See [`Self::check_private_key_shape`].
+    /// `wg_private_key` and the static PSKs are not judged here: a running
+    /// configuration holds those of the sealed vault and table, and what a
+    /// file carries in their place may never be read. See
+    /// [`Self::check_private_key_shape`] and
+    /// [`Self::check_static_psk_shape`].
     fn check_wireguard_shape(&self) -> Result<()> {
         let address = self.wg_address.as_str();
         if !readable_wg_address(address) {
@@ -1896,6 +1900,27 @@ impl NetworkConfig {
                 "wg_private_key: {NOT_A_KEY}, {}",
                 value_length(private)
             )));
+        }
+        Ok(())
+    }
+
+    /// Refuses a static PSK the data plane would refuse when it installs the
+    /// peers (V5 spec §9.1). A blank one is no PSK.
+    ///
+    /// For the PSKs a file or a request **supplies**, not part of
+    /// [`Self::validate`]: a write judges the running configuration, and no
+    /// PSK held in memory may hold back a revocation.
+    pub fn check_static_psk_shape(&self) -> Result<()> {
+        for (index, peer) in self.peers.iter().enumerate() {
+            let Some(psk) = peer.preshared_key.as_ref().map(SecretString::expose) else {
+                continue;
+            };
+            if !psk.trim().is_empty() && crate::wg::read_backend_key(psk).is_none() {
+                return Err(HeliosError::Config(format!(
+                    "peers[{index}].preshared_key: {NOT_A_KEY}, {}",
+                    value_length(psk)
+                )));
+            }
         }
         Ok(())
     }

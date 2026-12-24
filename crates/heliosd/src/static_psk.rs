@@ -1494,7 +1494,7 @@ mod tests {
                 address: "100.64.1.2/32".into(),
                 address_v6: None,
                 admin: false,
-                preshared_key: Some("cHNrLXN0YXRpcXVlLWVuLWNsYWly".into()),
+                preshared_key: Some("cHNrLXN0YXRpcXVlLWVuLWNsYWlyLTMyLW9jdGV0cyE=".into()),
                 key_negotiation_certificate_sha256: None,
                 key_negotiation_pq_certificate_sha256: None,
                 minimum_key_negotiation_mode: None,
@@ -1509,7 +1509,7 @@ mod tests {
                 "wg_private_key = \"{LEGACY_IDENTITY}\"\nwg_address = \"100.64.0.1/10\"\n\
                  [[peers]]\nname = \"alice\"\npublic_key = \"{alice}\"\n\
                  address = \"100.64.1.2/32\"\nadmin = false\n\
-                 preshared_key = \"cHNrLXN0YXRpcXVlLWVuLWNsYWly\"\n"
+                 preshared_key = \"cHNrLXN0YXRpcXVlLWVuLWNsYWlyLTMyLW9jdGV0cyE=\"\n"
             );
             std::fs::write(&network_path, legacy).expect("write the legacy file");
             // What the daemon holds by then: the identity already resolved from
@@ -1526,7 +1526,7 @@ mod tests {
 
         let raw = std::fs::read_to_string(&network_path).expect("reread");
         assert!(
-            !raw.contains("cHNrLXN0YXRpcXVlLWVuLWNsYWly"),
+            !raw.contains("cHNrLXN0YXRpcXVlLWVuLWNsYWlyLTMyLW9jdGV0cyE="),
             "le PSK statique est resté dans network.toml :\n{raw}"
         );
         assert!(
@@ -1545,7 +1545,7 @@ mod tests {
                 .get(&alice)
                 .expect("psk")
                 .expose(),
-            "cHNrLXN0YXRpcXVlLWVuLWNsYWly"
+            "cHNrLXN0YXRpcXVlLWVuLWNsYWlyLTMyLW9jdGV0cyE="
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

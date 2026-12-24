@@ -197,3 +197,49 @@ fn a_file_whose_unused_private_key_is_junk_still_loads() {
         NetworkConfig::load().expect("loads");
     });
 }
+
+fn file_with_psk(psk: &str) -> String {
+    file(PEER_B64, OTHER_B64).replace(
+        "name = \"bob\"\n",
+        &format!("name = \"bob\"\npreshared_key = \"{psk}\"\n"),
+    )
+}
+
+/// The data plane refuses such a PSK when it installs the peers, which stops
+/// the gateway: the file is refused instead (spec V5 §9.1).
+#[cfg(unix)]
+#[test]
+fn a_static_psk_the_data_plane_cannot_read_is_refused_at_load() {
+    for psk in refused_keys() {
+        // Blank is no PSK; a newline cannot be written in a basic string.
+        if psk.trim().is_empty() || psk.contains('\n') {
+            continue;
+        }
+        with_network_file("shape-psk", Some(&file_with_psk(&psk)), |_| {
+            let message = NetworkConfig::load().expect_err(&psk).to_string();
+            assert!(message.contains("peers[1].preshared_key"), "{message}");
+            assert!(!message.contains(psk.trim()), "{message}");
+        });
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn every_static_psk_the_data_plane_installs_loads() {
+    for psk in ["", "  ", PEER_B64, PEER_HEX] {
+        with_network_file("shape-psk-ok", Some(&file_with_psk(psk)), |_| {
+            NetworkConfig::load().unwrap_or_else(|e| panic!("{psk:?}: {e}"));
+        });
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_peer_with_a_malformed_static_psk_can_be_removed() {
+    with_network_file("shape-psk-remove", Some(&file_with_psk("short")), |_| {
+        let removal = NetworkConfig::remove_peer_on_disk("bob")
+            .expect("removal")
+            .expect("bob is in the file");
+        assert_eq!(removal.still_refused, None);
+    });
+}

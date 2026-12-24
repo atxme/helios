@@ -1732,13 +1732,13 @@ fn a_redacted_save_keeps_the_psk_the_file_still_holds() {
     let pins = |byte: char| byte.to_string().repeat(64);
     let file = format!(
         "[[peers]]\nname = \"kept\"\npublic_key = \"CgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgo=\"\naddress = \"100.64.1.2/32\"\n\
-         preshared_key = \"FILE-PSK-0\"\n\
+         preshared_key = \"FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQ=\"\n\
          [[peers]]\nname = \"repinned\"\npublic_key = \"CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws=\"\naddress = \"100.64.1.3/32\"\n\
-         preshared_key = \"FILE-PSK-1\"\nkey_negotiation_certificate_sha256 = \"{}\"\n\
+         preshared_key = \"FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU=\"\nkey_negotiation_certificate_sha256 = \"{}\"\n\
          key_negotiation_pq_certificate_sha256 = \"{}\"\nminimum_key_negotiation_mode = \"ml_kem\"\n\
          persistent_keepalive_secs = 25\n\
          [[peers]]\nname = \"gone\"\npublic_key = \"DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw=\"\naddress = \"100.64.1.4/32\"\n\
-         preshared_key = \"FILE-PSK-2\"\n",
+         preshared_key = \"FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY=\"\n",
         pins('a'),
         pins('b'),
     );
@@ -1751,8 +1751,15 @@ fn a_redacted_save_keeps_the_psk_the_file_still_holds() {
         running.save_redacted().expect("save");
 
         let written = std::fs::read_to_string(path).expect("read");
-        assert!(written.contains("FILE-PSK-0"), "{written}");
-        for absent in ["RUNTIME-PSK", "FILE-PSK-1", "FILE-PSK-2"] {
+        assert!(
+            written.contains("FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQ="),
+            "{written}"
+        );
+        for absent in [
+            "RUNTIME-PSK",
+            "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU=",
+            "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY=",
+        ] {
             assert!(!written.contains(absent), "{absent}: {written}");
         }
         NetworkConfig::load().expect("the written file loads");
@@ -1764,7 +1771,7 @@ fn a_redacted_save_keeps_the_psk_the_file_still_holds() {
 #[test]
 fn a_redacted_save_keeps_the_psk_of_a_file_the_typed_read_refuses() {
     let file = "[[peers]]\nname = \"kept\"\npublic_key = \"CgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgo=\"\naddress = \"100.64.1.2/32\"\n\
-                preshared_key = \"FILE-PSK-0\"\n";
+                preshared_key = \"FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQ=\"\n";
     let refused = format!("{file}minimum_key_negotiation_mode = \"unknown\"\n");
     with_network_file("refused-psk", Some(file), |path| {
         let running = NetworkConfig::load().expect("load");
@@ -1773,6 +1780,9 @@ fn a_redacted_save_keeps_the_psk_of_a_file_the_typed_read_refuses() {
         running.save_redacted().expect("save");
 
         let written = std::fs::read_to_string(path).expect("read");
-        assert!(written.contains("FILE-PSK-0"), "{written}");
+        assert!(
+            written.contains("FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQ="),
+            "{written}"
+        );
     });
 }

@@ -203,6 +203,14 @@ async fn a_body_the_configuration_rules_refuse_is_a_400() {
             serde_json::json!({"wg_address": "100.64.0.1/10", "wg_private_key": "SecretKeyMaterial"}),
             "wg_private_key",
         ),
+        (
+            serde_json::json!({
+                "wg_address": "100.64.0.1/10",
+                "peers": [{"name": "p", "public_key": PEER_KEY, "address": "100.64.1.2/32",
+                    "preshared_key": "SecretKeyMaterial"}],
+            }),
+            "peers[0].preshared_key",
+        ),
         (serde_json::json!({"wg_address": WITNESS}), "wg_address"),
         (
             serde_json::json!({

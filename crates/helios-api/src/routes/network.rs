@@ -187,7 +187,7 @@ pub async fn network_get(State(s): State<AppState>) -> Json<NetworkConfigView> {
 /// body whose firewall policy does not compile — an invalid split-tunnel CIDR
 /// or SSH source — or which [`NetworkConfig::validate`] refuses — a malformed
 /// peer key or `wg_address`, a duplicate VIP — or which supplies a private key
-/// that is not a 32-byte key, is refused with
+/// or a static PSK that is not a 32-byte key, is refused with
 /// `400 Bad Request`, also before any write.
 /// A body supplying a PSK its peer held before is refused with `409 Conflict`
 /// too: the orchestrator would set it aside. The static PSK last supplied,
@@ -205,7 +205,9 @@ pub async fn network_set(
     // setting that caused it.
     // Judged on the body alone, before the adoption fills it with the running
     // secrets, which come from the vault and the table.
-    let supplied_shape = new_config.check_private_key_shape();
+    let supplied_shape = new_config
+        .check_private_key_shape()
+        .and_then(|()| new_config.check_static_psk_shape());
     let basis = {
         let running = s.network.read().await;
         // Read before the adoption, which makes the body's PSKs and the
