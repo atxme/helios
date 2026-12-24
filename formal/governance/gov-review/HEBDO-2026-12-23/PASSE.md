@@ -158,6 +158,10 @@ questions 2 à 7 restent ouvertes. Questions nouvelles, nées des corrections :
     fait par elle pendant qu’un commit relève un plancher peut être écrasé et
     le pair réadmis (fenêtre d’une écriture). L’option (ii), ou un verrou de
     fichier entre processus, le couvrirait ; (iii) seule ne le couvre pas.
+    Suite du 2026-12-24 : D-96 est reclassée `code` (verrou de fichier
+    entre processus, sans changer qui écrit) et ne dépend plus de la réponse.
+    Reste pour la question : l’API écrit sa copie en mémoire et peut écraser
+    un retrait de la CLI que le démon n’a pas encore relu.
 
 15. **D-93 (1), PSK statique d’un pair auquel on ajoute des épingles.**
     Ajouter des épingles à un pair qui n’en avait pas (parc ancien en

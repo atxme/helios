@@ -2821,13 +2821,13 @@ fixes:
 - id: D-96
   source: corrections/reviews/B62-vague-4.md
   nature: écart
-  status: escalade
-  disposition: escalade
+  status: classe
+  disposition: code
   decided_by: Fable
   rationale: >-
-    Fermer la course demande un verrou de fichier entre processus ou de faire passer la CLI par le démon : c’est la question de qui écrit `network.toml`, déjà chez le responsable avec D-81 (question 14 de PASSE.md).
+    Reclassée le 2026-12-24 après relecture : un verrou consultatif entre processus, pris par tous les écrivains de `network.toml`, ferme la course sans changer qui écrit le fichier. Ce que le verrou ne ferme pas reste sous D-81 (question 14 de PASSE.md).
   weakens_guarantee: false
-  classification_review: corrections/reviews/B62-vague-4.md
+  classification_review: corrections/reviews/B62-classement-4.md
   proposition: >-
     Relevé le 2026-12-24 par l’implémenteur et le relecteur de D-94, par lecture, non reproduit.
     La CLI (`heliosd/src/commands/peer.rs` vers 95 et 154, `commands/ipv6_prefix.rs` vers 35)
@@ -2883,7 +2883,13 @@ fixes:
 - id: D-98
   source: corrections/reviews/B62-vague-4.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Un verrou consultatif sur un fichier voisin, pris par tous les écrivains de la table scellée autour de chaque lecture-modification-écriture ; ni format ni propriétaire ne changent. Corrigée avec D-96 et D-103.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-4.md
   proposition: >-
     Relevé le 2026-12-24 par l’implémenteur et le relecteur de D-92, par lecture, non reproduit,
     antérieur à la campagne. La table scellée des PSK statiques a plusieurs écrivains sans
@@ -2903,7 +2909,13 @@ fixes:
 - id: D-101
   source: corrections/reviews/B62-vague-4.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Une valeur refusée n’est citée que si elle est typée ou passe sa grammaire ; jamais une `public_key` refusée ; l’entrée est désignée par sa position.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-4.md
   proposition: >-
     Relevé le 2026-12-24 par le relecteur et l’implémenteur de D-97 et de D-92, par lecture,
     antérieur à la campagne. Après D-97 l’erreur d’analyse TOML ne cite plus le fichier, mais
@@ -2922,7 +2934,13 @@ fixes:
 - id: D-100
   source: corrections/reviews/B62-vague-4.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    La CLI rejoue ce qu’elle peut du refus à chaud (adresse de l’interface, politique du pare-feu) et sort en code non nul dans le doute ; l’outil affiche le corps d’erreur de l’API.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-4.md
   proposition: >-
     Relevé le 2026-12-24 par les relecteurs de D-91 et de D-92, par lecture, antérieur à la
     campagne. (1) `heliosd peer remove` rend le code 0 pour un fichier valide que le démon
@@ -2941,16 +2959,46 @@ fixes:
 - id: D-102
   source: corrections/reviews/B62-vague-4.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: contrat
+  decided_by: Fable
+  rationale: >-
+    Le §11.3 s’aligne sur le §13 et sur le code : la réécriture est redemandée une fois.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-4.md
   proposition: >-
     Relevé le 2026-12-24 par le relecteur des propriétés réalignées après D-86, par lecture du
     contrat. Deux sections ne disent pas la même chose de la réécriture du PSK précédent quand
     elle échoue à l’abandon d’une transaction : le §13 étape 4 dit que la sortie de la
-    connexion « la redemande une fois », le §11.3 (vers 1898-1899) qu’elle « peut la
+    connexion « la redemande une fois », le §11.3 (vers 1989-1992) qu’elle « peut la
     redemander ». Le code (`aether-key-negotiation/src/server.rs`, `guard.roll_back()`) la
     redemande une fois. Gravité faible. Classement proposé : `contrat` (aligner le §11.3).
   clauses:
   - §11.3
   - §13
+  adr: []
+  batch: B62
+- id: D-103
+  source: corrections/reviews/B62-classement-4.md
+  nature: écart
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    La rotation d’identité ré-enveloppe toujours la table scellée, vide comprise, et les deux écritures (table, identité) ne peuvent plus se désaccorder ; aucun format ne change. Corrigée avec D-96 et D-98.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-4.md
+  proposition: >-
+    Relevé le 2026-12-24 par le relecteur du classement de D-98, par lecture, non reproduit,
+    antérieur à la campagne, sans aucune concurrence. (1) `purge` et `peer remove` enregistrent
+    une table vide ; `rotate` rend `Ok(0)` sans la ré-envelopper (`heliosd/src/static_psk.rs`
+    vers 376) : elle devient indéchiffrable sous la nouvelle identité, l’adoption échoue et les
+    PSK restent en clair dans le fichier. (2) `init-identity --rotate` (`gateway_key.rs` vers
+    515) remplace l’identité sans ré-envelopper la table : tous les PSK statiques sont perdus.
+    (3) `update_sealed` : table ré-enveloppée, puis échec de l’enregistrement de l’identité ou
+    arrêt brutal : table sous la nouvelle clé, identité ancienne. Gravité moyenne
+    (disponibilité, secrets laissés en clair).
+  clauses:
+  - §11.1
   adr: []
   batch: B62
