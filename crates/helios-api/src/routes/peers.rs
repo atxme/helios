@@ -316,13 +316,39 @@ async fn running_copy(s: &AppState) -> (aether::NetworkConfig, aether::Publicati
 pub async fn peer_revoke(
     State(s): State<AppState>,
     Json(body): Json<PeerRevokeRequest>,
-) -> Result<Json<PeerSummary>, (StatusCode, String)> {
+) -> Result<Json<Revocation>, (StatusCode, String)> {
     let (mut updated, basis) = running_copy(&s).await;
     let peer = helios_provisioning::revoke(&mut updated, &body.name).map_err(admission_status)?;
-    apply_network(&s, updated, basis).await?;
+    let unlocked = apply_revocation(&s, updated, basis).await?;
 
     tracing::warn!(peer = %peer.name, "peer removed from admission");
-    Ok(Json(PeerSummary::from_config(&peer)))
+    let warning = unlocked.map(|error| {
+        tracing::warn!(
+            peer = %peer.name,
+            %error,
+            "network.toml was written without its lock: the holder may write the peer back"
+        );
+        format!(
+            "{} is removed, but network.toml was written without its lock ({error}): the holder \
+             may write the peer back. Terminate it, check the peer list, and remove it again if \
+             listed.",
+            peer.name
+        )
+    });
+    Ok(Json(Revocation {
+        peer: PeerSummary::from_config(&peer),
+        warning,
+    }))
+}
+
+/// The answer to a revocation: the removed peer, and what may undo it.
+#[derive(Serialize)]
+pub struct Revocation {
+    #[serde(flatten)]
+    peer: PeerSummary,
+    /// Absent unless `network.toml` was written without its lock.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    warning: Option<String>,
 }
 
 /// Translates an admission refusal into an HTTP code: each cause has its

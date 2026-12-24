@@ -1634,6 +1634,25 @@ fn a_removal_is_not_overwritten_by_the_writer_that_holds_the_file() {
     });
 }
 
+/// A revocation is never held back by a writer that keeps the file: past the
+/// bound it is written without the lock.
+#[cfg(unix)]
+#[test]
+fn a_removal_is_applied_past_the_bound_of_a_kept_lock() {
+    with_network_file("kept", Some(&writers_file(2)), |path| {
+        let _held = another_writer(path);
+
+        let removal = NetworkConfig::remove_peer_on_disk("p0")
+            .expect("removal")
+            .expect("p0 was admitted");
+
+        assert_eq!(removal.removed, ["p0"]);
+        assert!(removal.unlocked.is_some_and(|why| why.contains("locked")));
+        let written = std::fs::read_to_string(path).expect("read");
+        assert!(!written.contains("KEY-0"), "{written}");
+    });
+}
+
 #[cfg(unix)]
 #[test]
 fn concurrent_removals_do_not_lose_each_other() {

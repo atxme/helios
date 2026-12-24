@@ -164,6 +164,13 @@ pub(crate) fn peer_remove(name: &str) -> anyhow::Result<()> {
     println!("{} removed", removal.removed.join(", "));
     let identity = &removal.identity;
     let mut failures = Vec::new();
+    if let Some(error) = &removal.unlocked {
+        failures.push(format!(
+            "{name} is removed from network.toml, but it was written without its lock \
+             ({error}): the holder may write the peer back. Terminate it, check `peer list`, \
+             and remove {name} again if listed."
+        ));
+    }
     if let Some(refusal) = &removal.still_refused {
         failures.push(format!(
             "{name} is removed from network.toml, but the file is still refused: {refusal}. \
@@ -203,7 +210,8 @@ pub(crate) fn peer_remove(name: &str) -> anyhow::Result<()> {
                      static PSK back. `peer remove` cannot be run again for a peer that is gone \
                      from the file. If the cause above can be fixed (permissions, disk, another writer holding the table), fix it, \
                      then admit the key, let heliosd apply it, and remove it again. Helios has no \
-                     procedure to repair a table that cannot be decrypted or decoded."
+                     procedure to repair a table that cannot be decrypted or decoded: it can only be \
+                     given up, with every static PSK it holds (OPERATOR-TOOLING.md)."
                 ));
             }
         } else if table.exists() {
@@ -217,7 +225,8 @@ pub(crate) fn peer_remove(name: &str) -> anyhow::Result<()> {
                  before the next start, or, once heliosd runs, admit it, let the daemon \
                  apply the admission, and remove it again. Both need a table heliosd can open: \
                  if it reports the table as unusable, neither clears the old entry, and Helios \
-                 has no procedure to repair it."
+                 has no procedure to repair it, only to give it up with every PSK it holds \
+                 (OPERATOR-TOOLING.md)."
             );
         }
     }
@@ -1029,6 +1038,33 @@ mod tests {
         add.join().expect("thread").expect("admission");
 
         assert_eq!(peers_on_disk(), [("carol".to_string(), peer_key(23))]);
+    }
+
+    /// The revocation is applied, and the command fails to say the holder of
+    /// the lock may undo it.
+    #[test]
+    fn peer_remove_revokes_past_a_kept_file_lock_and_says_so() {
+        if run_isolated_scenario("peer_remove_revokes_past_a_kept_file_lock_and_says_so") {
+            return;
+        }
+        seed_legacy_gateway();
+        let mut name = NetworkConfig::path().into_os_string();
+        name.push(".lock");
+        let held = std::fs::File::create(name).expect("lock file");
+        held.try_lock().expect("free");
+
+        let error = peer_command(remove("alice")).expect_err("the lock was not taken");
+
+        let message = format!("{error:#}");
+        for expected in [
+            "alice is removed from network.toml, but it was written without its lock",
+            "the holder may write the peer back",
+            "remove alice again if listed",
+        ] {
+            assert!(message.contains(expected), "{message}");
+        }
+        assert_eq!(peers_on_disk(), [("bob".to_string(), peer_key(22))]);
+        assert_eq!(table_peers(), [peer_key(22)]);
     }
 
     #[test]

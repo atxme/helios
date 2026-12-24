@@ -302,14 +302,41 @@ fn persist_over(
 /// from a view older than the file still replaces what it did not see.
 pub(super) async fn apply_network(
     s: &AppState,
-    mut updated: aether::NetworkConfig,
+    updated: aether::NetworkConfig,
     basis: aether::PublicationBasis,
 ) -> Result<(), (StatusCode, String)> {
-    let internal = |e: String| (StatusCode::INTERNAL_SERVER_ERROR, e);
     let file = tokio::task::spawn_blocking(aether::NetworkConfig::lock)
         .await
         .map_err(|e| internal(e.to_string()))?
         .map_err(|e| internal(e.to_string()))?;
+    publish_under(s, file, updated, basis).await
+}
+
+/// [`apply_network`] for a revocation, which no other writer may hold back:
+/// past the bound of a kept lock it is written without it, and the returned
+/// error says why the file may get the peer back.
+pub(super) async fn apply_revocation(
+    s: &AppState,
+    updated: aether::NetworkConfig,
+    basis: aether::PublicationBasis,
+) -> Result<Option<String>, (StatusCode, String)> {
+    let (file, unlocked) = tokio::task::spawn_blocking(aether::NetworkConfig::lock_for_revocation)
+        .await
+        .map_err(|e| internal(e.to_string()))?;
+    publish_under(s, file, updated, basis).await?;
+    Ok(unlocked)
+}
+
+fn internal(message: String) -> (StatusCode, String) {
+    (StatusCode::INTERNAL_SERVER_ERROR, message)
+}
+
+async fn publish_under(
+    s: &AppState,
+    file: aether::config::NetworkConfigLock,
+    mut updated: aether::NetworkConfig,
+    basis: aether::PublicationBasis,
+) -> Result<(), (StatusCode, String)> {
     // The borrow keeps the guard until the file is written.
     persist_over(&file, &*s.network.read().await, &mut updated, s.dry_run)
         .map_err(|e| internal(e.to_string()))?;

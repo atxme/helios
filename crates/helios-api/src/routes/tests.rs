@@ -953,3 +953,40 @@ async fn a_publication_waits_for_the_writer_that_holds_the_file() {
         .expect("publication");
     assert!(path.exists());
 }
+
+/// A revocation is applied even when another writer keeps the lock of the
+/// file, and the answer says so.
+#[tokio::test]
+async fn a_revocation_is_applied_past_a_kept_file_lock() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands) = negotiating_state().await;
+    let name = state.network.read().await.peers[0].name.clone();
+    let mut lock = path.clone().into_os_string();
+    lock.push(".lock");
+    let held = std::fs::File::create(lock).expect("lock file");
+    held.try_lock().expect("free");
+
+    let response = peers::peer_revoke(
+        State(state),
+        Json(serde_json::from_value(serde_json::json!({ "name": name })).expect("request")),
+    )
+    .await
+    .unwrap_or_else(|(status, message)| panic!("{status}: {message}"));
+
+    let body = serde_json::to_value(&response.0).expect("body");
+    assert_eq!(body["name"], name.as_str());
+    assert!(
+        body["warning"]
+            .as_str()
+            .is_some_and(|warning| warning.contains("without its lock")),
+        "{body}"
+    );
+    assert!(NetworkConfig::load()
+        .expect("network.toml")
+        .peers
+        .is_empty());
+    let Some(OrchestratorCmd::LoadNetworkConfig(published, _)) = commands.recv().await else {
+        panic!("expected a network reload");
+    };
+    assert!(published.peers.is_empty());
+}

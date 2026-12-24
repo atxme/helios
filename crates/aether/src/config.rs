@@ -387,7 +387,8 @@ impl From<&NordvpnMeshnetConfig> for NordvpnMeshnetPolicy {
 /// not read yet, still lose a change.
 pub struct NetworkConfigLock {
     path: PathBuf,
-    _lock: FileLock,
+    /// `None` only for a revocation past the bound of a kept lock.
+    _lock: Option<FileLock>,
 }
 
 /// What [`NetworkConfig::remove_peer_on_disk`] took out of `network.toml`.
@@ -403,6 +404,8 @@ pub struct DiskRemoval {
     pub identity: SecretString,
     /// Why [`NetworkConfig::load`] still refuses the edited file, if it does.
     pub still_refused: Option<String>,
+    /// Why the file was written without its lock, if it was.
+    pub unlocked: Option<String>,
 }
 
 impl NetworkConfigLock {
@@ -1162,8 +1165,9 @@ impl NetworkConfig {
     /// reported in [`DiskRemoval::still_refused`]. Every other value is kept,
     /// the other peers' PSKs and a plaintext identity included.
     ///
-    /// Waits for the lock of `network.toml` and for nothing else: never for the
-    /// static-PSK table. Errors never quote the file.
+    /// Waits for the lock of `network.toml` and for nothing else, never for the
+    /// static-PSK table, and past the bound writes without it
+    /// ([`Self::lock_for_revocation`]). Errors never quote the file.
     pub fn remove_peer_on_disk(name: &str) -> Result<Option<DiskRemoval>> {
         let path = Self::path();
         // No file, no lock to create beside it. A path that cannot be looked at
@@ -1171,7 +1175,8 @@ impl NetworkConfig {
         if matches!(path.try_exists(), Ok(false)) {
             return Ok(None);
         }
-        let _lock = Self::lock()?;
+        // Held until the return.
+        let (_lock, unlocked) = Self::lock_for_revocation();
         let Some(raw) = Self::read_file(&path)? else {
             return Ok(None);
         };
@@ -1232,6 +1237,7 @@ impl NetworkConfig {
             public_key,
             identity,
             still_refused,
+            unlocked,
         }))
     }
 
@@ -1256,7 +1262,27 @@ impl NetworkConfig {
         let path = Self::path();
         let lock = FileLock::acquire(&path)
             .map_err(|e| HeliosError::Config(format!("locking {}: {e}", path.display())))?;
-        Ok(NetworkConfigLock { path, _lock: lock })
+        Ok(NetworkConfigLock {
+            path,
+            _lock: Some(lock),
+        })
+    }
+
+    /// [`Self::lock`] for a revocation, which no other writer may hold back:
+    /// without the lock, the write goes on all the same, and the error says
+    /// why it is unordered. The holder may then write the revoked peer back,
+    /// so the caller reports it. No other write may use this.
+    pub fn lock_for_revocation() -> (NetworkConfigLock, Option<String>) {
+        match Self::lock() {
+            Ok(lock) => (lock, None),
+            Err(error) => (
+                NetworkConfigLock {
+                    path: Self::path(),
+                    _lock: None,
+                },
+                Some(error.to_string()),
+            ),
+        }
     }
 
     /// Persists an already public network config atomically (rename).
