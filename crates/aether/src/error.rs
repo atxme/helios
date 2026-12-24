@@ -62,6 +62,7 @@ pub(crate) const CONFIGURATION_KEYS: &[&str] = &[
     "key_negotiation_pq_certificate_sha256",
     "minimum_key_negotiation_mode",
     "persistent_keepalive_secs",
+    "admission_id",
     // `NordvpnMeshnetConfig`.
     "iface",
     "fwmark",

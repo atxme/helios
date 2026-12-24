@@ -71,6 +71,20 @@ Une ligne `preshared_key` restée dans `network.toml` l'emporte au redémarrage
 sur la table scellée, même après un autre PSK fourni par l'API : après un tel
 remplacement, retirer la ligne à la main.
 
+Si le journal dit au démarrage qu'un PSK statique « belongs to an earlier
+admission », le pair a été réadmis, ou ses épingles ont changé, sans que
+`heliosd` ait purgé son ancien PSK. Il ne peut pas se connecter avec : écrire un
+`preshared_key` neuf pour lui dans `network.toml`, puis redémarrer. Un pair
+`ml_kem` se débloque seul à sa première négociation. L'API et la console
+l'affichent entre-temps comme ayant un PSK. Pour effacer l'ancien, retirer le pair
+puis le réadmettre, `heliosd` en marche.
+
+Au premier démarrage de cette version, `heliosd` réécrit `static-psk.hvlt` dans un
+format qu'un binaire antérieur ne lit pas. Revenir à un tel binaire laisse les pairs
+statiques bloqués, sans perte : la version récente relit la table. Pour s'en servir
+quand même avec l'ancien, réécrire leur `preshared_key` suppose d'abandonner la table,
+comme ci-dessus.
+
 Ce chemin est nécessairement local. `POST /api/gateway/wireguard-key` vit
 derrière `helios0`, donc derrière un tunnel qui suppose déjà une identité et un
 pair administrateur : c'est un chemin de rotation, pas de bootstrap.

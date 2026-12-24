@@ -31,6 +31,13 @@
 //! not open, and neither does one whose peer set has changed — the second is
 //! the case that matters: a PSK must stay attached to the exact public key it
 //! was agreed with, never slide onto a peer admitted later.
+//!
+//! # Binding to the admission
+//!
+//! A public key can be removed and admitted again, so each entry also names the
+//! admission it belongs to ([`Admission`]). An entry of another admission is
+//! never given to the peer, and never deleted at start either: the file may be
+//! an old backup, and nothing could give the PSK back.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -46,11 +53,16 @@ const DOMAIN: &str = "helios.peer.static-psk-map";
 /// HKDF label separating this derivation from every other use of the identity.
 const INFO: &[u8] = b"helios/static-psk-map/v1";
 
-/// Table encoding version. Any other value is refused, never guessed.
-const TABLE_VERSION: u8 = 1;
+/// Table encoding version. Any value but this one and [`UNBOUND_VERSION`] is
+/// refused, never guessed.
+const TABLE_VERSION: u8 = 2;
 
-/// Bound on a decoded table, checked before allocation.
-const MAX_TABLE_BYTES: usize = 64 * 1024;
+/// The encoding whose entries named no admission: still read, never written.
+const UNBOUND_VERSION: u8 = 1;
+
+/// Bound on a decoded table, checked before allocation. Every table the former
+/// version could hold still fits, each entry having grown by 33 bytes.
+const MAX_TABLE_BYTES: usize = 96 * 1024;
 
 /// Longest single field.
 const MAX_FIELD_BYTES: usize = 4 * 1024;
@@ -81,15 +93,60 @@ pub enum StaticPskError {
     Undecipherable,
     #[error("{path} : {cause}")]
     Io { path: String, cause: String },
+    /// No blocking key could be drawn: the start must stop, or a peer would be
+    /// posed without the PSK it is refused.
+    #[error("drawing a blocking key: {0}")]
+    BlockingKey(String),
 }
 
-/// Peer public key → static PSK.
+/// One admission of a peer: a digest of its admission identifier and pins.
+type Admission = [u8; 32];
+
+fn admission_of(peer: &aether::WgPeer) -> Admission {
+    let mut input = Vec::new();
+    for field in [
+        &peer.admission_id,
+        &peer.key_negotiation_certificate_sha256,
+        &peer.key_negotiation_pq_certificate_sha256,
+    ] {
+        // Presence and length first: no two peers share an input. Validated
+        // fields are at most 64 bytes long.
+        let value = field.as_deref();
+        input.push(u8::from(value.is_some()));
+        let value = value.unwrap_or_default();
+        input.extend_from_slice(&(value.len() as u64).to_be_bytes());
+        input.extend_from_slice(value.as_bytes());
+    }
+    let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &input);
+    let mut out = [0u8; 32];
+    out.copy_from_slice(digest.as_ref());
+    out
+}
+
+struct Entry {
+    psk: SecretString,
+    /// `None`: written before entries named their admission.
+    admission: Option<Admission>,
+}
+
+impl Entry {
+    /// Whether this entry belongs to `peer` as it is admitted now. An unbound
+    /// one predates the identifiers: a peer that has one was admitted since.
+    fn belongs_to(&self, peer: &aether::WgPeer) -> bool {
+        match &self.admission {
+            Some(admission) => *admission == admission_of(peer),
+            None => peer.admission_id.is_none(),
+        }
+    }
+}
+
+/// Peer public key → static PSK, and the admission it belongs to.
 ///
 /// `BTreeMap` rather than `HashMap`: the fingerprint below must be canonical,
 /// and an iteration order that depends on hashing would make it differ between
 /// two runs holding the same peers.
 #[derive(Default)]
-pub struct StaticPskMap(BTreeMap<String, SecretString>);
+pub struct StaticPskMap(BTreeMap<String, Entry>);
 
 /// Prints how many peers, never a PSK.
 ///
@@ -108,12 +165,47 @@ impl std::fmt::Debug for StaticPskMap {
 }
 
 impl StaticPskMap {
+    #[cfg(test)]
     pub fn get(&self, public_key: &str) -> Option<&SecretString> {
-        self.0.get(public_key)
+        self.0.get(public_key).map(|entry| &entry.psk)
     }
 
+    /// An entry that names no admission, as the former version wrote them.
+    #[cfg(test)]
     pub fn insert(&mut self, public_key: impl Into<String>, psk: SecretString) {
-        self.0.insert(public_key.into(), psk);
+        self.0.insert(
+            public_key.into(),
+            Entry {
+                psk,
+                admission: None,
+            },
+        );
+    }
+
+    /// Records `psk` for the present admission of `peer`.
+    pub fn insert_for(&mut self, peer: &aether::WgPeer, psk: SecretString) {
+        self.0.insert(
+            peer.public_key.clone(),
+            Entry {
+                psk,
+                admission: Some(admission_of(peer)),
+            },
+        );
+    }
+
+    /// Binds the unbound entries of `peers` to their present admission, and
+    /// tells whether there was one.
+    fn bind(&mut self, peers: &[aether::WgPeer]) -> bool {
+        let mut bound = false;
+        for peer in peers {
+            if let Some(entry) = self.0.get_mut(&peer.public_key) {
+                if entry.admission.is_none() && entry.belongs_to(peer) {
+                    entry.admission = Some(admission_of(peer));
+                    bound = true;
+                }
+            }
+        }
+        bound
     }
 
     #[cfg(test)]
@@ -174,9 +266,16 @@ impl StaticPskMap {
         let count = u16::try_from(self.0.len())
             .map_err(|_| StaticPskError::Encoding("trop de pairs".into()))?;
         out.extend_from_slice(&count.to_be_bytes());
-        for (public_key, psk) in &self.0 {
+        for (public_key, entry) in &self.0 {
             put(&mut out, public_key.as_bytes())?;
-            put(&mut out, psk.expose().as_bytes())?;
+            put(&mut out, entry.psk.expose().as_bytes())?;
+            match &entry.admission {
+                None => out.push(0),
+                Some(admission) => {
+                    out.push(1);
+                    out.extend_from_slice(admission);
+                }
+            }
         }
         if out.len() > MAX_TABLE_BYTES {
             return Err(StaticPskError::Encoding(format!(
@@ -205,9 +304,11 @@ impl StaticPskMap {
             Ok(slice)
         };
 
-        if take(1)?.first() != Some(&TABLE_VERSION) {
-            return Err(StaticPskError::Encoding("version inconnue".into()));
-        }
+        let bound = match take(1)? {
+            [TABLE_VERSION] => true,
+            [UNBOUND_VERSION] => false,
+            _ => return Err(StaticPskError::Encoding("version inconnue".into())),
+        };
         let count = u16::from_be_bytes(
             take(2)?
                 .try_into()
@@ -217,8 +318,9 @@ impl StaticPskMap {
         let mut map = BTreeMap::new();
         for _ in 0..count {
             let public_key = text(&mut take)?;
-            let psk = text(&mut take)?;
-            map.insert(public_key, SecretString::new(psk));
+            let psk = SecretString::new(text(&mut take)?);
+            let admission = if bound { admission(&mut take)? } else { None };
+            map.insert(public_key, Entry { psk, admission });
         }
         if at != bytes.len() {
             return Err(StaticPskError::Encoding("octets excédentaires".into()));
@@ -251,6 +353,19 @@ fn text<'a>(
     }
     String::from_utf8(take(length)?.to_vec())
         .map_err(|_| StaticPskError::Encoding("champ non UTF-8".into()))
+}
+
+fn admission<'a>(
+    take: &mut impl FnMut(usize) -> Result<&'a [u8], StaticPskError>,
+) -> Result<Option<Admission>, StaticPskError> {
+    match take(1)? {
+        [0] => Ok(None),
+        [1] => take(32)?
+            .try_into()
+            .map(Some)
+            .map_err(|_| StaticPskError::Encoding("admission illisible".into())),
+        _ => Err(StaticPskError::Encoding("admission illisible".into())),
+    }
 }
 
 /// Input keying material: the raw 32 bytes of the gateway's private key.
@@ -435,11 +550,11 @@ pub fn stage_rotation(
             "la table ré-enveloppée ne correspond pas à l'ancienne".into(),
         ));
     }
-    for peer in map.peers() {
-        let (Some(before), Some(after)) = (map.get(peer), reopened.get(peer)) else {
+    for (peer, before) in &map.0 {
+        let Some(after) = reopened.0.get(peer) else {
             return Err(StaticPskError::Encoding("pair perdu à la rotation".into()));
         };
-        if before != after {
+        if before.psk != after.psk || before.admission != after.admission {
             return Err(StaticPskError::Encoding("PSK altéré à la rotation".into()));
         }
     }
@@ -522,6 +637,10 @@ pub fn purge(
 /// Idempotent. A second call finds nothing to adopt and simply refills the
 /// config from the table, which is what every restart after the first does.
 ///
+/// An entry of another admission than the present one is not given to the peer,
+/// which gets a blocking key instead ([`fill_missing`]). It stays in the table.
+/// The entries of a table that named no admission are bound to the present one.
+///
 /// Returns how many PSKs were adopted from the file — a number worth logging,
 /// because it is non-zero exactly once per gateway.
 pub fn adopt_from_config(
@@ -531,7 +650,10 @@ pub fn adopt_from_config(
 ) -> Result<usize, StaticPskError> {
     // Locked only to write: a start with nothing to adopt waits for nobody.
     let staged = staged_path(path).exists();
+    let unbound =
+        read_current(path, gateway_private_key).is_ok_and(|mut table| table.bind(&network.peers));
     let writes = staged
+        || unbound
         || network.peers.iter().any(|peer| {
             peer.preshared_key
                 .as_ref()
@@ -550,11 +672,12 @@ pub fn adopt_from_config(
         // Nothing may be written, but reading needs no lock: no static peer is
         // left without its PSK over a lock. The file keeps what it holds.
         Err(refused) => {
-            fill_missing(network, &map);
+            fill_missing(network, &map)?;
             return Err(refused);
         }
     };
     let mut adopted = 0usize;
+    let bound = map.bind(&network.peers);
 
     for peer in &mut network.peers {
         match peer.preshared_key.take() {
@@ -562,7 +685,7 @@ pub fn adopt_from_config(
                 // The file wins over the table: an operator who edited
                 // `network.toml` by hand meant that value, and silently
                 // keeping the old one would make the edit look ignored.
-                map.insert(peer.public_key.clone(), psk);
+                map.insert_for(peer, psk);
                 // A count of entries in `network.peers`, which cannot reach usize::MAX.
                 adopted = adopted.saturating_add(1);
             }
@@ -578,6 +701,8 @@ pub fn adopt_from_config(
             drop(held);
             strip_from_file()
         })
+    } else if bound {
+        store(path, gateway_private_key, &map)
     } else {
         Ok(())
     };
@@ -585,11 +710,7 @@ pub fn adopt_from_config(
     // Refill the running config, whether or not the writes succeeded: the PSKs
     // were taken out of it above, the data plane reads it, and a peer left
     // without its PSK would be posed without one.
-    for peer in &mut network.peers {
-        if let Some(psk) = map.get(&peer.public_key) {
-            peer.preshared_key = Some(psk.duplicate());
-        }
-    }
+    fill_missing(network, &map)?;
     written.map(|()| adopted)
 }
 
@@ -610,16 +731,51 @@ fn read_current(
 }
 
 /// Gives the table's PSK to the peers that carry none.
-fn fill_missing(network: &mut aether::NetworkConfig, map: &StaticPskMap) {
+///
+/// A peer whose entry belongs to another admission gets a random key nobody
+/// holds instead: the old secret must not serve again (spec §11.1), and no key
+/// at all would let the WireGuard key alone connect. A PSK negotiated or
+/// supplied later replaces it.
+fn fill_missing(
+    network: &mut aether::NetworkConfig,
+    map: &StaticPskMap,
+) -> Result<(), StaticPskError> {
+    let mut blocked = Vec::new();
     for peer in &mut network.peers {
         let carries = peer
             .preshared_key
             .as_ref()
             .is_some_and(|psk| !psk.is_empty());
-        if let Some(psk) = map.get(&peer.public_key).filter(|_| !carries) {
-            peer.preshared_key = Some(psk.duplicate());
-        }
+        let Some(entry) = map.0.get(&peer.public_key).filter(|_| !carries) else {
+            continue;
+        };
+        peer.preshared_key = Some(if entry.belongs_to(peer) {
+            entry.psk.duplicate()
+        } else {
+            blocked.push(peer.name.as_str());
+            blocking_key()?
+        });
     }
+    if !blocked.is_empty() {
+        tracing::error!(
+            peers = %blocked.join(", "),
+            "the sealed static PSK of these peers belongs to an earlier admission and is not \
+             used: they cannot connect until they negotiate a PSK, or until a new \
+             `preshared_key` is written in network.toml and heliosd restarted. To drop the old \
+             one, remove the peer and admit it again while heliosd runs"
+        );
+    }
+    Ok(())
+}
+
+fn blocking_key() -> Result<SecretString, StaticPskError> {
+    use base64::Engine as _;
+
+    let random = aether::random::secret_bytes::<32>()
+        .map_err(|error| StaticPskError::BlockingKey(error.to_string()))?;
+    Ok(SecretString::new(
+        base64::engine::general_purpose::STANDARD.encode(random.as_slice()),
+    ))
 }
 
 /// The data plane of a gateway that may not know which peers must have a PSK.
@@ -923,6 +1079,7 @@ mod tests {
             key_negotiation_certificate_sha256: None,
             key_negotiation_pq_certificate_sha256: None,
             minimum_key_negotiation_mode: None,
+            admission_id: None,
             persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
         }
     }
@@ -1205,6 +1362,245 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    const SOME_ID: &str = "0123456789abcdef0123456789abcdef";
+    const OTHER_ID: &str = "fedcba9876543210fedcba9876543210";
+
+    /// What a start gives to `peer`, with the file and the table as they stand.
+    fn start(
+        dir: &std::path::Path,
+        path: &std::path::Path,
+        gateway: &str,
+        peer: &aether::WgPeer,
+    ) -> Option<String> {
+        let mut network = aether::NetworkConfig {
+            peers: vec![peer.duplicate()],
+            ..aether::NetworkConfig::default()
+        };
+        with_network_config(dir, || adopt_from_config(&mut network, path, gateway)).expect("start");
+        psk_of(&network, &peer.public_key).map(str::to_owned)
+    }
+
+    /// The old PSK is refused, and the peer is not left open without one.
+    fn assert_blocked(psk: Option<String>, old: &str, case: &str) {
+        use base64::Engine as _;
+
+        let psk = psk.expect("a peer refused its PSK is not posed without one");
+        assert_ne!(psk, old, "{case}");
+        let key = base64::engine::general_purpose::STANDARD
+            .decode(psk)
+            .expect("a WireGuard key");
+        assert_eq!(key.len(), 32, "{case}");
+        assert_ne!(key, [0u8; 32], "{case}: not the null key");
+    }
+
+    /// ECA-25: a peer removed and admitted again while heliosd was stopped, or
+    /// whose pins changed then, never gets its former PSK back. The entry is
+    /// kept: the file put back as it was finds it again.
+    #[test]
+    fn a_start_never_gives_a_psk_to_another_admission() {
+        let dir = dir("readmitted");
+        let path = dir.join("static-psk.hvlt");
+        let gateway = identity();
+        let mut pinned = admitted(&peer(), None);
+        pinned.admission_id = Some(SOME_ID.into());
+        pinned.key_negotiation_certificate_sha256 = Some("a".repeat(64));
+        pinned.key_negotiation_pq_certificate_sha256 = Some("b".repeat(64));
+        let mut plain = pinned.duplicate();
+        plain.key_negotiation_certificate_sha256 = None;
+        plain.key_negotiation_pq_certificate_sha256 = None;
+        type Change = fn(&mut aether::WgPeer);
+        let changes: [(&str, &aether::WgPeer, Change); 5] = [
+            ("admitted again", &pinned, |p| {
+                p.admission_id = Some(OTHER_ID.into())
+            }),
+            ("written again by hand", &pinned, |p| p.admission_id = None),
+            ("another TLS pin", &pinned, |p| {
+                p.key_negotiation_certificate_sha256 = Some("c".repeat(64));
+            }),
+            ("another PQ pin", &pinned, |p| {
+                p.key_negotiation_pq_certificate_sha256 = Some("c".repeat(64));
+            }),
+            ("added pins", &plain, |p| {
+                p.key_negotiation_certificate_sha256 = Some("a".repeat(64));
+                p.key_negotiation_pq_certificate_sha256 = Some("b".repeat(64));
+            }),
+        ];
+        for (case, before, change) in changes {
+            let mut map = StaticPskMap::default();
+            map.insert_for(before, "cHNr".into());
+            store(&path, &gateway, &map).expect("store");
+            assert_eq!(
+                start(&dir, &path, &gateway, before).as_deref(),
+                Some("cHNr")
+            );
+            let sealed = std::fs::read(&path).expect("table");
+            let mut after = before.duplicate();
+            change(&mut after);
+
+            assert_blocked(start(&dir, &path, &gateway, &after), "cHNr", case);
+
+            assert_eq!(std::fs::read(&path).expect("table"), sealed, "{case}");
+            assert_eq!(
+                start(&dir, &path, &gateway, before).as_deref(),
+                Some("cHNr"),
+                "{case}: the former file finds its PSK"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A new PSK written in the file is the way out, and holds from then on.
+    #[test]
+    fn a_new_psk_in_the_file_replaces_the_one_of_another_admission() {
+        let dir = dir("readmitted-new-psk");
+        let path = dir.join("static-psk.hvlt");
+        let gateway = identity();
+        let mut alice = admitted(&peer(), None);
+        let mut map = StaticPskMap::default();
+        map.insert_for(&alice, "b2xk".into());
+        store(&path, &gateway, &map).expect("store");
+        alice.admission_id = Some(OTHER_ID.into());
+        let mut supplied = alice.duplicate();
+        supplied.preshared_key = Some("bmV3".into());
+
+        assert_eq!(
+            start(&dir, &path, &gateway, &supplied).as_deref(),
+            Some("bmV3")
+        );
+        assert_eq!(
+            start(&dir, &path, &gateway, &alice).as_deref(),
+            Some("bmV3")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A table as the former version wrote it, sealed: its entries name no
+    /// admission.
+    fn store_former(path: &std::path::Path, gateway: &str, map: &StaticPskMap) {
+        let mut plaintext = vec![UNBOUND_VERSION];
+        plaintext.extend_from_slice(&u16::try_from(map.len()).expect("count").to_be_bytes());
+        for (public_key, entry) in &map.0 {
+            put(&mut plaintext, public_key.as_bytes()).expect("key");
+            put(&mut plaintext, entry.psk.expose().as_bytes()).expect("psk");
+        }
+        let blob = aether_vault::seal(
+            DOMAIN,
+            &context_for(gateway, map).expect("context"),
+            &aether_vault::Unlock::Derived {
+                ikm: &identity_material(gateway).expect("identity"),
+                info: INFO,
+            },
+            &plaintext,
+        )
+        .expect("seal");
+        std::fs::write(path, blob).expect("table");
+    }
+
+    /// The first start on a table of the former version loses no PSK, and binds
+    /// each one to the admission it finds: a later change is then seen. A peer
+    /// with an identifier was admitted after that version, so not under the
+    /// admission the entry was written for.
+    #[test]
+    fn a_table_of_the_former_version_is_bound_at_the_first_start() {
+        let dir = dir("former");
+        let path = dir.join("static-psk.hvlt");
+        let gateway = identity();
+        let alice = admitted(&peer(), None);
+        let mut readmitted = alice.duplicate();
+        readmitted.admission_id = Some(SOME_ID.into());
+        let former = table(&[(alice.public_key.as_str(), "cHNr")]);
+
+        store_former(&path, &gateway, &former);
+        assert_blocked(
+            start(&dir, &path, &gateway, &readmitted),
+            "cHNr",
+            "admitted again before the first start",
+        );
+
+        assert_eq!(
+            start(&dir, &path, &gateway, &alice).as_deref(),
+            Some("cHNr")
+        );
+        let bound = load(&path, &gateway).expect("load");
+        assert!(bound.0[&alice.public_key].admission.is_some());
+        let sealed = std::fs::read(&path).expect("table");
+        assert_eq!(
+            start(&dir, &path, &gateway, &alice).as_deref(),
+            Some("cHNr")
+        );
+        assert_eq!(std::fs::read(&path).expect("table"), sealed, "bound once");
+
+        let mut pinned = alice.duplicate();
+        pinned.key_negotiation_certificate_sha256 = Some("a".repeat(64));
+        pinned.key_negotiation_pq_certificate_sha256 = Some("b".repeat(64));
+        assert_blocked(start(&dir, &path, &gateway, &pinned), "cHNr", "added pins");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An entry whose peer is missing from the file is neither bound nor
+    /// deleted: the file may be truncated or an old backup.
+    #[test]
+    fn the_first_start_keeps_the_entries_of_absent_peers() {
+        let dir = dir("former-absent");
+        let path = dir.join("static-psk.hvlt");
+        let gateway = identity();
+        let (alice, bob) = (admitted(&peer(), None), peer());
+        let former = table(&[(alice.public_key.as_str(), "cHNr"), (bob.as_str(), "Ym9i")]);
+        store_former(&path, &gateway, &former);
+
+        start(&dir, &path, &gateway, &alice);
+
+        let kept = load(&path, &gateway).expect("load");
+        assert_eq!(kept.get(&bob).expect("kept").expose(), "Ym9i");
+        assert!(kept.0[&bob].admission.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The binding that cannot be written is reported, and costs no PSK.
+    #[test]
+    fn a_binding_refused_by_the_lock_still_fills_the_peer() {
+        let dir = dir("former-locked");
+        let path = dir.join("static-psk.hvlt");
+        let (gateway, alice) = (identity(), peer());
+        store_former(&path, &gateway, &table(&[(alice.as_str(), "cHNr")]));
+        let mut network = aether::NetworkConfig {
+            peers: vec![admitted(&alice, None)],
+            ..aether::NetworkConfig::default()
+        };
+        let _held = held_lock(&path);
+
+        with_network_config(&dir, || {
+            adopt_from_config(&mut network, &path, &gateway).expect_err("the table is locked")
+        });
+
+        assert_eq!(psk_of(&network, &alice), Some("cHNr"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A rotation carries the admission of each entry over, or the former PSK
+    /// would come back after it.
+    #[test]
+    fn a_rotation_keeps_each_entry_bound_to_its_admission() {
+        let dir = dir("rotation-bound");
+        let path = dir.join("static-psk.hvlt");
+        let (old, new) = (identity(), identity());
+        let alice = admitted(&peer(), None);
+        let mut map = StaticPskMap::default();
+        map.insert_for(&alice, "cHNr".into());
+        map.insert("unbound", "dW5ib3VuZA==".into());
+        store(&path, &old, &map).expect("store");
+
+        rotate(&path, &old, &new).expect("rotation");
+
+        let carried = load(&path, &new).expect("load");
+        assert_eq!(
+            carried.0[&alice.public_key].admission,
+            Some(admission_of(&alice))
+        );
+        assert!(carried.0["unbound"].admission.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A PSK must stay attached to the exact public key it was agreed with.
     #[test]
     fn the_context_is_bound_to_the_peer_set() {
@@ -1387,6 +1783,7 @@ mod tests {
                 key_negotiation_certificate_sha256: None,
                 key_negotiation_pq_certificate_sha256: None,
                 minimum_key_negotiation_mode: None,
+                admission_id: None,
                 persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
             }],
             ..aether::NetworkConfig::default()
@@ -1453,6 +1850,7 @@ mod tests {
                 key_negotiation_certificate_sha256: None,
                 key_negotiation_pq_certificate_sha256: None,
                 minimum_key_negotiation_mode: None,
+                admission_id: None,
                 persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
             }],
             ..aether::NetworkConfig::default()
@@ -1498,6 +1896,7 @@ mod tests {
                 key_negotiation_certificate_sha256: None,
                 key_negotiation_pq_certificate_sha256: None,
                 minimum_key_negotiation_mode: None,
+                admission_id: None,
                 persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
             }],
             ..aether::NetworkConfig::default()

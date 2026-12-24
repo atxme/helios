@@ -41,13 +41,13 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 8 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 290 |
+| à relire | 292 |
 | partielle | 29 |
 | non vérifiée | 21 |
-| non conforme | 21 |
-| **total** | **393** |
+| non conforme | 20 |
+| **total** | **394** |
 
-La matrice cite 516 tests distincts, passés le 24 décembre 2026
+La matrice cite 521 tests distincts, passés le 24 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir
 (ECA-14) : c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -295,7 +295,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ADM-017 | MEC-17 | [`heliosd/src/orchestrator/mod.rs`](../../crates/heliosd/src/orchestrator/mod.rs) | `crates/heliosd/src/orchestrator/tests/publication.rs::a_publication_built_before_a_commit_does_not_undo_it`<br>`crates/heliosd/src/orchestrator/tests/publication.rs::a_publication_built_before_a_release_does_not_repose_the_released_psk`<br>`crates/heliosd/src/orchestrator/tests/publication.rs::a_publication_built_during_preparing_does_not_repose_the_candidate` | non relue | à relire |
 | SRS-ADM-018 | MEC-17 | [`heliosd/src/orchestrator/mod.rs`](../../crates/heliosd/src/orchestrator/mod.rs) | `crates/heliosd/src/orchestrator/tests/publication.rs::a_publication_built_before_a_floor_was_raised_does_not_lower_it`<br>`crates/helios-api/src/routes/tests.rs::a_publication_built_before_a_floor_raise_does_not_lower_it_on_disk` | non relue | à relire |
 | SRS-ADM-019 | MEC-17 | [`helios-api/src/routes/network.rs`](../../crates/helios-api/src/routes/network.rs) | `crates/heliosd/src/orchestrator/tests/publication.rs::a_replaced_static_psk_supplied_again_is_not_applied`<br>`crates/heliosd/src/orchestrator/tests/publication.rs::a_static_psk_older_than_the_last_supplied_is_refused` | non relue | à relire |
-| SRS-ADM-020 | MEC-17 | [`heliosd/src/static_psk.rs`](../../crates/heliosd/src/static_psk.rs) | `crates/heliosd/src/orchestrator/tests/sealed_psk.rs::a_modified_pin_purges_the_sealed_psk`<br>`crates/heliosd/src/orchestrator/tests/sealed_psk.rs::a_removal_by_any_entry_never_gives_the_old_psk_back` | non relue | **non conforme** (ECA-25) |
+| SRS-ADM-020 | MEC-17 | [`heliosd/src/static_psk.rs`](../../crates/heliosd/src/static_psk.rs) | `crates/heliosd/src/orchestrator/tests/sealed_psk.rs::a_modified_pin_purges_the_sealed_psk`<br>`crates/heliosd/src/orchestrator/tests/sealed_psk.rs::a_removal_by_any_entry_never_gives_the_old_psk_back`<br>`crates/heliosd/src/orchestrator/tests/sealed_psk.rs::a_removal_and_readmission_read_at_once_drop_the_old_psk` | non relue | à relire |
 | SRS-ADM-021 | MEC-16 | [`heliosd/src/commands/peer.rs`](../../crates/heliosd/src/commands/peer.rs)<br>[`helios-api/src/routes/peers.rs`](../../crates/helios-api/src/routes/peers.rs) | `crates/helios-api/src/routes/tests.rs::a_revocation_is_applied_past_a_kept_file_lock`<br>`crates/heliosd/src/commands/peer.rs::peer_remove_revokes_past_a_kept_file_lock_and_says_so`<br>`crates/heliosd/src/commands/peer.rs::peer_remove_takes_the_peer_out_of_a_file_refused_for_another_reason` | non relue | à relire |
 | SRS-ADM-022 | SEQ-06 | [`helios-provisioning/src/admission.rs`](../../crates/helios-provisioning/src/admission.rs) | `crates/helios-provisioning/src/admission.rs::an_admission_without_a_pq_identity_is_refused` | non relue | à relire |
 | SRS-ADM-023 | SEQ-06 | [`helios-provisioning/src/admission.rs`](../../crates/helios-provisioning/src/admission.rs) | `crates/helios-provisioning/src/admission.rs::the_same_public_key_is_refused` | non relue | à relire |
@@ -315,6 +315,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ADM-037 | SEQ-06 | [`aether/src/key_negotiation/enrollment.rs`](../../crates/aether/src/key_negotiation/enrollment.rs) | `crates/aether/src/key_negotiation/enrollment/tests.rs::a_low_order_point_yields_zero_secret_and_is_refused` | relue | vérifiée |
 | SRS-ADM-038 | SEQ-06 | [`astra-operator/src/enrollment.rs`](../../crates/astra-operator/src/enrollment.rs) | `crates/astra-operator/src/enrollment/tests.rs::an_issued_invitation_is_consumed_once`<br>`crates/astra-operator/src/enrollment/tests.rs::a_second_request_on_a_consumed_invitation_is_refused` | partielle | partielle |
 | SRS-ADM-039 | SEQ-10 | [`aether/src/config.rs`](../../crates/aether/src/config.rs) | `crates/aether/src/config/tests.rs::identities_require_unique_negotiation_certificates` | partielle | partielle |
+| SRS-ADM-040 | MEC-17 | [`heliosd/src/static_psk.rs`](../../crates/heliosd/src/static_psk.rs) | `crates/heliosd/src/static_psk.rs::a_start_never_gives_a_psk_to_another_admission`<br>`crates/heliosd/src/static_psk.rs::a_table_of_the_former_version_is_bound_at_the_first_start`<br>`crates/heliosd/src/static_psk.rs::the_first_start_keeps_the_entries_of_absent_peers`<br>`crates/heliosd/src/orchestrator/tests/sealed_psk.rs::a_readmission_while_the_daemon_was_stopped_does_not_give_the_old_psk_back` | non relue | à relire |
 
 ### PKI — Certificats, Astra et autorité opérateur
 

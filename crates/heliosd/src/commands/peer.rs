@@ -357,27 +357,23 @@ fn remove_against(name: &str, host: &LiveHost) -> anyhow::Result<()> {
                      updated ({error}): if it holds an entry for this key, the entry stays. A \
                      running heliosd purges it when it applies the removal, if it can open the \
                      table, and logs \"static PSK of peer {public_key} removed from the sealed \
-                     table\". Without that line, do not admit this key again: it may get its old \
-                     static PSK back. `peer remove` cannot be run again for a peer that is gone \
-                     from the file. If the cause above can be fixed (permissions, disk, another writer holding the table), fix it, \
-                     then admit the key, let heliosd apply it, and remove it again. Helios has no \
-                     procedure to repair a table that cannot be decrypted or decoded: it can only be \
+                     table\". Without that line, no start gives the old PSK to this key once it is \
+                     admitted again with `peer add`; a peer written back by hand exactly as it was \
+                     cannot be told from the removed one, and gets it. `peer remove` cannot be \
+                     run again for a peer that is gone from the file. Helios has no procedure to repair a table that cannot be decrypted or decoded: it can only be \
                      given up, with every static PSK it holds (OPERATOR-TOOLING.md)."
                 ));
             }
         } else if table.exists() {
             println!(
                 "static PSK table not purged by this command: the gateway identity is \
-                 sealed. Only a running heliosd purges it, when it applies the removal. If \
-                 this peer has a static PSK, wait for the daemon to log \"static PSK of peer \
-                 {public_key} removed from the sealed table\" before admitting this key again; \
-                 without that line, it may get its old static PSK back. If heliosd was stopped, \
-                 no purge follows: admit it again with a new preshared_key in network.toml \
-                 before the next start, or, once heliosd runs, admit it, let the daemon \
-                 apply the admission, and remove it again. Both need a table heliosd can open: \
-                 if it reports the table as unusable, neither clears the old entry, and Helios \
-                 has no procedure to repair it, only to give it up with every PSK it holds \
-                 (OPERATOR-TOOLING.md)."
+                 sealed. A running heliosd purges it when it applies the removal, and logs \
+                 \"static PSK of peer {public_key} removed from the sealed table\". If heliosd \
+                 was stopped, the entry stays, but no start gives it to this key once it is \
+                 admitted again with `peer add`: without a new preshared_key in network.toml \
+                 before that start, the peer cannot connect until it negotiates a PSK. A peer \
+                 written back by hand exactly as it was cannot be told from the removed one, and \
+                 gets its old PSK back."
             );
         }
     }
@@ -534,6 +530,7 @@ mod tests {
                 key_negotiation_certificate_sha256: None,
                 key_negotiation_pq_certificate_sha256: None,
                 minimum_key_negotiation_mode: None,
+                admission_id: None,
                 persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
             }],
             ..NetworkConfig::default()
@@ -701,6 +698,7 @@ mod tests {
             key_negotiation_certificate_sha256: Some(test_fingerprint(0x11)),
             key_negotiation_pq_certificate_sha256: Some(test_fingerprint(0x22)),
             minimum_key_negotiation_mode: Some(aether::key_negotiation::ProtectionMode::MlKem),
+            admission_id: None,
             persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
         }
     }
@@ -1087,7 +1085,7 @@ mod tests {
             "alice is removed from network.toml",
             "static PSK table",
             "`peer remove` cannot be run again",
-            "do not admit this key again",
+            "no start gives the old PSK to this key once it is admitted again",
             "no procedure to repair a table that cannot be decrypted or decoded",
         ] {
             assert!(message.contains(expected), "{message}");

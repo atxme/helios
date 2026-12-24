@@ -449,6 +449,14 @@ récupérable, les PSK statiques sont déclarés perdus et les pairs concernés 
 désactivés jusqu'à rotation ; aucun démarrage sans PSK ni retour au mode classique
 n'est autorisé.
 
+Depuis le 24 décembre 2026, chaque entrée porte aussi l'empreinte de l'admission
+pour laquelle son PSK a été enregistré (version 2 du format ; la version 1 reste
+lisible et est convertie au premier démarrage). La clé publique seule ne suffit pas :
+elle peut être retirée puis réadmise. Un PSK d'une autre admission n'est jamais rendu
+au pair, qui est posé sous une clé que personne ne détient ; il n'est pas détruit au
+démarrage, car le fichier peut être une ancienne sauvegarde
+([V5 §11.1](../specification/NEGOCIATION-DE-CLE-V5.md#111-états-gateway)).
+
 La table ré-enveloppée est écrite à côté de la table avant le scellement de la
 nouvelle identité et prend sa place après : un échec ou un arrêt entre les deux
 laisse une table lisible sous l'identité en vigueur. Les écrivains de la table,

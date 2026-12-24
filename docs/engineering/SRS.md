@@ -288,7 +288,7 @@ désigne la signature par laquelle la gateway rend ce candidat définitif.
 | SRS-ADM-017 | **Publication ancienne et PSK.** Une publication construite avant une écriture de PSK ne doit pas défaire cette écriture. | Vrai pour un commit, une libération et une préparation en cours. | V5 §11.1 point 4 | T |
 | SRS-ADM-018 | **Publication ancienne et plancher.** Une publication ne doit abaisser ni un plancher ni une épingle relevés depuis sa construction. | Vrai en mémoire et dans le fichier. | V5 §11.1 point 4, §14 | T |
 | SRS-ADM-019 | **PSK statique remplacé.** Un PSK statique que le pair a déjà tenu puis remplacé ne doit pas être reposé. | Le PSK en cours reste en place, quel que soit le nombre de publications. | V5 §11.1 point 4 | T |
-| SRS-ADM-020 | **Purge de la table scellée.** Le retrait à chaud d'un pair ou la modification d'une de ses épingles doit purger son PSK de la table scellée. | Après redémarrage, l'ancien PSK ne revient pas. | V5 §11.1 point 1 | T |
+| SRS-ADM-020 | **Purge de la table scellée.** Le retrait à chaud d'un pair, sa réadmission ou la modification d'une de ses épingles doit purger son PSK de la table scellée. | Après redémarrage, l'ancien PSK ne revient pas. | V5 §11.1 point 1 | T |
 | SRS-ADM-021 | **Retrait prioritaire sur le fichier.** Le retrait d'un pair doit s'appliquer même si le fichier est verrouillé ou refusé pour une autre raison. | Le pair est retiré du fichier ; les autres entrées sont intactes. | V5 §11.2 | T |
 | SRS-ADM-022 | **PQ obligatoire.** L'admission d'un pair Helios sans certificat PQ doit être refusée. | Rien n'est écrit. | V5 §14, §19 | T |
 | SRS-ADM-023 | **Clé déjà prise.** La gateway doit refuser d'admettre une clé WireGuard déjà liée à un autre pair. | L'entrée existante est inchangée. | V5 §20.1 | T |
@@ -308,6 +308,7 @@ désigne la signature par laquelle la gateway rend ce candidat définitif.
 | SRS-ADM-037 | **Secret X25519 nul.** Une preuve de possession WireGuard dont le secret X25519 est nul doit être refusée. | Une invitation qui porte un point d'ordre faible ne donne aucune preuve. | V5 §15.2 | T |
 | SRS-ADM-038 | **Demandes concurrentes.** De deux demandes présentées en même temps sur une même invitation, une seule au plus doit être acceptée. | Vrai aussi pour deux processus. | V5 §15.2 | T |
 | SRS-ADM-039 | **Certificats uniques au chargement.** La gateway doit refuser une configuration où deux pairs partagent un certificat TLS ou PQ. | Au démarrage comme au rechargement ; l'erreur nomme les deux pairs. | V5 §3.3 | T |
+| SRS-ADM-040 | **PSK d'une autre admission au démarrage.** Au démarrage, la gateway ne doit pas donner à un pair un PSK statique enregistré pour une autre admission. | Après un retrait et une réadmission par `peer add`, ou un changement d'épingle, démon arrêté : le pair n'a ni son ancien PSK ni la clé nulle ; l'entrée n'est pas détruite ; une table de l'ancien format ne perd aucun PSK. | V5 §11.1 point 1 | T |
 
 ### 4.7 PKI — Certificats, Astra et autorité opérateur
 

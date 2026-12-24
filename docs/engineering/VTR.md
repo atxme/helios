@@ -70,9 +70,9 @@ la campagne précédente.
 | VTR-24 | limites par adresse, 32 par minute et 32 à la fois, et texte de V5 §13 (D-70, ECA-28), commit `6fe8c246` | `clippy` toutes features, `cargo test --workspace --all-features`, `cargo test -p heliosd`, tests des scripts, campagne de provisioning simulée | 5520 tests Rust réussis toutes features, tests de documentation compris, 0 échec, 2 ignorés ; `heliosd` : 0 échec ; scripts : 0 échec ; campagne simulée conforme. Les nouveaux tests échouent avec l'ancienne limite, sans la limite de places, et si une place n'est pas rendue. Essai de charge et relecture par un relecteur distinct à faire |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
-tous été exécutés et sont passés. La RTM en nomme 516 depuis sa révision du même
+tous été exécutés et sont passés. La RTM en nomme 521 depuis sa révision du même
 jour : 504 pris dans ces suites, neuf ajoutés par les corrections de VTR-23, trois par
-celle de VTR-24.
+celle de VTR-24, cinq par celle de VTR-25.
 
 N'ont pas été joués : les contrôles de construction en `release`, l'audit des
 dépendances et `cargo deny`. La campagne de provisioning simulée ne l'a été que
@@ -108,13 +108,13 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 | vérifiée | 8 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 290 |
+| à relire | 292 |
 | partielle | 29 |
 | non vérifiée | 21 |
-| non conforme | 21 |
-| **total** | **393** |
+| non conforme | 20 |
+| **total** | **394** |
 
-- **Non conformes** : SRS-ADM-006, SRS-ADM-020, SRS-API-009, SRS-NEG-046, SRS-NEG-048, SRS-NEG-050, SRS-OPS-002, SRS-ORI-024, SRS-ORI-026, SRS-PKI-044, SRS-PKI-048, SRS-PSK-022, SRS-PSK-053, SRS-PSK-057, SRS-PSK-058, SRS-PSK-059, SRS-SEC-008, SRS-SEC-009, SRS-SEC-012, SRS-SEC-014, SRS-TUN-015. Causes et priorités : [ECARTS](ECARTS.md).
+- **Non conformes** : SRS-ADM-006, SRS-API-009, SRS-NEG-046, SRS-NEG-048, SRS-NEG-050, SRS-OPS-002, SRS-ORI-024, SRS-ORI-026, SRS-PKI-044, SRS-PKI-048, SRS-PSK-022, SRS-PSK-053, SRS-PSK-057, SRS-PSK-058, SRS-PSK-059, SRS-SEC-008, SRS-SEC-009, SRS-SEC-012, SRS-SEC-014, SRS-TUN-015. Causes et priorités : [ECARTS](ECARTS.md).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
   remplace VTR-05 et VTR-06. Tests verts ne veut pas dire exigence vérifiée : le
   corps de la plupart des tests reste à comparer au critère d'acceptation.

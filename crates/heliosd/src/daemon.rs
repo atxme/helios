@@ -261,6 +261,10 @@ pub(crate) async fn run(
                 "PSK statiques repris de network.toml vers la table scellée — \
                  `preshared_key` retiré du fichier"
             ),
+            // Going on would pose a peer without any PSK.
+            Err(error @ static_psk::StaticPskError::BlockingKey(_)) => {
+                return Err(error).context("adopting the static PSKs");
+            }
             Err(error) => error!(
                 %error,
                 "reprise des PSK statiques incomplète"

@@ -20,6 +20,7 @@ fn peer(name: &str, public_key: &str, address: &str) -> WgPeer {
         key_negotiation_certificate_sha256: None,
         key_negotiation_pq_certificate_sha256: None,
         minimum_key_negotiation_mode: None,
+        admission_id: None,
         persistent_keepalive_secs: DEFAULT_PERSISTENT_KEEPALIVE_SECS,
     }
 }
@@ -78,6 +79,11 @@ fn a_refused_peer_field_is_never_repeated() {
         },
         &["peers[1]", "/32"],
         "name of a refused entry",
+    );
+    refused(
+        |c| c.peers[1].admission_id = Some(WITNESS.into()),
+        &["peers[1] (phone)", "admission_id", "32"],
+        "admission identifier",
     );
     refused(
         |c| {

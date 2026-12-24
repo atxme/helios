@@ -85,7 +85,7 @@ Bilan : 49 complètes, 2 divergences, déjà tranchées.
 | ETAT-04 | complète | PSK-007, PSK-041, PSK-057 | ECA-40 ; PSK-057 est plus récente que le catalogue (§5) |
 | ETAT-05 | complète | PSK-004, PSK-011, PSK-029, PSK-031, PSK-042, PSK-052, NEG-033 | — |
 | ETAT-06 | complète | PSK-005, PSK-048, NEG-043 | — |
-| ETAT-07 | complète | ADM-006, ADM-014 à ADM-021, ADM-031, PSK-010, PSK-044, TUN-010 | ECA-25, ECA-29 |
+| ETAT-07 | complète | ADM-006, ADM-014 à ADM-021, ADM-031, ADM-040, PSK-010, PSK-044, TUN-010 | ECA-29 |
 | ETAT-08 | complète | PSK-007, PSK-008, PSK-037, SEC-015 | — |
 | ETAT-09 | complète | NEG-007, NEG-038, PSK-008, ORI-008, ORI-009, ORI-018 | — |
 | VIE-01 | divergence | PSK-017, PSK-019, PSK-047 | **tranché le 24 décembre 2026 : V5 a raison**, le tunnel est parfois trop étroit pour porter QUIC. V5 §7.6 et le code sont déjà ainsi ; le catalogue est à corriger |
@@ -220,7 +220,7 @@ branche de la campagne à `15637539`.
 | D-71 | ECA-34 | magasin d'identité sous Windows | preuve disponible, voir ci-dessous |
 | D-78 | ECA-26 | épingles modifiées sans révocation | décidé et corrigé, voir ci-dessous |
 | D-81 | ECA-24 | poste retiré puis réadmis | décidé et corrigé, voir ci-dessous |
-| D-93 | ECA-25 | ancien PSK rendu après un retrait hors ligne | attend le responsable |
+| D-93 | ECA-25 | ancien PSK rendu après un retrait hors ligne | décidé et corrigé, voir ci-dessous |
 | D-100 | ECA-29 | retrait annoncé mais pas appliqué | correction prévue |
 | D-101, D-108 | ECA-30 | validation de configuration | correction prévue |
 | D-104 | ECA-31 | PSK gardé par Orion | correction prévue |
@@ -259,10 +259,15 @@ branche de la campagne à `15637539`.
    32 par minute (V5 §4.5) : l'hypothèse HC-07 et toute borne tirée de l'ancienne valeur
    sont à reprendre. La limite par identité reste à 8. S'y ajoute une borne nouvelle, 32
    négociations simultanées par adresse (SRS-NEG-052), à reporter dans OBS-03.
+9. **D-93 est tranché et corrigé** le 24 décembre 2026, points (1) et (3) : l'identité
+   d'admission comprend un identifiant tiré à chaque admission, et chaque entrée de la
+   table scellée porte l'empreinte de son admission (V5 §11.1). Rien n'est détruit au
+   démarrage. Les modèles qui prennent les deux épingles pour toute l'identité
+   d'admission sont à reprendre. La correction touche `static_psk.rs`, comme D-107.
 
 **Corrections.** La campagne corrige elle-même ses écarts, depuis `main` (DEC-22). Tant
 qu'elle est en cours, personne d'autre ne corrige un écart de ce tableau sans se
-coordonner avec elle. D-66, D-70, D-78 et D-81 ont été confiés à part par le responsable.
+coordonner avec elle. D-66, D-70, D-78, D-81 et D-93 ont été confiés à part par le responsable.
 
 ## 9. Accueillir les résultats
 

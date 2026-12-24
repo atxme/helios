@@ -89,6 +89,8 @@ pub enum AdmissionError {
          by editing network.toml locally"
     )]
     FloorBelowMlKem(ProtectionMode),
+    #[error("{0}")]
+    AdmissionId(aether::HeliosError),
 }
 
 /// The name asked for is not an admitted one: it is repeated only when it
@@ -285,6 +287,9 @@ pub fn admit_with_key_negotiation(
         // makes the handshake age a readable signal on an idle tunnel, and
         // the gateway cannot inspect a client's configuration to check it.
         persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
+        admission_id: Some(
+            aether::config::new_admission_id().map_err(AdmissionError::AdmissionId)?,
+        ),
     };
     let admitted = declared_copy(&peer);
     config.peers.push(peer);
@@ -318,6 +323,7 @@ fn declared_copy(peer: &WgPeer) -> WgPeer {
         key_negotiation_pq_certificate_sha256: peer.key_negotiation_pq_certificate_sha256.clone(),
         minimum_key_negotiation_mode: peer.minimum_key_negotiation_mode,
         persistent_keepalive_secs: peer.persistent_keepalive_secs,
+        admission_id: peer.admission_id.clone(),
     }
 }
 
@@ -923,7 +929,8 @@ mod tests {
 
     /// A gateway without `wg_address_v6` writes, for an admitted peer,
     /// exactly what it wrote before IPv6: the production file of the
-    /// configuration tests, plus one `[[peers]]` block of the old form.
+    /// configuration tests, plus one `[[peers]]` block of the old form and the
+    /// identifier of its admission.
     #[cfg(unix)]
     #[test]
     fn admission_without_ipv6_writes_the_same_file_as_before() {
@@ -948,18 +955,20 @@ mod tests {
             let admission =
                 admit_seeing(&mut config, &[], "laptop", &key(7), false).expect("admission");
             assert_eq!(admission.peer.address_v6, None);
-            config.save()
+            config.save()?;
+            Ok(admission.peer.admission_id.expect("drawn at the admission"))
         });
         let rewritten = std::fs::read_to_string(&path);
         std::env::remove_var("HELIOS_NETWORK_CONFIG");
         let _ = std::fs::remove_dir_all(&dir);
-        written.expect("load, admit, save");
+        let admission_id = written.expect("load, admit, save");
 
         let expected = format!(
             "{FILE}\n[[peers]]\nname = \"laptop\"\npublic_key = \"{}\"\naddress = \"{}/32\"\n\
              admin = false\nkey_negotiation_certificate_sha256 = \"{}\"\n\
              key_negotiation_pq_certificate_sha256 = \"{}\"\n\
-             minimum_key_negotiation_mode = \"ml_kem\"\npersistent_keepalive_secs = 25\n",
+             minimum_key_negotiation_mode = \"ml_kem\"\npersistent_keepalive_secs = 25\n\
+             admission_id = \"{admission_id}\"\n",
             key(7),
             derive_cgnat_ip(&[7u8; 32], 0),
             tls_fingerprint(&key(7)),

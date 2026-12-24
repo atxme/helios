@@ -223,6 +223,20 @@ pub async fn network_set(
         let basis = s
             .admission_epochs
             .publication_basis(&running, Some(&new_config));
+        // Whether a peer was admitted again is the gateway's to say, not the
+        // body's: `GET /api/network` does not even show the identifier.
+        for peer in &mut new_config.peers {
+            peer.admission_id = match running
+                .peers
+                .iter()
+                .find(|known| known.public_key == peer.public_key)
+            {
+                Some(known) => known.admission_id.clone(),
+                None => {
+                    Some(aether::config::new_admission_id().map_err(|e| internal(e.to_string()))?)
+                }
+            };
+        }
         new_config.adopt_runtime_secrets_from(&running);
         // Under the same read, before anything is written. The orchestrator
         // checks again, for a write that lands in between.

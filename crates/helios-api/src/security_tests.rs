@@ -35,6 +35,7 @@ fn state_with_mode(dry_run: bool) -> (AppState, mpsc::Receiver<OrchestratorCmd>)
             key_negotiation_certificate_sha256: None,
             key_negotiation_pq_certificate_sha256: None,
             minimum_key_negotiation_mode: None,
+            admission_id: None,
             persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
         }],
         ..NetworkConfig::default()
@@ -1613,6 +1614,41 @@ async fn a_config_reload_names_the_psks_the_request_supplies() {
             }
             other => panic!("unexpected command: {other:?}"),
         }
+    }
+    let _ = std::fs::remove_file(&path);
+}
+
+/// Whether a peer was admitted again is the gateway's to say: a body keeps the
+/// identifier of a known peer whatever it carries, and a new peer gets its own.
+#[tokio::test]
+async fn a_config_reload_never_chooses_an_admission_identifier() {
+    let (_lock, path) = isolated_config().await;
+    let (known, claimed) = ("0123456789abcdef".repeat(2), "f".repeat(32));
+    for field in [String::new(), format!(r#","admission_id":"{claimed}""#)] {
+        let _ = std::fs::remove_file(&path);
+        let (state, mut cmd_rx) = state();
+        state.network.write().await.peers[0].admission_id = Some(known.clone());
+        let body = format!(
+            r#"{{"wan_iface":"eth1","peers":[{{"name":"workstation",
+                "public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+                "address":"100.64.1.2/32","admin":true{field}}},
+                {{"name":"new","public_key":"{NEW_KEY}",
+                "address":"100.64.1.9/32"{field}}}]}}"#
+        );
+
+        let response = router(state)
+            .oneshot(admin_request("/api/network", &body))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let Some(OrchestratorCmd::LoadNetworkConfig(published, _)) = cmd_rx.recv().await else {
+            panic!("a publication");
+        };
+        assert_eq!(published.peers[0].admission_id.as_ref(), Some(&known));
+        let drawn = published.peers[1].admission_id.as_deref().expect("drawn");
+        assert_eq!(drawn.len(), 32);
+        assert_ne!(drawn, claimed);
     }
     let _ = std::fs::remove_file(&path);
 }

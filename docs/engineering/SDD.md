@@ -729,13 +729,19 @@ Table scellée au démarrage :
 | lisible | les PSK complètent ceux du fichier, qui l'emporte |
 | absente | pairs posés comme déclarés |
 | présente, illisible | tout pair sans PSK connu est posé sous une clé aléatoire que personne ne détient |
+| entrée d'une autre admission | ce pair est posé sous une telle clé ; l'entrée reste |
+| ancien format | chaque entrée est liée à l'admission du pair présent, puis la table est réécrite |
+
+Chaque entrée porte l'empreinte SHA-256 de l'identifiant d'admission et des deux
+épingles du pair. L'identifiant, tiré par `peer add` ou par l'API, est dans
+`network.toml` : il distingue une réadmission d'un fichier inchangé.
 
 Une rotation d'identité écrit la table réenveloppée à côté, scelle l'identité,
 puis remplace la table. Au démarrage, le fichier voisin remplace une table que
 l'identité n'ouvre pas, et disparaît si elle s'ouvre.
 
-Limites : un retrait fait démon arrêté ne purge pas la table, et un retrait suivi
-d'une réadmission dans une même relecture du fichier passe inaperçu (ECA-25).
+Limite : un pair retiré puis réécrit à la main tel qu'il était, sans que le démon ait
+vu le retrait, passe inaperçu et garde son PSK.
 
 ### SDD-MEC-18 — De la commande à son effet
 

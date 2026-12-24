@@ -1717,12 +1717,17 @@ Les priorités sont normatives :
    le pair depuis.
    Une publication qui conserve la clé WireGuard d'un pair mais change son
    identité d'admission vaut, pour ce pair, retrait puis réadmission.
-   L'identité d'admission est le couple d'épingles
-   `key_negotiation_certificate_sha256` et
-   `key_negotiation_pq_certificate_sha256`, comparé après l'adoption du
-   point 4 : changer l'une d'elles, ou les ajouter à un pair qui n'en avait
-   pas, la change. À ce jour, seules ces deux épingles sont comparées ; le
-   nom, le keepalive, les adresses, le drapeau `admin`, le PSK statique et le
+   L'identité d'admission est l'identifiant d'admission `admission_id` et le
+   couple d'épingles `key_negotiation_certificate_sha256` et
+   `key_negotiation_pq_certificate_sha256`, comparés après l'adoption du
+   point 4 : changer l'un d'eux, ou ajouter des épingles à un pair qui n'en
+   avait pas, la change. L'identifiant est tiré à chaque admission (128 bits
+   aléatoires, publics, écrits dans `network.toml`) : un retrait suivi d'une
+   réadmission sous les mêmes certificats se distingue ainsi d'un fichier
+   inchangé. Un pair écrit à la main, ou admis avant cet ajout, n'en a pas. Un
+   fichier relu qui l'omet garde celui en cours, comme pour une épingle ; un
+   corps de `POST /api/network` ne le choisit jamais. Rien d'autre n'est
+   comparé : le nom, le keepalive, les adresses, le drapeau `admin`, le PSK statique et le
    plancher de mode ne la changent pas. Le pair est retiré du plan de données
    avant d'y être reposé sans PSK, son slot est révoqué et son cache PSK
    runtime effacé. Seule exception : un PSK statique neuf, au sens du point 4,
@@ -1746,14 +1751,27 @@ Les priorités sont normatives :
    retire le pair, ou change son identité, ne réserve rien après elle.
    La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits
    que le démon applique à chaud. À la publication, après le plan de données,
-   l'entrée d'un pair retiré, ou dont une épingle existante est modifiée, est
-   purgée ; aucune autre ne l'est, et le démarrage ne purge rien. Une écriture
+   l'entrée d'un pair retiré, réadmis, ou dont une épingle existante est
+   modifiée, est purgée ; aucune autre ne l'est, et le démarrage ne purge rien. Une écriture
    refusée maintient le retrait, est journalisée en erreur et retentée à
    chaque publication suivante, même après réadmission du pair, jusqu'à un
    succès. Ce nouvel essai est tenu en mémoire et ne survit pas à un
    redémarrage.
-   L'ajout d'une épingle à un pair ne purge pas son entrée, qui est reprise au
-   redémarrage : ce point reste ouvert.
+   Chaque entrée porte l'empreinte de l'identité d'admission pour laquelle son
+   PSK a été enregistré. Au démarrage, une entrée d'une autre admission que
+   celle en cours n'est jamais donnée au pair : retrait puis réadmission,
+   épingle changée ou ajoutée, démon arrêté ou non. Le pair est alors posé sous
+   une clé aléatoire que personne ne détient, jamais sous la clé nulle, et le
+   journal le nomme en erreur. Il reste injoignable jusqu'à un PSK négocié, ou
+   jusqu'à un `preshared_key` neuf écrit dans `network.toml` avant un
+   démarrage. L'entrée n'est pas détruite : le fichier peut être une ancienne
+   sauvegarde, et remis tel qu'il était il retrouve son PSK. La purger demande
+   un retrait appliqué par le démon.
+   Une table de l'ancien format, sans admission, reste lisible. Au premier
+   démarrage chaque entrée est liée à l'admission du pair présent, et la table
+   réécrite ; un pair qui porte déjà un `admission_id` a été admis depuis, et ne
+   reçoit pas l'ancienne entrée. Un binaire antérieur ne lit pas la table
+   réécrite : il la tient pour illisible, et bloque les pairs sans PSK.
    La table a plusieurs écrivains : `heliosd peer remove`, l'adoption des PSK
    au démarrage, la rotation d'identité (API et `init-identity --rotate`) et la
    purge du démon. Chacun tient, de sa lecture à son écriture, un verrou
@@ -1791,14 +1809,12 @@ Les priorités sont normatives :
    Limite connue : `init-identity --rotate` lancé démon en marche change
    l'identité scellée sous lui ; jusqu'à son redémarrage ses purges échouent,
    et ce redémarrage ne les rejoue pas.
-   Limites connues : la table ne porte ni admission ni épingle. Un retrait ou
-   un changement d'épingle fait démon arrêté n'est pas purgé, et un pair
-   réadmis retrouve son ancien PSK au démarrage ; de même si un retrait et une
-   réadmission tombent dans un même cycle de relecture du fichier, ou si le
-   démon redémarre avant qu'un nouvel essai ait réussi.
-   Limite connue : un retrait suivi d'une réadmission à identité identique,
-   réunis en une seule publication (par exemple entre deux sondages de
-   `network.toml`), est indétectable et ne révoque rien.
+   Limite connue : un pair retiré puis réécrit à la main tel qu'il était, sans
+   que le démon ait vu le retrait, est indétectable : le fichier est le même. Il
+   ne révoque rien et garde son PSK. De même si le fichier est réécrit sans
+   `admission_id` entre deux sondages. Réadmettre par `peer add` l'évite.
+   Limite connue : un changement fait avant le premier démarrage sur une table
+   de l'ancien format, sans `admission_id`, n'est pas vu.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
    un no-op : seule la garde de rollback de la transaction peut restaurer

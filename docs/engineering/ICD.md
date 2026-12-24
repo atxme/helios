@@ -286,7 +286,7 @@ Sous `/var/lib/helios/` :
 | `wg-key.sealed` | clé WireGuard | chiffré |
 | `wg-key.escrow` | séquestre de cette clé | chiffré vers l'opérateur |
 | `wg-key.recovery` | récupération signée, consommée une fois | chiffré |
-| `static-psk.hvlt` | PSK statiques | chiffré |
+| `static-psk.hvlt` | PSK statiques, chacun avec l'empreinte de son admission | chiffré |
 | `key-negotiation-key.sealed`, `…-key-next.sealed` | clés TLS et PQ, active et suivante | chiffré |
 | `key-negotiation-cert.der`, `…-cert-next.der` | certificats TLS | non |
 | `key-negotiation-pq-cert.json` | certificat PQ | non |
@@ -308,7 +308,7 @@ Champs de `network.toml` : la définition fait foi dans
 | clients | `allow_client_internet`, `client_dns`, `split_tunnel_cidrs` |
 | overlays et services | `nordvpn_meshnet`, `local_services` |
 | WireGuard | `wg_iface`, `wg_address`, `wg_address_v6`, `wg_listen_port`, `key_negotiation_port`, `escrow_public_key` |
-| pair | `name`, `public_key`, `address`, `address_v6`, `admin`, deux empreintes de certificat, `minimum_key_negotiation_mode`, `persistent_keepalive_secs` |
+| pair | `name`, `public_key`, `address`, `address_v6`, `admin`, deux empreintes de certificat, `minimum_key_negotiation_mode`, `persistent_keepalive_secs`, `admission_id` (32 caractères hexadécimaux, tiré à l'admission) |
 
 Sous `/run/helios/` : `ready` (version et mode, écrit quand la gateway est prête),
 `heliosd.<espace de noms>.lock`, `admin.sock`.

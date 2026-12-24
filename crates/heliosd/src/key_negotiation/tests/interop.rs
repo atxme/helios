@@ -322,6 +322,7 @@ async fn end_to_end_negotiation(leaf: GatewayLeaf, family: ClientFamily, scenari
         } else {
             ProtectionMode::MlKem
         }),
+        admission_id: None,
         persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
     });
 
