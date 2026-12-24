@@ -1149,7 +1149,7 @@ impl ProfileStore {
             );
         let legacy: ClientConfig = toml::from_str(&raw).map_err(|e| VaultError::Io {
             path: legacy_path.clone(),
-            cause: e.to_string(),
+            cause: aether::error::toml_error_without_content(&raw, &e),
         })?;
 
         let root = self.root()?;

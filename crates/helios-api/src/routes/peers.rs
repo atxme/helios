@@ -32,6 +32,11 @@ pub struct PeerSummary {
     /// Seconds since the last successful handshake. `None` = never handshaked,
     /// or the data plane has not been observed since the interface came up.
     pub last_handshake_age_seconds: Option<u64>,
+    /// The daemon's own freshness verdict on that handshake, the one its
+    /// tunnel state follows. The age above is a wall clock distance, which a
+    /// clock step inflates; this is not. Absent when the peer was not judged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handshake_fresh: Option<bool>,
     /// The peer's current endpoint. It roams, so this value changes.
     pub endpoint: Option<String>,
     /// Bytes counted by the data plane, `None` when it was not observed.
@@ -58,6 +63,7 @@ impl PeerSummary {
             admin: peer.admin,
             minimum_key_negotiation_mode: peer.minimum_key_negotiation_mode,
             last_handshake_age_seconds: None,
+            handshake_fresh: None,
             endpoint: None,
             rx_bytes: None,
             tx_bytes: None,
@@ -140,7 +146,7 @@ pub async fn peer_admit(
     State(s): State<AppState>,
     Json(body): Json<PeerAdmitRequest>,
 ) -> Result<Json<PeerSummary>, (StatusCode, String)> {
-    let (mut updated, epochs_seen) = running_copy(&s).await;
+    let (mut updated, basis) = running_copy(&s).await;
     // The collision view takes the live WireGuard table as well as the
     // declared peers (`ADRESSAGE-IPV6.md` §3 bis.2, rule 2). This is the
     // snapshot the orchestrator republishes, not a fresh read of the backend:
@@ -193,7 +199,7 @@ pub async fn peer_admit(
         .find(|declared| declared.name == peer.name)
         .map_or_else(|| PeerSummary::from_config(peer), PeerSummary::from_config);
     if admission.changed_config() {
-        apply_network(&s, updated, epochs_seen).await?;
+        apply_network(&s, updated, basis).await?;
     }
 
     tracing::info!(
@@ -295,14 +301,12 @@ async fn register_first_generation(
 
 /// The running configuration to edit, with the admission epochs as they stand
 /// under the same read: the publication built from it carries both.
-async fn running_copy(
-    s: &AppState,
-) -> (
-    aether::NetworkConfig,
-    std::collections::HashMap<String, u64>,
-) {
+async fn running_copy(s: &AppState) -> (aether::NetworkConfig, aether::PublicationBasis) {
     let running = s.network.read().await;
-    (running.duplicate(), s.admission_epochs.snapshot())
+    (
+        running.duplicate(),
+        s.admission_epochs.publication_basis(&running, None),
+    )
 }
 
 /// Removes a peer from admission.
@@ -312,13 +316,39 @@ async fn running_copy(
 pub async fn peer_revoke(
     State(s): State<AppState>,
     Json(body): Json<PeerRevokeRequest>,
-) -> Result<Json<PeerSummary>, (StatusCode, String)> {
-    let (mut updated, epochs_seen) = running_copy(&s).await;
+) -> Result<Json<Revocation>, (StatusCode, String)> {
+    let (mut updated, basis) = running_copy(&s).await;
     let peer = helios_provisioning::revoke(&mut updated, &body.name).map_err(admission_status)?;
-    apply_network(&s, updated, epochs_seen).await?;
+    let unlocked = apply_revocation(&s, updated, basis).await?;
 
     tracing::warn!(peer = %peer.name, "peer removed from admission");
-    Ok(Json(PeerSummary::from_config(&peer)))
+    let warning = unlocked.map(|error| {
+        tracing::warn!(
+            peer = %peer.name,
+            %error,
+            "network.toml was written without its lock: the holder may write the peer back"
+        );
+        format!(
+            "{} is removed, but network.toml was written without its lock ({error}): the holder \
+             may write the peer back. Terminate it, check the peer list, and remove it again if \
+             listed.",
+            peer.name
+        )
+    });
+    Ok(Json(Revocation {
+        peer: PeerSummary::from_config(&peer),
+        warning,
+    }))
+}
+
+/// The answer to a revocation: the removed peer, and what may undo it.
+#[derive(Serialize)]
+pub struct Revocation {
+    #[serde(flatten)]
+    peer: PeerSummary,
+    /// Absent unless `network.toml` was written without its lock.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    warning: Option<String>,
 }
 
 /// Translates an admission refusal into an HTTP code: each cause has its

@@ -34,6 +34,7 @@ pub mod display_time;
 pub mod enroll;
 pub mod error;
 pub mod events;
+pub mod file_lock;
 /// Fuzz entry points (spec §14.1).
 ///
 /// Compiled by the ordinary build so a harness that stopped working fails
@@ -64,6 +65,7 @@ pub use config::{
 pub use error::{HeliosError, Result};
 pub use events::{
     HeliosEvent, InstallPskRequest, ObserveHandshakeRequest, OrchestratorCmd, PeerObservation,
+    PublicationBasis,
 };
 pub use policy::{FirewallPolicy, LocalService, NordvpnMeshnetPolicy, PolicyMode};
 pub use pq::{Kem, MlKem1024Kem, PqError, SharedSecret};

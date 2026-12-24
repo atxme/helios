@@ -19,7 +19,10 @@ use std::net::SocketAddr;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, thiserror::Error)]
 #[serde(tag = "code", content = "message", rename_all = "snake_case")]
 pub enum PublicError {
-    /// Malformed frame, encoding or version — decided before authentication.
+    /// Malformed frame, encoding or version — before authentication only.
+    ///
+    /// A handler may return it for its own checks; the QUIC server answers
+    /// [`Self::Rejected`] instead, since it only ever speaks after mTLS.
     #[error("protocol message is invalid")]
     Protocol,
     /// Any refusal **before** the slot is installed.

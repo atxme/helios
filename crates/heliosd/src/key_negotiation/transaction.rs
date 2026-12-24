@@ -34,6 +34,7 @@ pub(super) struct Transaction {
     /// the pose (§12.3), not from the commit that may follow it by up to the
     /// confirmation delay (AUD-08 D-14).
     pub(super) posed_at: std::time::Instant,
+    pub(super) posed_boot: Option<std::time::Duration>,
     pub(super) posed_wall: std::time::SystemTime,
     /// The client's certificate as the request presented it, and the TLS
     /// fingerprint it was presented under. The commit re-reads the client's
@@ -154,12 +155,16 @@ pub struct InstalledPsk {
     pub address: String,
     /// When the candidate was posed, on the monotonic clock.
     pub installed_at: std::time::Instant,
+    /// The same instant on the clock that runs through a suspend, which
+    /// `Instant` does not: it is what §12.3 measures the lifetime with. `None`
+    /// if it could not be read, which makes the PSK due at once.
+    pub installed_boot: Option<std::time::Duration>,
     /// The same instant on the wall clock.
     ///
-    /// `Instant` does not advance while Linux is suspended, so the monotonic
-    /// age alone would let a suspended gateway keep a PSK past 24 hours. §12.3
-    /// then asks for both clocks and the earliest deadline: the wall clock
-    /// covers the suspension, the monotonic one a clock moved back.
+    /// It is kept beside the suspend-inclusive clock because a hypervisor
+    /// pause may be counted by neither monotonic clock. §12.3 takes the
+    /// earliest deadline, at the price that a forward step of 24 hours retires
+    /// the PSK of a peer that is present.
     pub installed_wall: std::time::SystemTime,
     /// `rx + tx` of the peer when the commit was decided.
     ///
@@ -189,7 +194,7 @@ pub(super) struct HandshakeSighting {
 /// is unchanged. The typed form is what lets the rotation tally tell a PSK
 /// that aged out or hit its ceiling (a renewal that did not happen) from one
 /// whose peer simply went away, which is not a rotation at all.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ReclaimReason {
     /// The PSK reached [`MAX_PSK_LIFETIME`] without a renewal.
     Lifetime,
@@ -224,17 +229,21 @@ impl std::fmt::Display for ReclaimReason {
 }
 
 impl InstalledPsk {
-    /// How long this PSK has been posed: the larger of the two clocks, so the
-    /// deadline is the earliest either one allows. A wall clock behind the
-    /// pose reads as no time at all, never as a later deadline.
-    pub(super) fn age(
-        &self,
-        now: std::time::Instant,
-        wall: std::time::SystemTime,
-    ) -> std::time::Duration {
-        let monotonic = now.saturating_duration_since(self.installed_at);
-        let walled = wall.duration_since(self.installed_wall).unwrap_or_default();
-        monotonic.max(walled)
+    /// How long this PSK has been posed: the largest of the clocks, so the
+    /// deadline is the earliest any of them allows. A wall clock behind the
+    /// pose reads as no time at all, never as a later deadline. A missing
+    /// suspend-inclusive reading reads as the largest age there is.
+    pub(super) fn age(&self, now: Clocks) -> std::time::Duration {
+        let monotonic = now.monotonic.saturating_duration_since(self.installed_at);
+        let walled = now
+            .wall
+            .duration_since(self.installed_wall)
+            .unwrap_or_default();
+        let booted = match (now.boot, self.installed_boot) {
+            (Some(now), Some(posed)) => now.saturating_sub(posed),
+            _ => std::time::Duration::MAX,
+        };
+        monotonic.max(walled).max(booted)
     }
 }
 
@@ -253,10 +262,10 @@ impl InstalledPsk {
     pub(super) fn due_reclamation(
         &mut self,
         reading: Option<PeerReading>,
-        now: std::time::Instant,
-        wall: std::time::SystemTime,
+        clocks: Clocks,
     ) -> Option<ReclaimReason> {
-        let age = self.age(now, wall);
+        let (now, wall) = (clocks.monotonic, clocks.wall);
+        let age = self.age(clocks);
         if age >= MAX_PSK_LIFETIME {
             return Some(ReclaimReason::Lifetime);
         }
@@ -459,7 +468,6 @@ pub struct GatewayHandler {
     /// discrepancy the startup log names.
     pub(super) served_certificate_fingerprint: String,
     pub(super) gateway_pq_private_key: Zeroizing<Vec<u8>>,
-    pub(super) dry_run: bool,
     pub(super) static_psks: RwLock<HashMap<String, SecretString>>,
     /// Peers a published configuration dropped or re-identified, not yet
     /// settled by a slot.
@@ -706,6 +714,7 @@ impl GatewayHandler {
                 admission_epoch,
                 address,
                 psk,
+                restoration: false,
                 reply,
             })
             .await
@@ -725,35 +734,24 @@ impl GatewayHandler {
     /// a released or reclaimed PSK stayed `committed` in the table, and the
     /// next preparation took it as the slot to restore on rollback. The task
     /// below owns the lock until both sides agree, whatever happens to the
-    /// caller. `record` runs only once the write is acknowledged.
+    /// caller. `record` runs only once the write is acknowledged, then `then`
+    /// runs in the same task, after the lock is released.
     async fn write_then_record(
         &self,
         state: tokio::sync::OwnedMutexGuard<TransactionState>,
         public_key: String,
         address: String,
-        psk: Option<SecretString>,
+        write: SlotWrite,
         record: impl FnOnce(&mut TransactionState) + Send + 'static,
+        then: impl std::future::Future<Output = ()> + Send + 'static,
     ) -> Result<(), PublicError> {
         let psk_tx = self.psk_tx.clone();
         tokio::spawn(async move {
             let mut state = state;
-            let admission_epoch = state.slot(&public_key).admission_epoch;
-            let (reply, response) = oneshot::channel();
-            psk_tx
-                .send(InstallPskRequest {
-                    public_key,
-                    admission_epoch,
-                    address,
-                    psk,
-                    reply,
-                })
-                .await
-                .map_err(|_| PublicError::Internal)?;
-            response
-                .await
-                .map_err(|_| PublicError::Internal)?
-                .map_err(|_| PublicError::Internal)?;
+            write_slot(&psk_tx, &mut state, public_key, address, write).await?;
             record(&mut state);
+            drop(state);
+            then.await;
             Ok(())
         })
         .await
@@ -778,18 +776,7 @@ impl GatewayHandler {
         &self,
         public_key: &str,
     ) -> Result<aether::PeerObservation, PublicError> {
-        let (reply, response) = oneshot::channel();
-        self.handshake_tx
-            .send(aether::ObserveHandshakeRequest {
-                public_key: public_key.to_string(),
-                reply,
-            })
-            .await
-            .map_err(|_| PublicError::Internal)?;
-        response
-            .await
-            .map_err(|_| PublicError::Internal)?
-            .map_err(|_| PublicError::Internal)
+        read_peer(&self.handshake_tx, public_key).await
     }
 
     /// Undoes everything a transaction that did not commit left behind.
@@ -815,10 +802,12 @@ impl GatewayHandler {
     /// the slot until one of three things happens. An operator acts
     /// (removal or readmission). The owner rolls back again and that restore
     /// succeeds. Or the owner's confirm proves the handshake with the
-    /// candidate the data plane still holds, which is safe because that is
-    /// exactly what the data plane carries; the test
+    /// candidate the data plane still holds; the test
     /// `a_fail_closed_peer_is_committed_by_its_owners_proven_confirm` pins
-    /// it. The alternative to staying reserved is a slot nothing points at.
+    /// it. The configuration in memory holds the previous PSK since the
+    /// refused restore, and a confirm writes nothing: a later write of the
+    /// peer from memory poses the previous PSK over the committed candidate,
+    /// and handshakes then fail until the client renegotiates (§11.3). The alternative to staying reserved is a slot nothing points at.
     pub(super) async fn abandon(
         &self,
         transaction_id: [u8; 16],
@@ -921,17 +910,27 @@ impl GatewayHandler {
                 slot.resting_until = Some(resting_until);
             }
         };
-        match self
-            .write_then_record(state, public_key.to_string(), address, previous_psk, record)
+        // What the restored state already owes is applied by the writing task:
+        // this caller can be destroyed at any await.
+        let check = self.restored_slot_check();
+        let peer = public_key.to_string();
+        let apply_due = async move { check.apply(&peer, next_generation).await };
+        if let Err(error) = self
+            .write_then_record(
+                state,
+                public_key.to_string(),
+                address,
+                SlotWrite::Restore(previous_psk),
+                record,
+                apply_due,
+            )
             .await
         {
-            // The restored state is now the slot's: apply what it already owes.
-            Ok(()) => self.reclaim_restored(public_key, next_generation).await,
-            Err(error) => tracing::error!(
+            tracing::error!(
                 peer = %public_key,
                 ?error,
                 "key-negotiation rollback failed; peer remains fail-closed until its owner confirms or rolls back, or an operator acts"
-            ),
+            );
         }
     }
 
@@ -1074,11 +1073,14 @@ impl GatewayHandler {
             return Err(PublicError::Internal);
         };
         let peer = public_key.to_string();
-        self.write_then_record(state, public_key.to_string(), address, None, move |state| {
-            let slot = state.slot(&peer);
-            slot.state = SlotState::Empty;
-            slot.generation = next_generation;
-        })
+        self.write_then_record(
+            state,
+            public_key.to_string(),
+            address,
+            SlotWrite::Clear,
+            move |state| empty_slot(state, &peer, next_generation),
+            std::future::ready(()),
+        )
         .await?;
         Ok(true)
     }
@@ -1103,11 +1105,14 @@ impl GatewayHandler {
     ///
     /// `expected` is the generation the caller observed. A mismatch means
     /// something newer owns the slot, and this is a deliberate no-op.
+    ///
+    /// Returns whether a PSK was actually cleared: `false` for every no-op,
+    /// so that nothing is counted or journalled for a slot left as it was.
     pub(super) async fn clear_slot(
         &self,
         public_key: &str,
         expected: u64,
-    ) -> Result<(), PublicError> {
+    ) -> Result<bool, PublicError> {
         let mut state = Arc::clone(&self.transactions).lock_owned().await;
         self.settle_admission(&mut state, public_key).await?;
         let slot = state.slot(public_key);
@@ -1118,22 +1123,22 @@ impl GatewayHandler {
                 current = slot.generation,
                 "not clearing a slot a newer transaction owns"
             );
-            return Ok(());
+            return Ok(false);
         }
         let address = match &slot.state {
             SlotState::Committed(installed) => installed.address.clone(),
             // Configuration data, not a transactional secret: §12.2 of the
             // spec puts it outside this lifecycle entirely.
-            SlotState::ConfiguredStatic | SlotState::Empty => return Ok(()),
+            SlotState::ConfiguredStatic | SlotState::Empty => return Ok(false),
             // A candidate belongs to its transaction, and clearing it here
             // would be exactly the erase the generation exists to prevent: a
             // reclamation or a delayed release matching a slot that has moved
             // on. Undoing a candidate has one entry point — the rollback guard
             // of the connection preparing it, which puts back what the
             // candidate displaced.
-            SlotState::Preparing { .. } => return Ok(()),
+            SlotState::Preparing { .. } => return Ok(false),
             // Revocation already took the peer off the data plane.
-            SlotState::Revoked => return Ok(()),
+            SlotState::Revoked => return Ok(false),
         };
         let Some(next_generation) = slot.generation.checked_add(1) else {
             tracing::error!(
@@ -1143,12 +1148,16 @@ impl GatewayHandler {
             return Err(PublicError::Internal);
         };
         let peer = public_key.to_string();
-        self.write_then_record(state, public_key.to_string(), address, None, move |state| {
-            let slot = state.slot(&peer);
-            slot.state = SlotState::Empty;
-            slot.generation = next_generation;
-        })
-        .await
+        self.write_then_record(
+            state,
+            public_key.to_string(),
+            address,
+            SlotWrite::Clear,
+            move |state| empty_slot(state, &peer, next_generation),
+            std::future::ready(()),
+        )
+        .await?;
+        Ok(true)
     }
 
     /// Revokes every slot whose peer left admission (spec §11.1, priority 1).
@@ -1213,8 +1222,7 @@ impl GatewayHandler {
         &self,
         observed: &[helios_wireguard::PeerStatus],
     ) -> Vec<(String, u64, ReclaimReason)> {
-        let now = std::time::Instant::now();
-        let wall = std::time::SystemTime::now();
+        let now = Clocks::read();
         // Indexed once, before the lock every negotiation also takes: a search
         // per committed slot Base64-encoded every observed key at each
         // comparison, while holding it. The first entry for a key wins, as the
@@ -1239,47 +1247,240 @@ impl GatewayHandler {
                         transfer_bytes: Some(peer.rx_bytes.saturating_add(peer.tx_bytes)),
                     });
                 installed
-                    .due_reclamation(reading, now, wall)
+                    .due_reclamation(reading, now)
                     .map(|reason| (installed.public_key.clone(), generation, reason))
             })
             .collect()
     }
 
-    /// Applies one reclamation decided by [`Self::reclaimable`] or by
-    /// [`Self::reclaim_restored`], and journals it. The one path for both, so
-    /// a rollback and the periodic reclaimer cannot apply different rules.
+    /// Applies one reclamation decided by [`Self::reclaimable`], and journals
+    /// it. A rollback applies the same rule through [`RestoredSlotCheck`].
     pub(super) async fn reclaim(&self, public_key: &str, generation: u64, reason: ReclaimReason) {
-        tracing::warn!(
-            peer = %public_key,
-            %reason,
-            "reclaiming a negotiated PSK"
-        );
-        if self.clear_slot(public_key, generation).await.is_err() {
-            tracing::error!("could not clear a reclaimed PSK slot");
-            return;
-        }
-        // Only an aged or over-carried PSK is a rotation that did not
-        // happen. A silent peer is gone, and counts for nothing here.
-        // Recorded only once the clear took effect: a slot that was not
-        // cleared is not an expiry.
-        if matches!(
-            reason,
-            ReclaimReason::Lifetime | ReclaimReason::Bytes { .. }
-        ) {
-            self.rotations
-                .record(RotationEvent::Expired, std::time::Instant::now());
+        match self.clear_slot(public_key, generation).await {
+            Ok(true) => {
+                journal_reclamation(public_key, reason);
+                record_expiry(&self.rotations, reason);
+            }
+            Ok(false) => {}
+            Err(_) => tracing::error!(
+                peer = %public_key,
+                %reason,
+                "could not clear a reclaimed PSK slot"
+            ),
         }
     }
 
-    /// Applies at once what a restored slot already owes (AUD-08 D-16).
-    ///
-    /// A rollback puts a `committed` PSK back, and its expiry or reclamation
-    /// may have come due while the slot was `preparing`. §11.1 priority 3
-    /// requires them to apply immediately after the rollback, not at the next
-    /// reclaimer poll. Only a `committed` slot is considered, so a slot that
-    /// is still `preparing` (a failed restore) is never touched here.
+    fn restored_slot_check(&self) -> RestoredSlotCheck {
+        RestoredSlotCheck {
+            transactions: Arc::clone(&self.transactions),
+            psk_tx: self.psk_tx.clone(),
+            handshake_tx: self.handshake_tx.clone(),
+            rotations: self.rotations.clone(),
+            admission_epochs: self.admission_epochs.clone(),
+        }
+    }
+
+    /// [`RestoredSlotCheck::apply`] on this handler's slots.
+    #[cfg(test)]
     pub(super) async fn reclaim_restored(&self, public_key: &str, restored_generation: u64) {
-        let reading = match self.observe_peer(public_key).await {
+        self.restored_slot_check()
+            .apply(public_key, restored_generation)
+            .await;
+    }
+
+    /// The lock a commit needs to raise the floor, `None` when there is none
+    /// to raise. A commit takes it before its last checks: the wait for it
+    /// must not separate them from the signature.
+    pub(super) async fn floor_lock(
+        &self,
+        public_key: &str,
+        mode: ProtectionMode,
+    ) -> Result<Option<NetworkConfigLock>, PublicError> {
+        // Only a floor to raise writes the file, and waits for its lock. The
+        // lock comes first, off the runtime, so that the configuration is not
+        // held while it is waited for.
+        {
+            let network = self.network.read().await;
+            let unchanged = network.peers.iter().any(|peer| {
+                peer.public_key == public_key
+                    && peer
+                        .minimum_key_negotiation_mode
+                        .is_some_and(|current| current == mode || !mode.satisfies(current))
+            });
+            if unchanged {
+                return Ok(None);
+            }
+        }
+        tokio::task::spawn_blocking(NetworkConfig::lock)
+            .await
+            .map_err(|error| error.to_string())
+            .and_then(|locked| locked.map_err(|error| error.to_string()))
+            .map_err(|error| {
+                tracing::error!(
+                    peer = %public_key,
+                    %error,
+                    "confirmation failed: the security floor cannot be persisted"
+                );
+                PublicError::Internal
+            })
+            .map(Some)
+    }
+
+    /// Raises the floor in memory and in `network.toml`, under the lock of
+    /// [`Self::floor_lock`].
+    pub(super) async fn raise_security_floor(
+        &self,
+        file: Option<NetworkConfigLock>,
+        public_key: &str,
+        mode: ProtectionMode,
+    ) -> Result<(), PublicError> {
+        let Some(file) = file else {
+            return Ok(());
+        };
+        let mut network = self.network.write().await;
+        let Some(previous) = elevate_security_floor(&mut network, public_key, mode)? else {
+            return Ok(());
+        };
+
+        // The file, not `network`, is edited: while a publication is being
+        // applied, the running configuration is older than the file.
+        let refusal = match file.raise_peer_floor(public_key, mode) {
+            Ok(true) => return Ok(()),
+            Ok(false) => {
+                tracing::warn!(
+                    peer = %public_key,
+                    "confirmation refused: network.toml no longer holds this negotiating peer"
+                );
+                PublicError::Rejected
+            }
+            Err(error) => {
+                tracing::error!(
+                    peer = %public_key,
+                    %error,
+                    "confirmation failed: the security floor cannot be persisted"
+                );
+                PublicError::Internal
+            }
+        };
+        if let Some(peer) = network
+            .peers
+            .iter_mut()
+            .find(|peer| peer.public_key == public_key)
+        {
+            peer.minimum_key_negotiation_mode = Some(previous);
+        }
+        Err(refusal)
+    }
+}
+
+/// What a write outside a candidate's pose does to a slot.
+enum SlotWrite {
+    /// A `release` or a reclamation.
+    Clear,
+    /// The rollback of a candidate: the PSK it displaced, or none.
+    Restore(Option<SecretString>),
+}
+
+/// Writes one PSK to the data plane and waits for its acknowledgement. The
+/// caller holds the slot table, whose admission epoch the write names.
+async fn write_slot(
+    psk_tx: &mpsc::Sender<InstallPskRequest>,
+    state: &mut TransactionState,
+    public_key: String,
+    address: String,
+    write: SlotWrite,
+) -> Result<(), PublicError> {
+    let (psk, restoration) = match write {
+        SlotWrite::Clear => (None, false),
+        SlotWrite::Restore(psk) => (psk, true),
+    };
+    let admission_epoch = state.slot(&public_key).admission_epoch;
+    let (reply, response) = oneshot::channel();
+    psk_tx
+        .send(InstallPskRequest {
+            public_key,
+            admission_epoch,
+            address,
+            psk,
+            restoration,
+            reply,
+        })
+        .await
+        .map_err(|_| PublicError::Internal)?;
+    response
+        .await
+        .map_err(|_| PublicError::Internal)?
+        .map_err(|_| PublicError::Internal)
+}
+
+async fn read_peer(
+    handshake_tx: &mpsc::Sender<aether::ObserveHandshakeRequest>,
+    public_key: &str,
+) -> Result<aether::PeerObservation, PublicError> {
+    let (reply, response) = oneshot::channel();
+    handshake_tx
+        .send(aether::ObserveHandshakeRequest {
+            public_key: public_key.to_string(),
+            reply,
+        })
+        .await
+        .map_err(|_| PublicError::Internal)?;
+    response
+        .await
+        .map_err(|_| PublicError::Internal)?
+        .map_err(|_| PublicError::Internal)
+}
+
+/// Records a slot whose PSK the data plane no longer holds.
+fn empty_slot(state: &mut TransactionState, public_key: &str, next_generation: u64) {
+    let slot = state.slot(public_key);
+    slot.state = SlotState::Empty;
+    slot.generation = next_generation;
+}
+
+fn journal_reclamation(public_key: &str, reason: ReclaimReason) {
+    tracing::warn!(
+        peer = %public_key,
+        %reason,
+        "reclaimed a negotiated PSK"
+    );
+}
+
+/// Only an aged or over-carried PSK is a rotation that did not happen. A
+/// silent peer is gone, and counts for nothing here. Called only once the
+/// clear took effect: a slot that was not cleared is not an expiry.
+fn record_expiry(rotations: &RotationLog, reason: ReclaimReason) {
+    if matches!(
+        reason,
+        ReclaimReason::Lifetime | ReclaimReason::Bytes { .. }
+    ) {
+        rotations.record(RotationEvent::Expired, std::time::Instant::now());
+    }
+}
+
+/// Applies at once what a restored slot already owes (AUD-08 D-16).
+///
+/// A rollback puts a `committed` PSK back, and its expiry or reclamation may
+/// have come due while the slot was `preparing`. §11.1 priority 3 requires
+/// them to apply immediately after the rollback, not at the next reclaimer
+/// poll. It owns its handles so that it runs in the task that wrote the
+/// restore, which outlives a cancelled caller (D-72).
+struct RestoredSlotCheck {
+    transactions: Arc<Mutex<TransactionState>>,
+    psk_tx: mpsc::Sender<InstallPskRequest>,
+    handshake_tx: mpsc::Sender<aether::ObserveHandshakeRequest>,
+    rotations: RotationLog,
+    admission_epochs: helios_api::AdmissionEpochs,
+}
+
+impl RestoredSlotCheck {
+    /// Only a `committed` slot still at `restored_generation` is considered.
+    ///
+    /// The clear does not settle admission: the write names the slot's epoch,
+    /// so the data plane refuses it for a peer removed or readmitted since,
+    /// and the revocation sweep owns that slot.
+    async fn apply(self, public_key: &str, restored_generation: u64) {
+        let reading = match read_peer(&self.handshake_tx, public_key).await {
             Ok(observation) => Some(PeerReading {
                 last_handshake: observation.last_handshake,
                 transfer_bytes: observation.transfer_bytes,
@@ -1287,56 +1488,60 @@ impl GatewayHandler {
             // Lifetime does not need a reading; the other rules wait for the poll.
             Err(_) => None,
         };
-        let due = {
-            let mut state = self.transactions.lock().await;
-            let slot = state.slot(public_key);
-            // The reading was taken before the lock. A negotiation that
-            // committed since the restore holds a newer generation, and the
-            // reading describes the state that restore put back, not this one.
-            if slot.generation != restored_generation {
-                return;
-            }
-            let SlotState::Committed(installed) = &mut slot.state else {
-                return;
-            };
-            installed
-                .due_reclamation(
-                    reading,
-                    std::time::Instant::now(),
-                    std::time::SystemTime::now(),
-                )
-                .map(|reason| (restored_generation, reason))
-        };
-        if let Some((generation, reason)) = due {
-            self.reclaim(public_key, generation, reason).await;
+        let mut state = self.transactions.lock().await;
+        let slot = state.slot(public_key);
+        // The reading was taken before the lock. A negotiation that committed
+        // since the restore holds a newer generation, and the reading
+        // describes the state that restore put back, not this one.
+        if slot.generation != restored_generation {
+            return;
         }
-    }
-
-    pub(super) async fn raise_security_floor(
-        &self,
-        public_key: &str,
-        mode: ProtectionMode,
-    ) -> Result<(), PublicError> {
-        let mut network = self.network.write().await;
-        let Some(previous) = elevate_security_floor(&mut network, public_key, mode)? else {
-            return Ok(());
+        let SlotState::Committed(installed) = &mut slot.state else {
+            return;
         };
-
-        let persisted = if self.dry_run {
-            network.save_for_development()
-        } else {
-            network.save_redacted()
+        let Some(reason) = installed.due_reclamation(reading, Clocks::read()) else {
+            return;
         };
-        if persisted.is_err() {
-            if let Some(peer) = network
-                .peers
-                .iter_mut()
-                .find(|peer| peer.public_key == public_key)
-            {
-                peer.minimum_key_negotiation_mode = Some(previous);
+        let address = installed.address.clone();
+        let admission_epoch = slot.admission_epoch;
+        let Some(next_generation) = restored_generation.checked_add(1) else {
+            tracing::error!(
+                peer = %public_key,
+                "peer slot clear refused: peer generation is exhausted"
+            );
+            return;
+        };
+        // Decision, write and record under one lock. Unlike `clear_slot`,
+        // admission is not settled here: the write names the slot's epoch, the
+        // data plane refuses it once that admission is retired, and the
+        // revocation sweep takes the slot.
+        if write_slot(
+            &self.psk_tx,
+            &mut state,
+            public_key.to_string(),
+            address,
+            SlotWrite::Clear,
+        )
+        .await
+        .is_err()
+        {
+            if self.admission_epochs.current(public_key) != admission_epoch {
+                tracing::info!(
+                    peer = %public_key,
+                    "PSK clear refused: the peer's admission was retired; \
+                     the revocation sweep takes the slot"
+                );
+            } else {
+                tracing::error!(
+                    peer = %public_key,
+                    %reason,
+                    "could not clear a reclaimed PSK slot"
+                );
             }
-            return Err(PublicError::Internal);
+            return;
         }
-        Ok(())
+        empty_slot(&mut state, public_key, next_generation);
+        journal_reclamation(public_key, reason);
+        record_expiry(&self.rotations, reason);
     }
 }

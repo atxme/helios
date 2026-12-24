@@ -261,6 +261,18 @@ describe('the revocation path', () => {
     expect(screen.getByText(/Le poste est coupé ; la révocation reste à signer\./)).toBeTruthy()
   })
 
+  it('a_cut_that_may_be_undone_is_said_when_the_revocation_is_done', async () => {
+    await act(async () => {
+      render(
+        <OperatorCeremonyPanel
+          status={status({ gesture: 'done', peer_cut: true, cut_warning: 'écrit sans son verrou' })}
+          onStatus={vi.fn()}
+        />,
+      )
+    })
+    expect(screen.getByText(/écrit sans son verrou/)).toBeTruthy()
+  })
+
   it('a_refused_start_is_said_in_the_panel', async () => {
     api.beginRevocationCeremony.mockRejectedValue('Une cérémonie est déjà ouverte.')
     const { onCeremony } = await show()

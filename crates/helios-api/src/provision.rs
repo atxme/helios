@@ -176,6 +176,7 @@ async fn install_psk(
         psk: Some(SecretString::new(aether::enroll::psk_to_base64(
             &provisioned.psk,
         ))),
+        restoration: false,
         reply: reply_tx,
     };
 

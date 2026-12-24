@@ -293,6 +293,7 @@ pub(super) async fn install_peer_psk(
         admission_epoch,
         address,
         psk,
+        restoration,
         reply,
     } = request;
 
@@ -350,7 +351,24 @@ pub(super) async fn install_peer_psk(
                 // dropped on success — it used to be a bare `String` that
                 // survived either way (ADR-006 §5).
                 let previous = peer.preshared_key.take();
-                peer.preshared_key = psk.as_ref().map(aether::SecretString::duplicate);
+                // A restore puts back what a candidate displaced, which the
+                // operator has replaced since: theirs stays, and the write
+                // below poses it over the candidate.
+                if restoration && admission_epochs.holds_operator_psk(&public_key) {
+                    warn!(
+                        peer = %public_key,
+                        "restore overtaken by a PSK the operator published: the latter is kept"
+                    );
+                    peer.preshared_key = previous.as_ref().map(aether::SecretString::duplicate);
+                } else {
+                    peer.preshared_key = psk.as_ref().map(aether::SecretString::duplicate);
+                }
+                admission_epochs.record_psk_write(&public_key);
+                if let Some(replaced) = &previous {
+                    if peer.preshared_key.as_ref() != Some(replaced) {
+                        admission_epochs.record_replaced_psk(&public_key, replaced, false);
+                    }
+                }
                 previous
             }
         }
@@ -382,7 +400,11 @@ pub(super) async fn install_peer_psk(
 
     match applied {
         Ok(()) => {
-            let action = if psk.is_some() {
+            if !restoration {
+                admission_epochs.forget_operator_psk(&public_key);
+            }
+            // An overtaken restore wrote the operator's PSK, whatever it asked.
+            let action = if psk.is_some() || admission_epochs.holds_operator_psk(&public_key) {
                 "installed"
             } else {
                 "cleared"
@@ -397,14 +419,22 @@ pub(super) async fn install_peer_psk(
         }
         Err(e) => {
             // Rollback: the in-memory config must reflect the data plane.
-            {
+            // Not for a restore: it displaced an uncommitted candidate, which
+            // reloads and reconnections must never pose again (§11.3).
+            if !restoration {
                 let mut network = shared_network.write().await;
                 if let Some(peer) = network
                     .peers
                     .iter_mut()
                     .find(|p| p.public_key == public_key)
                 {
+                    if let Some(refused) = &peer.preshared_key {
+                        if previous.as_ref() != Some(refused) {
+                            admission_epochs.record_replaced_psk(&public_key, refused, false);
+                        }
+                    }
                     peer.preshared_key = previous;
+                    admission_epochs.record_psk_write(&public_key);
                 }
             }
             warn!(peer = %public_key, "could not install the PSK: {e}");

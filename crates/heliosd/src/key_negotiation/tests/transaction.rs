@@ -2,6 +2,7 @@
 
 use super::super::*;
 use super::fixtures::*;
+use super::generation_limits::NetworkConfigEnvironment;
 
 #[tokio::test]
 async fn unconfirmed_transaction_restores_the_previous_slot() {
@@ -156,6 +157,18 @@ async fn a_fail_closed_peer_is_committed_by_its_owners_proven_confirm() {
         "the refused preparation posed nothing"
     );
 
+    let in_memory = || async {
+        handler.network.read().await.peers[0]
+            .preshared_key
+            .as_ref()
+            .map(|psk| psk.expose().to_string())
+    };
+    assert_eq!(
+        in_memory().await,
+        Some(previous_psk.clone()),
+        "a refused restore leaves the previous PSK in memory"
+    );
+
     // The data plane takes writes again and the client handshakes with the
     // candidate it still holds. Its owner's confirm proves that and commits.
     plane.stop_failing().await;
@@ -168,6 +181,11 @@ async fn a_fail_closed_peer_is_committed_by_its_owners_proven_confirm() {
         .await
         .expect("the owner's proven confirm commits the fail-closed peer");
 
+    assert_eq!(
+        in_memory().await,
+        Some(previous_psk.clone()),
+        "a confirm writes nothing, memory included"
+    );
     // Only the candidate was acknowledged: the restore above was refused.
     let writes = plane.writes().await;
     assert_eq!(writes.len(), 2, "a confirm poses nothing");
@@ -913,6 +931,7 @@ async fn a_rolled_back_preparation_cannot_install_its_candidate_late() {
                 generation,
                 handshake_at_pose,
                 posed_at: std::time::Instant::now(),
+                posed_boot: Clocks::read().boot,
                 posed_wall: std::time::SystemTime::now(),
                 client_certificate: fixture.client_certificate.clone(),
                 certificate_sha256: CERTIFICATE_FINGERPRINT.into(),
@@ -1848,4 +1867,189 @@ async fn a_candidate_carries_the_epoch_of_its_reservation() {
 
     candidate.reply.send(Ok(())).expect("handler awaits");
     assert!(within(preparation).await.expect("preparation task"));
+}
+
+/// The candidate is on the data plane by then: a gateway failure from there on
+/// is `internal` (spec §5.3), not a refusal of the client.
+#[tokio::test]
+async fn an_unreadable_clock_at_the_commit_is_an_internal_failure() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([43; 16], &fixture),
+        )
+        .await
+        .expect("prepare");
+    plane.handshake_happens().await;
+    let confirmation = aether::key_negotiation::authenticate_confirmation(
+        TEST_CHALLENGE,
+        [43; 16],
+        &fixture.client_private_key,
+    )
+    .expect("confirmation");
+
+    UNREADABLE_CLOCK.with(|clock| clock.set(true));
+    let refusal = handler.confirm(confirmation).await;
+    UNREADABLE_CLOCK.with(|clock| clock.set(false));
+
+    assert!(matches!(refusal, Err(PublicError::Internal)), "{refusal:?}");
+}
+
+/// Peer A at the `static_psk` floor, its `ml_kem` candidate posed and proven:
+/// the confirmation left to send is the commit that raises the floor.
+async fn a_commit_that_raises_the_floor(
+    transaction_id: [u8; 16],
+) -> (
+    GatewayHandler,
+    aether::key_negotiation::AuthenticatedKeyNegotiationConfirmation,
+) {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::StaticPsk);
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request(transaction_id, &fixture),
+        )
+        .await
+        .expect("prepare");
+    plane.handshake_happens().await;
+    let confirmation =
+        authenticate_confirmation(TEST_CHALLENGE, transaction_id, &fixture.client_private_key)
+            .expect("confirmation");
+    (handler, confirmation)
+}
+
+async fn floor_of_a(handler: &GatewayHandler) -> Option<ProtectionMode> {
+    handler.network.read().await.peers[0].minimum_key_negotiation_mode
+}
+
+/// Seeds the file with the running configuration plus a second peer carrying
+/// a PSK the daemon has not read.
+async fn file_with_a_second_peer(path: &std::path::Path, handler: &GatewayHandler) {
+    let mut published = handler.network.read().await.duplicate();
+    let mut second = published.peers[0].duplicate();
+    second.name = "second".into();
+    second.public_key = GATEWAY_KEY.into();
+    second.address = "100.64.1.3/32".into();
+    second.key_negotiation_certificate_sha256 = None;
+    second.key_negotiation_pq_certificate_sha256 = None;
+    second.minimum_key_negotiation_mode = None;
+    published.peers.push(second);
+    published.save_for_development().expect("seed the file");
+    let text = std::fs::read_to_string(path).expect("seeded file").replace(
+        "name = \"second\"",
+        "name = \"second\"\npreshared_key = \"psk-not-yet-read\"",
+    );
+    std::fs::write(path, text).expect("seed the PSK");
+}
+
+#[tokio::test]
+async fn a_raised_floor_edits_only_that_peer_in_the_file() {
+    let directory = tempfile::tempdir().expect("directory");
+    let path = directory.path().join("network.toml");
+    let _environment = NetworkConfigEnvironment::set(&path);
+    let (handler, confirmation) = a_commit_that_raises_the_floor([70; 16]).await;
+    file_with_a_second_peer(&path, &handler).await;
+
+    handler.confirm(confirmation).await.expect("commit");
+
+    let after = aether::NetworkConfig::load().expect("the file loads");
+    assert_eq!(
+        after.peers[0].minimum_key_negotiation_mode,
+        Some(ProtectionMode::MlKem)
+    );
+    assert_eq!(after.peers[1].minimum_key_negotiation_mode, None);
+    assert_eq!(
+        after.peers[1]
+            .preshared_key
+            .as_ref()
+            .map(SecretString::expose),
+        Some("psk-not-yet-read"),
+        "a PSK the daemon has not read stays in the file"
+    );
+    assert_eq!(floor_of_a(&handler).await, Some(ProtectionMode::MlKem));
+}
+
+/// A peer the file no longer holds has been removed: §11.1, it does not
+/// commit, and the file is left as it was.
+#[tokio::test]
+async fn a_peer_absent_from_the_file_does_not_commit() {
+    let directory = tempfile::tempdir().expect("directory");
+    let path = directory.path().join("network.toml");
+    let _environment = NetworkConfigEnvironment::set(&path);
+    for file in [Some("wg_address = \"100.64.0.1/10\"\n"), None] {
+        let (handler, confirmation) = a_commit_that_raises_the_floor([71; 16]).await;
+        match file {
+            Some(text) => std::fs::write(&path, text).expect("seed"),
+            None => std::fs::remove_file(&path).expect("remove"),
+        }
+
+        let refusal = handler.confirm(confirmation).await;
+
+        assert!(matches!(refusal, Err(PublicError::Rejected)), "{file:?}");
+        assert_eq!(std::fs::read_to_string(&path).ok().as_deref(), file);
+        assert_eq!(floor_of_a(&handler).await, Some(ProtectionMode::StaticPsk));
+    }
+}
+
+/// An entry without a PQ identity is not the peer that negotiated: a floor
+/// written there would make the whole file invalid.
+#[tokio::test]
+async fn a_peer_the_file_holds_without_an_identity_does_not_commit() {
+    let directory = tempfile::tempdir().expect("directory");
+    let path = directory.path().join("network.toml");
+    let _environment = NetworkConfigEnvironment::set(&path);
+    let (handler, confirmation) = a_commit_that_raises_the_floor([72; 16]).await;
+    let text = format!(
+        "[[peers]]\nname = \"orion\"\npublic_key = \"{CLIENT_KEY}\"\n\
+         address = \"100.64.1.2/32\"\npersistent_keepalive_secs = 25\n"
+    );
+    std::fs::write(&path, &text).expect("seed");
+
+    let refusal = handler.confirm(confirmation).await;
+
+    assert!(matches!(refusal, Err(PublicError::Rejected)));
+    assert_eq!(std::fs::read_to_string(&path).expect("file"), text);
+    assert_eq!(floor_of_a(&handler).await, Some(ProtectionMode::StaticPsk));
+}
+
+/// An unreadable file or a refused write refuses the commit and restores the
+/// floor in memory.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_floor_that_cannot_be_persisted_refuses_the_commit() {
+    let directory = tempfile::tempdir().expect("directory");
+    let path = directory.path().join("network.toml");
+    let target = directory.path().join("target.toml");
+    let _environment = NetworkConfigEnvironment::set(&path);
+    for unreadable in [true, false] {
+        let _ = std::fs::remove_file(&path);
+        let (handler, confirmation) = a_commit_that_raises_the_floor([73; 16]).await;
+        let text = if unreadable {
+            std::fs::write(&path, "peers = [").expect("seed");
+            "peers = [".to_string()
+        } else {
+            // The write is refused on a symbolic link; the read follows it.
+            let published = handler.network.read().await.duplicate();
+            published.save_for_development().expect("seed");
+            std::fs::rename(&path, &target).expect("move");
+            std::os::unix::fs::symlink(&target, &path).expect("link");
+            std::fs::read_to_string(&path).expect("file")
+        };
+
+        let refusal = handler.confirm(confirmation).await;
+
+        assert!(
+            matches!(refusal, Err(PublicError::Internal)),
+            "unreadable: {unreadable}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).expect("file"), text);
+        assert_eq!(floor_of_a(&handler).await, Some(ProtectionMode::StaticPsk));
+    }
 }

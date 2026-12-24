@@ -416,12 +416,23 @@ struct RevokeWire<'a> {
     name: &'a str,
 }
 
+/// The part of the answer to a revocation that the caller must hear.
+#[derive(Deserialize)]
+struct RevokedWire {
+    #[serde(default)]
+    warning: Option<String>,
+}
+
 /// Withdraws a peer's admission, by the name the gateway admitted it under.
 ///
 /// The gateway names a peer only once (`NameTaken`), so the name is the
 /// peer's identity on this route. The caller checks that it designates the
 /// key it means before calling: this function does not.
-pub async fn revoke_peer(client: &Client, base: &str, name: &str) -> Result<(), GatewayAdminError> {
+pub async fn revoke_peer(
+    client: &Client,
+    base: &str,
+    name: &str,
+) -> Result<Option<String>, GatewayAdminError> {
     let body = serde_json::to_vec(&RevokeWire { name })
         .map_err(|_| invalid("la révocation n'a pas pu être encodée"))?;
     let (status, response) = exchange(
@@ -432,7 +443,10 @@ pub async fn revoke_peer(client: &Client, base: &str, name: &str) -> Result<(), 
     )
     .await?;
     match status {
-        200..=299 => Ok(()),
+        // The status says the peer is removed, whatever the body holds.
+        200..=299 => Ok(serde_json::from_slice::<RevokedWire>(&response)
+            .ok()
+            .and_then(|revoked| revoked.warning)),
         404 => Err(GatewayAdminError::UnknownPeer),
         status => Err(status_error(status, &response)),
     }

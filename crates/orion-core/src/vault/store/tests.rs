@@ -627,6 +627,26 @@ fn a_legacy_file_is_migrated_and_removed() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The legacy file holds private keys in the clear: its parse error must not
+/// quote them.
+#[test]
+fn a_damaged_legacy_file_is_reported_without_quoting_it() {
+    let (dir, store) = store("damaged-legacy");
+    std::fs::write(
+        dir.join(LEGACY_FILE),
+        "[[profiles]]\nprivate_key = \"SECRET-SENTINEL\n",
+    )
+    .unwrap();
+
+    let error = store.migrate_legacy().expect_err("damaged");
+
+    for text in [error.to_string(), format!("{error:?}")] {
+        assert!(!text.contains("SENTINEL"), "{text}");
+        assert!(text.contains("line 2"), "{text}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Sealing the file does not recall the copies already in backups.
 #[test]
 fn a_migrated_profile_stays_blocked_until_its_key_is_rotated() {

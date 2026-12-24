@@ -48,13 +48,16 @@ const NO_TUNNEL: &str = "aucun tunnel n'est monté vers la gateway";
 /// Said when the gateway binds the name to another key, or admits no such name.
 const NAME_NOT_THIS_KEY: &str = "la gateway ne lie pas ce nom à cette clé : rien n'a été coupé";
 
+/// The cut: `Some` when the gateway says the removal may be undone, in its own words.
+type Withdraw<'a> = dyn Fn(&str, &str) -> Result<Option<String>, GatewayAdminError> + 'a;
+
 /// What a revocation reaches outside this process, and the time it reads.
 struct Reach<'a> {
     remote: &'a dyn RevocationRemote,
     /// The peers the gateway admits, by name and key.
     admitted: &'a dyn Fn(&str) -> Result<Vec<AdmittedPeer>, GatewayAdminError>,
     /// Withdraws the admission of a name: the cut.
-    withdraw: &'a dyn Fn(&str, &str) -> Result<(), GatewayAdminError>,
+    withdraw: &'a Withdraw<'a>,
     connect: &'a dyn Fn(isize) -> Result<Box<dyn Authenticator>, (Refusal, String)>,
     now: &'a dyn Fn() -> u64,
 }
@@ -244,7 +247,7 @@ impl<'a> RevocationRun<'a> {
         if !bound_to(&admitted, name, &self.peer) {
             return Err(self.refuse(Refusal::PeerNameMismatch, NAME_NOT_THIS_KEY.to_string()));
         }
-        (self.reach.withdraw)(self.base, name.trim()).map_err(|error| {
+        let warning = (self.reach.withdraw)(self.base, name.trim()).map_err(|error| {
             let refusal = match error {
                 GatewayAdminError::UnknownPeer => Refusal::PeerNameMismatch,
                 ref other => gateway_refusal(other),
@@ -253,6 +256,7 @@ impl<'a> RevocationRun<'a> {
         })?;
         // The cut stands from here: nothing after it may undo it, and every failure says so.
         self.ceremony.peer_cut = true;
+        self.ceremony.cut_warning = warning;
         self.ceremony.gesture = GestureState::Idle;
         self.show();
         Ok(())
@@ -369,7 +373,7 @@ fn read_admitted(base: &str) -> Result<Vec<AdmittedPeer>, GatewayAdminError> {
 }
 
 /// Withdraws the admission of `name`, with the Orion client.
-fn withdraw(base: &str, name: &str) -> Result<(), GatewayAdminError> {
+fn withdraw(base: &str, name: &str) -> Result<Option<String>, GatewayAdminError> {
     let client = admin::orion_client()?;
     tauri::async_runtime::block_on(admin::revoke_peer(&client, base, name))
 }

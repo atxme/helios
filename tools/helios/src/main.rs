@@ -430,12 +430,7 @@ impl Status {
         let online = self
             .peers
             .iter()
-            .filter(|peer| {
-                peer.last_handshake_age_seconds.is_some_and(|age| {
-                    self.handshake_stale_after_seconds
-                        .is_none_or(|stale| age <= stale)
-                })
-            })
+            .filter(|peer| peer.is_online(self.handshake_stale_after_seconds))
             .count();
         (online, self.peers.len())
     }
@@ -449,6 +444,10 @@ struct PeerSummary {
     post_quantum: bool,
     #[serde(default)]
     last_handshake_age_seconds: Option<u64>,
+    /// The gateway's verdict on that handshake. Absent from older daemons, and
+    /// for a peer the gateway did not judge.
+    #[serde(default)]
+    handshake_fresh: Option<bool>,
     #[serde(default)]
     admin: bool,
     /// `null` for a plain WireGuard peer.
@@ -460,6 +459,17 @@ struct PeerSummary {
     rx_bytes: u64,
     #[serde(default)]
     tx_bytes: u64,
+}
+
+impl PeerSummary {
+    /// The gateway's verdict when it gives one, else the handshake age against
+    /// its staleness bound.
+    fn is_online(&self, stale: Option<u64>) -> bool {
+        self.handshake_fresh.unwrap_or_else(|| {
+            self.last_handshake_age_seconds
+                .is_some_and(|age| stale.is_none_or(|stale| age <= stale))
+        })
+    }
 }
 
 use crate::api::CmdResp;
@@ -574,8 +584,15 @@ async fn cmd_network_load(client: &Client, base: &str, file: &PathBuf) -> Result
 
     // Parsed once to fail here rather than on the gateway: an invalid file
     // must not travel.
-    let config: NetworkConfig =
-        toml::from_str(&raw).with_context(|| format!("invalid TOML in {}", file.display()))?;
+    // Never the `toml` error itself: it quotes the file, which holds secrets.
+    let refused = |e: toml::de::Error| {
+        anyhow::anyhow!(
+            "invalid TOML in {}: {}",
+            file.display(),
+            aether::error::toml_error_without_content(&raw, &e)
+        )
+    };
+    let config: NetworkConfig = toml::from_str(&raw).map_err(refused)?;
 
     // What travels is the operator's document, not a re-serialized
     // `NetworkConfig`. `NetworkConfig` deliberately has no `Serialize`: it
@@ -584,8 +601,7 @@ async fn cmd_network_load(client: &Client, base: &str, file: &PathBuf) -> Result
     // Sending the document keeps this command's behaviour exactly as it was —
     // a legacy file carrying a plaintext identity still reaches
     // `POST /api/network`, which is what installs it.
-    let document: toml::Value =
-        toml::from_str(&raw).with_context(|| format!("invalid TOML in {}", file.display()))?;
+    let document: toml::Value = toml::from_str(&raw).map_err(refused)?;
     let body = serde_json::to_string(&document)?;
     let resp: CmdResp = client
         .post(format!("{base}/api/network"))

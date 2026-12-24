@@ -45,13 +45,16 @@
 use std::io::Read;
 use std::path::PathBuf;
 
-use aether::{NetworkConfig, SecretString};
+use aether::{file_lock::FileLock, NetworkConfig, SecretString};
 use helios_escrow::recovery::{decode_recovery_frame, MAX_RECOVERY_FRAME};
 use helios_tpm::{
-    anti_rollback, wg_recovery, BootDecision, KeystoreError, SealedKeystore, TpmError, TpmSettings,
+    anti_rollback, wg_recovery, BootDecision, KeystoreError, SealedKeystore, SecretKey, TpmError,
+    TpmSettings,
 };
 use tracing::{error, info, warn};
 use zeroize::Zeroizing;
+
+use crate::static_psk::StaticPskError;
 
 /// Location of the vault containing the WireGuard private key.
 const KEYSTORE_PATH: &str = "/var/lib/helios/wg-key.sealed";
@@ -529,9 +532,23 @@ pub fn initialize(
 
     let keypair = aether::wg::generate_keypair().map_err(|e| e.to_string())?;
     let context = identity_context(keypair.private_key.expose())?;
+    let table = crate::static_psk::default_path();
+    let held = crate::static_psk::lock(&table).map_err(|e| {
+        format!("the static PSK table cannot be locked ({e}): the identity was not replaced")
+    })?;
+    let staged = stage_for_initialization(
+        &held,
+        &table,
+        &store,
+        secret,
+        network,
+        keypair.private_key.expose(),
+    )?;
     store
         .store(secret, &context, keypair.private_key.expose().as_bytes())
         .map_err(|e| format!("could not seal the identity: {e}"))?;
+    promote_table(&held, &table, staged);
+    drop(held);
     if rotate {
         advance_counter(tpm);
     }
@@ -546,6 +563,71 @@ pub fn initialize(
         info!("WireGuard identity created and sealed into {KEYSTORE_PATH}");
     }
     Ok(keypair.public_key)
+}
+
+/// Stages the static-PSK table under `new_key` before an identity is created
+/// over one that may have sealed it: the vault's, or the legacy plaintext one
+/// of `network.toml`. A table that neither opens refuses the whole operation,
+/// which would otherwise lose it (ADR-006 §4).
+fn stage_for_initialization(
+    held: &FileLock,
+    table: &std::path::Path,
+    store: &SealedKeystore,
+    secret: &SecretKey,
+    network: &NetworkConfig,
+    new_key: &str,
+) -> Result<Option<usize>, String> {
+    if !crate::static_psk::exists(table) {
+        return Ok(None);
+    }
+    let sealed = store
+        .exists()
+        .then(|| store.load_declared(secret))
+        .and_then(Result::ok)
+        .and_then(|(_, bytes)| {
+            std::str::from_utf8(&bytes)
+                .ok()
+                .map(|key| SecretString::new(key.trim()))
+        });
+    let plaintext = Some(network.wg_private_key.expose().trim())
+        .filter(|key| !key.is_empty())
+        .map(SecretString::new);
+    for old in [sealed, plaintext].into_iter().flatten() {
+        match crate::static_psk::stage_rotation(held, table, old.expose(), new_key) {
+            Ok(staged) => return Ok(staged),
+            Err(crate::static_psk::StaticPskError::Undecipherable) => {}
+            Err(error) => {
+                return Err(format!(
+                    "the static PSK table could not be re-wrapped ({error}): the identity \
+                     was not replaced"
+                ))
+            }
+        }
+    }
+    Err(format!(
+        "the static PSK table {} cannot be opened with any identity held here, and replacing \
+         the identity would lose it: nothing was changed. Restore the identity that sealed it, \
+         or give up its PSKs by moving the file away, then run this command again",
+        table.display()
+    ))
+}
+
+/// Puts the staged table in place once the identity it is sealed under is. A
+/// failure is reported, not returned: the identity is already replaced, and
+/// the next start or table write completes the rotation.
+fn promote_table(held: &FileLock, table: &std::path::Path, staged: Option<usize>) {
+    let Some(carried) = staged else { return };
+    match crate::static_psk::promote_rotation(held, table) {
+        Ok(()) if carried > 0 => info!(
+            carried,
+            "PSK statiques ré-enveloppés sous la nouvelle identité"
+        ),
+        Ok(()) => {}
+        Err(cause) => error!(
+            "the identity is replaced but the static PSK table is not yet in place ({cause}): \
+             the next start completes it"
+        ),
+    }
 }
 
 /// Refuses to overwrite an already-sealed identity unless rotation is
@@ -577,6 +659,7 @@ pub fn update_sealed(
     boot: &BootDecision,
     new_private_key: &str,
     tpm: &TpmSettings,
+    table_lock: &Result<FileLock, StaticPskError>,
 ) -> Result<(), String> {
     let key = new_private_key.trim();
     validate_wg_key(key)?;
@@ -584,36 +667,41 @@ pub fn update_sealed(
     let secret = boot
         .secret()
         .ok_or_else(|| "no TPM secret available: cannot seal".to_string())?;
+    // Refused without the table's lock: nothing may write the table between
+    // the two halves of the rotation.
+    let table_lock = table_lock.as_ref().map_err(|e| {
+        format!(
+            "rotation refusée : la table des PSK statiques ne peut pas être verrouillée \
+             ({e}). L'identité n'a pas été remplacée."
+        )
+    })?;
 
-    // The static-PSK table is keyed by the identity, so it must be re-wrapped
-    // **before** the new key is published — ADR-006 §4. Doing it after would
-    // leave a window where the old identity is gone and the table still needs
-    // it: every static peer would stop handshaking, with no way back.
+    // The static-PSK table is keyed by the identity, and the two are separate
+    // writes: the re-wrapped table is staged **before** the new key is
+    // published and put in place after, so that a failure or a stop between
+    // them leaves a table the identity in force opens (ADR-006 §4).
     //
-    // A failure here aborts the rotation rather than proceeding: an identity
-    // replaced while its PSK table stayed behind is exactly the silent
-    // half-migration the ADR forbids.
+    // A failure to stage aborts the rotation: an identity replaced while its
+    // PSK table stayed behind is exactly the silent half-migration the ADR
+    // forbids.
     let old_key = network.wg_private_key.expose().trim();
-    if !old_key.is_empty() && old_key != key {
-        match crate::static_psk::rotate(&crate::static_psk::default_path(), old_key, key) {
-            Ok(0) => {}
-            Ok(carried) => info!(
-                carried,
-                "PSK statiques ré-enveloppés sous la nouvelle identité"
-            ),
-            Err(e) => {
-                return Err(format!(
-                    "rotation refusée : la table des PSK statiques n'a pas pu être \
-                     ré-enveloppée ({e}). L'identité n'a pas été remplacée."
-                ))
-            }
-        }
-    }
+    let table = crate::static_psk::default_path();
+    let staged = if !old_key.is_empty() && old_key != key {
+        crate::static_psk::stage_rotation(table_lock, &table, old_key, key).map_err(|e| {
+            format!(
+                "rotation refusée : la table des PSK statiques n'a pas pu être \
+                 ré-enveloppée ({e}). L'identité n'a pas été remplacée."
+            )
+        })?
+    } else {
+        None
+    };
 
     let context = identity_context(key)?;
     keystore()
         .store(secret, &context, key.as_bytes())
         .map_err(|e| format!("could not seal the new key: {e}"))?;
+    promote_table(table_lock, &table, staged);
 
     advance_counter(tpm);
 
@@ -1594,8 +1682,14 @@ mod tests {
         let (private_key, public_key) = keypair();
         let before = anti_rollback::current(tpm).expect("counter");
 
-        update_sealed(&network, &BootDecision::Unsealed(secret), &private_key, tpm)
-            .expect("update");
+        update_sealed(
+            &network,
+            &BootDecision::Unsealed(secret),
+            &private_key,
+            tpm,
+            &Ok(table_lock()),
+        )
+        .expect("update");
 
         let blob = std::fs::read(dir.join("wg-key.escrow")).expect("escrow written");
         let opened = helios_escrow::open_as_operator(operator_private_key.as_ref(), &blob)
@@ -1673,6 +1767,209 @@ mod tests {
         assert_eq!(std::fs::read(path).unwrap(), b"existing sealed bytes");
     }
 
+    fn table_lock() -> FileLock {
+        crate::static_psk::lock(&crate::static_psk::default_path()).expect("table lock")
+    }
+
+    /// A lock for a call refused before it reaches the table.
+    fn scratch_lock() -> FileLock {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        FileLock::acquire(&directory.path().join("table")).expect("lock")
+    }
+
+    fn seal_table_under(private_key: &str) -> String {
+        let peer = keypair().1;
+        let mut table = crate::static_psk::StaticPskMap::default();
+        table.insert(peer.as_str(), "cHNr".into());
+        crate::static_psk::store(&crate::static_psk::default_path(), private_key, &table)
+            .expect("sealed table");
+        peer
+    }
+
+    fn table_psk(private_key: &str, peer: &str) -> Option<String> {
+        crate::static_psk::load(&crate::static_psk::default_path(), private_key)
+            .expect("the table opens")
+            .get(peer)
+            .map(|psk| psk.expose().to_string())
+    }
+
+    fn sealed_identity(secret: &SecretKey) -> String {
+        let (_, bytes) = keystore().load_declared(secret).expect("vault");
+        String::from_utf8(bytes.to_vec()).expect("key")
+    }
+
+    /// `init-identity --rotate` replaces the identity the table is sealed
+    /// under (D-103).
+    #[test]
+    fn a_forced_initialization_rewraps_the_sealed_table() {
+        if run_isolated_identity_scenario("a_forced_initialization_rewraps_the_sealed_table") {
+            return;
+        }
+        let dir = identity_dir();
+        let Some(trial) = KeyTrial::start(&dir) else {
+            return;
+        };
+        let tpm = &trial.settings;
+        let secret = boot_secret(tpm);
+        let (old, _) = keypair();
+        seal_vault(&secret, &old);
+        let peer = seal_table_under(&old);
+
+        initialize(
+            &NetworkConfig::default(),
+            &BootDecision::Unsealed(secret.clone()),
+            true,
+            tpm,
+        )
+        .expect("rotation");
+
+        let new = sealed_identity(&secret);
+        assert_ne!(new, old);
+        assert_eq!(table_psk(&new, &peer).as_deref(), Some("cHNr"));
+    }
+
+    /// The table and the identity are two writes: one that fails after the
+    /// other must not leave them disagreeing (D-103).
+    #[test]
+    fn a_refused_identity_seal_leaves_the_table_under_the_old_identity() {
+        if run_isolated_identity_scenario(
+            "a_refused_identity_seal_leaves_the_table_under_the_old_identity",
+        ) {
+            return;
+        }
+        let dir = identity_dir();
+        let Some(trial) = KeyTrial::start(&dir) else {
+            return;
+        };
+        let tpm = &trial.settings;
+        let secret = boot_secret(tpm);
+        let (old, _) = keypair();
+        let (new, _) = keypair();
+        let peer = seal_table_under(&old);
+        // A directory where the vault goes: the seal cannot replace it.
+        std::fs::create_dir_all(keystore_path()).expect("blocker");
+        let network = NetworkConfig {
+            wg_private_key: old.as_str().into(),
+            ..NetworkConfig::default()
+        };
+
+        let error = update_sealed(
+            &network,
+            &BootDecision::Unsealed(secret),
+            &new,
+            tpm,
+            &Ok(table_lock()),
+        )
+        .expect_err("the vault cannot be written");
+
+        assert!(error.contains("could not seal the new key"), "{error}");
+        assert_eq!(table_psk(&old, &peer).as_deref(), Some("cHNr"));
+    }
+
+    /// The same order for `init-identity`: the table takes the staged one's
+    /// place only once the identity is sealed.
+    #[test]
+    fn a_refused_initialization_leaves_the_table_under_the_old_identity() {
+        if run_isolated_identity_scenario(
+            "a_refused_initialization_leaves_the_table_under_the_old_identity",
+        ) {
+            return;
+        }
+        let dir = identity_dir();
+        let Some(trial) = KeyTrial::start(&dir) else {
+            return;
+        };
+        let tpm = &trial.settings;
+        let secret = boot_secret(tpm);
+        let (old, _) = keypair();
+        let peer = seal_table_under(&old);
+        // A directory where the vault goes: the seal cannot replace it.
+        std::fs::create_dir_all(keystore_path()).expect("blocker");
+        let network = NetworkConfig {
+            wg_private_key: old.as_str().into(),
+            ..NetworkConfig::default()
+        };
+
+        let error = initialize(&network, &BootDecision::Unsealed(secret), true, tpm)
+            .expect_err("the vault cannot be written");
+
+        assert!(error.contains("could not seal the identity"), "{error}");
+        assert_eq!(table_psk(&old, &peer).as_deref(), Some("cHNr"));
+    }
+
+    /// A rotation that cannot have the table to itself is refused before the
+    /// identity moves (D-98).
+    #[test]
+    fn a_rotation_is_refused_while_another_writer_holds_the_table() {
+        if run_isolated_identity_scenario(
+            "a_rotation_is_refused_while_another_writer_holds_the_table",
+        ) {
+            return;
+        }
+        let dir = identity_dir();
+        let Some(trial) = KeyTrial::start(&dir) else {
+            return;
+        };
+        let tpm = &trial.settings;
+        let secret = boot_secret(tpm);
+        let (old, _) = keypair();
+        seal_vault(&secret, &old);
+        let peer = seal_table_under(&old);
+        let mut name = crate::static_psk::default_path().into_os_string();
+        name.push(".lock");
+        let held = std::fs::File::create(name).expect("lock file");
+        held.try_lock().expect("free");
+
+        initialize(
+            &NetworkConfig::default(),
+            &BootDecision::Unsealed(secret.clone()),
+            true,
+            tpm,
+        )
+        .expect_err("the table is locked");
+
+        assert_eq!(sealed_identity(&secret), old);
+        assert_eq!(table_psk(&old, &peer).as_deref(), Some("cHNr"));
+    }
+
+    /// The only way past an unreadable table is to give it up, on purpose.
+    #[test]
+    fn a_forced_initialization_refuses_a_table_it_cannot_open_until_it_is_moved() {
+        if run_isolated_identity_scenario(
+            "a_forced_initialization_refuses_a_table_it_cannot_open_until_it_is_moved",
+        ) {
+            return;
+        }
+        let dir = identity_dir();
+        let Some(trial) = KeyTrial::start(&dir) else {
+            return;
+        };
+        let tpm = &trial.settings;
+        let secret = boot_secret(tpm);
+        let (held, _) = keypair();
+        let (foreign, _) = keypair();
+        seal_vault(&secret, &held);
+        let peer = seal_table_under(&foreign);
+        let rotate = || {
+            initialize(
+                &NetworkConfig::default(),
+                &BootDecision::Unsealed(secret.clone()),
+                true,
+                tpm,
+            )
+        };
+
+        let error = rotate().expect_err("the table would be lost");
+        assert!(error.contains("moving the file away"), "{error}");
+        assert_eq!(sealed_identity(&secret), held);
+        assert_eq!(table_psk(&foreign, &peer).as_deref(), Some("cHNr"));
+
+        let table = crate::static_psk::default_path();
+        std::fs::rename(&table, dir.join("static-psk.old")).expect("move away");
+        rotate().expect("rotation");
+        assert_ne!(sealed_identity(&secret), held);
+    }
+
     #[test]
     fn key_validation() {
         assert!(validate_wg_key(VALID).is_ok());
@@ -1711,7 +2008,8 @@ mod tests {
             &NetworkConfig::default(),
             &BootDecision::Disabled,
             VALID,
-            &TpmSettings::default()
+            &TpmSettings::default(),
+            &Ok(scratch_lock()),
         )
         .is_err());
     }
@@ -1746,6 +2044,7 @@ mod tests {
             &BootDecision::Disabled,
             "not-a-key",
             &TpmSettings::default(),
+            &Ok(scratch_lock()),
         )
         .is_err());
     }

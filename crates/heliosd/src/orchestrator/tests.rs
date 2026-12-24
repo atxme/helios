@@ -3,8 +3,10 @@ use helios_api::{AdmissionEpochs, AppState};
 use helios_firewall::FirewallCapabilities;
 use std::sync::atomic::AtomicUsize;
 
+mod freshness;
 mod lifecycle;
 mod publication;
+mod sealed_psk;
 
 struct ObservedPeersBackend {
     peers: Option<Vec<PeerStatus>>,
@@ -592,12 +594,12 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
     time::advance(Duration::from_secs(3)).await;
     tokio::task::yield_now().await;
     let command = received.try_recv().expect("reload command");
-    let OrchestratorCmd::LoadNetworkConfig(config, epochs_seen) = command else {
+    let OrchestratorCmd::LoadNetworkConfig(config, basis) = command else {
         panic!("expected a network reload");
     };
     assert_eq!(config.peers[0].name, "renamed workstation");
     assert_eq!(
-        epochs_seen,
+        basis.admission_epochs,
         epochs.snapshot(),
         "the reload must carry the epochs of the configuration it read"
     );
@@ -610,6 +612,10 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
             .expose(),
         "psk-test"
     );
+    assert!(
+        basis.supplied_psks.is_empty(),
+        "the file supplies no PSK: the adopted one is not the operator's"
+    );
     *shared.write().await = *config;
     time::advance(Duration::from_secs(4)).await;
     tokio::task::yield_now().await;
@@ -617,6 +623,31 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
         received.try_recv().is_err(),
         "unchanged config must not reload twice"
     );
+
+    // A static PSK written in the file by the operator is told apart from
+    // the adopted ones, and travels with the write count it was read under.
+    epochs.record_psk_write(PEER_KEY);
+    std::fs::write(
+        &path,
+        std::fs::read_to_string(&path)
+            .expect("public config")
+            .replace(
+                &format!("public_key = \"{PEER_KEY}\""),
+                &format!("public_key = \"{PEER_KEY}\"\npreshared_key = \"psk-of-the-operator\""),
+            ),
+    )
+    .expect("edited config");
+    time::advance(Duration::from_secs(3)).await;
+    tokio::task::yield_now().await;
+    let OrchestratorCmd::LoadNetworkConfig(_, basis) = received.try_recv().expect("reload command")
+    else {
+        panic!("expected a network reload");
+    };
+    assert_eq!(
+        basis.supplied_psks,
+        std::collections::HashSet::from([PEER_KEY.to_string()])
+    );
+    assert_eq!(basis.psk_writes.get(PEER_KEY), Some(&1));
 }
 
 /// The poller must **not** write the state itself: it holds neither the
@@ -643,6 +674,7 @@ async fn handshake_promotion_goes_through_the_main_loop() {
         Arc::clone(&state),
         Arc::clone(&network),
         Arc::new(RwLock::new(Vec::new())),
+        helios_api::PeerFreshness::default(),
         event_tx,
         internal_tx,
     );
@@ -664,6 +696,229 @@ async fn handshake_promotion_goes_through_the_main_loop() {
     );
 }
 
+/// A peer that speaks while the wall clock reads an hour ahead of its stamps:
+/// the second reading carries a later handshake, still an hour old.
+struct SteppedClockBackend {
+    reads: AtomicUsize,
+    origin: std::time::SystemTime,
+}
+
+#[async_trait::async_trait]
+impl WireguardBackend for SteppedClockBackend {
+    async fn up(&self, _: &InterfaceConfig, _: &[PeerConfig]) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected up".into()))
+    }
+    async fn down(&self) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected down".into()))
+    }
+    async fn sync_peers(&self, _: &[PeerConfig]) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected sync".into()))
+    }
+    async fn configure_peer(&self, _: &PeerConfig) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected peer configuration".into()))
+    }
+    async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
+        let age = match self.reads.fetch_add(1, Ordering::SeqCst) {
+            0 => Duration::from_secs(3660),
+            _ => Duration::from_secs(3600),
+        };
+        let mut peer = connected_peer("192.0.2.1:51820");
+        peer.last_handshake = Some(self.origin - age);
+        Ok(vec![peer])
+    }
+    fn is_up(&self) -> bool {
+        true
+    }
+    fn kind(&self) -> &'static str {
+        "test"
+    }
+}
+
+/// D-83: the poller keeps what it saw from one round to the next, which is
+/// what lets a change of value outweigh the wall clock.
+#[tokio::test(start_paused = true)]
+async fn the_poller_remembers_a_peer_from_one_round_to_the_next() {
+    let (internal_tx, mut internal_rx) = mpsc::channel(8);
+    let published = Arc::new(RwLock::new(Vec::new()));
+    let verdicts = helios_api::PeerFreshness::default();
+    spawn_handshake_poller(
+        Arc::new(SteppedClockBackend {
+            reads: AtomicUsize::new(0),
+            origin: std::time::SystemTime::now(),
+        }),
+        Arc::new(RwLock::new(TunnelState::Connecting)),
+        Arc::new(RwLock::new(configured_network())),
+        Arc::clone(&published),
+        Arc::clone(&verdicts),
+        broadcast::channel(16).0,
+        internal_tx,
+    );
+
+    let received = time::timeout(Duration::from_secs(60), internal_rx.recv())
+        .await
+        .expect("a later handshake is fresh however far the wall clock was stepped");
+    assert!(matches!(
+        received,
+        Some(OrchestratorCmd::TunnelStateInferred(TunnelState::Up))
+    ));
+    // D-89: what made the state `Up` is published with the snapshot, although
+    // that handshake reads an hour old on the wall clock.
+    let published = published.read().await;
+    let peer = published.first().expect("the snapshot is published");
+    assert_eq!(verdicts.read().await.get(&peer.public_key), Some(&true));
+}
+
+/// A data plane whose first reading succeeds and every later one fails, and
+/// whose interface a test can take down.
+struct OneReadingBackend {
+    reads: AtomicUsize,
+    up: AtomicBool,
+}
+
+#[async_trait::async_trait]
+impl WireguardBackend for OneReadingBackend {
+    async fn up(&self, _: &InterfaceConfig, _: &[PeerConfig]) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected up".into()))
+    }
+    async fn down(&self) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected down".into()))
+    }
+    async fn sync_peers(&self, _: &[PeerConfig]) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected sync".into()))
+    }
+    async fn configure_peer(&self, _: &PeerConfig) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected peer configuration".into()))
+    }
+    async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
+        if self.reads.fetch_add(1, Ordering::SeqCst) > 0 {
+            return Err(WgError::Unavailable("unreadable".into()));
+        }
+        let mut peer = connected_peer("192.0.2.1:51820");
+        peer.last_handshake = Some(std::time::SystemTime::now());
+        Ok(vec![peer])
+    }
+    fn is_up(&self) -> bool {
+        self.up.load(Ordering::SeqCst)
+    }
+    fn kind(&self) -> &'static str {
+        "test"
+    }
+}
+
+/// Runs the poller over one successful reading, applies `then`, and returns
+/// the number of peers and of verdicts published a round later.
+async fn published_after_one_reading(then: impl FnOnce(&OneReadingBackend)) -> (usize, usize) {
+    let backend = Arc::new(OneReadingBackend {
+        reads: AtomicUsize::new(0),
+        up: AtomicBool::new(true),
+    });
+    let published = Arc::new(RwLock::new(Vec::new()));
+    let verdicts = helios_api::PeerFreshness::default();
+    let (internal_tx, mut internal_rx) = mpsc::channel(8);
+    spawn_handshake_poller(
+        Arc::clone(&backend) as Arc<dyn WireguardBackend>,
+        Arc::new(RwLock::new(TunnelState::Connecting)),
+        Arc::new(RwLock::new(configured_network())),
+        Arc::clone(&published),
+        Arc::clone(&verdicts),
+        broadcast::channel(16).0,
+        internal_tx,
+    );
+    // The promotion is sent once the first reading is published.
+    time::timeout(Duration::from_secs(5), internal_rx.recv())
+        .await
+        .expect("the first reading promotes the tunnel");
+    assert_eq!(published.read().await.len(), 1);
+    assert_eq!(verdicts.read().await.len(), 1);
+
+    then(&backend);
+    time::sleep(Duration::from_secs(15)).await;
+
+    let counts = (published.read().await.len(), verdicts.read().await.len());
+    counts
+}
+
+/// D-89: a verdict that can no longer be renewed is withdrawn, so that the
+/// clients judge the age again. The snapshot stays for its other readers.
+#[tokio::test(start_paused = true)]
+async fn a_failed_reading_withdraws_the_verdicts() {
+    assert_eq!(published_after_one_reading(|_| {}).await, (1, 0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_interface_down_empties_the_snapshot_and_the_verdicts() {
+    let counts =
+        published_after_one_reading(|backend| backend.up.store(false, Ordering::SeqCst)).await;
+    assert_eq!(counts, (0, 0));
+}
+
+/// D-83: a peer that left the data plane comes back as a first sighting.
+#[tokio::test]
+async fn a_readmitted_peer_is_seen_for_the_first_time_again() {
+    let network = Arc::new(RwLock::new(configured_network()));
+    let (event_tx, mut events) = broadcast::channel(16);
+    let mut memory = PeerMemory::default();
+    let mut peer = connected_peer("192.0.2.1:51820");
+    let now = std::time::SystemTime::now();
+
+    peer.last_handshake = Some(now);
+    assert!(
+        log_peer_transitions(
+            &[peer.clone()],
+            Clocks::read().boot,
+            &network,
+            &mut memory,
+            &event_tx
+        )
+        .await
+    );
+    assert!(events.try_recv().is_ok(), "connected");
+
+    log_peer_transitions(&[], Clocks::read().boot, &network, &mut memory, &event_tx).await;
+    assert!(
+        log_peer_transitions(
+            &[peer.clone()],
+            Clocks::read().boot,
+            &network,
+            &mut memory,
+            &event_tx
+        )
+        .await
+    );
+    let message = match events.try_recv() {
+        Ok(HeliosEvent::Log { message, .. }) => message,
+        other => panic!("expected a connection log, got {other:?}"),
+    };
+    assert!(message.contains("connected from"), "message: {message}");
+
+    // Seen with an old handshake, removed, then back with a later one that is
+    // still past the threshold: only a first sighting is judged on that age.
+    log_peer_transitions(&[], Clocks::read().boot, &network, &mut memory, &event_tx).await;
+    peer.last_handshake = Some(now - Duration::from_secs(300));
+    assert!(
+        !log_peer_transitions(
+            &[peer.clone()],
+            Clocks::read().boot,
+            &network,
+            &mut memory,
+            &event_tx
+        )
+        .await
+    );
+    log_peer_transitions(&[], Clocks::read().boot, &network, &mut memory, &event_tx).await;
+    peer.last_handshake = Some(now - Duration::from_secs(200));
+    assert!(
+        !log_peer_transitions(
+            &[peer],
+            Clocks::read().boot,
+            &network,
+            &mut memory,
+            &event_tx
+        )
+        .await
+    );
+}
+
 fn connected_peer(endpoint: &str) -> helios_wireguard::PeerStatus {
     helios_wireguard::PeerStatus {
         public_key: base64::Engine::decode(&base64::engine::general_purpose::STANDARD, PEER_KEY)
@@ -682,7 +937,7 @@ fn connected_peer(endpoint: &str) -> helios_wireguard::PeerStatus {
 async fn a_peer_connection_is_logged_only_once() {
     let network = Arc::new(RwLock::new(configured_network()));
     let (event_tx, mut events) = broadcast::channel(16);
-    let mut seen = std::collections::HashMap::new();
+    let mut seen = PeerMemory::default();
     let peers = vec![helios_wireguard::PeerStatus {
         public_key: base64::Engine::decode(&base64::engine::general_purpose::STANDARD, PEER_KEY)
             .unwrap(),
@@ -693,7 +948,7 @@ async fn a_peer_connection_is_logged_only_once() {
         tx_bytes: 0,
     }];
 
-    log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
     let message = match events.try_recv() {
         Ok(HeliosEvent::Log { message, .. }) => message,
         other => panic!("unexpected event: {other:?}"),
@@ -707,7 +962,7 @@ async fn a_peer_connection_is_logged_only_once() {
 
     // Second round, same state: nothing new to report. Without this
     // deduplication, the log would repeat the line every ten seconds.
-    log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
     assert!(events.try_recv().is_err(), "connection logged twice");
 }
 
@@ -719,10 +974,10 @@ async fn a_peer_connection_is_logged_only_once() {
 async fn a_reconnection_within_the_staleness_window_is_visible() {
     let network = Arc::new(RwLock::new(configured_network()));
     let (event_tx, mut events) = broadcast::channel(16);
-    let mut seen = std::collections::HashMap::new();
+    let mut seen = PeerMemory::default();
 
     let mut peers = vec![connected_peer("192.168.1.41:58466")];
-    log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
     assert!(matches!(events.try_recv(), Ok(HeliosEvent::Log { .. })));
 
     // Same peer, still fresh, new source port: the Windows client
@@ -730,7 +985,7 @@ async fn a_reconnection_within_the_staleness_window_is_visible() {
     // session, not the resumption of the old one.
     peers[0].endpoint = Some("192.168.1.41:56776".into());
     peers[0].last_handshake = Some(std::time::SystemTime::now());
-    log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
 
     let message = match events.try_recv() {
         Ok(HeliosEvent::Log { message, .. }) => message,
@@ -747,7 +1002,7 @@ async fn a_reconnection_within_the_staleness_window_is_visible() {
 async fn a_session_without_psk_is_reported_as_classic() {
     let network = Arc::new(RwLock::new(network_without_psk()));
     let (event_tx, mut events) = broadcast::channel(16);
-    let mut seen = std::collections::HashMap::new();
+    let mut seen = PeerMemory::default();
     let peers = vec![helios_wireguard::PeerStatus {
         public_key: base64::Engine::decode(&base64::engine::general_purpose::STANDARD, PEER_KEY)
             .unwrap(),
@@ -758,7 +1013,7 @@ async fn a_session_without_psk_is_reported_as_classic() {
         tx_bytes: 0,
     }];
 
-    log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
     let message = match events.try_recv() {
         Ok(HeliosEvent::Log { message, .. }) => message,
         other => panic!("unexpected event: {other:?}"),
@@ -904,42 +1159,60 @@ async fn missing_wan_mtu_uses_the_default_transport_and_requests_the_matching_cl
     assert_probe_reports_fallback_mtu("helios-cannot-be-a-kernel-interface", false).await;
 }
 
+fn first_sight_is_fresh(peer: &PeerStatus) -> bool {
+    HandshakeWatch::default().is_fresh(peer, Clocks::read())
+}
+
 #[test]
 fn handshake_freshness_covers_absent_recent_stale_and_future_timestamps() {
     let mut peer = connected_peer("192.0.2.1:51820");
     peer.last_handshake = None;
-    assert!(!handshake_is_fresh(&peer));
+    assert!(!first_sight_is_fresh(&peer));
 
     peer.last_handshake = Some(std::time::SystemTime::now());
-    assert!(handshake_is_fresh(&peer));
+    assert!(first_sight_is_fresh(&peer));
 
     peer.last_handshake = Some(std::time::SystemTime::now() - HANDSHAKE_STALE_AFTER);
-    assert!(!handshake_is_fresh(&peer));
+    assert!(!first_sight_is_fresh(&peer));
 
     peer.last_handshake = Some(std::time::SystemTime::now() + Duration::from_secs(10));
-    assert!(!handshake_is_fresh(&peer));
+    assert!(!first_sight_is_fresh(&peer));
 }
 
 #[tokio::test]
 async fn stale_peers_are_silent_until_they_disconnect_after_being_fresh() {
     let network = Arc::new(RwLock::new(configured_network()));
     let (event_tx, mut events) = broadcast::channel(16);
-    let mut seen = std::collections::HashMap::new();
+    let mut seen = PeerMemory::default();
     let mut peer = connected_peer("192.0.2.1:51820");
     peer.last_handshake = Some(std::time::SystemTime::now() - Duration::from_secs(300));
 
-    log_peer_transitions(&[peer.clone()], &network, &mut seen, &event_tx).await;
+    log_peer_transitions(
+        &[peer.clone()],
+        Clocks::read().boot,
+        &network,
+        &mut seen,
+        &event_tx,
+    )
+    .await;
     assert!(
         events.try_recv().is_err(),
         "never-connected peers stay silent"
     );
 
     peer.last_handshake = Some(std::time::SystemTime::now());
-    log_peer_transitions(&[peer.clone()], &network, &mut seen, &event_tx).await;
+    log_peer_transitions(
+        &[peer.clone()],
+        Clocks::read().boot,
+        &network,
+        &mut seen,
+        &event_tx,
+    )
+    .await;
     assert!(matches!(events.try_recv(), Ok(HeliosEvent::Log { .. })));
 
     peer.last_handshake = Some(std::time::SystemTime::now() - Duration::from_secs(300));
-    log_peer_transitions(&[peer], &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&[peer], Clocks::read().boot, &network, &mut seen, &event_tx).await;
     let message = match events.try_recv() {
         Ok(HeliosEvent::Log { message, .. }) => message,
         other => panic!("expected disconnection log, got {other:?}"),
@@ -1146,6 +1419,7 @@ async fn request_installation_with(
             admission_epoch: 0,
             address: "100.64.1.2/32".into(),
             psk: Some(aether::SecretString::new("psk-from-ml-kem")),
+            restoration: false,
             reply,
         },
         shared,
@@ -1195,6 +1469,17 @@ struct RecordingWireguard {
     /// The synchronization to refuse, counted from 1; 0 refuses none.
     refused_sync: AtomicUsize,
     configured: std::sync::Mutex<Vec<String>>,
+    /// The single-peer write to refuse, counted from 1; 0 refuses none.
+    refused_configure: AtomicUsize,
+    /// The peers of the last bring-up, with their PSK.
+    brought_up_with: std::sync::Mutex<SyncedPeers>,
+    /// A configuration whose first peer gets the `ml_kem` floor during a
+    /// synchronization, as a commit running meanwhile would raise it.
+    floor_raised_during_sync: std::sync::OnceLock<Arc<RwLock<NetworkConfig>>>,
+    /// A publication built during a single-peer write, as the file watcher
+    /// could while the backend is awaited.
+    read_during_configure: std::sync::OnceLock<(Arc<RwLock<NetworkConfig>>, AdmissionEpochs)>,
+    published_during_configure: std::sync::Mutex<Option<(NetworkConfig, aether::PublicationBasis)>>,
 }
 
 #[async_trait::async_trait]
@@ -1204,6 +1489,13 @@ impl WireguardBackend for RecordingWireguard {
         config: &InterfaceConfig,
         peers: &[PeerConfig],
     ) -> helios_wireguard::Result<()> {
+        *self.brought_up_with.lock().expect("recorded bring-up") = peers
+            .iter()
+            .map(|peer| {
+                let psk = peer.preshared_key.as_ref().map(|psk| psk.to_string());
+                (peer.public_key.clone(), psk)
+            })
+            .collect();
         self.inner.up(config, peers).await
     }
     async fn down(&self) -> helios_wireguard::Result<()> {
@@ -1211,6 +1503,10 @@ impl WireguardBackend for RecordingWireguard {
     }
     async fn sync_peers(&self, peers: &[PeerConfig]) -> helios_wireguard::Result<()> {
         let call = self.syncs.fetch_add(1, Ordering::Relaxed).saturating_add(1);
+        if let Some(network) = self.floor_raised_during_sync.get() {
+            network.write().await.peers[0].minimum_key_negotiation_mode =
+                Some(aether::key_negotiation::ProtectionMode::MlKem);
+        }
         self.synced.lock().expect("recorded syncs").push(
             peers
                 .iter()
@@ -1226,10 +1522,24 @@ impl WireguardBackend for RecordingWireguard {
         self.inner.sync_peers(peers).await
     }
     async fn configure_peer(&self, peer: &PeerConfig) -> helios_wireguard::Result<()> {
-        self.configured
-            .lock()
-            .expect("recorded peers")
-            .push(peer.public_key.clone());
+        let call = {
+            let mut configured = self.configured.lock().expect("recorded peers");
+            configured.push(peer.public_key.clone());
+            configured.len()
+        };
+        if let Some((network, epochs)) = self.read_during_configure.get() {
+            let running = network.read().await;
+            *self
+                .published_during_configure
+                .lock()
+                .expect("recorded publication") = Some((
+                running.duplicate(),
+                epochs.publication_basis(&running, None),
+            ));
+        }
+        if self.refused_configure.load(Ordering::Relaxed) == call {
+            return Err(WgError::Unavailable("peer write refused".into()));
+        }
         self.inner.configure_peer(peer).await
     }
     async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
@@ -1263,6 +1573,7 @@ async fn psk_installation_and_clearing_write_only_the_concerned_peer() {
             admission_epoch: 0,
             address: "100.64.1.2/32".into(),
             psk: None,
+            restoration: false,
             reply,
         },
         &shared,
@@ -1458,6 +1769,7 @@ async fn disconnection_tears_down_wireguard_and_re_engages_the_kill_switch() {
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await
     .unwrap();
@@ -1503,6 +1815,7 @@ async fn disconnect_firewall_refusal_still_tears_down_wireguard() {
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await;
 
@@ -1558,6 +1871,7 @@ async fn disconnect_wireguard_teardown_failure_is_reported() {
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await
     .expect_err("a failed interface teardown must be reported");
@@ -1600,6 +1914,7 @@ async fn disconnect_reports_both_firewall_and_wireguard_teardown_failures() {
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await
     .expect_err("both cleanup failures must be reported");
@@ -1643,6 +1958,7 @@ async fn reload(
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await
     .unwrap();
@@ -1693,6 +2009,7 @@ async fn reload_on_live_tunnel(
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await;
     let mut emitted = Vec::new();
@@ -2138,6 +2455,7 @@ async fn run_command_with_mode(
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await;
     let mut emitted = Vec::new();
@@ -2181,6 +2499,7 @@ async fn run_observed_command(
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await;
     let mut emitted = Vec::new();
@@ -3251,6 +3570,7 @@ async fn an_inferred_tunnel_state_on_the_external_channel_is_ignored() {
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await
     .expect("an untrusted internal command is ignored");
@@ -3386,10 +3706,12 @@ async fn publish(
         .iter()
         .map(|peer| peer.public_key.clone())
         .collect();
+    // Read before the call: the publication takes the write lock.
+    let basis = admission_epochs.publication_basis(&*shared_network.read().await, None);
     within(publish_over(
         &helios_wireguard::DryRunBackend::new(),
         &Arc::new(RwLock::new(TunnelState::Down)),
-        (network, admission_epochs.snapshot()),
+        (network, basis),
         shared_network,
         admission_epochs,
         negotiation,
@@ -3411,22 +3733,44 @@ async fn publish(
 async fn publish_over(
     wg: &dyn WireguardBackend,
     state: &Arc<RwLock<TunnelState>>,
-    (network, epochs_seen): (NetworkConfig, std::collections::HashMap<String, u64>),
+    (network, basis): (NetworkConfig, aether::PublicationBasis),
     shared_network: &Arc<RwLock<NetworkConfig>>,
     admission_epochs: &AdmissionEpochs,
     negotiation: Option<&crate::key_negotiation::GatewayHandler>,
 ) -> anyhow::Result<()> {
     let (events, _) = broadcast::channel(8);
+    publish_logged(
+        wg,
+        state,
+        (network, basis),
+        shared_network,
+        admission_epochs,
+        negotiation,
+        &events,
+    )
+    .await
+}
+
+/// [`publish_over`], with the events it emits sent to `events`.
+async fn publish_logged(
+    wg: &dyn WireguardBackend,
+    state: &Arc<RwLock<TunnelState>>,
+    (network, basis): (NetworkConfig, aether::PublicationBasis),
+    shared_network: &Arc<RwLock<NetworkConfig>>,
+    admission_epochs: &AdmissionEpochs,
+    negotiation: Option<&crate::key_negotiation::GatewayHandler>,
+    events: &broadcast::Sender<HeliosEvent>,
+) -> anyhow::Result<()> {
     let (internal_tx, _internal_rx) = mpsc::channel(1);
     let mut policy = shared_network.read().await.firewall_policy();
     let shared_policy = Arc::new(RwLock::new(policy.clone()));
     handle_external_cmd(
-        OrchestratorCmd::LoadNetworkConfig(Box::new(network), epochs_seen),
+        OrchestratorCmd::LoadNetworkConfig(Box::new(network), basis),
         shared_network,
         true,
         wg,
         state,
-        &events,
+        events,
         &DryRunBackend,
         &mut policy,
         &internal_tx,
@@ -3437,6 +3781,7 @@ async fn publish_over(
         &ConsoleFeeds::default(),
         admission_epochs,
         negotiation,
+        &mut Default::default(),
     )
     .await
 }

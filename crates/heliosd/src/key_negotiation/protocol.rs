@@ -79,7 +79,15 @@ impl NegotiationHandler for GatewayHandler {
                 );
                 PublicError::Rejected
             })?;
-        let now = unix_time_now().map_err(|_| PublicError::Protocol)?;
+        let now = unix_time_now().map_err(|error| {
+            tracing::error!(
+                %transaction,
+                peer = %peer_key,
+                %error,
+                "key negotiation failed: the system clock cannot be read"
+            );
+            PublicError::Protocol
+        })?;
         let (admitted_public_key, pq_fingerprint, minimum_mode, authenticated_epoch) = {
             let network = self.network.read().await;
             let (peer, pq_fingerprint) = self
@@ -340,7 +348,13 @@ impl NegotiationHandler for GatewayHandler {
 
         let gateway_nonce = match random_nonce() {
             Ok(nonce) => nonce,
-            Err(_) => {
+            Err(error) => {
+                tracing::error!(
+                    %transaction,
+                    peer = %peer_key,
+                    %error,
+                    "key negotiation failed: no gateway nonce could be drawn"
+                );
                 self.abandon(
                     request.transaction_id,
                     request.server_challenge,
@@ -383,7 +397,13 @@ impl NegotiationHandler for GatewayHandler {
             self.gateway_pq_private_key.as_slice(),
         ) {
             Ok(response) => response,
-            Err(_) => {
+            Err(error) => {
+                tracing::error!(
+                    %transaction,
+                    peer = %peer_key,
+                    %error,
+                    "key negotiation failed: the response could not be signed"
+                );
                 self.abandon(
                     request.transaction_id,
                     request.server_challenge,
@@ -413,6 +433,7 @@ impl NegotiationHandler for GatewayHandler {
             generation,
             handshake_at_pose,
             posed_at: std::time::Instant::now(),
+            posed_boot: Clocks::read().boot,
             posed_wall: std::time::SystemTime::now(),
             client_certificate,
             certificate_sha256: record_certificate_sha256,
@@ -651,6 +672,11 @@ impl NegotiationHandler for GatewayHandler {
             }
         }
 
+        // The wait for the lock of `network.toml` comes before the check below.
+        // A lock that could not be taken is reported after it, so that a client
+        // whose trust is gone is refused as such.
+        let floor_file = self.floor_lock(&public_key, mode).await;
+
         // §11.2, step 4: the client's trust is read again at the instant of
         // the commit, after the proof wait and before any durable effect. The
         // request evaluated it once, and a certificate that expired or was
@@ -668,7 +694,15 @@ impl NegotiationHandler for GatewayHandler {
                 transaction.certificate_sha256.clone(),
             )
         };
-        let now = unix_time_now().map_err(|_| PublicError::Protocol)?;
+        let now = unix_time_now().map_err(|error| {
+            tracing::error!(
+                transaction = %hex_prefix(&transaction_id),
+                peer = %public_key,
+                %error,
+                "confirmation failed: the system clock cannot be read"
+            );
+            PublicError::Internal
+        })?;
         if !self
             .client_trust_holds(&certificate_sha256, &client_certificate, &public_key, now)
             .await
@@ -682,7 +716,8 @@ impl NegotiationHandler for GatewayHandler {
             return Err(PublicError::Rejected);
         }
 
-        self.raise_security_floor(&public_key, mode).await?;
+        self.raise_security_floor(floor_file?, &public_key, mode)
+            .await?;
 
         // The signature is the point of no return (§11.2, step 5), so it is
         // produced under the lock that records the transition, after the
@@ -744,6 +779,7 @@ impl NegotiationHandler for GatewayHandler {
                     public_key: transaction.public_key.clone(),
                     address: transaction.address.clone(),
                     installed_at: transaction.posed_at,
+                    installed_boot: transaction.posed_boot,
                     installed_wall: transaction.posed_wall,
                     bytes_baseline: observed.transfer_bytes,
                     handshake_seen: HandshakeSighting {

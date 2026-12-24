@@ -449,6 +449,13 @@ récupérable, les PSK statiques sont déclarés perdus et les pairs concernés 
 désactivés jusqu'à rotation ; aucun démarrage sans PSK ni retour au mode classique
 n'est autorisé.
 
+La table ré-enveloppée est écrite à côté de la table avant le scellement de la
+nouvelle identité et prend sa place après : un échec ou un arrêt entre les deux
+laisse une table lisible sous l'identité en vigueur. Les écrivains de la table,
+comme ceux de `network.toml`, partagent un verrou consultatif sur un fichier
+voisin
+([V5 §11.1 et §11.2](../specification/NEGOCIATION-DE-CLE-V5.md#111-états-gateway)).
+
 `NetworkConfig::save()`, `ClientConfig::save()` et tous les coffres utilisent le
 même écrivain atomique : fichier temporaire unique créé avec `create_new`, mode
 **0600 avant le premier octet**, `write_all`, `sync_all`, `rename`, puis `fsync`

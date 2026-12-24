@@ -1056,6 +1056,232 @@ fn a_missing_network_file_has_nothing_to_migrate() {
     });
 }
 
+/// A floor raise rewrites one value of the document: a removed peer is not
+/// brought back, another peer's PSK and the gateway identity stay, and a floor
+/// is never lowered.
+#[cfg(unix)]
+#[test]
+fn a_floor_raise_edits_one_value_of_the_file() {
+    use crate::key_negotiation::ProtectionMode;
+    let file = LEGACY_CLASSIC_FILE
+        .replace("\"classic\"", "\"static_psk\"")
+        .replace(
+            "name = \"poste\"",
+            "name = \"poste\"\npreshared_key = \"PSK-NOT-YET-READ\"",
+        );
+    // `poste` has no PQ identity: its floor is not one a negotiation raises.
+    with_network_file("raise", Some(&file), |path| {
+        let raised = raise_floor("CLE-NEGOCIE", ProtectionMode::MlKem).expect("raise");
+        assert!(raised);
+        let mut expected: toml::Value = toml::from_str(&file).expect("seed parses");
+        expected["peers"][1]["minimum_key_negotiation_mode"] = "ml_kem".into();
+        let written = std::fs::read_to_string(path).expect("read");
+        assert_eq!(
+            written,
+            toml::to_string_pretty(&expected).expect("serialize")
+        );
+        assert!(written.contains("PSK-NOT-YET-READ"), "{written}");
+
+        assert!(raise_floor("CLE-NEGOCIE", ProtectionMode::StaticPsk).expect("no lowering"));
+        for absent in ["CLE-RETIREE", "CLE-POSTE"] {
+            assert!(
+                !raise_floor(absent, ProtectionMode::MlKem).expect("absent"),
+                "{absent}"
+            );
+        }
+        assert_eq!(std::fs::read_to_string(path).expect("read"), written);
+    });
+}
+
+/// The typed validation is not run: a file it already refuses is edited, and
+/// stays refused.
+#[cfg(unix)]
+#[test]
+fn a_floor_raise_edits_a_file_the_typed_load_refuses() {
+    use crate::key_negotiation::ProtectionMode;
+    let file = LEGACY_CLASSIC_FILE
+        .replace("\"classic\"", "\"static_psk\"")
+        .replace(
+            "persistent_keepalive_secs = 25",
+            "persistent_keepalive_secs = 0",
+        );
+    with_network_file("invalid", Some(&file), |_| {
+        NetworkConfig::load().expect_err("a negotiating peer without keep-alives");
+        assert!(raise_floor("CLE-NEGOCIE", ProtectionMode::MlKem).expect("raise"));
+        NetworkConfig::load().expect_err("still refused");
+    });
+}
+
+/// The error of an unreadable file must not quote it: it may hold secrets.
+#[cfg(unix)]
+#[test]
+fn a_floor_raise_refuses_an_unreadable_file_without_quoting_it() {
+    use crate::key_negotiation::ProtectionMode;
+    let file = "[[peers]]\npreshared_key = \"PSK-SECRET\" trailing\n";
+    with_network_file("unreadable", Some(file), |path| {
+        let error = raise_floor("CLE", ProtectionMode::MlKem).expect_err("unreadable");
+        assert!(!error.to_string().contains("PSK-SECRET"), "{error}");
+        assert_eq!(std::fs::read_to_string(path).expect("read"), file);
+    });
+}
+
+/// Every path that parses `network.toml` reports where it failed, never what
+/// the line holds: the error reaches the journal and the operator's terminal.
+#[test]
+fn a_parse_error_gives_its_position_and_never_quotes_the_file() {
+    use crate::key_negotiation::ProtectionMode;
+    let peer = "[[peers]]\nname = \"a\"\npublic_key = \"CLE\"\n";
+    // The file, the position and key expected, and whether it parses as TOML.
+    let files = [
+        (
+            format!("{peer}preshared_key = \"SECRET-SENTINEL\n"),
+            "line 4",
+            "preshared_key",
+            false,
+        ),
+        (
+            "wg_private_key = SECRET-SENTINEL\n".to_string(),
+            "line 1",
+            "wg_private_key",
+            false,
+        ),
+        (
+            "wg_listen_port = \"SECRET-SENTINEL\"\n".to_string(),
+            "line 1",
+            "wg_listen_port",
+            true,
+        ),
+        (
+            "wg_address = \"100.64.0.1/10\"\nwg_private_key = 8675309\n".to_string(),
+            "line 2",
+            "wg_private_key",
+            true,
+        ),
+        // The address refusals are kept, but not for what is no address.
+        (
+            "wg_address_v6 = \"SECRET-SENTINEL\"\n".to_string(),
+            "line 1",
+            "wg_address_v6",
+            true,
+        ),
+        // A value alone on its line must not pass for a key.
+        (
+            "wg_address = \"100.64.0.1/10\"\nSECRET-SENTINEL=\n".to_string(),
+            "line 2",
+            "TOML parse error",
+            false,
+        ),
+    ];
+    for (file, position, key, is_toml) in files {
+        with_network_file("parse-error", Some(&file), |_| {
+            let mut errors = vec![NetworkConfig::load().expect_err("refused")];
+            if !is_toml {
+                errors.push(
+                    NetworkConfig::migrate_legacy_classic_floor().expect_err("refused at startup"),
+                );
+                errors.push(
+                    raise_floor("CLE", ProtectionMode::MlKem).expect_err("refused at commit"),
+                );
+            }
+            for error in errors {
+                for text in [error.to_string(), format!("{error:?}")] {
+                    assert!(!text.contains("SENTINEL"), "{text}");
+                    assert!(!text.contains("8675309"), "{text}");
+                    assert!(text.contains(position), "{file}: {text}");
+                    assert!(text.contains(key), "{file}: {text}");
+                }
+            }
+        });
+    }
+}
+
+/// What is kept of an error must not carry a secret pasted where it does not
+/// belong, through any of the ways an error is printed.
+#[test]
+fn a_parse_error_never_carries_a_misplaced_secret() {
+    let peer = "[[peers]]\nname = \"a\"\npublic_key = \"CLE\"\naddress = \"100.64.1.2/32\"\n";
+    let files = [
+        format!("{peer}address_v6 = \"admin:SENTINEL\"\n"),
+        "wg_address_v6 = \"aaaa.SENTINEL\"\n".to_string(),
+        // Lines of a multi-line string, not keys of the file.
+        "note = \"\"\"\nsentinel_secret = \\q\n\"\"\"\n".to_string(),
+        "note = '''\nsentinel_secret = \u{1}\n'''\n".to_string(),
+        // Quotes that a count of delimiters takes for a closed string.
+        "note = \"\"\"\n\\\"\"\"\nsentinel_secret = \\q\n\"\"\"\n".to_string(),
+        "# \"\"\"\nnote = \"\"\"\nsentinel_secret = \\q\n\"\"\"\n".to_string(),
+        "x = '\"\"\"'\nnote = \"\"\"\nsentinel_secret = \\q\n\"\"\"\n".to_string(),
+    ];
+    for file in files {
+        with_network_file("misplaced", Some(&file), |_| {
+            let error = NetworkConfig::load().expect_err("refused");
+            let mut texts = vec![error.to_string(), format!("{error:?}")];
+            let mut source = std::error::Error::source(&error);
+            while let Some(cause) = source {
+                texts.push(cause.to_string());
+                source = cause.source();
+            }
+            for text in texts {
+                assert!(!text.to_lowercase().contains("sentinel"), "{file}: {text}");
+                assert!(text.contains("line "), "{file}: {text}");
+            }
+        });
+    }
+}
+
+/// The field names serde knows of `T`, aliases included.
+fn serde_fields<T: for<'de> serde::Deserialize<'de>>() -> &'static [&'static str] {
+    use serde::de::{value::Error, Error as _, Visitor};
+
+    struct Fields<'a>(&'a mut &'static [&'static str]);
+
+    impl<'de> serde::Deserializer<'de> for Fields<'_> {
+        type Error = Error;
+
+        fn deserialize_any<V: Visitor<'de>>(self, _: V) -> std::result::Result<V::Value, Error> {
+            Err(Error::custom("not a structure"))
+        }
+
+        fn deserialize_struct<V: Visitor<'de>>(
+            self,
+            _: &'static str,
+            fields: &'static [&'static str],
+            _: V,
+        ) -> std::result::Result<V::Value, Error> {
+            *self.0 = fields;
+            Err(Error::custom("fields recorded"))
+        }
+
+        serde::forward_to_deserialize_any! {
+            bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+            bytes byte_buf option unit unit_struct newtype_struct seq tuple
+            tuple_struct map enum identifier ignored_any
+        }
+    }
+
+    let mut fields: &'static [&'static str] = &[];
+    assert!(T::deserialize(Fields(&mut fields)).is_err());
+    assert!(!fields.is_empty(), "a structure with fields");
+    fields
+}
+
+/// A parse error only names the keys of this list.
+#[test]
+fn every_configuration_field_is_a_key_an_error_may_name() {
+    for field in [
+        serde_fields::<NetworkConfig>(),
+        serde_fields::<WgPeer>(),
+        serde_fields::<NordvpnMeshnetConfig>(),
+        serde_fields::<crate::policy::LocalService>(),
+    ]
+    .concat()
+    {
+        assert!(
+            crate::error::CONFIGURATION_KEYS.contains(&field),
+            "{field} is missing from CONFIGURATION_KEYS"
+        );
+    }
+}
+
 #[test]
 fn client_dns_refuses_private_and_ipv6_entries() {
     let toml = r#"
@@ -1361,4 +1587,148 @@ fn overlay_interfaces_are_named_even_in_a_refused_file() {
         ),
         ["ts0", "wt0", "nordlynx"]
     );
+}
+
+/// The lock of `network.toml` as another writer holds it, taken without the
+/// code under test.
+#[cfg(unix)]
+fn another_writer(path: &std::path::Path) -> std::fs::File {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".lock");
+    let file = std::fs::File::create(name).expect("lock file");
+    file.try_lock().expect("free");
+    file
+}
+
+#[cfg(unix)]
+fn writers_file(peers: usize) -> String {
+    (0..peers)
+        .map(|index| {
+            format!(
+                "[[peers]]\nname = \"p{index}\"\npublic_key = \"KEY-{index}\"\n\
+                 address = \"100.64.1.{}/32\"\n",
+                index + 2
+            )
+        })
+        .collect()
+}
+
+/// A writer that read the file before a removal, and writes after it, would
+/// bring the removed peer back: the removal waits for it (D-96).
+#[cfg(unix)]
+#[test]
+fn a_removal_is_not_overwritten_by_the_writer_that_holds_the_file() {
+    let file = writers_file(2);
+    with_network_file("holder", Some(&file), |path| {
+        let held = another_writer(path);
+        let read = std::fs::read_to_string(path).expect("the holder's read");
+        let removal = std::thread::spawn(|| NetworkConfig::remove_peer_on_disk("p0"));
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        std::fs::write(path, read.replace("\"p1\"", "\"renamed\"")).expect("the holder's write");
+        drop(held);
+        removal.join().expect("thread").expect("removal");
+
+        let written = std::fs::read_to_string(path).expect("read");
+        assert!(!written.contains("KEY-0"), "{written}");
+        assert!(written.contains("renamed"), "{written}");
+    });
+}
+
+/// A revocation is never held back by a writer that keeps the file: past the
+/// bound it is written without the lock.
+#[cfg(unix)]
+#[test]
+fn a_removal_is_applied_past_the_bound_of_a_kept_lock() {
+    with_network_file("kept", Some(&writers_file(2)), |path| {
+        let _held = another_writer(path);
+
+        let removal = NetworkConfig::remove_peer_on_disk("p0")
+            .expect("removal")
+            .expect("p0 was admitted");
+
+        assert_eq!(removal.removed, ["p0"]);
+        assert!(removal.unlocked.is_some_and(|why| why.contains("locked")));
+        let written = std::fs::read_to_string(path).expect("read");
+        assert!(!written.contains("KEY-0"), "{written}");
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn concurrent_removals_do_not_lose_each_other() {
+    const PEERS: usize = 16;
+    for _ in 0..8 {
+        with_network_file("concurrent", Some(&writers_file(PEERS)), |path| {
+            std::thread::scope(|scope| {
+                for index in 0..PEERS {
+                    scope.spawn(move || {
+                        NetworkConfig::remove_peer_on_disk(&format!("p{index}")).expect("removal")
+                    });
+                }
+            });
+            let written = std::fs::read_to_string(path).expect("read");
+            assert!(!written.contains("KEY-"), "{written}");
+        });
+    }
+}
+
+/// A floor raise as the daemon does it: under the lock of the file.
+fn raise_floor(
+    public_key: &str,
+    mode: crate::key_negotiation::ProtectionMode,
+) -> crate::Result<bool> {
+    NetworkConfig::lock()?.raise_peer_floor(public_key, mode)
+}
+
+/// D-106: a `preshared_key` still in the file may be attested nowhere else (the
+/// static-PSK table was not written). A redacted save keeps it for a peer kept
+/// under the same identity, and writes no other PSK.
+#[test]
+fn a_redacted_save_keeps_the_psk_the_file_still_holds() {
+    let pins = |byte: char| byte.to_string().repeat(64);
+    let file = format!(
+        "[[peers]]\nname = \"kept\"\npublic_key = \"KEY-0\"\naddress = \"100.64.1.2/32\"\n\
+         preshared_key = \"FILE-PSK-0\"\n\
+         [[peers]]\nname = \"repinned\"\npublic_key = \"KEY-1\"\naddress = \"100.64.1.3/32\"\n\
+         preshared_key = \"FILE-PSK-1\"\nkey_negotiation_certificate_sha256 = \"{}\"\n\
+         key_negotiation_pq_certificate_sha256 = \"{}\"\nminimum_key_negotiation_mode = \"ml_kem\"\n\
+         persistent_keepalive_secs = 25\n\
+         [[peers]]\nname = \"gone\"\npublic_key = \"KEY-2\"\naddress = \"100.64.1.4/32\"\n\
+         preshared_key = \"FILE-PSK-2\"\n",
+        pins('a'),
+        pins('b'),
+    );
+    with_network_file("kept-psk", Some(&file), |path| {
+        let mut running = NetworkConfig::load().expect("load");
+        running.peers.pop();
+        running.peers[0].preshared_key = Some("RUNTIME-PSK".into());
+        running.peers[1].key_negotiation_certificate_sha256 = Some(pins('c'));
+
+        running.save_redacted().expect("save");
+
+        let written = std::fs::read_to_string(path).expect("read");
+        assert!(written.contains("FILE-PSK-0"), "{written}");
+        for absent in ["RUNTIME-PSK", "FILE-PSK-1", "FILE-PSK-2"] {
+            assert!(!written.contains(absent), "{absent}: {written}");
+        }
+        NetworkConfig::load().expect("the written file loads");
+    });
+}
+
+/// A value the typed read refuses, written by hand, must not make the file
+/// lose the `preshared_key` it holds.
+#[test]
+fn a_redacted_save_keeps_the_psk_of_a_file_the_typed_read_refuses() {
+    let file = "[[peers]]\nname = \"kept\"\npublic_key = \"KEY-0\"\naddress = \"100.64.1.2/32\"\n\
+                preshared_key = \"FILE-PSK-0\"\n";
+    let refused = format!("{file}minimum_key_negotiation_mode = \"unknown\"\n");
+    with_network_file("refused-psk", Some(file), |path| {
+        let running = NetworkConfig::load().expect("load");
+        std::fs::write(path, &refused).expect("hand edit");
+
+        running.save_redacted().expect("save");
+
+        let written = std::fs::read_to_string(path).expect("read");
+        assert!(written.contains("FILE-PSK-0"), "{written}");
+    });
 }

@@ -8,7 +8,7 @@
 use aether::key_negotiation::ProtectionMode;
 use anyhow::Result;
 use reqwest::Client;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     api::{self, PeerSummary},
@@ -38,6 +38,15 @@ struct AdmitBody<'a> {
 #[derive(Serialize)]
 struct RevokeBody<'a> {
     name: &'a str,
+}
+
+/// The answer to a revocation: the removed peer, and what may undo it.
+#[derive(Debug, Deserialize)]
+pub struct Revocation {
+    #[serde(flatten)]
+    pub peer: PeerSummary,
+    #[serde(default)]
+    pub warning: Option<String>,
 }
 
 pub struct KeyNegotiationAdmission<'a> {
@@ -113,12 +122,16 @@ pub async fn cmd_add(
 }
 
 /// Removes a peer from admission.
-pub async fn revoke(client: &Client, base: &str, name: &str) -> Result<PeerSummary> {
+pub async fn revoke(client: &Client, base: &str, name: &str) -> Result<Revocation> {
     api::post_json(client, base, "/api/peers/revoke", &RevokeBody { name }).await
 }
 
 pub async fn cmd_revoke(client: &Client, base: &str, name: &str) -> Result<()> {
-    let peer = revoke(client, base, name).await?;
+    let Revocation { peer, warning } = revoke(client, base, name).await?;
+    // Not an error: the peer is removed. The tool has no partial-success status.
+    if let Some(warning) = warning {
+        eprintln!("warning: {}", ui::clean(&warning));
+    }
     let ui = Ui::detect();
     print!(
         "{}{}",
@@ -277,10 +290,26 @@ mod tests {
 
         let (base, server) = response_server(peer_summary("portable", false, "ml_kem")).await;
         let removed = revoke(&client, &base, "portable").await.unwrap();
-        assert_eq!(removed.address, "100.64.1.2/32");
+        assert_eq!(removed.warning, None);
+        assert_eq!(removed.peer.address, "100.64.1.2/32");
         let request = server.await.unwrap();
         assert!(request.starts_with("POST /api/peers/revoke "));
         assert!(request.contains("\"name\":\"portable\""));
+    }
+
+    #[tokio::test]
+    async fn a_revocation_carries_the_gateways_warning() {
+        let body = peer_summary("portable", false, "ml_kem").replacen(
+            '{',
+            "{\"warning\":\"written without its lock\",",
+            1,
+        );
+        let (base, server) = response_server(body).await;
+
+        let removed = revoke(&Client::new(), &base, "portable").await.unwrap();
+
+        assert_eq!(removed.warning.as_deref(), Some("written without its lock"));
+        server.await.unwrap();
     }
 
     #[tokio::test]

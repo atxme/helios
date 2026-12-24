@@ -578,6 +578,22 @@ describe('Clients', () => {
     expect(screen.queryByText(/\/128$/)).toBeNull()
     expect(screen.queryByText(/IPv6/)).toBeNull()
   })
+
+  it('keeps a revocation warning on screen instead of closing over it', async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ ...peer(), warning: 'written without its lock' })),
+      ),
+    )
+    mount(<ClientsView status={STATUS} refresh={vi.fn()} admitOpen={false} onAdmitOpenChange={vi.fn()} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Révoquer orion-portable' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Révoquer' }))
+
+    expect(await screen.findByText(/written without its lock/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Révoquer' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Fermer' })).toBeTruthy()
+  })
 })
 
 describe('PKI et confiance', () => {

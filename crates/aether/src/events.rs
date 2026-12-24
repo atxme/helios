@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use tokio::sync::oneshot;
@@ -83,13 +83,7 @@ pub enum OrchestratorCmd {
     TunnelStateInferred(TunnelState),
     /// Reloads the network configuration hot (without restarting the daemon).
     /// Boxed: `NetworkConfig` is far larger than the other variants.
-    ///
-    /// The second field is the admission epoch of each peer key, copied under
-    /// the same read of the running configuration this one was built from. A
-    /// peer whose epoch advanced since then may carry secrets of a retired
-    /// admission, which the orchestrator discards (V5 spec §11.1). Every
-    /// sender must provide it: an empty table only when none ever advanced.
-    LoadNetworkConfig(Box<NetworkConfig>, HashMap<String, u64>),
+    LoadNetworkConfig(Box<NetworkConfig>, PublicationBasis),
     /// The kernel's set of usable uplinks moved under `wan_iface = "auto"`
     /// (**internal use**, emitted by the uplink watcher, never by the API).
     ///
@@ -100,6 +94,25 @@ pub enum OrchestratorCmd {
         previous: Vec<String>,
         next: Vec<String>,
     },
+}
+
+/// What the sender of a [`OrchestratorCmd::LoadNetworkConfig`] observed when
+/// it built the configuration, all under one read of the running one. It
+/// lives in this process only and holds no secret. Every sender must fill it:
+/// the empty value is right only when no table ever advanced.
+#[derive(Clone, Debug, Default)]
+pub struct PublicationBasis {
+    /// Admission epoch of each peer key. A peer whose epoch advanced since may
+    /// carry secrets of a retired admission, which the orchestrator discards
+    /// (V5 spec §11.1).
+    pub admission_epochs: HashMap<String, u64>,
+    /// How many times each peer's PSK had been written in memory. A peer
+    /// whose count advanced since keeps the running PSK (§11.3).
+    pub psk_writes: HashMap<String, u64>,
+    /// Peers for which the source, file or request, itself carries a PSK
+    /// other than the running one: the operator's decision, which the
+    /// published configuration holds and the count does not override.
+    pub supplied_psks: HashSet<String>,
 }
 
 /// Request to install a post-quantum PSK on a data plane peer, emitted by
@@ -138,6 +151,10 @@ pub struct InstallPskRequest {
     pub address: String,
     /// PSK to install, in base64, or `None` to clear the slot. **Secret.**
     pub psk: Option<SecretString>,
+    /// Whether `psk` is the one a candidate displaced, being put back. A
+    /// refused restore leaves it in the running configuration, where a
+    /// refused pose or clear leaves the value the request displaced.
+    pub restoration: bool,
     /// Acknowledgment: `Ok` only if the PSK is actually set on the peer.
     pub reply: oneshot::Sender<Result<(), String>>,
 }
@@ -221,7 +238,8 @@ mod tests {
             persistent_keepalive_secs: crate::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
         });
 
-        let reload = OrchestratorCmd::LoadNetworkConfig(Box::new(config), HashMap::new());
+        let reload =
+            OrchestratorCmd::LoadNetworkConfig(Box::new(config), PublicationBasis::default());
         let rendered = format!("{reload:?}");
         assert!(
             !rendered.contains(KEY),

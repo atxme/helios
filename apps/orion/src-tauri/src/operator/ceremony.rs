@@ -2073,6 +2073,8 @@ struct Ceremony {
     idle_until: Option<u64>,
     /// A revocation's workstation is cut at its gateway.
     peer_cut: bool,
+    /// What the gateway said may undo that cut.
+    cut_warning: Option<String>,
     /// The gateway resumed the request it had prepared: said before the keys.
     request_reused: bool,
     /// The plan's sentence for a refused chain step, set with [`Refusal::ChainStepRefused`].
@@ -2095,6 +2097,7 @@ impl Ceremony {
             approved: Vec::new(),
             idle_until: None,
             peer_cut: false,
+            cut_warning: None,
             request_reused: false,
             failure_sentence: None,
         }
@@ -2123,6 +2126,7 @@ impl Ceremony {
         status.approved = self.approved.clone();
         status.idle_until = self.idle_until;
         status.peer_cut = self.peer_cut;
+        status.cut_warning = self.cut_warning.clone();
         status.request_reused = self.request_reused;
         status.failure_sentence = self.failure_sentence.clone();
         status
