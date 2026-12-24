@@ -227,7 +227,8 @@ pub async fn network_set(
             return Err((
                 StatusCode::CONFLICT,
                 "wg_private_key differs from the identity in use; nothing was written. Leave \
-                 it out, or change the identity with POST /api/gateway/wireguard-key"
+                 it out, or change the identity with POST /api/gateway/wireguard-key; \
+                 without a TPM, edit wg_private_key in network.toml and restart heliosd"
                     .to_string(),
             ));
         }
