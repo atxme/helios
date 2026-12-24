@@ -1702,14 +1702,11 @@ Les priorités sont normatives :
    nom, le keepalive, les adresses, le drapeau `admin`, le PSK statique et le
    plancher de mode ne la changent pas. Le pair est retiré du plan de données
    avant d'y être reposé sans PSK, son slot est révoqué et son cache PSK
-   runtime effacé. Seule exception : un PSK statique fourni par la source de la
-   publication (fichier ou requête), différent de celui en cours à sa lecture
-   comme à son application, est posé avec la nouvelle identité. L'ancien PSK
-   répété par la source ne revient pas. Limite connue : la comparaison porte
-   sur le PSK en cours ; un PSK statique plus ancien resté dans le fichier,
-   remplacé depuis en mémoire par un PSK négocié, passe pour neuf. Quand le
-   registre de certificats a une fiche pour la clé, lui seul détermine les certificats acceptés : changer les épingles coupe
-   le pair sans les remplacer.
+   runtime effacé. Seule exception : un PSK statique neuf, au sens du point 4,
+   fourni par la source de la publication (fichier ou requête), est posé avec
+   la nouvelle identité. Quand le registre de certificats a une fiche pour la
+   clé, lui seul détermine les certificats acceptés : changer les épingles
+   coupe le pair sans les remplacer.
    Une préparation dont l'identité a été résolue avant la publication qui
    retire le pair, ou change son identité, ne réserve rien après elle.
    La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits
@@ -1766,21 +1763,33 @@ Les priorités sont normatives :
    lus avec sa configuration ; pour un pair dont le compte a avancé depuis,
    elle garde le PSK de la configuration courante, et journalise un
    avertissement si le sien différait.
-   Exception : un PSK que la source (fichier ou requête) fournit elle-même,
-   différent de celui en cours à sa lecture, est une décision de l'opérateur.
-   Il s'applique, y compris sur un candidat posé, et une restauration demandée
-   ensuite repose ce PSK au lieu du précédent, jusqu'à la pose d'un nouveau
-   candidat ou un `release`. La négociation en cours n'obtient plus de
+   Exception : un PSK neuf que la source (fichier ou requête) fournit
+   elle-même est une décision de l'opérateur. Neuf veut dire différent de
+   celui en cours, à sa lecture comme à son application, et jamais tenu par ce
+   pair depuis le démarrage. Un PSK fourni que le pair a tenu puis remplacé
+   n'est appliqué ni sous la même identité, où le PSK en cours reste, ni sous
+   une nouvelle, où il n'y en a aucun, ni à la réadmission du pair ; un
+   avertissement nomme sa clé publique et demande un PSK neuf ou un
+   redémarrage. Un PSK fourni pour un pair retiré depuis la lecture est écarté
+   lui aussi, avec un avertissement.
+   Pour cela la gateway garde en mémoire des empreintes SHA-256, jamais
+   journalisées ni persistées, conservées au retrait du pair : sans limite pour
+   le premier PSK remplacé depuis le démarrage et pour ceux qu'une publication
+   a fournis ou remplacés, et les 64 dernières pour les autres. Ceux-là sont
+   négociés, jamais persistés : aucune source ne les rapporte.
+   Limite connue : cet historique est perdu au redémarrage, où le PSK du
+   fichier est adopté, même ancien.
+   Un PSK neuf s'applique, y compris sur un candidat posé, et une restauration
+   demandée ensuite repose ce PSK au lieu du précédent, jusqu'à la pose d'un
+   nouveau candidat ou un `release`. La négociation en cours n'obtient plus de
    handshake sous son candidat.
    Limites connues : si ce handshake a déjà eu lieu, la confirmation commite
    un candidat que la gateway ne pose plus, et les handshakes échouent jusqu'à
    une renégociation. Un PSK de l'opérateur publié entre la réservation d'une
    préparation et la pose de son candidat est recouvert par cette pose, puis
    remplacé par le précédent au rollback. Le `release`, l'échéance ou la
-   récupération d'un slot `committed` l'effacent comme le PSK du slot. Un PSK
-   fourni égal à celui en cours à sa lecture, mais périmé à son application,
-   est écarté avec l'avertissement. Dans ces cas, l'opérateur doit le fournir
-   de nouveau (une réécriture du fichier qui le porte suffit).
+   récupération d'un slot `committed` l'effacent comme le PSK du slot. Dans ces
+   cas ce PSK a été tenu : l'opérateur doit en fournir un neuf, ou redémarrer.
 5. Un rollback n'est exécuté que si l'état est encore `preparing` avec la même
    génération et la même transaction. Sinon il est un no-op.
 
