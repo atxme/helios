@@ -3040,3 +3040,29 @@ fixes:
   - §12.4
   adr: []
   batch: B62
+- id: D-106
+  source: corrections/reviews/B62-vague-5.md
+  nature: écart
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Échec fermé : un pair qui doit avoir un PSK et n’en a pas en mémoire n’est pas posé sur l’interface ; l’API ne retire pas du fichier un PSK que la table ne tient pas. Aucun format ne change. Corrigée dans la branche de D-96.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-vague-5.md
+  proposition: >-
+    Relevé le 2026-12-24 par l’implémenteur de D-96 et confirmé par son relecteur, par lecture,
+    antérieur à la campagne. (A) Table scellée illisible (indéchiffrable ou corrompue) :
+    `adopt_from_config` sort en erreur, `heliosd/src/daemon.rs` (vers 262) journalise et
+    continue, et `kernel.rs` pose une clé nulle pour un PSK absent : un détenteur de la seule
+    clé WireGuard d’un pair statique se connecte sans PSK, contre ADR-006 ; le commentaire qui
+    dit ce chemin « fail-closed » ne vaut que pour le client resté avec son PSK. Gravité
+    importante (sécurité, côté ouvert ; suppose une table abîmée ou une identité changée).
+    (B) Après un échec d’écriture de la table, le PSK reste dans le fichier et en mémoire sans
+    être dans la table ; toute mutation par l’API (`save_redacted`) le retire ensuite du
+    fichier : perte silencieuse au démarrage suivant, qui mène à (A).
+  clauses:
+  - §11.1
+  adr:
+  - ADR-006
+  batch: B62

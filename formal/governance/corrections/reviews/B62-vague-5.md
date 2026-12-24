@@ -3,7 +3,8 @@
 Date : 2026-12-24. Coordinateur : Fable. Chaque lot est écrit par un
 implémenteur et relu par un agent distinct, sur une branche
 `fix/formal-<lot>` partie de `main`. Ce fichier résume les verdicts et sert de
-source aux fiches D-104 et D-105. Il est complété à la fusion de la vague.
+source aux fiches D-104 à D-106 et tient lieu de relecture de classement pour
+D-106. Il est complété à la fusion de la vague.
 
 ## Verdicts
 
@@ -30,6 +31,14 @@ source aux fiches D-104 et D-105. Il est complété à la fusion de la vague.
   de `network.toml` était tenu (régression de D-92). Règle retenue : à
   l'échéance du verrou, la révocation retire quand même le pair, sans verrou,
   et sort en erreur.
+
+## Classement relu ici
+
+- **D-106** : `code`. Les deux points sont confirmés par lecture par le
+  relecteur de D-96 (table illisible : pairs statiques posés avec une clé
+  nulle, le démon continue ; PSK retiré du fichier par l'API sans être dans la
+  table). Échec fermé exigé, au point où un pair est posé ; corrigée dans la
+  branche de D-96, qui aggravait légèrement le second point.
 
 ## Non vérifié
 
