@@ -2560,7 +2560,7 @@ fixes:
 - id: D-88
   source: corrections/reviews/B62-vague-3.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -2581,10 +2581,23 @@ fixes:
   - §12.3
   adr: []
   batch: B62
+  branch: fix/formal-D-88
+  commits:
+  - d15624d5
+  - b0815086
+  - e837ba93
+  - e7e50eb8
+  - 6a45cdee
+  tests:
+  - 'orion-core : a_suspend_hidden_by_a_wall_clock_moved_back_still_counts, the_psk_expires_at_one_hundred_percent_of_either_limit, a_reading_now_carries_the_suspend_inclusive_clock'
+  - 'régression complète : main 6a45cdee'
+  version: 'Orion 7.8.14'
+  merged_in: 6a45cdee
+  reexamen: 'L’âge du PSK côté Orion est le maximum des horloges monotone, murale et incluant la veille (`CLOCK_BOOTTIME` sous Linux, `GetTickCount64` sous Windows, établies par leur documentation) ; jamais moins strict qu’avant ; autres plateformes : règle d’avant, journalisée. Relu par un agent distinct (approuvé avec réserves) ; ronde 2 non relue. Le code Windows n’est compilé ici que dans une crate jetable : la CI `orion-windows` tranche pour la crate entière. `fuzz/Cargo.lock` resynchronisé (`6a45cdee`) après un échec de la régression. Reste : D-104.'
 - id: D-89
   source: corrections/reviews/B62-vague-3.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -2604,6 +2617,22 @@ fixes:
   - §12.4
   adr: []
   batch: B62
+  branch: fix/formal-D-89
+  commits:
+  - 751ab589
+  - dcc2e845
+  - 88c1e086
+  - e4863861
+  - 1c1615d8
+  - ac31078c
+  tests:
+  - 'heliosd : status_reports_the_daemon_verdict_across_a_forward_wall_clock_step, a_failed_reading_withdraws_the_verdicts, the_slot_age_counts_a_suspend'
+  - 'helios : online_peers_follow_the_gateway_verdict_when_it_gives_one'
+  - 'web : follows the gateway’s verdict over the handshake age'
+  - 'régression complète : main 6a45cdee'
+  version: 'Helios 6.8.18'
+  merged_in: 6a45cdee
+  reexamen: 'Le verdict par pair du poller, celui qui décide `Up`, est publié dans le champ facultatif `handshake_fresh` de `/api/status` ; la console et `tools/helios` le lisent et gardent l’ancien calcul sans lui ; il est retiré quand la lecture du plan de données échoue. L’âge de slot affiché reprend `InstalledPsk::age`. §12.4 dit comment les 150 secondes se comptent. Relu par un agent distinct (approuvé avec réserves ; aucun effet hors affichage) ; ronde 2 non relue. Reste : D-105.'
 - id: D-90
   source: corrections/reviews/B62-vague-3.md
   nature: écart
@@ -2821,7 +2850,7 @@ fixes:
 - id: D-96
   source: corrections/reviews/B62-vague-4.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -2845,6 +2874,21 @@ fixes:
   - §14
   adr: []
   batch: B62
+  branch: fix/formal-D-96
+  commits:
+  - 499bbc90
+  - 711c8dc9
+  - 57b99d5d
+  - 75196168
+  - 6a98a3b0
+  tests:
+  - 'aether : file_lock, remove_peer_on_disk sous verrou tenu et à l’échéance'
+  - 'heliosd : peer add, peer remove, init-ipv6-prefix, commit et a_trust_lost_while_the_commit_waits_*'
+  - 'helios-api : écriture et révocation sous verrou tenu'
+  - 'régression complète : main 6a45cdee'
+  version: 'Helios 6.8.20 / Orion 7.8.15'
+  merged_in: 6a45cdee
+  reexamen: 'Tous les écrivains de `network.toml` prennent un verrou consultatif sur un fichier voisin (`aether/src/file_lock.rs`, attente bornée à 2 secondes) autour de leur lecture-modification-écriture. À l’échéance rien n’est écrit, sauf la révocation (`peer remove`, API), qui retire quand même le pair sans verrou et le signale (régression de D-92 relevée en relecture). Relu par un agent distinct sur trois passes (refusé, puis approuvé avec réserves) ; ronde 4 non relue. Restent sous D-81 : l’API contre un retrait CLI non relu, deux requêtes API, l’édition à la main ; sous D-107 : les scripts d’installation.'
 - id: D-97
   source: corrections/reviews/B62-vague-4.md
   nature: écart
@@ -2883,7 +2927,7 @@ fixes:
 - id: D-98
   source: corrections/reviews/B62-vague-4.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -2906,6 +2950,16 @@ fixes:
   - §11.1
   adr: []
   batch: B62
+  branch: fix/formal-D-96
+  commits:
+  - aa9d5848
+  - 6a15d56d
+  tests:
+  - 'heliosd : static_psk (peer remove, rotation, purge, adoption sous verrou tenu ; fichier ou table verrouillés au démarrage)'
+  - 'régression complète : main 6a45cdee'
+  version: 'Helios 6.8.20'
+  merged_in: 6a45cdee
+  reexamen: 'Les écrivains de la table scellée (CLI, adoption, rotation, purge) prennent le même verrou sur un fichier voisin ; une purge refusée reste dans `unpurged`, une rotation est refusée. La première version laissait au démarrage des pairs statiques sans PSK quand un verrou était tenu (critique, reproduit en relecture, corrigé par `6a15d56d`). Relu par le relecteur de D-96.'
 - id: D-101
   source: corrections/reviews/B62-vague-4.md
   nature: écart
@@ -2959,7 +3013,7 @@ fixes:
 - id: D-102
   source: corrections/reviews/B62-vague-4.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: contrat
   decided_by: Fable
   rationale: >-
@@ -2978,10 +3032,18 @@ fixes:
   - §13
   adr: []
   batch: B62
+  branch: fix/formal-D-96
+  commits:
+  - d5f57678
+  tests:
+  - 'aucun (texte) : relu contre `aether-key-negotiation/src/server.rs`'
+  version: 'aucune (contrat)'
+  merged_in: 6a45cdee
+  reexamen: 'Le §11.3 dit, comme le §13 et le code, que la réécriture refusée est redemandée une fois, sans promesse de réussite. Relu par le relecteur de D-96. La règle E-27 d’EXP-05 s’appuyait sur cette fiche ouverte : à reprendre.'
 - id: D-103
   source: corrections/reviews/B62-classement-4.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -3002,6 +3064,16 @@ fixes:
   - §11.1
   adr: []
   batch: B62
+  branch: fix/formal-D-96
+  commits:
+  - df8475b1
+  - 7e5375f8
+  tests:
+  - 'heliosd : gateway_key et static_psk (table vide ré-enveloppée, init-identity --rotate, échec du scellement après ré-enveloppement, renommage après le scellement)'
+  - 'régression complète : main 6a45cdee'
+  version: 'Helios 6.8.20'
+  merged_in: 6a45cdee
+  reexamen: 'La rotation ré-enveloppe toujours la table, vide comprise ; la table ré-enveloppée est écrite dans `static-psk.hvlt.next`, l’identité scellée, puis le fichier renommé, avec reprise au démarrage ou à l’écriture suivante ; `init-identity` refuse de remplacer une identité quand une table existe qu’aucune identité n’ouvre. Fichier de reprise nouveau, format inchangé ; un binaire antérieur lancé dans la fenêtre trouve la table illisible (retour par renommage, documenté, non essayé). Relu par le relecteur de D-96 (chaque point d’arrêt énuméré).'
 - id: D-104
   source: corrections/reviews/B62-vague-5.md
   nature: écart
@@ -3043,7 +3115,7 @@ fixes:
 - id: D-106
   source: corrections/reviews/B62-vague-5.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -3066,6 +3138,21 @@ fixes:
   adr:
   - ADR-006
   batch: B62
+  branch: fix/formal-D-96
+  commits:
+  - 646b1d6a
+  - 5c9139b5
+  - 608fbf4c
+  - 88a1b922
+  - 5ccbab0d
+  - ec9a095b
+  tests:
+  - 'heliosd : garde d’une table non lue par `guarded_wireguard` (faux backend), pair sans PSK jamais sous clé nulle'
+  - 'aether : save_redacted garde le preshared_key du fichier, lecture par document'
+  - 'régression complète : main 6a45cdee'
+  version: 'Helios 6.8.20'
+  merged_in: 6a45cdee
+  reexamen: 'Quand une table scellée est présente et que l’identité du démarrage ne l’ouvre pas, tout pair sans PSK en mémoire est posé sous une clé aléatoire que personne ne détient (garde au point de pose : `up`, `sync_peers`, `configure_peer`) ; un PSK négocié lève le blocage pour ce pair. L’API ne retire plus du fichier un `preshared_key` qu’il porte. Conséquences dites au §11.1 : pairs sans PSK coupés jusqu’à réparation ; le PSK du fichier l’emporte au redémarrage sur la table. Relu par le relecteur de D-96 (approuvé avec réserves ; quatre mutations tuées) ; ronde 4 non relue ; retirer l’appel de la garde dans `run` n’est vu que par clippy. Reste : D-107.'
 - id: D-107
   source: corrections/reviews/B62-vague-5.md
   nature: écart

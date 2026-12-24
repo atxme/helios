@@ -94,6 +94,9 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-94, D-95 | code + contrat | `a203a2ec`, `8b23076e`, `23f94bc3`, `f860151c`, `20e4c3ae`, `c2076509`, `d214d518`, `469865d0` (`main` `2695fb53`) | Helios 6.8.15 / Orion 7.8.11 | B62, `DEC-22`. Le commit qui relève un plancher n’écrit plus que ce plancher dans `network.toml` ; l’API réadopte et écrit sous une garde qui exclut ce commit. Un pair retiré ne revient plus par ce chemin. |
 | D-91, D-93 (2) | code + contrat | `5b80073e`, `a72da599`, `a9bb4c36`, `88b709b2`, `04bd3e3e`, `e1ca188b`, `2d674b00`, `bb3ba4d7`, `8227c6b7`, `421a2185` (`main` `2695fb53`) | Helios 6.8.16 / Orion 7.8.12 | B62, `DEC-22`. Une publication périmée ne réécrit plus un PSK ; un PSK statique déjà tenu par le pair n’est pas reposé ; `409` de l’API pour un PSK plus ancien que le dernier fourni. **La fiche D-93 reste `escalade`** pour ses points (1) et (3). |
 | D-92, D-97 | code | `95e93139`, `3c844e4e`, `cc1d0fe8`, `b3ba100a`, `391b964b`, `a677648a` (`main` `2695fb53`) | Helios 6.8.17 / Orion 7.8.13 | B62, `DEC-22`. `heliosd peer remove` ne peut plus être bloqué ; les erreurs de chargement TOML ne citent plus le fichier. |
+| D-89 | code + contrat | `751ab589`, `dcc2e845`, `88c1e086`, `e4863861`, `1c1615d8`, `ac31078c` (`main` `6a45cdee`) | Helios 6.8.18 | B62, `DEC-22`. La console et l’outil lisent le verdict de fraîcheur du démon ; l’âge de slot affiché compte la veille. |
+| D-88 | code + contrat | `d15624d5`, `b0815086`, `e837ba93`, `e7e50eb8`, `6a45cdee` (`main` `6a45cdee`) | Orion 7.8.14 | B62, `DEC-22`. L’âge du PSK côté Orion compte la veille sous Linux et Windows. |
+| D-96, D-98, D-103, D-102, D-106 | code + contrat | `df8475b1`, `aa9d5848`, `499bbc90`, `d5f57678`, `b385cb34`, `6a15d56d`, `711c8dc9`, `7e5375f8`, `57b99d5d`, `75196168`, `6a98a3b0`, `646b1d6a`, `5c9139b5`, `608fbf4c`, `88a1b922`, `5ccbab0d`, `ec9a095b` (`main` `6a45cdee`) | Helios 6.8.20 / Orion 7.8.15 | B62, `DEC-22`. Verrous de fichier entre processus sur `network.toml` et la table scellée ; rotation d’identité qui garde la table lisible ; aucun pair posé sous clé nulle quand la table n’est pas lue ; §11.3 aligné. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -364,6 +367,21 @@ l’extrait ; le commit qui relève un plancher et `peer remove` resérialisent 
 `reload.rs`, `config.rs`), et les lots qui citent le §6.1 (`prop-fra`, `spec-state`,
 `spec-events`), le §11.1, le §11.2 ou le §11.3. Relectures :
 [`corrections/reviews/B62-vague-4.md`](corrections/reviews/B62-vague-4.md).
+
+### D-88, D-89, D-96, D-98, D-102, D-103, D-106 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format sur le fil ne change, ni celui de la table scellée
+ou de `network.toml`. Fichiers nouveaux à côté d’eux : `network.toml.lock`,
+`static-psk.hvlt.lock` (jamais supprimés) et, le temps d’une rotation, `static-psk.hvlt.next`.
+Une écriture attend le verrou 2 secondes au plus puis échoue, sauf la révocation, qui retire
+le pair sans verrou et le signale (champ additif `warning` de l’API). Avec une table scellée
+présente mais illisible, les pairs sans PSK sont posés sous une clé aléatoire : ils sont
+coupés jusqu’à réparation ou jusqu’à ce qu’ils négocient. Un `preshared_key` resté dans le
+fichier n’est plus retiré par l’API et l’emporte au redémarrage. `init-identity` refuse de
+remplacer une identité quand une table existe qu’aucune identité n’ouvre. `/api/status`
+gagne le champ facultatif `handshake_fresh`. À recaler : ancres Rust des lots EXP et les lots
+qui citent les §11.1 à §11.3, §12.3 ou §12.4. Relectures :
+[`corrections/reviews/B62-vague-5.md`](corrections/reviews/B62-vague-5.md).
 
 ### Textes de gouvernance
 

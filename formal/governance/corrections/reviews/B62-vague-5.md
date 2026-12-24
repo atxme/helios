@@ -4,15 +4,17 @@ Date : 2026-12-24. Coordinateur : Fable. Chaque lot est écrit par un
 implémenteur et relu par un agent distinct, sur une branche
 `fix/formal-<lot>` partie de `main`. Ce fichier résume les verdicts et sert de
 source aux fiches D-104 à D-106 et tient lieu de relecture de classement pour
-D-106. Il est complété à la fusion de la vague.
+D-106. Fusion dans `main` à `6a45cdee` après une régression complète (32 étapes) ;
+une première régression avait échoué sur `fuzz/Cargo.lock`, désynchronisé par
+D-88 et resynchronisé.
 
 ## Verdicts
 
 | Lot | Fiches | Verdict |
 |---|---|---|
 | `fix/formal-D-89` | D-89 | approuvé avec réserves, levées (ronde 2 non relue) |
-| `fix/formal-D-88` | D-88 | approuvé avec réserves |
-| `fix/formal-D-96` | D-96, D-98, D-103, D-102 | refusé en première ronde |
+| `fix/formal-D-88` | D-88 | approuvé avec réserves, levées (ronde 2 non relue) |
+| `fix/formal-D-96` | D-96, D-98, D-103, D-102, D-106 | refusé, puis approuvé avec réserves sur deux passes, levées (ronde 4 non relue) |
 
 ## Constats qui ont changé une correction
 
