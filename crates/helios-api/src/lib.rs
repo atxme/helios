@@ -171,7 +171,7 @@ pub struct AppState {
     pub admission_epochs: AdmissionEpochs,
     /// Current network configuration (hot-reloadable).
     pub network: Arc<RwLock<NetworkConfig>>,
-    /// `true` = daemon running in simulation mode (WSL2 or --dev).
+    /// `true` = daemon running in simulation mode (`--dev`).
     pub dry_run: bool,
     /// Current firewall policy (updated by the orchestrator).
     pub policy: Arc<RwLock<FirewallPolicy>>,

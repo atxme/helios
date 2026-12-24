@@ -56,7 +56,7 @@ use crate::commands::trust::{
 };
 use crate::commands::wan::{resolve_uplink, show_uplink};
 use crate::daemon::run;
-use crate::process_guards::{holding_instance_lock, instance_lock_path, resolve_dry_run};
+use crate::process_guards::{holding_instance_lock, instance_lock_path};
 
 #[cfg(test)]
 pub(crate) static NETWORK_CONFIG_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -94,9 +94,8 @@ struct Cli {
 enum Command {
     /// Launches the daemon (kill-switch + orchestration + web interface).
     Run {
-        /// Development mode: simulates WireGuard, nftables and TPM.
-        /// Enabled automatically on WSL2 if the kernel WireGuard module is
-        /// absent.
+        /// Development mode: simulates WireGuard, nftables and TPM. Never
+        /// selected implicitly.
         #[arg(long)]
         dev: bool,
         /// Unsafe maintenance mode: real WireGuard/TPM, but remove and keep
@@ -622,7 +621,10 @@ async fn main() -> anyhow::Result<()> {
             dev,
             unsafe_disable_firewall,
         } => {
-            let dry_run = resolve_dry_run(dev);
+            let dry_run = dev;
+            if dry_run {
+                info!("--dev mode enabled: simulating WireGuard, nftables and TPM");
+            }
             let firewall_mode = if unsafe_disable_firewall {
                 orchestrator::FirewallMode::DisabledForMaintenance
             } else {
@@ -670,13 +672,9 @@ async fn main() -> anyhow::Result<()> {
             if let Err(error) = resolve_uplink(&mut network) {
                 warn!(%error, "WAN interface unresolved");
             }
-            let dry_run = resolve_dry_run(false);
-            orchestrator::status(&network, dry_run)
+            orchestrator::status(&network, false)
         }
-        Command::CheckUpdate => {
-            let dry_run = resolve_dry_run(false);
-            orchestrator::check_update(dry_run).await
-        }
+        Command::CheckUpdate => orchestrator::check_update(false).await,
         Command::ProvisionTpm => provision_tpm(),
         Command::InitIpv6Prefix => init_ipv6_prefix(),
         Command::InitIdentity { rotate } => {
