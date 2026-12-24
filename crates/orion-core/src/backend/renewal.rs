@@ -12,6 +12,7 @@ use aether::key_negotiation::{
 };
 use aether::mtu::quic_tunnel_mtu_floor;
 
+use super::suspend_clock;
 use crate::config::ClientProfile;
 use crate::key_negotiation::renewal_route;
 
@@ -37,12 +38,34 @@ impl RenewalTrigger {
     }
 }
 
+/// One reading of the clocks a PSK is aged on. Passed to [`RenewalClock`] so
+/// that a test can choose each of them.
+#[derive(Debug, Clone, Copy)]
+pub struct Clocks {
+    /// `Instant`: whether it counts a suspend is up to the platform.
+    pub at: Instant,
+    pub wall: SystemTime,
+    /// Time elapsed on a clock documented to run through a suspend, from an
+    /// arbitrary origin. `None` when this platform has none or it could not be
+    /// read: the two clocks above then decide alone.
+    pub boot: Option<Duration>,
+}
+
+impl Clocks {
+    pub fn now() -> Self {
+        Self {
+            at: Instant::now(),
+            wall: SystemTime::now(),
+            boot: suspend_clock::suspend_inclusive_now(),
+        }
+    }
+}
+
 /// Age of the PSK in place, measured from its pose on the data plane, and
 /// its transfer, measured from its commit (§12.3).
 #[derive(Debug, Clone)]
 pub struct RenewalClock {
-    committed_at: Instant,
-    committed_wall: SystemTime,
+    posed: Clocks,
     bytes_baseline: Option<u64>,
     /// The previous reading, to tell a counter that went backwards (peer
     /// re-created) from one that is merely below the baseline.
@@ -50,10 +73,9 @@ pub struct RenewalClock {
 }
 
 impl RenewalClock {
-    pub fn start(now: Instant, wall: SystemTime, bytes: Option<u64>) -> Self {
+    pub fn start(posed: Clocks, bytes: Option<u64>) -> Self {
         Self {
-            committed_at: now,
-            committed_wall: wall,
+            posed,
             bytes_baseline: bytes,
             last_bytes: bytes,
         }
@@ -61,20 +83,9 @@ impl RenewalClock {
 
     /// Is a renewal due, and why?
     ///
-    /// Two clocks, the earliest deadline wins (spec §12.3): the monotonic one
-    /// may skip a suspend, the wall one may be moved back. A wall clock behind
-    /// the commit reads as no time at all, never as a later deadline.
-    pub fn due(
-        &mut self,
-        now: Instant,
-        wall: SystemTime,
-        bytes: Option<u64>,
-    ) -> Option<RenewalTrigger> {
-        let monotonic = now.saturating_duration_since(self.committed_at);
-        let walled = wall
-            .duration_since(self.committed_wall)
-            .unwrap_or(Duration::ZERO);
-        if monotonic.max(walled) >= Duration::from_secs(psk_renewal_after_secs()) {
+    /// The lifetime is judged on [`Self::age`].
+    pub fn due(&mut self, now: Clocks, bytes: Option<u64>) -> Option<RenewalTrigger> {
+        if self.age(now) >= Duration::from_secs(psk_renewal_after_secs()) {
             return Some(RenewalTrigger::Lifetime);
         }
         let total = bytes?;
@@ -96,18 +107,31 @@ impl RenewalClock {
 }
 
 impl RenewalClock {
+    /// Age of the PSK since its pose, the longest any clock says, so that the
+    /// earliest deadline wins (spec §12.3): `Instant` may skip a suspend, the
+    /// wall clock may be moved back, and the suspend-inclusive reading covers
+    /// both where there is one. A wall clock behind the pose reads as
+    /// no time at all, never as a later deadline.
+    fn age(&self, now: Clocks) -> Duration {
+        let monotonic = now.at.saturating_duration_since(self.posed.at);
+        let walled = now
+            .wall
+            .duration_since(self.posed.wall)
+            .unwrap_or(Duration::ZERO);
+        let booted = match (now.boot, self.posed.boot) {
+            (Some(now), Some(posed)) => now.saturating_sub(posed),
+            _ => Duration::ZERO,
+        };
+        monotonic.max(walled).max(booted)
+    }
+
     /// Has the PSK reached 100 % of its lifetime or of its byte ceiling?
     ///
     /// The gateway withdraws its slot there (§12.3), so retrying a renewal
     /// past this point has nothing left to renew. Read after [`Self::due`],
-    /// which settles the byte baseline; the same earliest-deadline rule
-    /// applies to the two clocks.
-    pub fn expired(&self, now: Instant, wall: SystemTime, bytes: Option<u64>) -> bool {
-        let monotonic = now.saturating_duration_since(self.committed_at);
-        let walled = wall
-            .duration_since(self.committed_wall)
-            .unwrap_or(Duration::ZERO);
-        if monotonic.max(walled) >= Duration::from_secs(NEGOTIATED_PSK_LIFETIME_SECS.into()) {
+    /// which settles the byte baseline; the same [`Self::age`] applies.
+    pub fn expired(&self, now: Clocks, bytes: Option<u64>) -> bool {
+        if self.age(now) >= Duration::from_secs(NEGOTIATED_PSK_LIFETIME_SECS.into()) {
             return true;
         }
         matches!(
@@ -169,97 +193,144 @@ mod tests {
 
     const GIB: u64 = 1024 * 1024 * 1024;
 
-    fn clock() -> (RenewalClock, Instant, SystemTime) {
-        let now = Instant::now();
-        let wall = SystemTime::now();
-        (RenewalClock::start(now, wall, Some(0)), now, wall)
+    /// Readings at the pose. The boot origin is arbitrary and chosen here.
+    fn posed() -> Clocks {
+        Clocks {
+            at: Instant::now(),
+            wall: SystemTime::now(),
+            boot: Some(Duration::from_secs(1000)),
+        }
+    }
+
+    /// Readings after `at`, `wall` and `boot` have each advanced by their own
+    /// amount since `from`.
+    fn after(from: Clocks, at: u64, wall: u64, boot: u64) -> Clocks {
+        Clocks {
+            at: from.at + Duration::from_secs(at),
+            wall: from.wall + Duration::from_secs(wall),
+            boot: from.boot.map(|b| b + Duration::from_secs(boot)),
+        }
+    }
+
+    fn clock() -> (RenewalClock, Clocks) {
+        let posed = posed();
+        (RenewalClock::start(posed, Some(0)), posed)
     }
 
     #[test]
     fn the_psk_expires_at_one_hundred_percent_of_either_limit() {
-        let (mut clock, now, wall) = clock();
-        let almost = Duration::from_secs(86_399);
-        assert!(!clock.expired(now + almost, wall + almost, Some(99 * GIB)));
-        let full = Duration::from_secs(86_400);
-        assert!(clock.expired(now + full, wall, Some(0)));
-        assert!(clock.expired(now, wall + full, Some(0)));
+        let (mut clock, posed) = clock();
+        let almost = after(posed, 86_399, 86_399, 86_399);
+        assert!(!clock.expired(almost, Some(99 * GIB)));
+        assert!(clock.expired(after(posed, 86_400, 0, 0), Some(0)));
+        assert!(clock.expired(after(posed, 0, 86_400, 0), Some(0)));
+        assert!(clock.expired(after(posed, 0, 0, 86_400), Some(0)));
         assert_eq!(
-            clock.due(now, wall, Some(100 * GIB)),
+            clock.due(posed, Some(100 * GIB)),
             Some(RenewalTrigger::Volume)
         );
-        assert!(clock.expired(now, wall, Some(100 * GIB)));
+        assert!(clock.expired(posed, Some(100 * GIB)));
     }
 
     #[test]
     fn nothing_is_due_before_eighty_percent() {
-        let (mut clock, now, wall) = clock();
-        let later = Duration::from_secs(69_119);
-        assert_eq!(clock.due(now + later, wall + later, Some(79 * GIB)), None);
+        let (mut clock, posed) = clock();
+        let later = after(posed, 69_119, 69_119, 69_119);
+        assert_eq!(clock.due(later, Some(79 * GIB)), None);
     }
 
     #[test]
     fn the_lifetime_triggers_at_nineteen_hours_twelve() {
-        let (mut clock, now, wall) = clock();
-        let later = Duration::from_secs(69_120);
-        assert_eq!(
-            clock.due(now + later, wall + later, Some(0)),
-            Some(RenewalTrigger::Lifetime)
-        );
+        let (mut clock, posed) = clock();
+        let later = after(posed, 69_120, 69_120, 69_120);
+        assert_eq!(clock.due(later, Some(0)), Some(RenewalTrigger::Lifetime));
     }
 
     #[test]
     fn a_suspend_seen_only_by_the_wall_clock_still_counts() {
-        let (mut clock, now, wall) = clock();
-        let asleep = Duration::from_secs(70_000);
-        assert_eq!(
-            clock.due(now + Duration::from_secs(10), wall + asleep, Some(0)),
-            Some(RenewalTrigger::Lifetime)
-        );
+        let (mut clock, posed) = clock();
+        let later = after(posed, 10, 70_000, 10);
+        assert_eq!(clock.due(later, Some(0)), Some(RenewalTrigger::Lifetime));
+        assert!(clock.expired(after(posed, 10, 86_400, 10), Some(0)));
+    }
+
+    /// The machine slept for hours and the wall clock was set back by as much:
+    /// only the suspend-inclusive clock saw the time pass.
+    #[test]
+    fn a_suspend_hidden_by_a_wall_clock_moved_back_still_counts() {
+        let (mut clock, posed) = clock();
+        let due = after(posed, 10, 10, 69_120);
+        assert_eq!(clock.due(due, Some(0)), Some(RenewalTrigger::Lifetime));
+        assert!(!clock.expired(after(posed, 10, 10, 86_399), Some(0)));
+        let mut expired = after(posed, 10, 0, 86_400);
+        expired.wall -= Duration::from_secs(3600);
+        assert!(clock.expired(expired, Some(0)));
+    }
+
+    /// Without the reading, at the pose or later, the other two clocks decide.
+    #[test]
+    fn an_unreadable_suspend_clock_leaves_the_other_two_clocks() {
+        let readable = posed();
+        let unreadable = Clocks {
+            boot: None,
+            ..readable
+        };
+        for (pose, now_readable) in [(unreadable, true), (readable, false)] {
+            let mut clock = RenewalClock::start(pose, Some(0));
+            let at = |monotonic, wall| {
+                let mut now = after(readable, monotonic, wall, 200_000);
+                if !now_readable {
+                    now.boot = None;
+                }
+                now
+            };
+            assert_eq!(clock.due(at(10, 10), Some(0)), None);
+            assert!(!clock.expired(at(10, 10), Some(0)));
+            for later in [at(69_120, 0), at(0, 69_120)] {
+                assert_eq!(clock.due(later, Some(0)), Some(RenewalTrigger::Lifetime));
+            }
+            assert!(clock.expired(at(86_400, 0), Some(0)));
+            assert!(clock.expired(at(0, 86_400), Some(0)));
+        }
     }
 
     #[test]
     fn a_wall_clock_moved_back_never_delays_the_deadline() {
-        let (mut clock, now, wall) = clock();
-        let later = Duration::from_secs(69_120);
-        assert_eq!(
-            clock.due(now + later, wall - Duration::from_secs(3600), Some(0)),
-            Some(RenewalTrigger::Lifetime)
-        );
+        let (mut clock, posed) = clock();
+        let mut later = after(posed, 69_120, 0, 69_120);
+        later.wall -= Duration::from_secs(3600);
+        assert_eq!(clock.due(later, Some(0)), Some(RenewalTrigger::Lifetime));
     }
 
     #[test]
     fn the_volume_triggers_at_eighty_gib() {
-        let (mut clock, now, wall) = clock();
-        assert_eq!(
-            clock.due(now, wall, Some(80 * GIB)),
-            Some(RenewalTrigger::Volume)
-        );
+        let (mut clock, now) = clock();
+        assert_eq!(clock.due(now, Some(80 * GIB)), Some(RenewalTrigger::Volume));
     }
 
     #[test]
     fn an_unreadable_counter_only_leaves_the_lifetime() {
-        let now = Instant::now();
-        let wall = SystemTime::now();
-        let mut clock = RenewalClock::start(now, wall, None);
-        assert_eq!(clock.due(now, wall, None), None);
+        let now = posed();
+        let mut clock = RenewalClock::start(now, None);
+        assert_eq!(clock.due(now, None), None);
         assert_eq!(
-            clock.due(now, wall, Some(500 * GIB)),
+            clock.due(now, Some(500 * GIB)),
             None,
             "first reading is a baseline"
         );
         assert_eq!(
-            clock.due(now, wall, Some(580 * GIB)),
+            clock.due(now, Some(580 * GIB)),
             Some(RenewalTrigger::Volume)
         );
     }
 
     #[test]
     fn a_counter_that_went_backwards_rebases() {
-        let (mut clock, now, wall) = clock();
-        clock.due(now, wall, Some(70 * GIB));
-        assert_eq!(clock.due(now, wall, Some(GIB)), None);
+        let (mut clock, now) = clock();
+        clock.due(now, Some(70 * GIB));
+        assert_eq!(clock.due(now, Some(GIB)), None);
         assert_eq!(
-            clock.due(now, wall, Some(80 * GIB)),
+            clock.due(now, Some(80 * GIB)),
             None,
             "79 GiB since the rebase"
         );

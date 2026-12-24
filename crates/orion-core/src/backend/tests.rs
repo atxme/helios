@@ -1255,14 +1255,10 @@ async fn a_renewal_restarts_the_volume_count_from_the_re_registered_peer() {
             .unwrap(),
     );
     // `rekey_peer` restarted the client counters at zero; 80 GiB from there.
-    let now = std::time::Instant::now();
-    let wall = std::time::SystemTime::now();
+    let now = Pose::now();
+    assert_eq!(renewed.clock.due(now, Some(79 * 1024 * 1024 * 1024)), None);
     assert_eq!(
-        renewed.clock.due(now, wall, Some(79 * 1024 * 1024 * 1024)),
-        None
-    );
-    assert_eq!(
-        renewed.clock.due(now, wall, Some(80 * 1024 * 1024 * 1024)),
+        renewed.clock.due(now, Some(80 * 1024 * 1024 * 1024)),
         Some(RenewalTrigger::Volume)
     );
 }
@@ -1825,11 +1821,7 @@ fn a_receipt_counts_its_lifetime_from_the_pose() {
     let mut receipt =
         InstalledNegotiation::posed([7; 16], profile(), profile(), Some(0), pose, None);
     assert_eq!(
-        receipt.clock.due(
-            std::time::Instant::now(),
-            std::time::SystemTime::now(),
-            Some(0)
-        ),
+        receipt.clock.due(Pose::now(), Some(0)),
         Some(RenewalTrigger::Lifetime)
     );
 }
