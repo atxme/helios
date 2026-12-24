@@ -1288,6 +1288,12 @@ objet d'époque inférieure reste un rollback.
 reconnaît plus une révocation dont toutes les feuilles sont renommées par une
 révocation postérieure, ou ont expiré et dont les entrées sont purgées : son
 rejeu est alors un rollback, ou un conflit à époque égale, et rejette le lot.
+Ce rejet se répète à chaque mise à jour tant qu'Astra ressert la révocation,
+c'est-à-dire jusqu'à l'expiration des feuilles qu'elle nomme ; pour une
+révocation de gateway, il touche tout le parc.
+
+**Limite connue, décision en attente :** un poste qui n'a jamais vu l'époque 1
+et reçoit la seule époque 2 la refuse comme un saut et rejette le lot.
 
 `current` désigne ici le plus grand numéro de décision persisté, pas
 nécessairement celui de la leaf encore active. Un avortement signé consomme
@@ -2117,14 +2123,22 @@ reste dans le journal protégé de la gateway.
 La requête ne porte pas le compteur de révocation. Dès que l'identité de la
 gateway a connu une révocation (`revocation_epoch` non nul), Helios interroge
 donc aussi Astra pour un poste à jour par ailleurs, au plus une fois par poste
-et par minute, une nouvelle époque étant demandée aussitôt. Si Astra n'a rien
-à donner, la réponse reste « à jour » ; si Astra ne répond pas, refuse, ou rend
-une transaction inutilisable, elle est `503`. Dans la minute, la dernière issue
-vaut sans nouveau relais.
+et par minute. Une nouvelle époque est demandée aussitôt, sauf transaction déjà
+en file pour le même état, qui est servie d'abord. Si Astra n'a rien à donner,
+la réponse reste « à jour » ; si Astra ne répond pas, refuse, ou rend une
+transaction inutilisable, elle est `503`. Dans la minute, la dernière issue
+vaut sans nouveau relais. Sans transaction en file, une requête concurrente
+d'un relais en cours rend `503` ; si la requête qui relaie est annulée, les
+suivantes rendent `503` jusqu'à la fin de la minute.
 
-**Limite connue :** cette borne ne couvre pas un poste en retard. Un poste
-admis qui déclare des valeurs périmées, que sa propre clé signe, provoque un
-relais par requête sans transaction en file.
+**Coût permanent :** `revocation_epoch` ne revient jamais à zéro. Après une
+première révocation de la gateway, chaque connexion de chaque poste à jour
+relaie vers Astra (au plus une fois par minute et par poste), bien après
+l'expiration des feuilles révoquées.
+
+**Limite connue :** le chemin « en retard » n'est pas borné. Un poste admis qui
+déclare des valeurs périmées, que sa propre clé signe, provoque un relais par
+requête sans transaction en file.
 
 Une suite qui ne tient pas dans 64 Kio reste **une seule transaction logique**.
 Son `TrustUpdateTransactionManifest` contient un `transaction_id`, la cible,
@@ -3056,6 +3070,10 @@ offerte à tous les postes. Astra n'offre pas une révocation dont le
 `ca_epoch` diffère de celui de la requête signée : le poste ne pourrait pas la
 vérifier. Un poste qui reçoit de nouveau une révocation qu'il a déjà
 appliquée, aux octets signés identiques, n'en tire aucun effet (§4.2).
+
+**Limite connue :** une révocation signée sous l'ancre `CA-PQ` sortante, qu'un
+poste n'a pas reçue avant sa bascule vers la nouvelle ancre, ne lui est plus
+jamais distribuée par Astra.
 
 ## 11. Ordre des opérations
 
