@@ -1205,6 +1205,35 @@ fn a_parse_error_gives_its_position_and_never_quotes_the_file() {
     }
 }
 
+/// What is kept of an error must not carry a secret pasted where it does not
+/// belong, through any of the ways an error is printed.
+#[test]
+fn a_parse_error_never_carries_a_misplaced_secret() {
+    let peer = "[[peers]]\nname = \"a\"\npublic_key = \"CLE\"\naddress = \"100.64.1.2/32\"\n";
+    let files = [
+        format!("{peer}address_v6 = \"admin:SENTINEL\"\n"),
+        "wg_address_v6 = \"aaaa.SENTINEL\"\n".to_string(),
+        // Lines of a multi-line string, not keys of the file.
+        "note = \"\"\"\nsentinel_secret = \\q\n\"\"\"\n".to_string(),
+        "note = '''\nsentinel_secret = \u{1}\n'''\n".to_string(),
+    ];
+    for file in files {
+        with_network_file("misplaced", Some(&file), |_| {
+            let error = NetworkConfig::load().expect_err("refused");
+            let mut texts = vec![error.to_string(), format!("{error:?}")];
+            let mut source = std::error::Error::source(&error);
+            while let Some(cause) = source {
+                texts.push(cause.to_string());
+                source = cause.source();
+            }
+            for text in texts {
+                assert!(!text.to_lowercase().contains("sentinel"), "{file}: {text}");
+                assert!(text.contains("line "), "{file}: {text}");
+            }
+        });
+    }
+}
+
 #[test]
 fn client_dns_refuses_private_and_ipv6_entries() {
     let toml = r#"
