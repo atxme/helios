@@ -2057,6 +2057,51 @@ fn schedule_refuses_one_more_pending_revocation_at_capacity() {
     assert_eq!(ledger, before);
 }
 
+#[test]
+fn only_the_identical_signed_revocation_is_held_before_and_after_it_applies() {
+    let mut ledger = TrustLedger::default();
+    let mut gateway = ledger_test_gateway();
+    let mut client = ClientCertificateState::new(generation(4, 1));
+    let revocation = EmergencyCertificateRevocation {
+        format_version: crate::certificates::CERTIFICATE_FORMAT_VERSION,
+        trust_domain_id: TrustDomainId::new([1; 16]).expect("domain"),
+        ca_epoch: 1,
+        scope: RevocationScope::Client,
+        identity_key: WireGuardKey::from_bytes([9; 32]),
+        server_name: None,
+        revocation_epoch: 1,
+        revoked_tls_fingerprint: Some(client.active.tls_certificate_fingerprint),
+        revoked_tls_not_after: Some(client.active.not_after),
+        revoked_pq_fingerprint: None,
+        revoked_pq_not_after: None,
+        effective_at: 2_000,
+        reason: crate::certificates::revocation::RevocationReason::Cessation,
+        replacement_transition_fingerprint: None,
+        ca_signature: super::super::encoding::MlDsa87Signature::placeholder(),
+    };
+    assert!(!ledger.holds_revocation(&revocation));
+    ledger
+        .schedule(&revocation, &gateway, &client)
+        .expect("scheduled");
+
+    let mut other_bytes = revocation.clone();
+    other_bytes.effective_at = 2_001;
+    let mut other_scope = revocation.clone();
+    other_scope.scope = RevocationScope::Gateway;
+    let check = |ledger: &TrustLedger| {
+        assert!(ledger.holds_revocation(&revocation));
+        assert!(!ledger.holds_revocation(&other_bytes));
+        assert!(!ledger.holds_revocation(&other_scope));
+    };
+    check(&ledger);
+
+    assert!(ledger
+        .apply_due(&mut gateway, &mut client, 2_000)
+        .expect("applied"));
+    assert!(ledger.scheduled_revocations.is_empty());
+    check(&ledger);
+}
+
 /// After the outgoing key is retired, no `status_epoch` revives it.
 #[test]
 fn a_retired_astra_service_key_is_refused_whatever_it_signs() {
