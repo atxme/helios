@@ -48,6 +48,19 @@ ne touche jamais le disque en clair. Elle refuse d'écraser une identité
 existante — `--rotate` l'assume explicitement, en sachant que **tous** les
 clients devront mettre à jour leur `peer_public_key`.
 
+Si une table de PSK statiques (`/var/lib/helios/static-psk.hvlt`) existe,
+`init-identity` la ré-enveloppe sous la nouvelle identité ; arrêter `heliosd`
+avant de le lancer. Il refuse, sans rien changer, quand aucune identité
+présente n'ouvre la table. Restaurer alors l'identité qui l'a scellée ; ou
+abandonner ses PSK en déplaçant le fichier, puis relancer la commande et
+réécrire un `preshared_key` pour chaque pair statique dans `network.toml`
+avant de démarrer.
+
+Les fichiers `network.toml.lock` et `static-psk.hvlt.lock`, à côté des
+fichiers qu'ils gardent, sont les verrous des écrivains : ne pas les supprimer
+ni les renommer. Une commande qui ne peut pas obtenir un verrou en deux
+secondes échoue et le dit : terminer le processus qui le tient.
+
 Ce chemin est nécessairement local. `POST /api/gateway/wireguard-key` vit
 derrière `helios0`, donc derrière un tunnel qui suppose déjà une identité et un
 pair administrateur : c'est un chemin de rotation, pas de bootstrap.

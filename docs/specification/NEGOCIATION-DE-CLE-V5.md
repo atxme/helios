@@ -1726,6 +1726,29 @@ Les priorités sont normatives :
    redémarrage.
    L'ajout d'une épingle à un pair ne purge pas son entrée, qui est reprise au
    redémarrage : ce point reste ouvert.
+   La table a plusieurs écrivains : `heliosd peer remove`, l'adoption des PSK
+   au démarrage, la rotation d'identité (API et `init-identity --rotate`) et la
+   purge du démon. Chacun tient, de sa lecture à son écriture, un verrou
+   consultatif (`flock`) sur le fichier voisin `static-psk.hvlt.lock`, en 0600,
+   ouvert sans suivre de lien, jamais supprimé ni renommé. L'attente est bornée
+   à deux secondes ; à l'échéance la table n'est pas écrite : la purge est
+   journalisée en erreur et retentée, la rotation refusée, `peer remove` retire
+   le pair de `network.toml` et sort en erreur, et l'adoption est journalisée
+   en erreur, les PSK du fichier restant en mémoire et dans le fichier, les
+   autres pairs statiques restant sans PSK jusqu'au redémarrage suivant. La
+   révocation dans `network.toml` n'attend jamais ce verrou.
+   La rotation d'identité ré-enveloppe la table, vide comprise. La table
+   ré-enveloppée est d'abord écrite à côté (`static-psk.hvlt.next`), puis
+   l'identité est scellée, puis ce fichier prend la place de la table. Après un
+   échec ou un arrêt entre ces écritures, la table reste ainsi lisible sous
+   l'identité en vigueur : au démarrage, ou à la purge ou rotation suivante, le
+   fichier à côté remplace une table que l'identité n'ouvre pas ; au démarrage,
+   il est supprimé si la table s'ouvre. `init-identity` refuse de créer ou de
+   remplacer une identité quand une table existe qu'aucune identité présente
+   n'ouvre.
+   Limite connue : `init-identity --rotate` lancé démon en marche change
+   l'identité scellée sous lui ; jusqu'à son redémarrage ses purges échouent,
+   et ce redémarrage ne les rejoue pas.
    Limites connues : la table ne porte ni admission ni épingle. Un retrait ou
    un changement d'épingle fait démon arrêté n'est pas purgé, et un pair
    réadmis retrouve son ancien PSK au démarrage ; de même si un retrait et une
@@ -1927,16 +1950,27 @@ veilleur l'applique.
 
 Le commit tient la configuration courante en écriture pendant cette lecture et
 ce renommage, et l'API la tient en lecture pendant qu'elle écrit le fichier :
-les deux s'excluent. Limite connue : la CLI est un autre processus et aucun
-verrou de fichier ne la couvre. Un retrait qu'elle écrit entre la lecture et le
-renommage du commit est écrasé : le fichier porte de nouveau le pair, et si le
-veilleur avait déjà appliqué le retrait, il peut le **réadmettre**. Une
-écriture de la CLI préparée avant un relèvement peut aussi remettre l'ancien
-plancher dans le fichier. Tout autre changement écrit par la CLI dans cette
-fenêtre (ajout de pair, préfixe IPv6) est perdu.
+les deux s'excluent.
 
-Deux requêtes API concurrentes ne s'excluent pas entre elles : la dernière
-écriture gagne et peut remettre dans le fichier un pair que l'autre retirait.
+Entre processus, les écrivains de `network.toml` (le commit, l'API, la
+migration du plancher et le retrait des `preshared_key` au démarrage,
+`peer add`, `peer remove`, `init-ipv6-prefix`) tiennent aussi, de la lecture à
+l'écriture, un verrou consultatif (`flock`) sur le fichier voisin
+`network.toml.lock`, avec les mêmes propriétés que celui de la table
+([§11.1](#111-états-gateway)). Une écriture de la CLI n'est donc plus écrasée
+par un commit préparé avant elle, ni un plancher relevé par une écriture de la
+CLI. L'attente est bornée à deux secondes ; à l'échéance rien n'est écrit : le
+commit est refusé (`internal`), la requête d'API échoue, la commande sort en
+erreur, `peer remove` compris, et le démarrage s'arrête s'il avait une
+migration à écrire. Aucun chemin ne tient les deux verrous à la fois ; un
+chemin qui le devrait prendrait d'abord celui de `network.toml`.
+
+Limites connues : le verrou ordonne les écritures, non leur contenu. L'API
+écrit la copie de la configuration courante et peut écraser un retrait de la
+CLI que le démon n'a pas encore relu, qui peut alors **réadmettre** le pair ;
+deux requêtes API concurrentes partent de la même vue et la dernière écriture
+gagne ; une édition à la main ou un script (dont
+`scripts/network-bootstrap.sh`) ne prend pas le verrou.
 
 La persistance du plancher précède la signature, et c'est délibéré. Un plancher
 qui monte alors que le client ne verra jamais le commit reste **exact** : le
