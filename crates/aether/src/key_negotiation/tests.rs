@@ -894,6 +894,41 @@ fn a_ca_issued_gateway_leaf_verifies_under_the_domain_anchor() {
     .unwrap();
 }
 
+/// D-66: a client that holds a `CA-PQ` anchor accepts nothing else. A leaf
+/// signed by its own key, even the pinned one, is refused.
+#[cfg(feature = "key-negotiation-signing")]
+#[test]
+fn a_self_signed_gateway_leaf_is_refused_with_an_anchor() {
+    let (_, ca_public) = generate_ml_dsa_87_keypair().unwrap();
+    let (gateway_private, gateway_public) = generate_ml_dsa_87_keypair().unwrap();
+    let certificate = self_signed_gateway_certificate(
+        SERVER_NAME,
+        GATEWAY_WG_KEY,
+        &gateway_public,
+        gateway_private.as_slice(),
+    );
+    let mut plain = request(ProtectionMode::MlKem);
+    plain.gateway_certificate_fingerprint = certificate.fingerprint().unwrap();
+    plain.kem_public_key = Some(vec![4; crate::pq::PUBLIC_KEY_LEN]);
+    let mut answer = response(&plain, ProtectionMode::MlKem);
+    answer.kem_ciphertext = Some(vec![5; crate::pq::CIPHERTEXT_LEN]);
+    let authenticated =
+        authenticate_response(answer, certificate.clone(), gateway_private.as_slice()).unwrap();
+
+    verify_targeting(&authenticated, &plain, &certificate, TLS_LEAF, &[])
+        .expect("without an anchor, the pinned leaf is the trust");
+    assert_eq!(
+        verify_targeting(
+            &authenticated,
+            &plain,
+            &certificate,
+            TLS_LEAF,
+            &[ca_public.as_slice()],
+        ),
+        Err(KeyNegotiationError::InvalidPqCertificateSignature)
+    );
+}
+
 /// Refused, rather than checked against itself. A peer that holds no
 /// anchor has nothing to verify a delegated leaf with, and falling back to
 /// the subject key would accept any leaf naming any authority.

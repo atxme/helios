@@ -354,11 +354,9 @@ pub fn validate_key_negotiation(
 /// §13.1) the same gateway serves a leaf signed by `CA-PQ`, and the anchor
 /// that verifies it is the one the trust block carries.
 ///
-/// The choice is made on `issuer == subject`, not on the presence of a trust
-/// block, so the two cases can never swap silently: a CA-issued leaf in a
-/// profile that carries no anchor is refused by name rather than accepted on
-/// its own signature — which is what `verify_self_signed` would do if the
-/// leaf ever carried the issuer's key.
+/// A profile that carries the anchor accepts nothing else: a self-signed leaf
+/// is refused (V5 spec §3.4). A profile that carries none accepts a leaf only
+/// if it is self-signed: a CA-issued one is refused by name.
 pub fn verify_pinned_gateway_certificate(
     certificate: &aether::key_negotiation::PqCertificate,
     server_name: &str,
@@ -368,7 +366,7 @@ pub fn verify_pinned_gateway_certificate(
 ) -> Result<()> {
     let role = aether::key_negotiation::PqCertificateRole::Gateway;
     let subject = Some(server_name.trim());
-    if certificate.issuer == certificate.subject {
+    if trust.is_none() && certificate.issuer == certificate.subject {
         return certificate
             .verify_self_signed(role, subject, peer_public_key, now_unix)
             .context("le certificat PQ épinglé ne correspond pas à cette gateway");
