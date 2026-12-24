@@ -1384,8 +1384,8 @@ impl GatewayHandler {
     /// The file must still hold the peer under `seen`, the pins of the
     /// commit's trust re-read: a floor proven under one identity is not
     /// written on another. One exception: the running configuration still
-    /// holds `seen` and the registry refuses the pins of the file, so `seen`
-    /// stays in force.
+    /// holds `seen`, and the file holds both pins, which the registry refuses,
+    /// so `seen` stays in force.
     pub(super) async fn raise_security_floor(
         &self,
         file: Option<NetworkConfigLock>,
@@ -1397,16 +1397,18 @@ impl GatewayHandler {
             return Ok(());
         };
         let mut network = self.network.write().await;
-        let Some(previous) = elevate_security_floor(&mut network, public_key, mode)? else {
-            return Ok(());
-        };
-
-        // The running entry, to ask the registry about the pins of the file.
-        // Lock order: the configuration, then the registry.
+        // Asked about the pins of the file. Lock order: the configuration,
+        // then the registry. Taken before the floor moves in memory: nothing
+        // may suspend, and so be cancelled, between that and the file write.
         let registry = match &self.registry {
             Some(registry) => Some(registry.lock().await),
             None => None,
         };
+        let Some(previous) = elevate_security_floor(&mut network, public_key, mode)? else {
+            return Ok(());
+        };
+
+        // The running entry, while it still carries the pins of the re-read.
         let running = network
             .peers
             .iter()
@@ -1420,14 +1422,15 @@ impl GatewayHandler {
             .map(aether::WgPeer::duplicate);
         let negotiating = |tls: Option<&str>, pq: &str| {
             seen.are(tls, Some(pq))
-                || registry
-                    .as_ref()
-                    .zip(running)
-                    .is_some_and(|(registry, mut published)| {
-                        published.key_negotiation_certificate_sha256 = tls.map(str::to_string);
-                        published.key_negotiation_pq_certificate_sha256 = Some(pq.to_string());
-                        registry_refuses_pins(registry, &published)
-                    })
+                || tls.is_some()
+                    && registry
+                        .as_ref()
+                        .zip(running)
+                        .is_some_and(|(registry, mut published)| {
+                            published.key_negotiation_certificate_sha256 = tls.map(str::to_string);
+                            published.key_negotiation_pq_certificate_sha256 = Some(pq.to_string());
+                            registry_refuses_pins(registry, &published)
+                        })
         };
 
         // The file, not `network`, is edited: while a publication is being
