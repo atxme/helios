@@ -315,7 +315,7 @@ batches:
   agents:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
-  reads: Schéma PROP-SCHEMA, fiches catalogue des obligations concernées.
+  reads: Schéma PROP-SCHEMA, fiches catalogue des obligations concernées. Transmissions de PROP-FRA vers PROP-ETAT (limites et transmitted de prop-fra.yaml), rangs 14 et 15 du §13 étape 4 (FRA-03-P08 et P09, ETAT-05).
   status: planned
 - id: B17
   title: Propriétés dérivation et observations
@@ -343,7 +343,7 @@ batches:
   agents:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
-  reads: Schéma PROP-SCHEMA, livrables B15 à B17.
+  reads: Schéma PROP-SCHEMA, livrables B15 à B17. Transmission de PROP-FRA vers PROP-VIE, rang 12 du §13 étape 4 (FRA-03-P07, VIE-01) ; rangs 14 et 15 vers PROP-ETAT (FRA-03-P08 et P09).
   status: planned
 - id: B19
   title: Noyau Tamarin

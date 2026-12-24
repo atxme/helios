@@ -9816,7 +9816,7 @@ properties:
     revision: null
     correspondence: À établir.
     tests: []
-    gaps: Aucune ancre lue.
+    gaps: 'Aucune ancre lue. Non-vacuité non montrée : FIL-01-E01 n''affirme pas les prédicats de cette fiche.'
     validations_remaining: Toute la correspondance.
   adversary:
     profiles:
@@ -9860,7 +9860,7 @@ properties:
   formal:
     form: implication
     events: []
-    scope: toute entrée consommée par la primitive, côté gateway comme côté Orion pour ML-DSA
+    scope: 'gateway, encapsulation : toute trame dont la clé d''encapsulation est employée'
     quantifiers: universel sur les trames dont une entrée est employée ; w est la trame
     statement: ∀ w. encapsulated(w) ⇒ kem_input_ok(w)
     nominal_trace: Clé d'encapsulation contrôlée puis employée.
@@ -9886,7 +9886,7 @@ properties:
     revision: null
     correspondence: À établir.
     tests: []
-    gaps: Aucune ancre lue.
+    gaps: 'Aucune ancre lue. Non-vacuité non montrée : FIL-01-E01 n''affirme pas les prédicats de cette fiche.'
     validations_remaining: Toute la correspondance.
   adversary:
     profiles:
@@ -9902,6 +9902,76 @@ properties:
       reading: idem
     not_claimed: []
   static_note: 'Non énonçable en static_psk : aucune clé d''encapsulation n''y existe, NV-01 et NV-02 ne s''appliquent pas.'
+- id: FIL-01-P12
+  kind: elementary
+  summary: Une décapsulation n'emploie qu'une clé et un chiffré validés selon FIPS 203.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §4.2, §9.2
+    clause: ML-KEM.Decaps reçoit une clé de décapsulation et un ciphertext validés selon le même standard
+  threats:
+  - MEN-10
+  - MEN-29
+  obligation:
+    id: FIL-01
+    objective: Le contrôle FIPS 203 précède la décapsulation.
+    natures:
+    - Fonctions
+    - Audit
+  hypotheses:
+  - id: HYP-01
+    parameters: 'canal QUIC/mTLS honnête : livraison authentifiée liée à la connexion tant que les clés TLS tiennent ; n''accorde pas l''injection de données authentifiées sur un canal honnête'
+    conditions_result: true
+  - id: HYP-07
+    parameters: 'adversaire actif : profils du noyau cités par la fiche, avec la manière dont il obtient et présente l''objet'
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events: []
+    scope: 'Orion, décapsulation : toute trame dont le chiffré est employé'
+    quantifiers: universel sur les trames dont une entrée est employée ; w est la trame
+    statement: ∀ w. decapsulated(w) ⇒ decaps_input_ok(w)
+    nominal_trace: Clé de décapsulation et chiffré contrôlés puis employés.
+  antecedent: []
+  reachability:
+  - FIL-01-E01
+  refutation: Une décapsulation avec une clé ou un chiffré qui échoue au contrôle FIPS 203.
+  mutation:
+    custom: Orion décapsule sans contrôler le chiffré.
+    expected: FIL-01-P12 contredite ; FIL-01-E01 reste atteinte.
+  carriers:
+  - RUST-01
+  - RUST-05
+  clauses:
+  - C03
+  tool_symbols:
+    rust: fil_01_p12
+  current_result:
+    verdict: ouverte
+    reason: Énoncé ajouté après D-86 ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: À établir.
+    tests: []
+    gaps: 'Aucune ancre lue. Non-vacuité non montrée : FIL-01-E01 n''affirme pas les prédicats de cette fiche.'
+    validations_remaining: Toute la correspondance.
+  adversary:
+    profiles:
+    - ADV-NET
+    - ADV-PEER
+    obtains: 'ADV-NET : une trame modifiée ; ADV-PEER : une trame qu''il compose avec ses clés'
+    presents: 'ADV-PEER : sur sa propre connexion vers la gateway ; côté Orion les trames viennent d''une gateway honnête ou d''une copie (ADV-NET)'
+  compromise:
+    claimed:
+    - profile: ADV-NET
+      reading: 'fonction de décodage : l''adversaire ne change que la trame'
+    - profile: ADV-PEER
+      reading: idem
+    not_claimed: []
+  static_note: 'Non énonçable en static_psk : aucune décapsulation n''y existe, NV-01 et NV-02 ne s''appliquent pas.'
 - id: FIL-01-E01
   kind: reachability
   summary: Une requête valide est reçue, contrôlée, acceptée et réserve le slot ; les quatre autres types de trame sont acceptés.
@@ -19617,6 +19687,7 @@ coverage:
     - FIL-01-P05
     - FIL-01-P10
     - FIL-01-P11
+    - FIL-01-P12
     text: ainsi que les contrôles cryptographiques d'entrée
   - id: C04
     properties:
@@ -19904,6 +19975,9 @@ revisions:
 - id: R-17
   change: '2026-12-24 : FIL-01-P05 limitée aux longueurs et formes du décodage (prédicat crypto_shape_ok à la place de crypto_inputs_ok) ; FIL-01-P10 (FIPS 204) et P11 (FIPS 203) ajoutées ; étages recopiés de PROP-FRA ; littéral ranks_1_11 remplacé par ranks_1_12.'
   reason: Arbitrage de Fable après D-86.
+- id: R-18
+  change: '2026-12-24, relecture : FIL-01-P12 ajoutée (FIPS 203 avant décapsulation) ; portée de FIL-01-P11 limitée à l''encapsulation par la gateway ; malformed cite le seul rang 2.'
+  reason: La limitation de FIL-01-P05 avait perdu la décapsulation ; malformed ne désigne que les formes.
 ambiguities:
 - id: AMB-22
   reading: 'Instant de la fenêtre de validité d''un certificat PQ : l''horloge murale du vérificateur à l''instant de la vérification (IDE-04-P07) puis au commit (IDE-04-P10).'
@@ -19954,7 +20028,8 @@ ambiguities:
 - id: CT-RPL09
   reading: 'Le contrat ne lie pas la requête au canal TLS d''Orion (§8 : TLS n''est pas l''ancre PQ) : lecture retenue, AUT-01-P19 et la limite correspondante.'
 limits:
-- 'Rangs 12, 14 et 15 (D-86) : étages recopiés de PROP-FRA, énoncés portés par FRA-03-P07 à P09. Le contrôle FIPS 203 du chiffré par Orion avant décapsulation (§9.2) n''a pas d''énoncé.'
+- 'Non-vacuité de FIL-01-P10, P11 et P12 non montrée : FIL-01-E01, trace d''événements, n''affirme aucun de leurs prédicats.'
+- 'Rangs 12, 14 et 15 (D-86) : étages recopiés de PROP-FRA, énoncés portés par FRA-03-P07 à P09.'
 - 'Énoncés seulement : aucun modèle de protocole, aucun Tamarin ni TLC, aucun test Rust exécuté ; la falsifiabilité des mutations personnalisées n''est pas vérifiée par exécution.'
 - Les validateurs évaluent les énoncés d'événements sur des traces finies écrites à la main (matrice atteignabilités par propriétés, une trace par couple propriété et profil). Une trace ne démontre pas un énoncé ; les propriétés de fonction (conventions.exempt) ne sont pas évaluées. Ni le sens des énoncés ni les citations en paraphrase ne sont contrôlés.
 - 'Forme forte non revendiquée : aucune propriété ne dit qu''aucun événement n''a lieu après la décision de révocation, le retrait ou not_after ; seules les lectures faites au point de contrôle sont revendiquées (R-09).'
@@ -26622,6 +26697,7 @@ conventions:
     FIL-01-P08: 'propriété de la fonction de décodage, sans événement : elle relève de RUST-01 et RUST-05'
     FIL-01-P10: 'propriété d''une fonction de vérification ou d''encapsulation, sans événement : elle relève de RUST-01 et RUST-05'
     FIL-01-P11: 'propriété d''une fonction de vérification ou d''encapsulation, sans événement : elle relève de RUST-01 et RUST-05'
+    FIL-01-P12: 'propriété d''une fonction de décapsulation, sans événement : elle relève de RUST-01 et RUST-05'
     FIL-02-P01: 'propriété de la fonction d''encodage canonique, sans événement : aucun lemme symbolique'
     FIL-02-P02: 'propriété de la fonction d''encodage canonique, sans événement : aucun lemme symbolique'
     FIL-02-P03: 'propriété de la fonction d''encodage canonique, sans événement : aucun lemme symbolique'
@@ -26772,6 +26848,18 @@ conventions:
     crypto_shape_ok:
       arity: 1
       meaning: 'crypto_shape_ok(w) : les clés, chiffrés et signatures de w ont la longueur et la forme de représentation attendues.'
+      source: aucune (fonction du terme)
+      generations: sans objet
+      relations: aucune
+    decaps_input_ok:
+      arity: 1
+      meaning: 'decaps_input_ok(w) : la clé de décapsulation et le chiffré de w ont été validés selon FIPS 203.'
+      source: aucune (fonction du terme)
+      generations: sans objet
+      relations: aucune
+    decapsulated:
+      arity: 1
+      meaning: 'decapsulated(w) : le chiffré de w est employé par ML-KEM.Decaps.'
       source: aucune (fonction du terme)
       generations: sans objet
       relations: aucune
@@ -27035,7 +27123,7 @@ conventions:
       relations: aucune
     malformed:
       arity: 1
-      meaning: 'malformed(req) : la requête ne respecte pas les formes (rangs 1 à 12).'
+      meaning: 'malformed(req) : la requête ne respecte pas les formes (§13 étape 4 rang 2).'
       source: aucune (fonction du terme)
       generations: sans objet
       relations: aucune

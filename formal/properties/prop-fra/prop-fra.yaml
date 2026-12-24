@@ -2753,7 +2753,7 @@ properties:
     profiles:
     - ADV-PEER
     obtains: rien
-    presents: une requête invalide à chaque rang de 2 à 12, sur sa propre connexion
+    presents: une requête invalide à chaque rang de 2 à 15, sur sa propre connexion
 - id: FRA-02-E04
   kind: reachability
   summary: 'Relais : Orion vise g1, l''adversaire lui livre le challenge de g2 ; g2 refuse la requête qui désigne g1 (étage target).'
@@ -3103,9 +3103,10 @@ properties:
     - TransactionIdRecorded
     - SlotRestoredLogically
     - RestoreFailed
-    scope: une transaction pour le pair ; restauration réussie, ou échouée (le slot reste alors preparing, fermé par défaut) ; les autres effets durables et le repos ne sont pas des événements énoncés ici
+    - RestoreCallIssued
+    scope: une transaction pour le pair ; restauration réussie, ou échouée deux fois (si la réécriture échoue encore à la sortie de la connexion, le slot reste preparing, fermé par défaut) ; les autres effets durables et le repos ne sont pas des événements énoncés ici
     quantifiers: universel sur les valeurs citées
-    statement: ∀ s,t,p,req,code,why,gb,ga,prev,m,r,i,j. RequestReceived(s,t;req)@r ∧ SlotReserved(p,t,gb,ga,prev,m)@i ∧ RequestRejected(s,static_commitment,code,why)@j ⇒ m = static_psk ∧ r < i ∧ i < j ∧ gb ≠ ga ∧ (∄ md,cd,k. CandidateDerivedAtGateway(t,md,cd)@k) ∧ (∄ ci,gn,l. InstallCallIssued(p,t,ci,gn)@l) ∧ (∄ f,w,o,n. FloorSyncCallReturned(p,f,w,o)@n ∧ i < n) ∧ (∃ h. TransactionIdRecorded(t,p)@h) ∧ ((∃ gr,x. SlotRestoredLogically(p,t,prev,ga,gr)@x ∧ gr ≠ ga ∧ i < x) ∨ (∃ cs,y. RestoreFailed(p,t,cs)@y ∧ i < y))
+    statement: ∀ s,t,p,req,code,why,gb,ga,prev,m,r,i,j. RequestReceived(s,t;req)@r ∧ SlotReserved(p,t,gb,ga,prev,m)@i ∧ RequestRejected(s,static_commitment,code,why)@j ⇒ m = static_psk ∧ r < i ∧ i < j ∧ gb ≠ ga ∧ (∄ md,cd,k. CandidateDerivedAtGateway(t,md,cd)@k) ∧ (∄ ci,gn,l. InstallCallIssued(p,t,ci,gn)@l) ∧ (∄ f,w,o,n. FloorSyncCallReturned(p,f,w,o)@n ∧ i < n ∧ n < j) ∧ (∃ z. RestoreCallIssued(p,t,previous)@z ∧ i < z) ∧ (∃ h. TransactionIdRecorded(t,p)@h) ∧ ((∃ gr,x. SlotRestoredLogically(p,t,prev,ga,gr)@x ∧ gr ≠ ga ∧ i < x) ∨ (∃ cs,y. RestoreFailed(p,t,cs)@y ∧ i < y))
     nominal_trace: Réservation, identifiant au cache, refus, restauration du slot avec une seconde génération.
   antecedent:
   - RequestReceived
@@ -3172,9 +3173,10 @@ properties:
     - TransactionIdRecorded
     - SlotRestoredLogically
     - RestoreFailed
-    scope: une transaction pour le pair ; restauration réussie, ou échouée (le slot reste alors preparing, fermé par défaut) ; les autres effets durables et le repos ne sont pas des événements énoncés ici
+    - RestoreCallIssued
+    scope: une transaction pour le pair ; restauration réussie, ou échouée deux fois (si la réécriture échoue encore à la sortie de la connexion, le slot reste preparing, fermé par défaut) ; les autres effets durables et le repos ne sont pas des événements énoncés ici
     quantifiers: universel sur les valeurs citées
-    statement: ∀ s,t,p,req,code,why,gb,ga,prev,m,r,i,j. RequestReceived(s,t;req)@r ∧ SlotReserved(p,t,gb,ga,prev,m)@i ∧ RequestRejected(s,kem_input,code,why)@j ⇒ m = ml_kem ∧ r < i ∧ i < j ∧ gb ≠ ga ∧ (∄ md,cd,k. CandidateDerivedAtGateway(t,md,cd)@k) ∧ (∄ ci,gn,l. InstallCallIssued(p,t,ci,gn)@l) ∧ (∄ f,w,o,n. FloorSyncCallReturned(p,f,w,o)@n ∧ i < n) ∧ (∃ h. TransactionIdRecorded(t,p)@h) ∧ ((∃ gr,x. SlotRestoredLogically(p,t,prev,ga,gr)@x ∧ gr ≠ ga ∧ i < x) ∨ (∃ cs,y. RestoreFailed(p,t,cs)@y ∧ i < y))
+    statement: ∀ s,t,p,req,code,why,gb,ga,prev,m,r,i,j. RequestReceived(s,t;req)@r ∧ SlotReserved(p,t,gb,ga,prev,m)@i ∧ RequestRejected(s,kem_input,code,why)@j ⇒ m = ml_kem ∧ r < i ∧ i < j ∧ gb ≠ ga ∧ (∄ md,cd,k. CandidateDerivedAtGateway(t,md,cd)@k) ∧ (∄ ci,gn,l. InstallCallIssued(p,t,ci,gn)@l) ∧ (∄ f,w,o,n. FloorSyncCallReturned(p,f,w,o)@n ∧ i < n ∧ n < j) ∧ (∃ z. RestoreCallIssued(p,t,previous)@z ∧ i < z) ∧ (∃ h. TransactionIdRecorded(t,p)@h) ∧ ((∃ gr,x. SlotRestoredLogically(p,t,prev,ga,gr)@x ∧ gr ≠ ga ∧ i < x) ∨ (∃ cs,y. RestoreFailed(p,t,cs)@y ∧ i < y))
     nominal_trace: Réservation, identifiant au cache, refus, restauration du slot avec une seconde génération.
   antecedent:
   - RequestReceived
@@ -3238,21 +3240,21 @@ properties:
     scope: deux connexions de tunnel
     quantifiers: existentiel ; une trace par mode
     statement: ∃ s,s2,v,v2,p,g,c,t,gb,ga,q,md,o,code,why,i,j,k,l,n. TunnelConnectionClassified(s,v,p,committed_ml_kem,ml_kem,accepted)@i ∧ RequestAccepted(g,p,s,c,t,ml_kem;_,_,_)@j ∧ SlotReserved(p,t,gb,ga,committed_ml_kem,ml_kem)@k ∧ TunnelConnectionClassified(s2,v2,p,q,md,o)@l ∧ RequestRejected(s2,renewal,code,why)@n ∧ i < j ∧ j ≤ k ∧ k < l ∧ l < n
-    nominal_trace: 1. TunnelConnectionClassified(s1,vip1,p1,committed_ml_kem,ml_kem,accepted) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestReceived(s1,t1;r1) ; 4. ChallengeConsumed(s1,c1,t1) ; 5. ClockRead(gateway,wall,1002,freshness(s1)) ; 6. RequestChecksPassed(s1,t1,ranks_1_12) ; 7. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 8. SlotReserved(p1,t1,4,5,committed_ml_kem,ml_kem) ; 9. QuicConnectionClosed(s1,gateway,clean) ; 10. TunnelConnectionClassified(s2,vip1,p1,configured_static,ml_kem,refused) ; 11. ChallengeIssued(g1,s2,c2,b1,p1) ; 12. RequestReceived(s2,t2;r2) ; 13. ChallengeConsumed(s2,c2,t2) ; 14. RequestRejected(s2,renewal,none,not_renewable) ; 15. QuicConnectionClosed(s2,gateway,rejected)
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. TunnelConnectionClassified(s1,vip1,p1,committed_ml_kem,ml_kem,accepted) ; 5. ClockRead(gateway,wall,1002,freshness(s1)) ; 6. RequestChecksPassed(s1,t1,ranks_1_12) ; 7. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 8. SlotReserved(p1,t1,4,5,committed_ml_kem,ml_kem) ; 9. QuicConnectionClosed(s1,gateway,clean) ; 10. ChallengeIssued(g1,s2,c2,b1,p1) ; 11. RequestReceived(s2,t2;r2) ; 12. ChallengeConsumed(s2,c2,t2) ; 13. TunnelConnectionClassified(s2,vip1,p1,configured_static,ml_kem,refused) ; 14. RequestRejected(s2,renewal,none,not_renewable) ; 15. QuicConnectionClosed(s2,gateway,rejected)
     trace:
-    - TunnelConnectionClassified(s1,vip1,p1,committed_ml_kem,ml_kem,accepted)
     - ChallengeIssued(g1,s1,c1,b1,p1)
     - RequestReceived(s1,t1;r1)
     - ChallengeConsumed(s1,c1,t1)
+    - TunnelConnectionClassified(s1,vip1,p1,committed_ml_kem,ml_kem,accepted)
     - ClockRead(gateway,wall,1002,freshness(s1))
     - RequestChecksPassed(s1,t1,ranks_1_12)
     - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
     - SlotReserved(p1,t1,4,5,committed_ml_kem,ml_kem)
     - QuicConnectionClosed(s1,gateway,clean)
-    - TunnelConnectionClassified(s2,vip1,p1,configured_static,ml_kem,refused)
     - ChallengeIssued(g1,s2,c2,b1,p1)
     - RequestReceived(s2,t2;r2)
     - ChallengeConsumed(s2,c2,t2)
+    - TunnelConnectionClassified(s2,vip1,p1,configured_static,ml_kem,refused)
     - RequestRejected(s2,renewal,none,not_renewable)
     - QuicConnectionClosed(s2,gateway,rejected)
     trace_facts:
@@ -3322,7 +3324,7 @@ properties:
     scope: une transaction
     quantifiers: existentiel ; une trace par mode
     statement: ∃ s,t,p,req,code,why,gb,ga,prev,gr,r,i,h,j,x. RequestReceived(s,t;req)@r ∧ SlotReserved(p,t,gb,ga,prev,static_psk)@i ∧ TransactionIdRecorded(t,p)@h ∧ RequestRejected(s,static_commitment,code,why)@j ∧ SlotRestoredLogically(p,t,prev,ga,gr)@x ∧ r < i ∧ i < j ∧ i < x
-    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_12) ; 6. RequestAccepted(g1,p1,s1,c1,t1,static_psk;G1,1000,r1) ; 7. SlotReserved(p1,t1,0,1,idle,static_psk) ; 8. TransactionIdRecorded(t1,p1) ; 9. RequestRejected(s1,static_commitment,none,commitment_mismatch) ; 10. RestoreCallIssued(p1,t1,previous) ; 11. SlotRestoredLogically(p1,t1,idle,1,2) ; 12. QuicConnectionClosed(s1,gateway,rejected)
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_12) ; 6. RequestAccepted(g1,p1,s1,c1,t1,static_psk;G1,1000,r1) ; 7. SlotReserved(p1,t1,0,1,idle,static_psk) ; 8. TransactionIdRecorded(t1,p1) ; 9. RestoreCallIssued(p1,t1,previous) ; 10. SlotRestoredLogically(p1,t1,idle,1,2) ; 11. RequestRejected(s1,static_commitment,none,commitment_mismatch) ; 12. QuicConnectionClosed(s1,gateway,rejected)
     trace:
     - ChallengeIssued(g1,s1,c1,b1,p1)
     - RequestReceived(s1,t1;r1)
@@ -3332,9 +3334,9 @@ properties:
     - RequestAccepted(g1,p1,s1,c1,t1,static_psk;G1,1000,r1)
     - SlotReserved(p1,t1,0,1,idle,static_psk)
     - TransactionIdRecorded(t1,p1)
-    - RequestRejected(s1,static_commitment,none,commitment_mismatch)
     - RestoreCallIssued(p1,t1,previous)
     - SlotRestoredLogically(p1,t1,idle,1,2)
+    - RequestRejected(s1,static_commitment,none,commitment_mismatch)
     - QuicConnectionClosed(s1,gateway,rejected)
     trace_facts:
       honest: []
@@ -3398,7 +3400,7 @@ properties:
     scope: une transaction
     quantifiers: existentiel ; une trace par mode
     statement: ∃ s,t,p,req,code,why,gb,ga,prev,gr,r,i,h,j,x. RequestReceived(s,t;req)@r ∧ SlotReserved(p,t,gb,ga,prev,ml_kem)@i ∧ TransactionIdRecorded(t,p)@h ∧ RequestRejected(s,kem_input,code,why)@j ∧ SlotRestoredLogically(p,t,prev,ga,gr)@x ∧ r < i ∧ i < j ∧ i < x
-    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_12) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 8. TransactionIdRecorded(t1,p1) ; 9. RequestRejected(s1,kem_input,none,bad_kem_key) ; 10. RestoreCallIssued(p1,t1,previous) ; 11. SlotRestoredLogically(p1,t1,idle,1,2) ; 12. QuicConnectionClosed(s1,gateway,rejected)
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_12) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 8. TransactionIdRecorded(t1,p1) ; 9. RestoreCallIssued(p1,t1,previous) ; 10. SlotRestoredLogically(p1,t1,idle,1,2) ; 11. RequestRejected(s1,kem_input,none,bad_kem_key) ; 12. QuicConnectionClosed(s1,gateway,rejected)
     trace:
     - ChallengeIssued(g1,s1,c1,b1,p1)
     - RequestReceived(s1,t1;r1)
@@ -3408,9 +3410,9 @@ properties:
     - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
     - SlotReserved(p1,t1,0,1,idle,ml_kem)
     - TransactionIdRecorded(t1,p1)
-    - RequestRejected(s1,kem_input,none,bad_kem_key)
     - RestoreCallIssued(p1,t1,previous)
     - SlotRestoredLogically(p1,t1,idle,1,2)
+    - RequestRejected(s1,kem_input,none,bad_kem_key)
     - QuicConnectionClosed(s1,gateway,rejected)
     trace_facts:
       honest: []
@@ -4026,6 +4028,9 @@ revisions:
 - id: R-12
   change: '2026-12-24 : étages renewal, kem_input et static_commitment ; fiches FRA-03-P07 à P09 et FRA-03-E03 à E05 ; traces PT-PEER-07 à 09 ; littéral ranks_1_11 remplacé par ranks_1_12 (tout ce qui précède la réservation).'
   reason: Arbitrage de Fable sur les points laissés ouverts par R-10.
+- id: R-13
+  change: '2026-12-24, relecture : FRA-03-P08 et P09 bornent le plancher à la fenêtre de la réservation au refus et exigent la demande de restauration ; traces PT-PEER-10 et 11 ; ordre des traces de restauration et de classement de tunnel corrigé ; adversaire de FRA-02-P09 aligné sur les rangs 2 à 15.'
+  reason: P08 et P09 étaient fausses après un commit ultérieur du même pair et vraies sans restauration.
 ambiguities:
 - id: AMB-36
   reading: 'Résolue par le texte de B61 (§6.1 règle 5) : consommation à la lecture de la première requête, avant tout contrôle.'
@@ -4048,6 +4053,8 @@ ambiguities:
 - id: AMB-81
   reading: FRA-03 ne porte que la liaison à la transaction (t,c) ; gateway et identités relèvent d'AUT-01 et AUT-02.
 limits:
+- 'Seconde demande de restauration : le §13 étape 4 dit « la sortie de la connexion la redemande une fois », le §11.3 « la sortie de la connexion peut la redemander » ; le contrat hésite, FRA-03-P08 et P09 n''en exigent pas.'
+- 'FRA-03-P08 et P09 n''ordonnent pas la demande de restauration et le refus : le contrat ne le fixe pas ; les traces suivent le code (abandon avant le refus).'
 - 'Énoncés seulement : aucun modèle exécuté, aucun verdict ; la falsifiabilité des mutations personnalisées n''est pas vérifiée par exécution.'
 - 'Écart clos par D-86 : le §13 étape 4 ordonne désormais clé WireGuard (rang 3), cible (4), plancher (5), horodatage (6), ordre suivi par server.rs puis protocol.rs et messages.rs.'
 - 'Rangs 12, 14 et 15 (D-86) portés par FRA-03-P07 à P09, rattachés par défaut à FRA-03 : l''obligation propre du rang 12 est VIE-01, celle de l''abandon des rangs 14 et 15 est ETAT-05. La comparaison en temps constant et l''absence de repos ne sont pas énoncées.'
@@ -4233,6 +4240,7 @@ conventions:
   - rejected
   - u64
   - committed_ml_kem
+  - previous
   - ml_kem
   - static_psk
   stages:
@@ -4812,19 +4820,19 @@ profile_traces:
   - FRA-03-P07
   summary: 'Pair malveillant : renouvellement permis, puis demande par le tunnel sur un slot statique, refusée au rang 12.'
   trace:
-  - TunnelConnectionClassified(s1,vip1,p1,committed_ml_kem,ml_kem,accepted)
   - ChallengeIssued(g1,s1,c1,b1,p1)
   - RequestReceived(s1,t1;r1)
   - ChallengeConsumed(s1,c1,t1)
+  - TunnelConnectionClassified(s1,vip1,p1,committed_ml_kem,ml_kem,accepted)
   - ClockRead(gateway,wall,1002,freshness(s1))
   - RequestChecksPassed(s1,t1,ranks_1_12)
   - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
   - SlotReserved(p1,t1,4,5,committed_ml_kem,ml_kem)
   - QuicConnectionClosed(s1,gateway,clean)
-  - TunnelConnectionClassified(s2,vip1,p1,configured_static,ml_kem,refused)
   - ChallengeIssued(g1,s2,c2,b1,p1)
   - RequestReceived(s2,t2;r2)
   - ChallengeConsumed(s2,c2,t2)
+  - TunnelConnectionClassified(s2,vip1,p1,configured_static,ml_kem,refused)
   - RequestRejected(s2,renewal,none,not_renewable)
   - QuicConnectionClosed(s2,gateway,rejected)
   trace_facts:
@@ -4853,9 +4861,9 @@ profile_traces:
   - RequestAccepted(g1,p1,s1,c1,t1,static_psk;G1,1000,r1)
   - SlotReserved(p1,t1,0,1,idle,static_psk)
   - TransactionIdRecorded(t1,p1)
-  - RequestRejected(s1,static_commitment,none,commitment_mismatch)
   - RestoreCallIssued(p1,t1,previous)
   - SlotRestoredLogically(p1,t1,idle,1,2)
+  - RequestRejected(s1,static_commitment,none,commitment_mismatch)
   - QuicConnectionClosed(s1,gateway,rejected)
   trace_facts:
     honest: []
@@ -4883,10 +4891,102 @@ profile_traces:
   - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
   - SlotReserved(p1,t1,0,1,idle,ml_kem)
   - TransactionIdRecorded(t1,p1)
-  - RequestRejected(s1,kem_input,none,bad_kem_key)
   - RestoreCallIssued(p1,t1,previous)
   - SlotRestoredLogically(p1,t1,idle,1,2)
+  - RequestRejected(s1,kem_input,none,bad_kem_key)
   - QuicConnectionClosed(s1,gateway,rejected)
+  trace_facts:
+    honest: []
+    functions:
+      ident:
+        g1: G1
+      chal:
+        r1: c1
+        r2: c2
+      ts_of:
+        r1: 1000
+        r2: 1000
+- id: PT-PEER-10
+  profiles:
+  - ADV-PEER
+  targets:
+  - FRA-03-P08
+  summary: 'Pair malveillant : après l''abandon, une seconde transaction du même pair synchronise le plancher et commite ; l''énoncé reste vrai.'
+  trace:
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
+  - ChallengeConsumed(s1,c1,t1)
+  - ClockRead(gateway,wall,1002,freshness(s1))
+  - RequestChecksPassed(s1,t1,ranks_1_12)
+  - RequestAccepted(g1,p1,s1,c1,t1,static_psk;G1,1000,r1)
+  - SlotReserved(p1,t1,0,1,idle,static_psk)
+  - TransactionIdRecorded(t1,p1)
+  - RestoreCallIssued(p1,t1,previous)
+  - SlotRestoredLogically(p1,t1,idle,1,2)
+  - RequestRejected(s1,static_commitment,none,commitment_mismatch)
+  - QuicConnectionClosed(s1,gateway,rejected)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - RequestReceived(s2,t2;r2)
+  - ChallengeConsumed(s2,c2,t2)
+  - ClockRead(gateway,wall,1002,freshness(s2))
+  - RequestChecksPassed(s2,t2,ranks_1_12)
+  - RequestAccepted(g1,p1,s2,c2,t2,static_psk;G1,1000,r2)
+  - SlotReserved(p1,t2,2,3,idle,static_psk)
+  - TransactionIdRecorded(t2,p1)
+  - CandidateDerivedAtGateway(t2,static_psk,cand2)
+  - InstallCallIssued(p1,t2,cand2,3)
+  - ResponseSigned(t2,static_psk,30,86400;g1,c2)
+  - ConfirmationReceived(s2,t2)
+  - ConfirmationAccepted(p1,t2,c2,3)
+  - FloorSyncCallReturned(p1,static_psk,w1,success)
+  - CommitSigned(p1,t2,c2,3,static_psk;g1)
+  - QuicConnectionClosed(s2,gateway,clean)
+  trace_facts:
+    honest: []
+    functions:
+      ident:
+        g1: G1
+      chal:
+        r1: c1
+        r2: c2
+      ts_of:
+        r1: 1000
+        r2: 1000
+- id: PT-PEER-11
+  profiles:
+  - ADV-PEER
+  targets:
+  - FRA-03-P09
+  summary: 'Pair malveillant : après l''abandon, une seconde transaction du même pair synchronise le plancher et commite ; l''énoncé reste vrai.'
+  trace:
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
+  - ChallengeConsumed(s1,c1,t1)
+  - ClockRead(gateway,wall,1002,freshness(s1))
+  - RequestChecksPassed(s1,t1,ranks_1_12)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - SlotReserved(p1,t1,0,1,idle,ml_kem)
+  - TransactionIdRecorded(t1,p1)
+  - RestoreCallIssued(p1,t1,previous)
+  - SlotRestoredLogically(p1,t1,idle,1,2)
+  - RequestRejected(s1,kem_input,none,bad_kem_key)
+  - QuicConnectionClosed(s1,gateway,rejected)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - RequestReceived(s2,t2;r2)
+  - ChallengeConsumed(s2,c2,t2)
+  - ClockRead(gateway,wall,1002,freshness(s2))
+  - RequestChecksPassed(s2,t2,ranks_1_12)
+  - RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1000,r2)
+  - SlotReserved(p1,t2,2,3,idle,ml_kem)
+  - TransactionIdRecorded(t2,p1)
+  - CandidateDerivedAtGateway(t2,ml_kem,cand2)
+  - InstallCallIssued(p1,t2,cand2,3)
+  - ResponseSigned(t2,ml_kem,30,86400;g1,c2)
+  - ConfirmationReceived(s2,t2)
+  - ConfirmationAccepted(p1,t2,c2,3)
+  - FloorSyncCallReturned(p1,ml_kem,w1,success)
+  - CommitSigned(p1,t2,c2,3,ml_kem;g1)
+  - QuicConnectionClosed(s2,gateway,clean)
   trace_facts:
     honest: []
     functions:

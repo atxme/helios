@@ -12,7 +12,7 @@ groups: [adversaire, canal, commit, confiance, confirmation, enrolment, handshak
 revisions:
 - id: EV-R01
   date: '2026-12-24'
-  change: '2026-12-24 : RequestChecksPassed couvre les rangs 1 à 12 du §13 étape 4 (tout ce qui précède la réservation, numérotation postérieure à D-86) au lieu des rangs 1 à 11.'
+  change: '2026-12-24 : RequestChecksPassed couvre les rangs 1 à 12 du §13 étape 4 (tout ce qui précède la réservation, numérotation postérieure à D-86) au lieu des rangs 1 à 11. Références à l''ordre des contrôles reprises après D-86 : consommation au rang 1, réservation au rang 13 (variantes de RequestChecksPassed et ChallengeConsumed, instant de SlotReserved, LIN-01).'
   reason: Arbitrage de Fable après D-86.
 events:
 - id: EnrollmentInvitationIssued
@@ -480,7 +480,7 @@ events:
     ambiguities: [AMB-45, AMB-90, AMB-91, AMB-92]
     conflicts: [CT-52]
     rust_divergences: [D-10]
-  implementation_variant: 'D-10 : dans le Rust la consommation du challenge précède la validation ; l''ordre normatif place la consommation au rang 12.'
+  implementation_variant: 'D-10 : dans le Rust la consommation du challenge précède la validation ; cet ordre est désormais normatif : consommation au rang 1 (D-86). Variante conservée, d''autres lots la citent.'
 - id: RequestRejected
   group: requete
   actor: gateway
@@ -523,7 +523,7 @@ events:
     conflicts: [CT-13]
     rust_divergences: [D-10]
     questions: [Q-05]
-  implementation_variant: 'D-10 : le Rust consomme (Option::take) à la réception de la requête, avant validation et avant la décision d''acceptation ; la consommation n''est pas sous le sérialiseur du pair (AUD-08 gateway D-10 : l''atomicité locale est tenue par construction, l''absence de verrou par pair n''est pas un manque). Variante « implémentation » : ChallengeConsumed précède RequestChecksPassed.'
+  implementation_variant: 'D-10 : le Rust consomme (Option::take) à la réception de la requête, avant validation et avant la décision d''acceptation ; la consommation n''est pas sous le sérialiseur du pair (AUD-08 gateway D-10 : l''atomicité locale est tenue par construction, l''absence de verrou par pair n''est pas un manque). Variante « implémentation » : ChallengeConsumed précède RequestChecksPassed ; depuis D-86 c''est aussi l''ordre normatif (rang 1, consommation locale à la connexion), la variante est conservée car d''autres lots la citent.'
   legacy_names: [ChallengeConsumed]
 - id: RequestAccepted
   group: requete
@@ -570,7 +570,7 @@ events:
   actor: gateway
   exogenous: false
   params: [peer, transaction_id, generation_before, generation_after, previous_state, mode]
-  instant: 'La génération du pair est incrémentée et la transaction candidate est réservée sous le sérialiseur du pair, avant toute pose ; le mode minimal et les PSK courants sont relus à cet instant. Le contrat nomme `preparing` « dès l''installation » : l''entrée dans cet état est une transition à part (voir SPEC-STATE). Le texte joint, au rang 12 de l''étape 4, la consommation atomique du challenge et la réservation de la génération sous le même sérialiseur que la décision (§13 l. 2265-2266) ; les séparer en trois événements (ChallengeConsumed, RequestAccepted, SlotReserved) étend la séparation du gate (Q-05, qui ne sépare que deux événements) : extension du producteur, statut ouvert.'
+  instant: 'La génération du pair est incrémentée et la transaction candidate est réservée sous le sérialiseur du pair, avant toute pose ; le mode minimal et les PSK courants sont relus à cet instant. Le contrat nomme `preparing` « dès l''installation » : l''entrée dans cet état est une transition à part (voir SPEC-STATE). Le contrat actuel (D-86) consomme le challenge au rang 1, localement à la connexion, et réserve la génération au rang 13 sous le sérialiseur du pair ; le texte de la baseline les joignait au rang 12 (§13 l. 2265-2266). Les séparer en trois événements (ChallengeConsumed, RequestAccepted, SlotReserved) étend la séparation du gate (Q-05, qui ne sépare que deux événements) : extension du producteur, statut ouvert.'
   status: ouvert
   open_question: Q-05
   clauses:
@@ -2917,11 +2917,11 @@ linearization_points:
   - {clause: C-06.1-14, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [919, 920], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'opération, sous le même verrou. Deux requêtes concurrentes portant le même'}
   - {clause: C-13-47, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2265, 2266], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '12. **consommation atomique du challenge** et réservation de la génération,'}
   - {clause: C-13-48, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2265, 2266], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '12. **consommation atomique du challenge** et réservation de la génération,'}
-  rust_reading: 'AUD-08 gateway §6 : `Option::take` local à la tâche, avant `request.validate()`, sans verrou par pair ; aucune trace `ChallengeConsumed` ou `RequestAccepted` émise. L''atomicité locale est tenue par construction (aucun second consommateur), l''ordre n''est pas celui du texte (D-10).'
+  rust_reading: 'AUD-08 gateway §6 : `Option::take` local à la tâche, avant `request.validate()`, sans verrou par pair ; aucune trace `ChallengeConsumed` ou `RequestAccepted` émise. L''atomicité locale est tenue par construction (aucun second consommateur), l''ordre, qui différait du texte de la baseline (D-10), est celui du contrat depuis D-86.'
   rust_divergences: [D-10, D-11]
   conflicts: [CT-13]
   questions: [Q-05]
-  to_verify: Quelle opération unique, ou quelle paire ordonnée, le modèle doit-il porter pour FRA-02-P06 ; que devient la fin refusée ; que fait une expiration entre le contrôle 3 et le rang 12 (AMB-92).
+  to_verify: 'Quelle opération unique, ou quelle paire ordonnée, le modèle doit-il porter pour FRA-02-P06 ; que devient la fin refusée ; depuis D-86 la consommation est au rang 1 et la réservation au rang 13 : la fenêtre d''expiration entre le contrôle 3 et le rang 12 de la baseline (AMB-92) n''existe plus.'
   verify_by: [TAM-FRA-02, TLA-02, RUST-08]
   atomicity_asserted: false
 - id: LIN-02

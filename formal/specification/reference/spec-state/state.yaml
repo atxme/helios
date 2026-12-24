@@ -1578,7 +1578,7 @@ initial_states:
 revisions:
 - id: ST-R01
   date: '2026-12-24'
-  change: 'TR-C05 : rangs 1 à 12 du §13 étape 4 (avant la réservation), numérotation postérieure à D-86.'
+  change: 'TR-C05 : rangs 1 à 12 du §13 étape 4 (avant la réservation), numérotation postérieure à D-86 ; garde, arrivée et effet repris : le challenge est consommé au rang 1.'
   reason: Arbitrage de Fable après D-86.
 transitions:
 - id: TR-S00
@@ -1741,11 +1741,11 @@ transitions:
   name: requête rejetée au rang 1 à 12
   layer: logique
   from: challenge présent
-  to: challenge conservé ou retiré selon la lecture
+  to: aucun challenge
   trigger: RequestRejected
   related_events: []
-  guard: Un contrôle des rangs 1 à 12 échoue ; `gw.connection_challenge` présent.
-  effect: Écrit `gw.connection_challenge` seulement selon l'ordre de consommation retenu (D-10, Q-05 ouverte) ; le code public est un observable (CT-36).
+  guard: Un contrôle des rangs 1 à 12 échoue. Au rang 1, le challenge est absent, expiré, consommé ou différent de celui de la demande ; aux rangs 2 à 12, il a déjà été consommé au rang 1 (D-86).
+  effect: Aucun challenge ne reste à la connexion (consommé au rang 1, D-86, ou détruit avec elle) ; le code public est un observable (CT-36).
   variables_written: [gw.connection_challenge]
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : CT-36 deux affectations'

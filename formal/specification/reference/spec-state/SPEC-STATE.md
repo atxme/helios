@@ -253,7 +253,7 @@ Colonnes : couche, de, vers, événement déclencheur et événements liés (ide
 | TR-S01x | réservation refusée (génération épuisée) | logique | tout état non `revoked` à génération maximale | inchangé, erreur ferme | `GenerationCounterExhausted` | `RequestRejected` | - | - |
 | TR-C03 | challenge émis pour la connexion | logique | aucun challenge | challenge lié à la connexion et au démarrage | `ChallengeIssued` | - | - | - |
 | TR-C04 | challenge détruit | logique | challenge présent | aucun challenge | `ChallengeDestroyed` | - | - | - |
-| TR-C05 | requête rejetée au rang 1 à 12 | logique | challenge présent | challenge conservé ou retiré selon la lecture | `RequestRejected` | - | - | D-11, D-29 |
+| TR-C05 | requête rejetée au rang 1 à 12 | logique | challenge présent | aucun challenge | `RequestRejected` | - | - | D-11, D-29 |
 | TR-R01 | adresse source validée par Retry | logique | budget par adresse non entamé | budget par adresse mis à jour | `QuicAddressValidated` | - | - | - |
 | TR-R02 | permis de négociation acquis | logique | permis libre | permis détenu | `NegotiationPermitAcquired` | - | - | - |
 | TR-R03 | permis de négociation libéré | logique | permis détenu | permis libre | `NegotiationPermitReleased` | - | - | - |
@@ -382,7 +382,7 @@ Revue : `REVIEW-B13.md` (SPEC-STATE : P1-5, P1-6, P2-11, P2-12, P3-6 à P3-8). D
 
 ### Révision du 2026-12-24
 
-TR-C05 porte les rangs 1 à 12 du §13 étape 4 (tout ce qui précède la réservation), numérotation postérieure à D-86. Arbitrage de Fable.
+TR-C05 porte les rangs 1 à 12 du §13 étape 4 (tout ce qui précède la réservation), numérotation postérieure à D-86. La garde, l'état d'arrivée et l'effet sont repris : le challenge est consommé au rang 1. Arbitrage de Fable.
 
 ## 15. Sortie exacte du script
 
