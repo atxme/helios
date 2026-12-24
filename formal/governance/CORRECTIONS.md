@@ -97,6 +97,9 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-89 | code + contrat | `751ab589`, `dcc2e845`, `88c1e086`, `e4863861`, `1c1615d8`, `ac31078c` (`main` `6a45cdee`) | Helios 6.8.18 | B62, `DEC-22`. La console et l’outil lisent le verdict de fraîcheur du démon ; l’âge de slot affiché compte la veille. |
 | D-88 | code + contrat | `d15624d5`, `b0815086`, `e837ba93`, `e7e50eb8`, `6a45cdee` (`main` `6a45cdee`) | Orion 7.8.14 | B62, `DEC-22`. L’âge du PSK côté Orion compte la veille sous Linux et Windows. |
 | D-96, D-98, D-103, D-102, D-106 | code + contrat | `df8475b1`, `aa9d5848`, `499bbc90`, `d5f57678`, `b385cb34`, `6a15d56d`, `711c8dc9`, `7e5375f8`, `57b99d5d`, `75196168`, `6a98a3b0`, `646b1d6a`, `5c9139b5`, `608fbf4c`, `88a1b922`, `5ccbab0d`, `ec9a095b` (`main` `6a45cdee`) | Helios 6.8.20 / Orion 7.8.15 | B62, `DEC-22`. Verrous de fichier entre processus sur `network.toml` et la table scellée ; rotation d’identité qui garde la table lisible ; aucun pair posé sous clé nulle quand la table n’est pas lue ; §11.3 aligné. |
+| D-100, D-101 | code | `f8b45c9d`, `e9b0a93c`, `3387fe7d`, `92dfe52e`, `e0de2f92`, `634dde73`, `aef34031`, `050fb8e3`, `842c969c`, `eab8714f`, `e2dc0a00`, `eb8348a5`, `33df2ce2`, `fb36fae0`, `57e0165e` (`main` `fdbebd87`) | Helios 6.8.23 / Orion 7.8.18 | B62, `DEC-22`. Plus aucune valeur refusée dans un message d’erreur ; `peer remove` échoue quand le démon refuse le fichier. |
+| D-104, D-105, D-109 | code + contrat | `5afbbd40`, `4c3855ce`, `510a290b`, `c6464425`, `61a5078a`, `b0195b13`, `2741b859` (`main` `fdbebd87`) | Orion 7.8.18 | B62, `DEC-22`. Échéance du PSK appliquée par Orion dans tous les états ; avance d’un handshake bornée à 150 secondes ; §12.2 et §12.4 complétés. |
+| D-71 | code (tests) | `ecd9e68a`, `2f59752b`, `c724d845` (`main` `536a5687`) | Orion 7.8.9 | B62. Tests du magasin d’identité exécutés sous Windows par la CI, d’après `docs/engineering/VTR.md` (VTR-22). |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -382,6 +385,20 @@ remplacer une identité quand une table existe qu’aucune identité n’ouvre. 
 gagne le champ facultatif `handshake_fresh`. À recaler : ancres Rust des lots EXP et les lots
 qui citent les §11.1 à §11.3, §12.3 ou §12.4. Relectures :
 [`corrections/reviews/B62-vague-5.md`](corrections/reviews/B62-vague-5.md).
+
+### D-100, D-101, D-104, D-105, D-109 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format sur le fil ni sur disque ne change. Les messages
+d’erreur de la configuration, de l’API d’administration, du pare-feu, des backends WireGuard
+et de l’import de profil d’Orion donnent la position et le champ, plus la valeur refusée ;
+codes HTTP inchangés. `heliosd peer remove` sort en erreur quand le démon en marche refuse le
+fichier. Côté Orion, un PSK négocié expire à 24 heures ou au volume dans tous les états du
+tunnel, et un handshake daté de plus de 150 secondes après l’horloge du poste n’est plus tenu
+pour frais. `main` porte aussi, depuis le 2026-12-24, la documentation d’ingénierie du
+responsable (`docs/engineering/`), dont `FORMAL-MAPPING.md` §8 transmet à la campagne les
+écarts ECA-37 à ECA-43 (fiches D-111 à D-115) et deux corrections du catalogue (VIE-01,
+VIE-09). À recaler : ancres Rust des lots EXP et les lots qui citent les §12.2 et §12.4.
+Relectures : [`corrections/reviews/B62-vague-6.md`](corrections/reviews/B62-vague-6.md).
 
 ### Textes de gouvernance
 

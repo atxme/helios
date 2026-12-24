@@ -2973,7 +2973,7 @@ fixes:
 - id: D-101
   source: corrections/reviews/B62-vague-4.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -2995,10 +2995,35 @@ fixes:
   clauses: []
   adr: []
   batch: B62
+  branch: fix/formal-D-101
+  commits:
+  - f8b45c9d
+  - e9b0a93c
+  - 3387fe7d
+  - 92dfe52e
+  - aef34031
+  - 842c969c
+  - eab8714f
+  - e2dc0a00
+  - eb8348a5
+  - 33df2ce2
+  - fb36fae0
+  - 57e0165e
+  tests:
+  - 'aether : a_refused_peer_field_is_never_repeated, a_refused_network_field_is_never_repeated, a_long_all_hexadecimal_name_is_not_quoted'
+  - 'helios-firewall : a_refused_interface_name_is_never_repeated, the_public_parser_never_repeats_what_it_refuses'
+  - 'helios-api : a_rejected_body_is_answered_with_a_position_and_no_value, a_refused_value_of_a_well_formed_body_is_never_repeated'
+  - 'helios-wireguard : a_refused_key_is_never_quoted, a_refused_key_or_address_is_never_quoted'
+  - 'orion-core : a_refused_json_document_keeps_its_position_and_no_value, a_refused_profile_field_is_never_quoted, a_dns_line_never_repeats_a_key'
+  - 'helios : an_unreadable_operator_key_gives_none_of_its_bytes'
+  - 'régression complète : main fdbebd87 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.23 / Orion 7.8.18'
+  merged_in: fdbebd87
+  reexamen: 'Les erreurs de validation, de l’API, des backends WireGuard, du pare-feu et de l’import de profil donnent la position et le champ, jamais la valeur refusée ; mêmes refus, mêmes codes HTTP. Sonde du relecteur avec trois secrets témoins : aucune fuite restante par message d’erreur ; quatre mutations sur quatre détectées. Restes mis en fiche : D-108, D-118. Backend noyau non exécuté. Relecture : corrections/reviews/B62-vague-6.md. Dernière ronde : corrections écrites par le relecteur, appliquées, non relue ensuite.'
 - id: D-100
   source: corrections/reviews/B62-vague-4.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -3020,6 +3045,18 @@ fixes:
   - §11.1
   adr: []
   batch: B62
+  branch: fix/formal-D-101
+  commits:
+  - e0de2f92
+  - 634dde73
+  - 050fb8e3
+  tests:
+  - 'heliosd : peer_remove_reports_a_prefix_change_the_running_daemon_refuses, a_passing_probe_does_not_refuse_the_start'
+  - 'helios : a_refused_request_reports_the_status_and_the_reason_of_the_gateway'
+  - 'régression complète : main fdbebd87 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.23 / Orion 7.8.18'
+  merged_in: fdbebd87
+  reexamen: '`peer remove` sort en erreur quand le démon en marche refuse le fichier ; l’outil `helios` affiche le code et le motif d’un refus de l’API. Le point (1) reste partiel par construction : un succès ne prouve pas que le démon a appliqué le fichier, ce qui demanderait un accusé du démon. Relecture : corrections/reviews/B62-vague-6.md. Dernière ronde : corrections écrites par le relecteur, appliquées, non relue ensuite.'
 - id: D-102
   source: corrections/reviews/B62-vague-4.md
   nature: écart
@@ -3087,8 +3124,8 @@ fixes:
 - id: D-104
   source: corrections/reviews/B62-vague-5.md
   nature: écart
-  status: classe
-  disposition: code
+  status: fusionne
+  disposition: code+contrat
   decided_by: Fable
   rationale: >-
     L’échéance de 100 % s’applique à tout reçu, avant le test d’état ; renouvellement et reprises restent réservés à `Up`.
@@ -3111,10 +3148,22 @@ fixes:
   - §12.3
   adr: []
   batch: B62
+  branch: fix/formal-D-104
+  commits:
+  - 5afbbd40
+  - 4c3855ce
+  - b0195b13
+  - 2741b859
+  tests:
+  - 'orion-core : the_lifetime_expires_the_psk_of_a_tunnel_that_is_not_up, the_volume_expires_the_psk_of_a_tunnel_that_is_not_up, a_suspend_counts_towards_the_pause_between_attempts, a_receipt_replaced_meanwhile_is_not_judged_on_the_previous_counter'
+  - 'régression complète : main fdbebd87 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.23 / Orion 7.8.18'
+  merged_in: fdbebd87
+  reexamen: 'Orion applique l’échéance de 100 % dans tous les états du tunnel et compte la veille dans la pause entre deux essais ; un reçu remplacé pendant la lecture des compteurs n’est pas jugé sur l’ancien compteur. §12.2 écrit la limite connue (le pilote garde le PSK jusqu’au remplacement), objet de D-110. Huit mutations sur huit détectées. Relecture : corrections/reviews/B62-vague-6.md. Dernière ronde : corrections écrites par le relecteur, appliquées, non relue ensuite.'
 - id: D-105
   source: corrections/reviews/B62-vague-5.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: contrat
   decided_by: Fable
   rationale: >-
@@ -3134,6 +3183,15 @@ fixes:
   - §12.4
   adr: []
   batch: B62
+  branch: fix/formal-D-104
+  commits:
+  - 510a290b
+  - 2741b859
+  tests:
+  - 'régression complète : main fdbebd87 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.23 / Orion 7.8.18'
+  merged_in: fdbebd87
+  reexamen: '§12.4 dit comment un handshake daté en arrière est vieilli et la limite du double saut d’horloge. Texte seul. Relecture : corrections/reviews/B62-vague-6.md.'
 - id: D-106
   source: corrections/reviews/B62-vague-5.md
   nature: écart
@@ -3237,7 +3295,13 @@ fixes:
 - id: D-109
   source: corrections/reviews/B62-classement-5.md
   nature: écart
-  status: a_classer
+  status: fusionne
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Constat confirmé sur le code par l’implémenteur et par le responsable (ECA-41). Option la plus sûre : borner à 150 secondes l’avance tolérée d’un handshake sur l’horloge du poste, au-delà le tenir pour périmé, comme la gateway.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-vague-6.md
   proposition: >-
     Relevé le 2026-12-24 par le relecteur du classement de D-105, par lecture, non reproduit.
     `poll_handshake` d’Orion (`orion-core/src/backend/controller.rs`) tiendrait pour frais un
@@ -3248,6 +3312,16 @@ fixes:
   - §12.4
   adr: []
   batch: B62
+  branch: fix/formal-D-104
+  commits:
+  - c6464425
+  - 61a5078a
+  tests:
+  - 'orion-core : a_handshake_slightly_ahead_of_the_clock_is_fresh, a_handshake_far_ahead_of_the_clock_does_not_bring_a_tunnel_up, a_handshake_far_ahead_of_the_clock_is_stale_for_a_tunnel_that_is_up, a_past_handshake_ages_as_before'
+  - 'régression complète : main fdbebd87 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.23 / Orion 7.8.18'
+  merged_in: fdbebd87
+  reexamen: 'Orion ne tient plus pour frais un handshake daté de plus de 150 secondes après son horloge (`handshake_age`, `backend/mod.rs`) ; §12.4 l’écrit. Le backend simulé et le backend réel suivent la même règle. Relecture : corrections/reviews/B62-vague-6.md.'
 - id: D-110
   source: corrections/reviews/B62-vague-6.md
   nature: écart

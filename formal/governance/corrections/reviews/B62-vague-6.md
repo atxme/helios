@@ -25,6 +25,16 @@ fusion de la vague.
   prouve pas que le démon a appliqué le fichier ; le fermer demande un accusé
   du démon.
 
+- Lot `fix/formal-D-104` : huit mutations sur huit détectées. La ronde 2 a fermé
+  une course entre la lecture des compteurs et le remplacement du reçu, vue en
+  échec avant le correctif.
+- Les dernières rondes des deux lots appliquent des corrections écrites par le
+  relecteur ; elles n'ont pas été relues ensuite.
+- Fusion : `main` `fdbebd87`, Helios 6.8.23 / Orion 7.8.18, après fusion des
+  commits du responsable ; régression complète, 32 étapes, code de retour 0. Un
+  renvoi de la matrice `docs/engineering/RTM.md` vers un test renommé par D-101
+  a été corrigé sur `fix/formal-D-101-rtm`.
+
 ## Non vérifié
 
 Backend noyau non exécuté ; `peer add` et routes de certificats non sondés
