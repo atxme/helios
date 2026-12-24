@@ -331,6 +331,7 @@ impl TrustStore {
     ) -> Result<usize, TrustError> {
         let mut candidate = self.state.clone();
         let mut applied = 0usize;
+        let mut replayed = 0usize;
 
         for object in objects {
             match object {
@@ -476,12 +477,30 @@ impl TrustStore {
                             candidate.certificates.revocation_epoch
                         }
                     };
+                    // ROTATION §4.2: the very object already recorded under
+                    // the current counter has no effect. It is verified like
+                    // its first delivery, against the counter it was accepted
+                    // over; anything else is judged against the current one.
+                    let replay = revocation.revocation_epoch == current_epoch
+                        && candidate.ledger.holds_revocation(revocation);
                     revocation.verify(
                         &candidate.gateway.current_ca_public_key,
                         &candidate.trust_domain_id,
                         candidate.gateway.ca_epoch,
-                        current_epoch,
+                        if replay {
+                            current_epoch.saturating_sub(1)
+                        } else {
+                            current_epoch
+                        },
                     )?;
+                    if replay {
+                        tracing::info!(
+                            revocation_epoch = revocation.revocation_epoch,
+                            "identical revocation already recorded: no effect"
+                        );
+                        replayed = replayed.saturating_add(1);
+                        continue;
+                    }
                     // The epoch is consumed the moment the object verifies —
                     // it will never be delivered again — so a revocation dated
                     // in the future is **kept**, not dropped.
@@ -511,11 +530,17 @@ impl TrustStore {
         // Every revocation that is already due takes effect inside the same
         // transaction, so a client never adopts a trust update and only then
         // notices it was revoked by it.
-        candidate.ledger.apply_due(
+        let revoked_now = candidate.ledger.apply_due(
             &mut candidate.gateway,
             &mut candidate.certificates,
             now_unix,
         )?;
+
+        // A batch made only of replays, with nothing newly due, changes
+        // nothing and therefore writes nothing.
+        if replayed > 0 && replayed == objects.len() && !revoked_now {
+            return Ok(0);
+        }
 
         // Written first, adopted second.
         self.write(&candidate)?;

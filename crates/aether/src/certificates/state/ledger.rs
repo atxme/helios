@@ -26,6 +26,26 @@ pub struct TrustLedger {
 }
 
 impl TrustLedger {
+    /// Whether this very signed object is already recorded here, still waiting
+    /// for its instant or remembered by a tombstone.
+    ///
+    /// The comparison is on the fingerprint of the whole signed object, never
+    /// on its counter. This says nothing about the object's validity: the
+    /// caller still verifies it like a first delivery.
+    pub fn holds_revocation(&self, revocation: &EmergencyCertificateRevocation) -> bool {
+        let fingerprint = revocation.fingerprint();
+        let is_it = |held: &Option<Fingerprint>| {
+            held.as_ref().is_some_and(|held| held.matches(&fingerprint))
+        };
+        self.scheduled_revocations
+            .iter()
+            .any(|held| held.scope == revocation.scope && is_it(&held.revocation_fingerprint))
+            || self
+                .revoked
+                .iter()
+                .any(|held| held.scope == revocation.scope && is_it(&held.revocation_fingerprint))
+    }
+
     /// Records a revocation whose object has already been verified.
     ///
     /// A revocation dated in the future is **kept**: its epoch is consumed the
