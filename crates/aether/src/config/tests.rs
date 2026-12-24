@@ -1679,3 +1679,38 @@ fn raise_floor(
 ) -> crate::Result<bool> {
     NetworkConfig::lock()?.raise_peer_floor(public_key, mode)
 }
+
+/// D-106: a `preshared_key` still in the file may be attested nowhere else (the
+/// static-PSK table was not written). A redacted save keeps it for a peer kept
+/// under the same identity, and writes no other PSK.
+#[test]
+fn a_redacted_save_keeps_the_psk_the_file_still_holds() {
+    let pins = |byte: char| byte.to_string().repeat(64);
+    let file = format!(
+        "[[peers]]\nname = \"kept\"\npublic_key = \"KEY-0\"\naddress = \"100.64.1.2/32\"\n\
+         preshared_key = \"FILE-PSK-0\"\n\
+         [[peers]]\nname = \"repinned\"\npublic_key = \"KEY-1\"\naddress = \"100.64.1.3/32\"\n\
+         preshared_key = \"FILE-PSK-1\"\nkey_negotiation_certificate_sha256 = \"{}\"\n\
+         key_negotiation_pq_certificate_sha256 = \"{}\"\nminimum_key_negotiation_mode = \"ml_kem\"\n\
+         persistent_keepalive_secs = 25\n\
+         [[peers]]\nname = \"gone\"\npublic_key = \"KEY-2\"\naddress = \"100.64.1.4/32\"\n\
+         preshared_key = \"FILE-PSK-2\"\n",
+        pins('a'),
+        pins('b'),
+    );
+    with_network_file("kept-psk", Some(&file), |path| {
+        let mut running = NetworkConfig::load().expect("load");
+        running.peers.pop();
+        running.peers[0].preshared_key = Some("RUNTIME-PSK".into());
+        running.peers[1].key_negotiation_certificate_sha256 = Some(pins('c'));
+
+        running.save_redacted().expect("save");
+
+        let written = std::fs::read_to_string(path).expect("read");
+        assert!(written.contains("FILE-PSK-0"), "{written}");
+        for absent in ["RUNTIME-PSK", "FILE-PSK-1", "FILE-PSK-2"] {
+            assert!(!written.contains(absent), "{absent}: {written}");
+        }
+        NetworkConfig::load().expect("the written file loads");
+    });
+}

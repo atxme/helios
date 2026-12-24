@@ -412,30 +412,62 @@ impl NetworkConfigLock {
     /// [`NetworkConfig::save`] under this lock.
     pub fn save(&self, config: &NetworkConfig) -> Result<()> {
         config.refuse_runtime_secrets()?;
-        self.write(config, false)
+        self.write(config, false, false)
     }
 
     /// [`NetworkConfig::save_redacted`] under this lock.
     pub fn save_redacted(&self, config: &NetworkConfig) -> Result<()> {
-        self.write(config, false)
+        self.write(config, false, true)
     }
 
     /// [`NetworkConfig::save_for_development`] under this lock.
     pub fn save_for_development(&self, config: &NetworkConfig) -> Result<()> {
-        self.write(config, true)
+        self.write(config, true, true)
     }
 
     /// [`NetworkConfig::save_preserving_legacy_identity`] under this lock.
     pub fn save_preserving_legacy_identity(&self, config: &NetworkConfig) -> Result<()> {
-        self.write(config, true)
+        self.write(config, true, false)
     }
 
-    fn write(&self, config: &NetworkConfig, include_development_identity: bool) -> Result<()> {
+    /// `keep_file_psks`: a `preshared_key` the file still holds may be attested
+    /// nowhere else (the static-PSK table was not written), so it stays for a
+    /// peer kept under the same admission identity. Only the file's own value
+    /// is written back, never one held in memory.
+    fn write(
+        &self,
+        config: &NetworkConfig,
+        include_development_identity: bool,
+        keep_file_psks: bool,
+    ) -> Result<()> {
         config.validate()?;
         let path = &self.path;
         let persisted = PersistedNetworkConfig::new(config, include_development_identity);
-        let raw =
-            toml::to_string_pretty(&persisted).map_err(|e| HeliosError::Config(e.to_string()))?;
+        let serialized = |e: toml::ser::Error| HeliosError::Config(e.to_string());
+        let kept = if keep_file_psks {
+            Self::file_psks(path, config)?
+        } else {
+            Vec::new()
+        };
+        let raw = zeroize::Zeroizing::new(if kept.is_empty() {
+            toml::to_string_pretty(&persisted).map_err(serialized)?
+        } else {
+            let mut document = toml::Value::try_from(&persisted).map_err(serialized)?;
+            let peers = document
+                .get_mut("peers")
+                .and_then(toml::Value::as_array_mut)
+                .into_iter()
+                .flatten()
+                .filter_map(toml::Value::as_table_mut);
+            for peer in peers {
+                let key = peer.get("public_key").and_then(toml::Value::as_str);
+                if let Some((_, psk)) = kept.iter().find(|(known, _)| Some(known.as_str()) == key) {
+                    let psk = toml::Value::String(psk.expose().to_owned());
+                    peer.insert("preshared_key".into(), psk);
+                }
+            }
+            toml::to_string_pretty(&document).map_err(serialized)?
+        });
         if let Some(parent) = path.parent() {
             // 0700, so the mode of the file it holds is not the only barrier.
             crate::private_file::create_private_dir(parent)
@@ -447,6 +479,34 @@ impl NetworkConfigLock {
         crate::private_file::write_private_atomic(path, raw.as_bytes())
             .map_err(|e| HeliosError::Config(format!("private atomic write: {e}")))?;
         Ok(())
+    }
+
+    /// The `preshared_key` the file holds for each peer `config` keeps under
+    /// the same admission identity, by public key. A file that does not parse
+    /// holds none the next start could read either.
+    fn file_psks(
+        path: &std::path::Path,
+        config: &NetworkConfig,
+    ) -> Result<Vec<(String, SecretString)>> {
+        let Some(raw) = NetworkConfig::read_file(path)? else {
+            return Ok(Vec::new());
+        };
+        let Ok(on_disk) = toml::from_str::<NetworkConfig>(&raw) else {
+            return Ok(Vec::new());
+        };
+        Ok(on_disk
+            .peers
+            .into_iter()
+            .filter(|held| {
+                config.peers.iter().any(|peer| {
+                    peer.public_key == held.public_key && peer.same_admission_identity(held)
+                })
+            })
+            .filter_map(|held| {
+                let psk = held.preshared_key.filter(|psk| !psk.is_empty())?;
+                Some((held.public_key, psk))
+            })
+            .collect())
     }
 
     /// Raises the mode floor of one peer in `network.toml`, editing the
