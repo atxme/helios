@@ -24,6 +24,14 @@ foi en cas de doute (voir [AGENTS.md](../AGENTS.md)).
 - [Étude IPv6](architecture/ETUDE-IPV6.md) — audit des dépendances IPv4,
   architecture dual-stack cible, risques et roadmap par tickets.
 
+## Ingénierie
+
+- [Documentation d'ingénierie](engineering/README.md) — concept d'exploitation, exigences,
+  architecture, conception, interfaces, sécurité, cryptographie, vérification,
+  performances et dépendances. **Non
+  normative** tant qu'elle n'est pas complète : les autres documents et les
+  ADR font toujours foi.
+
 ## Développement
 
 - [Build](development/build.md) — prérequis et commandes de compilation.
