@@ -316,7 +316,6 @@ async fn end_to_end_negotiation(leaf: GatewayLeaf, family: ClientFamily, scenari
         gateway_pq_certificate: gateway_pq_certificate.clone(),
         served_certificate_fingerprint: gateway_pq_certificate.fingerprint().unwrap(),
         gateway_pq_private_key: Zeroizing::new(gateway_pq_private.to_vec()),
-        dry_run: true,
         static_psks: RwLock::new(HashMap::new()),
         retired: std::sync::Mutex::default(),
         transactions: Arc::new(Mutex::new(TransactionState::default())),

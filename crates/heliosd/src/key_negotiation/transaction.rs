@@ -468,7 +468,6 @@ pub struct GatewayHandler {
     /// discrepancy the startup log names.
     pub(super) served_certificate_fingerprint: String,
     pub(super) gateway_pq_private_key: Zeroizing<Vec<u8>>,
-    pub(super) dry_run: bool,
     pub(super) static_psks: RwLock<HashMap<String, SecretString>>,
     /// Peers a published configuration dropped or re-identified, not yet
     /// settled by a slot.
@@ -1299,22 +1298,34 @@ impl GatewayHandler {
             return Ok(());
         };
 
-        let persisted = if self.dry_run {
-            network.save_for_development()
-        } else {
-            network.save_redacted()
-        };
-        if persisted.is_err() {
-            if let Some(peer) = network
-                .peers
-                .iter_mut()
-                .find(|peer| peer.public_key == public_key)
-            {
-                peer.minimum_key_negotiation_mode = Some(previous);
+        // The file, not `network`, is edited: while a publication is being
+        // applied, the running configuration is older than the file.
+        let refusal = match NetworkConfig::raise_peer_floor_on_disk(public_key, mode) {
+            Ok(true) => return Ok(()),
+            Ok(false) => {
+                tracing::warn!(
+                    peer = %public_key,
+                    "confirmation refused: network.toml no longer holds this negotiating peer"
+                );
+                PublicError::Rejected
             }
-            return Err(PublicError::Internal);
+            Err(error) => {
+                tracing::error!(
+                    peer = %public_key,
+                    %error,
+                    "confirmation failed: the security floor cannot be persisted"
+                );
+                PublicError::Internal
+            }
+        };
+        if let Some(peer) = network
+            .peers
+            .iter_mut()
+            .find(|peer| peer.public_key == public_key)
+        {
+            peer.minimum_key_negotiation_mode = Some(previous);
         }
-        Ok(())
+        Err(refusal)
     }
 }
 

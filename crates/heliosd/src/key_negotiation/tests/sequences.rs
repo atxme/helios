@@ -523,6 +523,17 @@ fn mode_key(mode: ProtectionMode) -> &'static str {
 }
 
 impl Harness {
+    /// Writes `network.toml` as the API or the CLI does before the daemon
+    /// applies a change: a commit raises the floor in the file (§11.2 step 4).
+    async fn write_network_file(&self) {
+        self.handler
+            .network
+            .read()
+            .await
+            .save_for_development()
+            .expect("write the sequence's network.toml");
+    }
+
     fn mint(&mut self) -> [u8; 16] {
         self.tracker.minted += 1;
         let mut identifier = [0xC0; 16];
@@ -1193,6 +1204,7 @@ impl Harness {
         // The peer is out of the network from here, so the quiet window opens
         // before the sweep: any write the sweep makes is inside it.
         self.tracker.quiet_since = self.plane.writes().await.len();
+        self.write_network_file().await;
         // Reading the slot creates it, so the sweep has a slot to revoke.
         let before = self.seen().await;
         self.handler.revoke_unadmitted().await;
@@ -1229,6 +1241,7 @@ impl Harness {
         }
         peer.preshared_key = None;
         self.handler.network.write().await.peers.push(peer);
+        self.write_network_file().await;
         // The re-created peer's write is the admission's, not a failing backend
         // write, so it is acknowledged whatever the switch says.
         self.sync_writes().await;
@@ -2250,6 +2263,7 @@ async fn run_seed(seed: u64, steps: usize) -> Counters {
         tracker: Tracker::new(floor, &static_psk),
         static_psk,
     };
+    harness.write_network_file().await;
     for (step, op) in trace.iter().enumerate() {
         harness.tracker.step = step;
         harness.apply(op).await;
