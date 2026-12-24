@@ -361,26 +361,38 @@ pub fn load(
     Ok(map)
 }
 
-/// Re-wraps the table from the old identity onto the new one.
+/// Where a rotation writes the re-wrapped table, beside the table.
+fn staged_path(path: &std::path::Path) -> std::path::PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".next");
+    name.into()
+}
+
+/// First half of an identity rotation: writes the table, re-wrapped under the
+/// new identity, **beside** the table, which stays readable under the old one.
+/// The caller then publishes the identity and calls [`promote_rotation`]. A
+/// stop or a failure between the two leaves one of the two files readable under
+/// whichever identity is in force, and [`recover`] puts it in place.
+///
+/// An empty table is re-wrapped like any other: it is sealed under the identity
+/// too. `None`, with nothing written: there is no table.
 ///
 /// Verifies the result **before** returning, because the caller publishes the
-/// new public key on success: a table that turned out unreadable afterwards
-/// would leave every static peer unable to handshake, with the old identity
-/// already gone.
-pub fn rotate(
+/// new public key on success.
+pub fn stage_rotation(
     path: &std::path::Path,
     old_private_key: &str,
     new_private_key: &str,
-) -> Result<usize, StaticPskError> {
-    let map = load(path, old_private_key)?;
-    if map.is_empty() {
-        // Nothing to carry over. Re-sealing an empty table would still be
-        // correct, but writing a file where there was none is a surprise.
-        return Ok(0);
+) -> Result<Option<usize>, StaticPskError> {
+    recover(path, old_private_key)?;
+    if !path.exists() {
+        return Ok(None);
     }
-    store(path, new_private_key, &map)?;
+    let map = load(path, old_private_key)?;
+    let staged = staged_path(path);
+    store(&staged, new_private_key, &map)?;
 
-    let reopened = load(path, new_private_key)?;
+    let reopened = load(&staged, new_private_key)?;
     if reopened.len() != map.len() || reopened.peers().ne(map.peers()) {
         return Err(StaticPskError::Encoding(
             "la table ré-enveloppée ne correspond pas à l'ancienne".into(),
@@ -394,7 +406,49 @@ pub fn rotate(
             return Err(StaticPskError::Encoding("PSK altéré à la rotation".into()));
         }
     }
-    Ok(map.len())
+    Ok(Some(map.len()))
+}
+
+/// Second half of a rotation: the staged table takes the table's place.
+pub fn promote_rotation(path: &std::path::Path) -> Result<(), StaticPskError> {
+    std::fs::rename(staged_path(path), path).map_err(|e| StaticPskError::Io {
+        path: path.display().to_string(),
+        cause: e.to_string(),
+    })
+}
+
+/// Completes a rotation that stopped after the identity was published: the
+/// staged table replaces a table that `gateway_private_key` cannot open, if the
+/// key opens the staged one. Any other case changes nothing.
+pub fn recover(path: &std::path::Path, gateway_private_key: &str) -> Result<(), StaticPskError> {
+    let staged = staged_path(path);
+    if !staged.exists()
+        || !matches!(
+            load(path, gateway_private_key),
+            Err(StaticPskError::Undecipherable)
+        )
+        || load(&staged, gateway_private_key).is_err()
+    {
+        return Ok(());
+    }
+    promote_rotation(path)
+}
+
+/// Removes what a rotation that never published its identity left behind: a
+/// staged table beside one that `gateway_private_key` opens. Only the daemon
+/// calls it, at start, with the identity it resolved.
+fn discard_abandoned_rotation(
+    path: &std::path::Path,
+    gateway_private_key: &str,
+) -> Result<(), StaticPskError> {
+    let staged = staged_path(path);
+    if !staged.exists() || !path.exists() || load(path, gateway_private_key).is_err() {
+        return Ok(());
+    }
+    std::fs::remove_file(&staged).map_err(|e| StaticPskError::Io {
+        path: staged.display().to_string(),
+        cause: e.to_string(),
+    })
 }
 
 /// Drops from the sealed table the peers whose admission ended (spec §11.1).
@@ -406,6 +460,7 @@ pub fn purge(
     gateway_private_key: &str,
     keep: impl Fn(&str) -> bool,
 ) -> Result<Vec<String>, StaticPskError> {
+    recover(path, gateway_private_key)?;
     let mut map = load(path, gateway_private_key)?;
     let dropped = map.retain(keep);
     if !dropped.is_empty() {
@@ -431,6 +486,8 @@ pub fn adopt_from_config(
     path: &std::path::Path,
     gateway_private_key: &str,
 ) -> Result<usize, StaticPskError> {
+    recover(path, gateway_private_key)?;
+    discard_abandoned_rotation(path, gateway_private_key)?;
     let mut map = load(path, gateway_private_key)?;
     let mut adopted = 0usize;
 
@@ -523,6 +580,14 @@ mod tests {
         aether::wg::generate_keypair().expect("keypair").public_key
     }
 
+    fn rotate(path: &std::path::Path, old: &str, new: &str) -> Result<usize, StaticPskError> {
+        let carried = stage_rotation(path, old, new)?;
+        if carried.is_some() {
+            promote_rotation(path)?;
+        }
+        Ok(carried.unwrap_or_default())
+    }
+
     fn dir(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "helios-psk-map-{name}-{}-{:?}",
@@ -601,6 +666,44 @@ mod tests {
             matches!(error, StaticPskError::Undecipherable),
             "obtained: {error}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A rotation stopped on either side of the identity's publication: the
+    /// next start opens the table under the identity in force (D-103).
+    #[test]
+    fn a_rotation_stopped_halfway_is_settled_at_the_next_start() {
+        for published in [false, true] {
+            let dir = dir("halfway");
+            let path = dir.join("static-psk.hvlt");
+            let (old, new, alice) = (identity(), identity(), peer());
+            store(&path, &old, &table(&[(alice.as_str(), "cHNr")])).expect("store");
+            stage_rotation(&path, &old, &new).expect("stage");
+            let in_force = if published { &new } else { &old };
+
+            let mut network = aether::NetworkConfig::default();
+            adopt_from_config(&mut network, &path, in_force).expect("start");
+
+            let loaded = load(&path, in_force).expect("load");
+            assert_eq!(loaded.get(&alice).expect("psk").expose(), "cHNr");
+            assert!(!staged_path(&path).exists(), "published: {published}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// Neither file opens under an identity that no rotation staged.
+    #[test]
+    fn a_staged_table_of_another_identity_is_not_promoted() {
+        let dir = dir("foreign-staged");
+        let path = dir.join("static-psk.hvlt");
+        let old = identity();
+        store(&path, &old, &table(&[(peer().as_str(), "cHNr")])).expect("store");
+        stage_rotation(&path, &old, &identity()).expect("stage");
+
+        recover(&path, &identity()).expect("nothing to complete");
+
+        assert!(load(&path, &old).is_ok(), "the table is left as it was");
+        assert!(staged_path(&path).exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -690,6 +793,24 @@ mod tests {
             matches!(error, StaticPskError::Undecipherable),
             "obtained: {error}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A purge leaves a table with no entry: it is still sealed under the
+    /// identity, and has to follow it (D-103).
+    #[test]
+    fn a_rotation_rewraps_a_table_that_holds_no_entry() {
+        let dir = dir("rotate-emptied");
+        let path = dir.join("static-psk.hvlt");
+        let old = identity();
+        let new = identity();
+        store(&path, &old, &StaticPskMap::default()).expect("store");
+
+        assert_eq!(rotate(&path, &old, &new).expect("rotate"), 0);
+
+        assert!(load(&path, &new)
+            .expect("under the new identity")
+            .is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
