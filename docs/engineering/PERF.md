@@ -29,6 +29,9 @@ Aucun seuil n'est proposé : il dépend du besoin et du matériel visé. « Conn
 aujourd'hui » donne ce que la conception impose déjà ; ce n'est ni une mesure ni un
 engagement.
 
+Ordre de décision proposé : PERF-12, puis PERF-10, PERF-09, PERF-17, PERF-13 et
+PERF-14, PERF-05 et PERF-06, enfin le débit, la mémoire et le processeur.
+
 | ID | Grandeur à fixer | Exigence | Connu aujourd'hui | À mesurer par |
 | --- | --- | --- | --- | --- |
 | PERF-05 | nombre de postes enregistrés | SYS-11 | aucune limite dans le code | PERF-MET-04 |

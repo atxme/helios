@@ -25,7 +25,7 @@ l'écart est à corriger ici, ou à inscrire au
 | --- | --- | --- | --- |
 | [CONOPS](CONOPS.md) | Concept of Operations | contexte d'exploitation, acteurs, cas d'utilisation, modes | rédigé |
 | [SyRS](SyRS.md) | System Requirements Specification | exigences du système entier, modes, hypothèses, contraintes | rédigé, 31 exigences |
-| [SRS](SRS.md) | Software Requirements Specification | exigences logicielles avec critère d'acceptation, paramètres, glossaire | rédigé, 357 exigences |
+| [SRS](SRS.md) | Software Requirements Specification | exigences logicielles avec critère d'acceptation, paramètres, glossaire | rédigé, 361 exigences |
 | [SAD](SAD.md) | Software Architecture Description | contexte, composants, processus et privilèges, domaines de panne | rédigé |
 | [SDD](SDD.md) | Software Design Description | états, séquences, données, mécanismes, limites | rédigé |
 | [ICD](ICD.md) | Interface Control Document | ports, routes, messages, fichiers, commandes | rédigé, hors options secondaires |
@@ -34,7 +34,7 @@ l'écart est à corriger ici, ou à inscrire au
 | [CRYPTO-SPEC](CRYPTO-SPEC.md) | Cryptographic Specification | algorithmes, clés, octets signés, dérivations | rédigé, à l'octet |
 | [VTP](VTP.md) | Verification Test Plan | méthodes, environnements, campagnes, essais système, critères | rédigé |
 | [VTR](VTR.md) | Verification Test Report | résultats | tests automatisés concluants ; aucun essai sur cible |
-| [RTM](RTM.md) | Requirements Traceability Matrix | exigence → conception → code → test → verdict | complète ; 288 lignes dont les tests restent à relire |
+| [RTM](RTM.md) | Requirements Traceability Matrix | exigence → conception → code → test → verdict | complète ; 290 lignes dont les tests restent à relire |
 | [PERF](PERF.md) | Performance Documentation | objectifs, limites, méthodes, mesures | 14 objectifs à chiffrer ; presque aucune mesure |
 | [SBOM](SBOM.md) | Software Bill of Materials | dépendances, licences, contrôles | rédigé ; pas de fichier normalisé |
 | [ECARTS](ECARTS.md) | registre des écarts | ce que le logiciel ne tient pas encore, gravité, décision, preuve | tenu à jour |
@@ -143,9 +143,11 @@ comportement et rendent le même verdict.
 
 1. **Une obligation.** Un seul « doit ». Si une partie peut réussir quand l'autre
    échoue, ce sont deux exigences.
-2. **Un acteur.** Dire qui agit : la gateway, Orion, l'installateur.
+2. **Un acteur.** Dire qui agit : la gateway, Orion, l'installateur. Ordre conseillé :
+   acteur, action, objet, condition.
 3. **Un critère d'acceptation.** Ce qu'on observe, avec la valeur à la borne quand
-   il y en a une. Le critère fait partie de l'exigence.
+   il y en a une. Le critère fait partie de l'exigence et porte sur **le même acteur**
+   qu'elle : le refus d'Orion ne prouve rien sur la gateway.
 4. **Des mots vérifiables.** « Immédiatement », « résister », « nécessaire »,
    « borné » ou « dès que possible » ne suffisent pas : donner un délai, une
    charge, une liste ou un `PAR-nn`.
@@ -193,4 +195,12 @@ Contrôles à refaire après une modification :
   une ligne dans la RTM ;
 - chaque écart ouvert : reporté en « non conforme » dans la RTM.
 
-Ces contrôles ne sont pas encore automatisés dans le dépôt.
+Le script [`engineering_docs.py`](../../scripts/engineering_docs.py) fait ces
+contrôles, ainsi que la concordance des verdicts, des écarts et des totaux publiés.
+La CI le lance à chaque modification, code compris : renommer un test cité casse la
+matrice et doit la mettre à jour. Il ne juge pas le sens : dire qu'un test prouve son
+exigence reste une relecture.
+
+```sh
+python3 -B scripts/engineering_docs.py --base origin/main
+```

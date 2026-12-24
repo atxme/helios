@@ -319,7 +319,9 @@ Un refus à une étape laisse tout en place.
 
 Un échec, un handshake périmé ou une négociation perdue laissent l'adaptateur et
 ses routes en place : le trafic part dans un tunnel muet et n'est pas envoyé en
-clair. Seule la déconnexion demandée par l'utilisateur, ou le verrouillage d'un
+clair. Cela suppose un adaptateur déjà monté : à la première connexion d'un profil
+Helios, il ne l'est qu'à la pose du PSK candidat, après la réponse de la gateway
+(ECA-37). Seule la déconnexion demandée par l'utilisateur, ou le verrouillage d'un
 profil `nomade`, démonte l'adaptateur. La fin du moteur ou de l'interface le démonte
 aussi : c'est un défaut connu (SDD-LIM-01, ECA-36), pas une règle.
 
@@ -596,10 +598,23 @@ Une décision portant le compteur `n`, face au compteur courant `c` :
 | Cas | Effet |
 | --- | --- |
 | `n = c + 1`, prédécesseur exact | appliquée, puis écrite avant d'être servie |
-| `n = c`, octets identiques | succès sans effet |
-| `n = c`, octets différents | conflit |
+| `n = c` | selon l'objet : tableau suivant |
 | `n < c` | refus : retour en arrière |
 | `n > c + 1` | refus : décision manquante |
+
+Répétition d'une décision au compteur courant :
+
+| Décision | Octets identiques | Octets différents |
+| --- | --- | --- |
+| validation d'un candidat client | succès sans effet | refus : conflit |
+| transition d'identité de gateway, de `CA-PQ`, de `CA-TLS`, de clé de service | succès sans effet | refus : conflit |
+| retour de service temporaire | succès sans effet | refus |
+| registre des clés matérielles | succès sans effet | refus : conflit |
+| tout objet déposé une seconde fois chez Astra, révocation comprise | succès sans effet | refus |
+| révocation reçue par la gateway ou par Orion | **refus** : l'identité est déjà révoquée, l'état ne change pas (ECA-38) | refus : conflit |
+
+Le refus d'une révocation répétée ne bloque pas Astra : avant de renvoyer une
+révocation, elle lit l'état de la gateway et n'envoie que celle qui manque.
 
 Une époque annulée reste consommée. Un retour de service choisit l'identité à
 présenter sans toucher aux compteurs.
@@ -608,10 +623,10 @@ La confiance envers un pair vient du registre dès qu'il y a une fiche. Les
 empreintes de `network.toml` ne servent que sans fiche. Un fichier absent vaut
 « pas de registre » ; un fichier présent mais illisible arrête le démarrage.
 
-Une révocation laisse une trace jusqu'à la fin
-de validité du certificat, dans la limite PAR-40. Une trace échue libère sa
-place ; une trace vivante n'est jamais évincée. Une demande de certificat vaut PAR-42 au plus, une demande de
-récupération PAR-43, et une campagne vise PAR-44 cibles au plus.
+Une révocation laisse une trace jusqu'à la fin de validité du certificat, dans la
+limite PAR-40. Une trace échue libère sa place ; une trace vivante n'est jamais
+évincée. Une demande de certificat vaut PAR-42 au plus, une demande de récupération
+PAR-43, et une campagne vise PAR-44 cibles au plus.
 
 **Révocation à effet futur : non disponible** (ECA-35). Le format la prévoit et
 Orion sait retenir celle d'une gateway jusqu'à sa date. Astra refuse toute
@@ -701,6 +716,29 @@ l'identité n'ouvre pas, et disparaît si elle s'ouvre.
 
 Limites : un retrait fait démon arrêté ne purge pas la table, et un retrait suivi
 d'une réadmission dans une même relecture du fichier passe inaperçu (ECA-25).
+
+### SDD-MEC-18 — De la commande à son effet
+
+Accepter une commande n'est pas l'avoir réalisée. Une modification passe par ces
+étapes :
+
+```mermaid
+flowchart LR
+    A[reçue] --> B[validée] --> C[enregistrée] --> D[mise en file] --> E[appliquée]
+    B --> R[refusée]
+    D --> X[refusée à l'application]
+```
+
+| Commande | Un succès veut dire | L'application se constate par |
+| --- | --- | --- |
+| modification ou retrait par l'API | enregistrée et mise en file | l'état de la gateway, relu ensuite |
+| `heliosd peer add`, `heliosd peer remove` | enregistrée ; le démon la relit en PAR-49 | l'état de la gateway ; un refus du démon n'est qu'au journal (ECA-29) |
+| `POST /api/firewall/rules` | rien (ECA-10) | impossible |
+
+**Conception visée, non disponible** (ECA-29) : la réponse distingue « enregistrée »
+et « appliquée », et un refus à l'application remonte à l'appelant. Tant qu'elle
+manque, une interface ne doit pas présenter un retrait comme effectif avant d'avoir
+relu l'état.
 
 ## 5. Limites connues
 

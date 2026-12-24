@@ -28,6 +28,7 @@ annoncée` quand la campagne formelle en propose une.
 | --- | --- | --- | --- | --- | --- |
 | ECA-24 | P0 | retrait annulé par une requête concurrente | SRS-PSK-010, SRS-ADM-006 | un poste volé ou exclu peut retrouver son accès | à décider |
 | ECA-29 | P0 | retrait annoncé mais pas appliqué | SRS-ADM-006 | l'exploitant croit l'accès coupé alors qu'il ne l'est pas | correction annoncée |
+| ECA-36 | P0 | trafic en clair si Orion meurt | SYS-12, SRS-ORI-001 | le poste sort en clair sans que l'utilisateur le voie | à décider |
 | ECA-04 | P1 | certificat PQ trop long accepté | SRS-PKI-048 | une identité peut durer plus que prévu | à décider |
 | ECA-09 | P1 | clé d'émission d'Astra en clair | SRS-SEC-012, SYS-20 | une copie du volume permet de renouveler des postes admis | à décider |
 | ECA-10 | P1 | route de pare-feu sans effet | aucune | l'administrateur croit sa règle appliquée | à décider |
@@ -35,7 +36,8 @@ annoncée` quand la campagne formelle en propose une.
 | ECA-26 | P1 | épingles modifiées sans révocation | SRS-PKI-028 | le poste est coupé, son ancien certificat reste valable | à décider |
 | ECA-27 | P1 | certificat de gateway auto-signé accepté | aucune, règle à trancher | l'ancre `CA-PQ` du profil n'est pas toujours exigée | à décider |
 | ECA-30 | P1 | validation de configuration incomplète | SRS-SEC-008, SRS-API-009 | une seule clé mal formée empêche la pose de tous les pairs | correction annoncée |
-| ECA-36 | P1 | trafic en clair si Orion meurt | SYS-12, SRS-ORI-001 | le poste sort en clair sans que l'utilisateur le voie | à décider |
+| ECA-37 | P1 | trafic en clair pendant la première négociation | SYS-12 | bloquer le port de négociation suffit à laisser le poste en clair ; l'échec est affiché | à décider |
+| ECA-39 | P1 | limite du PSK dépassée le temps de la détection | SYS-04 | quelques secondes de plus en général ; sans borne si le noyau refuse le retrait | à décider |
 | ECA-14 | P2 | nom de test trompeur | aucune | un relecteur peut croire l'inverse du comportement | à décider |
 | ECA-16 | P2 | réamorçage du générateur | aucune | aucun effet connu | à décider |
 | ECA-17 | P2 | aléa TLS du port public | aucune | aucun effet connu | à décider |
@@ -50,6 +52,8 @@ annoncée` quand la campagne formelle en propose une.
 | ECA-33 | P2 | état peu visible, scripts sans verrou | SRS-SEC-014, SRS-OPS-002 | diagnostic difficile ; modification perdue possible | correction annoncée |
 | ECA-34 | P2 | magasin Orion non testé sous Windows | aucune | un défaut propre à Windows passerait inaperçu | à décider |
 | ECA-35 | P2 | révocation programmée non disponible | SRS-PKI-044 | il faut révoquer au moment voulu, pas à l'avance | à décider |
+| ECA-38 | P2 | révocation répétée refusée au lieu d'être sans effet | aucune | aucun effet connu : l'identité reste révoquée | à décider |
+| ECA-40 | P2 | identité PQ remplacée non comparée au commit | SRS-PSK-057 | un plancher peut être relevé sur la nouvelle identité du pair | à décider |
 
 ## 3. Détail
 
@@ -82,7 +86,11 @@ ECA-24 à ECA-34 viennent de la campagne formelle :
 | ECA-33 | (D-107) L'état « pair posé sous clé aléatoire » n'apparaît que dans le journal ; deux scripts écrivent `network.toml` sans verrou. | correction proposée | état publié ; verrou pris par les deux scripts |
 | ECA-34 | (D-71) Les tests du magasin d'identité réel n'ont jamais été exécutés sous Windows. | passage de la CI Windows | passage de la CI Windows consigné au VTR |
 | ECA-35 | Le format signé prévoit une révocation à effet futur. Astra la refuse, et la gateway appliquerait aussitôt celle qu'elle recevrait. Seul Orion sait la retenir, pour une gateway. | réaliser la conception de SDD-MEC-14, ou retirer la fonction | test de retenue, d'échéance et de redémarrage sur la gateway |
-| ECA-36 | Si le moteur d'Orion meurt, l'adaptateur disparaît et le trafic repart par l'interface physique (SDD-LIM-01, ADR-001 §3 bis). Si seule l'interface meurt, le moteur démonte aussi le tunnel (`engine_host.rs`, fonction `session`) : un programme sans privilège du même compte peut donc provoquer ce cas. | filtrer côté poste, ou accepter le risque | capture sur l'interface physique après arrêt forcé d'Orion, ou risque accepté par écrit |
+| ECA-36 | Si le moteur d'Orion meurt, l'adaptateur disparaît et le trafic repart par l'interface physique (SDD-LIM-01). ADR-001 §3 bis a accepté ce cas du plantage et différé sa correction. Si seule l'interface meurt, le moteur démonte aussi le tunnel (`engine_host.rs`, fonction `session`) : un programme sans privilège du même compte peut donc provoquer ce cas, ce que l'ADR n'envisage pas. D'où la priorité P0. | filtrer côté poste, ou accepter le risque | capture sur l'interface physique après arrêt forcé d'Orion, ou risque accepté par écrit |
+| ECA-37 | ADR-001 §3 bis dit l'adaptateur créé à la connexion et jamais démonté sur échec, pour qu'un attaquant qui bloque l'UDP n'obtienne aucun octet en clair. Pour un profil Helios, Orion ne le monte qu'après la réponse de la gateway, à la pose du PSK candidat (`negotiation.rs`). Pendant ces essais, puis après leur échec, le trafic part en clair. | monter l'adaptateur et ses routes dès la demande de connexion, ou faire commencer la garantie au montage et l'écrire dans l'ADR | capture sur l'interface physique, sous Windows, port de négociation bloqué |
+| ECA-38 | ROTATION §4.2 rend sans effet la répétition d'une décision aux octets identiques. La gateway et Orion refusent une révocation répétée, même identique. | aligner le code, ou écrire l'exception dans ROTATION | règle écrite et test de répétition identique |
+| ECA-39 | V5 §12.3 borne un PSK à 24 h et 100 Gio sans délai de grâce. La gateway ne constate le dépassement qu'à son relevé, et un retrait refusé par le noyau laisse la clé en service jusqu'à un essai réussi. | garder une limite stricte, en retirant avant le seuil et en bloquant le pair si le retrait échoue ; ou définir une limite de déclenchement avec un retard maximal | essai sans renouvellement possible, à la limite de durée puis de volume, avec un retrait refusé |
+| ECA-40 | V5 §11.2 refuse le commit si le fichier ne porte plus le pair avec son identité PQ. Le code (`raise_peer_floor`) vérifie qu'une identité PQ est présente, pas que c'est celle qui négocie. La fenêtre est celle de la relecture du fichier, PAR-49. | comparer l'empreinte, ou écrire que la présence suffit | test avec une identité remplacée dans le fichier pendant la confirmation |
 
 ## 4. Écarts soldés
 

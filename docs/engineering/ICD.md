@@ -161,8 +161,10 @@ Routes de l'espace opérateur, relayées vers Astra, sous
 | 413 | corps trop grand |
 | 415 | corps qui n'est pas du JSON |
 
-Le retrait d'un pair répond dès que le fichier est écrit et la demande mise en
-file. Le champ `warning` est présent si le fichier a été écrit sans son verrou.
+Un succès veut dire « enregistré et mis en file », pas « appliqué »
+([SDD-MEC-18](SDD.md#sdd-mec-18--de-la-commande-à-son-effet)). C'est le cas du
+retrait d'un pair. Le champ `warning` est présent si le fichier a été écrit sans
+son verrou.
 
 ### 5.1 Taille maximale du corps
 

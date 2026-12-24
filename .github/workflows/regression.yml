@@ -76,6 +76,30 @@ jobs:
             python3 scripts/version.py check --base "$PUSH_BASE"
           fi
 
+  # Sans condition : une exigence cite des tests et des chemins du code, donc
+  # une modification du code seul peut aussi fausser la matrice.
+  engineering-docs:
+    name: Cohérence de la documentation d'ingénierie
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Identifiants, matrice, écarts et totaux
+        env:
+          PUSH_BASE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PYTHONDONTWRITEBYTECODE: 1
+        run: |
+          args=()
+          base="${PR_BASE:-$PUSH_BASE}"
+          if [[ "$base" =~ ^[0-9a-f]{40}$ ]] && [[ "$base" =~ [1-9a-f] ]]; then
+            args=(--base "$base")
+          fi
+          python3 scripts/engineering_docs.py "${args[@]}"
+
   checks:
     name: Format et tests des scripts
     needs: changes

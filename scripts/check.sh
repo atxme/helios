@@ -13,6 +13,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p 'test
 
 echo '==> Concordance des versions de toolchain'
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/toolchain_pins.py
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/engineering_docs.py
 
 echo '==> Formatage Rust'
 cargo fmt --check

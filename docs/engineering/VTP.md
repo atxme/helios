@@ -84,10 +84,10 @@ cette forme à ce jour.**
 
 | ID | Exigence | Essai | Attendu | Env. |
 | --- | --- | --- | --- | --- |
-| VTP-SYS-01 | SYS-01 | capturer le trafic public d'une connexion et d'un renouvellement ; chercher un contenu connu | aucun contenu ; mode annoncé `ml_kem` | 05 |
+| VTP-SYS-01 | SYS-01 | (a) capturer le trafic public d'une connexion et d'un renouvellement, chercher un contenu connu ; (b) relire la dérivation du PSK contre CRYPTO-SPEC §5.7 ; (c) justifier par écrit la résistance post-quantique, hypothèses SYRS-ENV-03 à 05 comprises | (a) aucun contenu, mode annoncé `ml_kem` ; (b) aucun écart ; (c) analyse relue. (a) seul ne prouve pas SYS-01 | 05 |
 | VTP-SYS-02 | SYS-02 | présenter une fausse gateway à Orion, puis un faux poste à la gateway, avec des certificats TLS valides | aucun commit, aucun PSK changé | 01, 05 |
 | VTP-SYS-03 | SYS-03 | après une session `ml_kem`, demander `static_psk` par le réseau, par l'API, puis par rechargement | trois refus ; plancher inchangé | 01, 04 |
-| VTP-SYS-04 | SYS-04 | tenir une session plus de 24 h, puis dépasser 80 Gio | un renouvellement avant chaque limite, sans geste | 05 |
+| VTP-SYS-04 | SYS-04 | (a) session de plus de 24 h, puis plus de 80 Gio ; (b) renouvellement rendu impossible jusqu'à la limite de durée ; (c) la même chose jusqu'à la limite de volume ; (d) retrait refusé par le plan de données ; (e) relire le PSK du noyau après chaque retrait | (a) un renouvellement avant chaque limite, sans geste ; (b)(c) clé retirée dans les délais de SRS-PSK-013 et 045 ; (d) nouvel essai à chaque PAR-07 ; (e) ancien PSK absent. Limite stricte : ECA-39 | 05 |
 | VTP-SYS-05 | SYS-05 | couper le réseau, puis tuer un côté, à chaque étape de SDD-SEQ-03 | reconnexion après PAR-19 ; jamais d'état mêlé | 05 |
 | VTP-SYS-06 | SYS-06 | envoyer des négociations depuis des sources au-delà de leur quota, et connecter un poste admis | taux de réussite de PERF-17, **à fixer** | 04 |
 | VTP-SYS-07 | SYS-07 | envoyer un flux continu et passer par chaque mode du SyRS §3 | aucun paquet relayé là où le tableau dit « bloqué » | 02, 04 |
@@ -95,10 +95,10 @@ cette forme à ce jour.**
 | VTP-SYS-09 | SYS-09 | déposer une configuration invalide pendant un transfert | transfert intact ; règles identiques | 04 |
 | VTP-SYS-10 | SYS-10 | ouvrir une session SSH hors bande dans chacun des cinq états | cinq sessions ouvertes | 04 |
 | VTP-SYS-11 | SYS-11 | relever l'adresse d'un poste après reconnexion, redémarrage et réadmission | même adresse | 04, 05 |
-| VTP-SYS-12 | SYS-12 | capturer l'interface physique pendant une panne, un renouvellement, un changement de réseau et un arrêt forcé d'Orion | seul le trafic d'Helios sort. **Échec attendu** sur l'arrêt forcé (ECA-36) | 05 |
+| VTP-SYS-12 | SYS-12 | capturer l'interface physique dans chaque phase du SyRS §3.2, sous Windows, port de négociation bloqué compris | seul le trafic d'Helios sort dans les phases « protégé ». **Échec attendu** : première négociation (ECA-37), arrêt brutal (ECA-36) | 05 |
 | VTP-SYS-13 | SYS-13 | importer un profil WireGuard ordinaire et s'y connecter | aucune protection post-quantique annoncée | 05 |
 | VTP-SYS-14 | SYS-14 | tenter une admission sans invitation, puis avec une invitation expirée ou déjà utilisée | aucune admission | 04, 05 |
-| VTP-SYS-15 | SYS-15 | retirer un poste pendant un flux continu ; le faire revenir ; redémarrer la gateway | flux coupé dans le délai de PERF-12, **à fixer** ; aucun retour | 04, 05 |
+| VTP-SYS-15 | SYS-15 | retirer un poste pendant un flux continu ; le faire revenir ; redémarrer la gateway ; recommencer avec une modification concurrente par l'API | flux coupé dans le délai de PERF-12, **à fixer** ; aucun retour. **Échec attendu** avec la modification concurrente (ECA-24) | 04, 05 |
 | VTP-SYS-16 | SYS-16 | laisser un poste passer son échéance de renouvellement, puis récupérer une identité expirée | renouvelé sans geste ; récupéré avec accord | 04, 05 |
 | VTP-SYS-17 | SYS-17 | avec les droits complets sur la gateway et sur Astra, chercher à signer sous `CA-PQ` | impossible | 04 |
 | VTP-SYS-18 | SYS-18 | changer d'autorité et d'identité de gateway avec un poste en service | le poste se reconnecte sans réenrôlement | 04, 05 |
@@ -111,10 +111,10 @@ cette forme à ce jour.**
 | VTP-SYS-25 | SYS-25 | présenter un lot modifié, un lot d'un autre canal, un lot d'une autre architecture | trois refus | 04 |
 | VTP-SYS-26 | SYS-26 | installer une version qui ne démarre pas, puis une version saine | retour automatique dans le premier cas ; durées de PERF-13 et PERF-14, **à fixer** | 04 |
 | VTP-SYS-27 | SYS-27 | reconstruire le lot depuis le dépôt sur une machine neuve et vérifier les signatures | empreintes identiques | 03 |
-| VTP-SYS-28 | SYS-28 | appeler chaque route comme pair ordinaire, comme inconnu et depuis une page web étrangère | aucune donnée, aucun effet | 01, 04 |
+| VTP-SYS-28 | SYS-28 | (a) appeler chaque route de l'ICD §5 comme pair ordinaire, comme inconnu et depuis une page web étrangère ; (b) appeler chaque route de l'ICD §6 comme pair ordinaire, pour soi puis pour un autre pair | (a) refus, aucune donnée, aucun effet ; (b) acceptée pour soi, refusée pour un autre | 01, 04 |
 | VTP-SYS-29 | SYS-29 | relever les privilèges des deux services en marche | identiques à l'ICD §2.1 | 04 |
 | VTP-SYS-30 | SYS-30 | provoquer chaque mode dégradé et chaque type de refus | cause lisible dans l'état ou le journal | 04, 05 |
-| VTP-SYS-31 | SYS-31 | révoquer un poste, puis le laisser négocier avec l'ancien et le nouveau certificat | deux refus | 04, 05 |
+| VTP-SYS-31 | SYS-31 | révoquer un poste **sans retirer son admission**, puis le laisser négocier avec l'ancien puis le nouveau certificat ; vérifier avant et après que le pair est toujours admis | deux refus, dus à la révocation et non au retrait ; un tunnel déjà monté continue | 04, 05 |
 
 ## 6. Ce qui manque
 

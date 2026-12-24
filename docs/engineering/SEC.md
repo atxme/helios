@@ -111,6 +111,7 @@ consignée à ce jour.
 | SEC-RIS-07 | aucun audit de sécurité externe n'est consigné dans le dépôt | toutes | constat du 23 décembre 2026 | en commander un, ou accepter |
 | SEC-RIS-08 | révoquer sans retirer laisse le tunnel monté, sans limite de durée en `static_psk` | SYS-31 | V5 et ROTATION §10.2 | accepter avec consigne, ou lier les deux gestes sur la gateway |
 | SEC-RIS-09 | un poste retiré peut être réadmis par une requête d'API concurrente | SYS-15 | ECA-24 | corriger |
+| SEC-RIS-10 | trafic du poste en clair pendant la première négociation, qu'un attaquant réseau peut prolonger en bloquant le port | SYS-12 | ECA-37 | monter l'adaptateur plus tôt, ou accepter |
 
 ## 7. Vérifications de sécurité
 
