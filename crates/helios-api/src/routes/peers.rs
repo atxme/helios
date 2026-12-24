@@ -140,7 +140,7 @@ pub async fn peer_admit(
     State(s): State<AppState>,
     Json(body): Json<PeerAdmitRequest>,
 ) -> Result<Json<PeerSummary>, (StatusCode, String)> {
-    let (mut updated, epochs_seen) = running_copy(&s).await;
+    let (mut updated, basis) = running_copy(&s).await;
     // The collision view takes the live WireGuard table as well as the
     // declared peers (`ADRESSAGE-IPV6.md` §3 bis.2, rule 2). This is the
     // snapshot the orchestrator republishes, not a fresh read of the backend:
@@ -193,7 +193,7 @@ pub async fn peer_admit(
         .find(|declared| declared.name == peer.name)
         .map_or_else(|| PeerSummary::from_config(peer), PeerSummary::from_config);
     if admission.changed_config() {
-        apply_network(&s, updated, epochs_seen).await?;
+        apply_network(&s, updated, basis).await?;
     }
 
     tracing::info!(
@@ -295,14 +295,12 @@ async fn register_first_generation(
 
 /// The running configuration to edit, with the admission epochs as they stand
 /// under the same read: the publication built from it carries both.
-async fn running_copy(
-    s: &AppState,
-) -> (
-    aether::NetworkConfig,
-    std::collections::HashMap<String, u64>,
-) {
+async fn running_copy(s: &AppState) -> (aether::NetworkConfig, aether::PublicationBasis) {
     let running = s.network.read().await;
-    (running.duplicate(), s.admission_epochs.snapshot())
+    (
+        running.duplicate(),
+        s.admission_epochs.publication_basis(&running, None),
+    )
 }
 
 /// Removes a peer from admission.
@@ -313,9 +311,9 @@ pub async fn peer_revoke(
     State(s): State<AppState>,
     Json(body): Json<PeerRevokeRequest>,
 ) -> Result<Json<PeerSummary>, (StatusCode, String)> {
-    let (mut updated, epochs_seen) = running_copy(&s).await;
+    let (mut updated, basis) = running_copy(&s).await;
     let peer = helios_provisioning::revoke(&mut updated, &body.name).map_err(admission_status)?;
-    apply_network(&s, updated, epochs_seen).await?;
+    apply_network(&s, updated, basis).await?;
 
     tracing::warn!(peer = %peer.name, "peer removed from admission");
     Ok(Json(PeerSummary::from_config(&peer)))

@@ -1706,9 +1706,14 @@ Les priorités sont normatives :
    nom, le keepalive, les adresses, le drapeau `admin`, le PSK statique et le
    plancher de mode ne la changent pas. Le pair est retiré du plan de données
    avant d'y être reposé sans PSK, son slot est révoqué et son cache PSK
-   runtime effacé. Quand le registre de certificats a une fiche pour la clé,
-   lui seul détermine les certificats acceptés : changer les épingles coupe
-   le pair sans les remplacer.
+   runtime effacé. Seule exception : un PSK statique neuf, au sens du point 4,
+   fourni par la source de la publication (fichier ou requête), est posé avec
+   la nouvelle identité. Quand la nouvelle identité fait tomber un PSK en
+   cours, y compris répété par la source, un avertissement nomme la clé
+   publique du pair ; `POST /api/network` ne le refuse pas pour autant.
+   Quand le registre de certificats a une fiche pour la clé, lui seul détermine
+   les certificats acceptés : changer les épingles coupe le pair sans les
+   remplacer.
    Une préparation dont l'identité a été résolue avant la publication qui
    retire le pair, ou change son identité, ne réserve rien après elle.
    La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits
@@ -1762,6 +1767,60 @@ Les priorités sont normatives :
    configuration dont elle est construite. Pour un pair retiré depuis cette
    lecture, les PSK qu'elle porte sont ignorés : vaut celui de la
    configuration courante, ou aucun.
+   La gateway compte aussi en mémoire les écritures du PSK de chaque pair :
+   pose, effacement, `release`, restauration (même refusée), annulation d'une
+   pose refusée et publication. Ce compte est distinct de l'état d'admission :
+   il ne fait refuser aucune demande de pose. Une publication porte les comptes
+   lus avec sa configuration ; pour un pair dont le compte a avancé depuis,
+   elle garde le PSK de la configuration courante, et journalise un
+   avertissement si le sien différait.
+   Exception : un PSK neuf que la source (fichier ou requête) fournit
+   elle-même est une décision de l'opérateur. Neuf veut dire différent de
+   celui en cours, à sa lecture comme à son application, et jamais tenu par ce
+   pair depuis le démarrage.
+   La gateway retient à part, par empreinte, le dernier PSK statique fourni
+   pour le pair sous son identité courante : celui avec lequel elle démarre
+   (fichier ou table scellée), puis chaque PSK neuf qu'une publication
+   applique. La source qui le répète, à identité inchangée, ne demande aucun
+   changement : le PSK en cours reste, sans avertissement, et
+   `POST /api/network` l'accepte. S'il n'y a plus de PSK négocié en cours
+   (slot vidé par un `release`, une échéance ou une récupération, ou ancien
+   PSK statique remis par une restauration), il est reposé, comme au
+   redémarrage.
+   Tout autre PSK fourni que le pair a tenu puis remplacé, plus ancien que ce
+   dernier ou négocié, n'est pas appliqué : le PSK en cours reste. Sous une
+   nouvelle identité il n'y en a aucun, le dernier statique compris, et de
+   même à la réadmission du pair, qui est alors posé sans PSK statique ; le
+   dernier statique est oublié avec l'identité, et les lectures suivantes ne
+   le reposent pas. Un avertissement nomme la clé publique du pair et demande
+   un PSK neuf. Un redémarrage ne reprend qu'un PSK encore écrit dans
+   `network.toml` : celui d'une requête d'API n'y est jamais écrit.
+   `POST /api/network` refuse un tel PSK par `409` avant toute écriture, en
+   nommant le pair et sans citer le PSK ; l'orchestrateur garde la même règle
+   pour ce qui change entre cette réponse et l'application. Un PSK fourni pour
+   un pair retiré depuis la lecture est écarté lui aussi, avec un
+   avertissement.
+   Pour cela la gateway garde en mémoire des empreintes SHA-256, jamais
+   journalisées ni persistées, conservées au retrait du pair : sans limite pour
+   le premier PSK remplacé depuis le démarrage et pour ceux qu'une publication
+   a fournis ou remplacés, et les 64 dernières pour les autres. Ceux-là sont
+   négociés, jamais persistés : aucune source ne les rapporte.
+   Limite connue : cet historique est perdu au redémarrage, où le PSK du
+   fichier est adopté, même ancien.
+   Un PSK neuf s'applique, y compris sur un candidat posé, et une restauration
+   demandée ensuite repose ce PSK au lieu du précédent, jusqu'à la pose d'un
+   nouveau candidat ou un `release`. La négociation en cours n'obtient plus de
+   handshake sous son candidat.
+   Limites connues : si ce handshake a déjà eu lieu, la confirmation commite
+   un candidat que la gateway ne pose plus, et les handshakes échouent jusqu'à
+   une renégociation. Un PSK de l'opérateur publié entre la réservation d'une
+   préparation et la pose de son candidat est recouvert par cette pose, puis
+   remplacé par le précédent au rollback. Le `release`, l'échéance ou la
+   récupération d'un slot `committed` l'effacent comme le PSK du slot. Dans ces
+   cas, il reste le dernier PSK statique fourni : le fournir de nouveau (une
+   réécriture du fichier qui le porte suffit) le repose s'il n'y a pas de PSK
+   négocié en cours. Si le précédent remis est un PSK négocié, la répétition
+   est sans effet et sans avertissement : fournir un PSK neuf.
 5. Un rollback n'est exécuté que si l'état est encore `preparing` avec la même
    génération et la même transaction. Sinon il est un no-op.
 
@@ -1936,20 +1995,21 @@ s'applique.
 La demande de restauration est marquée comme telle. Quand son écriture est
 refusée, la configuration en mémoire de la gateway porte le PSK demandé, le
 précédent ou aucun, et non le candidat qu'il remplaçait, même si une
-publication l'y avait reporté entre-temps. Un rechargement ou une reconnexion
+publication l'y avait reporté entre-temps ; seul un PSK de l'opérateur publié
+depuis la pose prend sa place
+([§11.1](#111-états-gateway), point 4). Un rechargement ou une reconnexion
 qui réécrit le pair depuis elle pose alors le PSK précédent. Cette règle ne
 vaut que pour la restauration : un `release` refusé garde le PSK committé. Une
 restauration décidée sous une admission retirée depuis est refusée sans rien
 écrire.
 
-Limite connue : une publication porte les PSK de la configuration lue à sa
-construction. Construite pendant `preparing` et appliquée après la
-restauration, réussie ou refusée, elle repose le candidat (mémoire et plan de
-données) ; voir la fiche D-91. De même, appliquée après un commit ou un
-`release`, une publication construite avant lui remet l'ancien PSK ou le PSK
-relâché. Par ailleurs, si le propriétaire confirme après une restauration
-refusée, la mémoire garde le PSK précédent : une réécriture ultérieure du pair
-le pose, et les handshakes échouent jusqu'à une renégociation.
+Une publication construite pendant `preparing`, avant un commit ou avant un
+`release`, et appliquée après, ne repose ni le candidat, ni l'ancien PSK, ni le
+PSK relâché ([§11.1](#111-états-gateway), point 4).
+
+Limite connue : si le propriétaire confirme après une restauration refusée, la
+mémoire garde le PSK précédent : une réécriture ultérieure du pair le pose, et
+les handshakes échouent jusqu'à une renégociation.
 
 Un `release`, une échéance ou une récupération dont l'écriture échoue laisse le
 slot inchangé : `committed`, sous la même transaction et la même génération. Le

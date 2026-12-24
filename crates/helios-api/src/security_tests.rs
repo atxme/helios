@@ -1501,6 +1501,7 @@ async fn every_publishing_route_carries_the_admission_epochs() {
             .admission_epochs
             .advance(&["removed-earlier".to_string()]);
         let expected = state.admission_epochs.snapshot();
+        state.admission_epochs.record_psk_write("written-earlier");
 
         let response = router(state)
             .oneshot(admin_request(uri, body))
@@ -1510,9 +1511,196 @@ async fn every_publishing_route_carries_the_admission_epochs() {
         assert_eq!(response.status(), StatusCode::OK, "{uri}");
         match tokio::time::timeout(std::time::Duration::from_secs(10), cmd_rx.recv()).await {
             Ok(Some(OrchestratorCmd::LoadNetworkConfig(_, seen))) => {
-                assert_eq!(seen, expected, "{uri}");
+                assert_eq!(seen.admission_epochs, expected, "{uri}");
+                assert_eq!(seen.psk_writes.get("written-earlier"), Some(&1), "{uri}");
             }
             other => panic!("{uri}: unexpected command: {other:?}"),
         }
     }
+}
+
+/// The orchestrator keeps the running PSK over a publication built before it
+/// was written, except one the request itself supplies: the route tells the
+/// two apart before it adopts the runtime secrets.
+#[tokio::test]
+async fn a_config_reload_names_the_psks_the_request_supplies() {
+    let (_lock, path) = isolated_config().await;
+    let supplied = format!(r#","preshared_key":"{}""#, "another-static-psk");
+    let repeated = format!(r#","preshared_key":"{PEER_PSK}""#);
+    for (psk, expected) in [(supplied.as_str(), 1), (repeated.as_str(), 0), ("", 0)] {
+        let (state, mut cmd_rx) = state();
+        state
+            .admission_epochs
+            .record_psk_write("peer-written-earlier");
+        let body = format!(
+            r#"{{"wan_iface":"eth1","peers":[{{"name":"workstation",
+                "public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+                "address":"100.64.1.2/32","admin":true{psk}}}]}}"#
+        );
+
+        let response = router(state)
+            .oneshot(admin_request("/api/network", &body))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        match cmd_rx.recv().await {
+            Some(OrchestratorCmd::LoadNetworkConfig(_, basis)) => {
+                assert_eq!(basis.supplied_psks.len(), expected, "{psk}");
+                assert_eq!(basis.psk_writes.get("peer-written-earlier"), Some(&1));
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
+    }
+    let _ = std::fs::remove_file(&path);
+}
+
+/// The digests a source is checked against are bounded, and what the operator
+/// could supply again outlasts any number of negotiations.
+#[test]
+fn a_replaced_static_psk_outlasts_the_negotiated_ones() {
+    let psks = crate::AdmissionEpochs::default();
+    let psk = |name: &str| aether::SecretString::new(name);
+    psks.record_replaced_psk("peer", &psk("static-at-start"), false);
+    psks.record_operator_psk("peer", &psk("supplied"));
+    psks.record_replaced_psk("peer", &psk("displaced-by-a-publication"), true);
+    for rotation in 0..=64 {
+        psks.record_replaced_psk("peer", &psk(&format!("negotiated-{rotation}")), false);
+    }
+
+    for kept in [
+        "static-at-start",
+        "supplied",
+        "displaced-by-a-publication",
+        "negotiated-1",
+        "negotiated-64",
+    ] {
+        assert!(psks.has_held_psk("peer", &psk(kept)), "{kept}");
+    }
+    assert!(!psks.has_held_psk("peer", &psk("negotiated-0")));
+    assert!(!psks.has_held_psk("peer", &psk("never-held")));
+    assert!(!psks.has_held_psk("another-peer", &psk("static-at-start")));
+}
+
+/// A PSK the peer held before would be set aside by the orchestrator: the
+/// route refuses it instead of answering "ok", and writes nothing.
+#[tokio::test]
+async fn a_config_reload_with_a_psk_held_before_is_refused() {
+    const HELD: &str = "psk-held-before";
+    let (_lock, path) = isolated_config().await;
+    let _ = std::fs::remove_file(&path);
+    // The admin's own entry, and a peer the running table no longer holds.
+    for readmitted in [false, true] {
+        let (state, mut cmd_rx) = state();
+        let admin = state.network.read().await.peers[0].public_key.clone();
+        let (public_key, removed) = if readmitted {
+            let entry = format!(
+                r#",{{"name":"laptop","public_key":"{NEW_KEY}",
+                    "address":"100.64.1.3/32","preshared_key":"{HELD}"}}"#
+            );
+            (NEW_KEY.to_string(), entry)
+        } else {
+            (admin.clone(), String::new())
+        };
+        state.admission_epochs.record_replaced_psk(
+            &public_key,
+            &aether::SecretString::new(HELD),
+            true,
+        );
+        let psk = if readmitted {
+            String::new()
+        } else {
+            format!(r#","preshared_key":"{HELD}""#)
+        };
+        let body = format!(
+            r#"{{"wan_iface":"eth1","peers":[{{"name":"workstation",
+                "public_key":"{admin}","address":"100.64.1.2/32","admin":true{psk}}}{removed}]}}"#
+        );
+
+        let response = router(state)
+            .oneshot(admin_request("/api/network", &body))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::CONFLICT, "{readmitted}");
+        let answer = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let answer = String::from_utf8(answer.to_vec()).unwrap();
+        assert!(answer.contains(&public_key), "{answer}");
+        assert!(answer.contains("supply a new one"), "{answer}");
+        assert!(!answer.contains(HELD), "{answer}");
+        assert!(!path.exists(), "nothing is written");
+        assert!(cmd_rx.try_recv().is_err(), "nothing is published");
+    }
+}
+
+/// A master file reloaded after a negotiation repeats the static PSK last
+/// supplied: it asks for nothing, and the rest of it applies.
+#[tokio::test]
+async fn a_config_reload_repeating_the_static_psk_is_accepted() {
+    let (_lock, path) = isolated_config().await;
+    let (state, mut cmd_rx) = state();
+    let admin = state.network.read().await.peers[0].public_key.clone();
+    state
+        .admission_epochs
+        .record_static_bases(&*state.network.read().await);
+    state
+        .admission_epochs
+        .record_replaced_psk(&admin, &aether::SecretString::new(PEER_PSK), false);
+    state.network.write().await.peers[0].preshared_key = Some("psk-negotiated".into());
+    let body = format!(
+        r#"{{"wan_iface":"eth1","peers":[{{"name":"workstation",
+            "public_key":"{admin}","address":"100.64.1.2/32","admin":true,
+            "preshared_key":"{PEER_PSK}"}},
+            {{"name":"laptop","public_key":"{NEW_KEY}","address":"100.64.1.3/32"}}]}}"#
+    );
+
+    let response = router(state)
+        .oneshot(admin_request("/api/network", &body))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let written = std::fs::read_to_string(&path).unwrap();
+    assert!(written.contains("laptop"), "{written}");
+    assert!(!written.contains(PEER_PSK), "{written}");
+    assert!(matches!(
+        cmd_rx.recv().await,
+        Some(OrchestratorCmd::LoadNetworkConfig(config, _)) if config.peers.len() == 2
+    ));
+    let _ = std::fs::remove_file(&path);
+}
+
+/// The static PSK last supplied asks for nothing only under the identity it
+/// was supplied for: with new pins it is one the peer held before.
+#[tokio::test]
+async fn a_config_reload_repeating_the_static_psk_under_new_pins_is_refused() {
+    let (_lock, path) = isolated_config().await;
+    let _ = std::fs::remove_file(&path);
+    let (state, mut cmd_rx) = state();
+    let admin = state.network.read().await.peers[0].public_key.clone();
+    state
+        .admission_epochs
+        .record_static_bases(&*state.network.read().await);
+    state
+        .admission_epochs
+        .record_replaced_psk(&admin, &aether::SecretString::new(PEER_PSK), false);
+    state.network.write().await.peers[0].preshared_key = Some("psk-negotiated".into());
+    let (pin, pq_pin) = ("c".repeat(64), "d".repeat(64));
+    let body = format!(
+        r#"{{"wan_iface":"eth1","peers":[{{"name":"workstation",
+            "public_key":"{admin}","address":"100.64.1.2/32","admin":true,
+            "key_negotiation_certificate_sha256":"{pin}",
+            "key_negotiation_pq_certificate_sha256":"{pq_pin}",
+            "minimum_key_negotiation_mode":"ml_kem",
+            "preshared_key":"{PEER_PSK}"}}]}}"#
+    );
+
+    let response = router(state)
+        .oneshot(admin_request("/api/network", &body))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    assert!(!path.exists(), "nothing is written");
+    assert!(cmd_rx.try_recv().is_err(), "nothing is published");
 }
