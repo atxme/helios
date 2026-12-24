@@ -76,6 +76,7 @@ pub async fn stage_commit(
     let request: StageCommitRequest = match serde_json::from_slice(&body) {
         Ok(value) => value,
         Err(error) => {
+            let error = crate::body::unreadable(&error);
             tracing::warn!(peer = %caller_key, %error, "commit refused: unreadable body");
             return StatusCode::BAD_REQUEST;
         }
@@ -139,6 +140,7 @@ pub async fn renewal_request(
         match serde_json::from_slice(&body) {
             Ok(value) => value,
             Err(error) => {
+                let error = crate::body::unreadable(&error);
                 tracing::warn!(peer = %caller_key, %error, "renewal refused: unreadable request");
                 return StatusCode::BAD_REQUEST.into_response();
             }

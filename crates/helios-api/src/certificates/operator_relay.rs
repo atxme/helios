@@ -366,6 +366,7 @@ pub async fn operator_signer_result(
     ) {
         Ok(value) => value,
         Err(error) => {
+            let error = crate::body::unreadable(&error);
             tracing::warn!(operator = %operator, %error, "operator campaign refused: unreadable result");
             return StatusCode::BAD_REQUEST.into_response();
         }
@@ -405,6 +406,7 @@ pub async fn operator_open(
     let request: astra_channel::OperatorOpenRequest = match serde_json::from_slice(&body) {
         Ok(request) => request,
         Err(error) => {
+            let error = crate::body::unreadable(&error);
             tracing::warn!(
                 operator = %operator,
                 %error,
@@ -505,6 +507,7 @@ pub async fn operator_gateway_publish(
     let request: astra_channel::OperatorGatewayPublish = match serde_json::from_slice(&body) {
         Ok(request) => request,
         Err(error) => {
+            let error = crate::body::unreadable(&error);
             tracing::warn!(
                 operator = %operator,
                 %error,
