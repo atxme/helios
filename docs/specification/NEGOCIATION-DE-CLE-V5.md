@@ -2276,11 +2276,24 @@ les cas suivants, et seulement ceux-là :
 | échéance de durée de vie ou plafond d'octets ([§12.3](#123-politique-de-renouvellement)) | slot vidé | PSK zéroïsé |
 | redémarrage de `heliosd` ([§12.5](#125-redémarrage-de-la-gateway)) | tous les slots vidés | PSK conservé jusqu'à renégociation |
 
-Limite connue : à l'échéance, Orion efface la copie que tient son contrôleur ;
-le pilote WireGuard garde le PSK sur le pair jusqu'à son remplacement ou au
-démontage de l'adaptateur, car l'effacer laisserait le tunnel continuer sans
-PSK. Une fois le slot vidé par la gateway, à ses propres échéances, ce PSK
-n'établit plus de nouvelle session avec elle.
+À l'échéance constatée par Orion, dans tout état du tunnel, Orion efface la
+copie que tient son contrôleur et retire le PSK du pilote WireGuard : il
+réinscrit le pair sous une clé aléatoire de 256 bits, que la gateway n'a pas,
+tirée du générateur des secrets puis effacée. Le tunnel cesse de transporter du
+trafic ; il ne continue jamais sans PSK. L'adaptateur et ses routes restent en
+place. La clé n'est jamais journalisée.
+
+- Si le pilote refuse la réinscription, Orion le journalise et recommence à
+  chaque sondage jusqu'au succès.
+- Une clé posée depuis par une négociation ou un renouvellement n'est pas
+  écrasée.
+- Aucun retour arrière ultérieur ne repose le PSK échu.
+
+La renégociation de [§12.5](#125-redémarrage-de-la-gateway), sur le port
+public, rétablit ensuite le tunnel. Elle part d'elle-même si le tunnel était
+`up` ; sinon le journal invite à se reconnecter quand aucune négociation n'est
+en cours. Le `release` d'une déconnexion, dans un tunnel qui ne transporte plus
+rien, reste borné à deux secondes.
 
 Une déconnexion VPN explicite en mode `ml_kem` déclenche un `release` sur l'API
 interne **avant** la zéroïsation de sa copie locale du PSK, puis le démontage de
