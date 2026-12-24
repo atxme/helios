@@ -3528,3 +3528,72 @@ fixes:
   clauses: []
   adr: []
   batch: B62
+- id: D-119
+  source: corrections/reviews/B62-vague-8.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par le relecteur de D-110, par lecture, sans essai sur réseau réel.
+    Sous Linux en tunnel complet, après la perte du tunnel (échéance du PSK, redémarrage de la
+    gateway), la renégociation §12.5 d’Orion part dans le tunnel mort : `net_pin` n’épingle la
+    socket que sous Windows, `routing_peers` retire sous Linux la route hôte et `fwmark` ne
+    marque que la socket WireGuard. L’utilisateur doit déconnecter puis reconnecter. Antérieur à
+    D-110, qui le rend atteignable à l’échéance quand Orion échoit avant la gateway. Portée
+    limitée (pas de profil protégé sous Linux, SDD-LIM-02). Écrit comme limite au §12.2.
+    Classement proposé : `code` (faire sortir la négociation hors du tunnel sous Linux).
+  clauses:
+  - §12.2
+  - §12.5
+  adr: []
+  batch: B62
+- id: D-120
+  source: corrections/reviews/B62-vague-8.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par l’implémenteur et le relecteur de D-114. (1) Reproduit par un
+    essai temporaire du relecteur : candidat posé et prouvé, essai échoué avant confirmation,
+    état `Failed`, puis un sondage repasse à `Up` grâce à l’ancien reçu non échu
+    (`orion-core/src/backend/controller.rs`, vers 875-900), alors que la gateway a annulé ce
+    candidat. (2) Par lecture : confirmation perdue par le port public, le reçu est repointé,
+    `Failed` puis `up` au sondage suivant sans commit vérifié. Contraires à V5 §13 étape 9 et à
+    SRS-PSK-059. Correction proposée pour (1), non essayée : `retained_receipt` exige aussi que
+    le PSK ne soit pas marqué remplacé ; le cas « confirmation partie puis perdue » resterait
+    alors `Failed` : à arbitrer. (2) reste à concevoir face au §11.5.
+  clauses:
+  - §11.5
+  - §13
+  adr: []
+  batch: B62
+- id: D-121
+  source: corrections/reviews/B62-vague-8.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par l’implémenteur de D-110, confirmé par lecture par le relecteur,
+    non reproduit, antérieur au lot. (1) Pendant un renouvellement dans le tunnel, `rekey_peer`
+    efface le handshake : un sondage tombant avant le handshake suivant lance §12.5 et annule
+    le renouvellement (gravité moyenne : coupure, fenêtre d’environ un aller-retour sur un
+    sondage de 3 s). (2) Le budget §12.5 est rendu par le handshake d’un candidat avant son
+    commit (moyenne : boucle possible si les commits échouent toujours). (3) Changement de
+    profil puis négociation échouée avant toute pose : le pilote garde l’ancien PSK sans reçu,
+    donc sans échéance (faible ; le §12.2 ne couvre pas ce cas).
+  clauses:
+  - §12.2
+  - §12.5
+  adr: []
+  batch: B62
+- id: D-122
+  source: corrections/reviews/B62-vague-8.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par le relecteur de D-110, par lecture, antérieur au lot. La
+    bibliothèque du backend WireGuard (`defguard`) écrit la structure du pair en `debug!`
+    (`{peer:?}`), PSK compris, en hexadécimal : visible avec `RUST_LOG=debug`. Vaut pour tout
+    PSK posé, côté Orion et côté gateway si le même chemin y est employé (à vérifier).
+    Invariant sur les secrets dans les journaux. Classement proposé : `code` (filtrer ce
+    module du journal ou plafonner son niveau).
+  clauses: []
+  adr: []
+  batch: B62
