@@ -68,6 +68,7 @@ la campagne précédente.
 | VTR-22 | Orion et Astra sous Windows | CI « Régression », job `orion-windows`, commit `e099cbbb` | conforme au second passage. Au premier, un test de débit a échoué : port UDP refusé par Windows. Les neuf tests `sealed_store` sont passés |
 | VTR-23 | corrections de D-66, D-78 et D-81 (ECA-27, ECA-26, ECA-24), commit `a8d8eabc` | `clippy` avec et sans features, `cargo test --workspace --all-features`, `cargo test -p heliosd`, interfaces, campagne de provisioning simulée | 5509 tests Rust réussis toutes features, 0 échec ; interfaces : 252 et 680 tests, 0 échec ; campagne simulée conforme. Les nouveaux tests d'ECA-24, d'ECA-26 et d'ECA-27 échouent sans la correction. Relecture par un relecteur distinct à faire |
 | VTR-24 | limites par adresse, 32 par minute et 32 à la fois, et texte de V5 §13 (D-70, ECA-28), commit `6fe8c246` | `clippy` toutes features, `cargo test --workspace --all-features`, `cargo test -p heliosd`, tests des scripts, campagne de provisioning simulée | 5520 tests Rust réussis toutes features, tests de documentation compris, 0 échec, 2 ignorés ; `heliosd` : 0 échec ; scripts : 0 échec ; campagne simulée conforme. Les nouveaux tests échouent avec l'ancienne limite, sans la limite de places, et si une place n'est pas rendue. Essai de charge et relecture par un relecteur distinct à faire |
+| VTR-25 | PSK scellé lié à son admission (D-93, ECA-25), commit `acb20d14` | `clippy` toutes features, `cargo test --workspace --all-features`, `cargo test -p heliosd`, tests des scripts, campagne de provisioning simulée | 5530 tests Rust réussis toutes features, 0 échec, 2 ignorés ; `heliosd` : 0 échec ; scripts : 0 échec ; campagne simulée conforme. Les tests nommés en ECA-25 échouent si l'admission n'est pas comparée. Essai sur la gateway, avec sa vraie table, et relecture par un relecteur distinct à faire |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
 tous été exécutés et sont passés. La RTM en nomme 521 depuis sa révision du même
@@ -76,7 +77,7 @@ celle de VTR-24, cinq par celle de VTR-25.
 
 N'ont pas été joués : les contrôles de construction en `release`, l'audit des
 dépendances et `cargo deny`. La campagne de provisioning simulée ne l'a été que
-pour VTR-23 et VTR-24, le verrou de `fuzz/` que pour VTR-23.
+pour VTR-23 à VTR-25, le verrou de `fuzz/` que pour VTR-23.
 
 ## 4. Essais sur cible
 
