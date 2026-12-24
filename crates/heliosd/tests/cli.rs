@@ -611,7 +611,37 @@ fn peer_removal_with_an_unpurgeable_table_removes_the_peer_and_exits_non_zero() 
     );
     assert!(!printed.contains(GATEWAY_PRIVATE_KEY), "{printed}");
     assert!(!reported.contains(GATEWAY_PRIVATE_KEY), "{reported}");
+    // The identity the command perpetuates is reported, with the way out.
+    assert!(reported.contains("in the clear"), "{reported}");
+    assert!(reported.contains("heliosd provision-tpm"), "{reported}");
     let rewritten = fs::read_to_string(&config).unwrap();
     assert!(!rewritten.contains(PEER_PUBLIC_KEY), "{rewritten}");
     assert!(rewritten.contains(GATEWAY_PRIVATE_KEY));
+}
+
+/// The binary loads `network.toml` before most commands: a removal must not
+/// depend on that load succeeding.
+#[test]
+fn peer_removal_is_not_blocked_by_a_file_refused_for_another_reason() {
+    let directory = tempfile::tempdir().unwrap();
+    let config = directory.path().join("network.toml");
+    let refused = format!(
+        "key_negotiation_port = 0\n{}",
+        configured_gateway("100.64.0.1/10")
+    );
+    fs::write(&config, refused).unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_heliosd"))
+        .args(["peer", "remove", "--name", "operator"])
+        .env("HELIOS_NETWORK_CONFIG", &config)
+        .env("HELIOS_IDENTITY_DIR", directory.path().join("identity"))
+        .output()
+        .expect("run heliosd");
+
+    assert!(!output.status.success());
+    let reported = String::from_utf8_lossy(&output.stderr);
+    assert!(reported.contains("still refused"), "{reported}");
+    assert!(!reported.contains(STATIC_PSK), "{reported}");
+    let rewritten = fs::read_to_string(&config).unwrap();
+    assert!(!rewritten.contains(PEER_PUBLIC_KEY), "{rewritten}");
 }

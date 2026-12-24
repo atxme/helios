@@ -48,7 +48,7 @@ use crate::commands::identity::{
     init_astra_channel, init_identity, init_key_negotiation, show_identity,
 };
 use crate::commands::ipv6_prefix::init_ipv6_prefix;
-use crate::commands::peer::peer_command;
+use crate::commands::peer::{peer_command, peer_remove};
 use crate::commands::tpm::{provision_tpm, tpm_command};
 use crate::commands::trust::{
     abort_gateway_transition, export_enrolment, init_trust_domain, install_astra_credentials,
@@ -740,6 +740,11 @@ async fn main() -> anyhow::Result<()> {
         ),
         Command::ShowUplink => show_uplink(),
         Command::ShowIdentity => show_identity(),
+        // Ahead of the load: a file refused for an unrelated reason must not
+        // hold back a revocation.
+        Command::Peer {
+            command: PeerCommand::Remove { name },
+        } => peer_remove(&name),
         Command::Peer { command } => {
             let network = NetworkConfig::load().context("loading the network config")?;
             peer_command(network, command)

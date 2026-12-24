@@ -123,67 +123,102 @@ pub(crate) fn peer_command(mut network: NetworkConfig, command: PeerCommand) -> 
             }
             Ok(())
         }
-        PeerCommand::Remove { name } => {
-            let peer = helios_provisioning::revoke(&mut network, &name)
-                .map_err(|e| anyhow::anyhow!("revocation refused: {e}"))?;
-            // Persisted before the table is touched: a file that cannot be
-            // written leaves the peer admitted, and its static PSK with it.
-            persist_peer_table(&network)?;
-            println!("{} removed", peer.name);
-            // The peer leaves the table too. Leaving its PSK behind would keep
-            // a shared secret alive for an identity nobody admits any more —
-            // and would make it slide back onto that public key if it were
-            // ever re-admitted. A failure here never undoes the revocation.
-            let table = static_psk::default_path();
-            let identity = network.wg_private_key.duplicate();
-            let mut purge_failure = None;
-            if !identity.is_empty() {
-                let purged = static_psk::load(&table, identity.expose()).and_then(|mut map| {
-                    if map.remove(&peer.public_key) {
-                        static_psk::store(&table, identity.expose(), &map)?;
-                        info!("static PSK removed with the peer");
-                    }
-                    Ok(())
-                });
-                purge_failure = purged.err();
-            } else if table.exists() {
-                println!(
-                    "static PSK table not purged by this command: the gateway identity is \
-                     sealed. Only a running heliosd purges it, when it applies the removal. If \
-                     this peer has a static PSK, wait for the daemon to log \"static PSK of peer \
-                     {} removed from the sealed table\" before admitting this key again; \
-                     without that line, it may get its old static PSK back. If heliosd was stopped, \
-                     no purge follows: admit it again with a new preshared_key in network.toml \
-                     before the next start, or, once heliosd runs, admit it, let the daemon \
-                     apply the admission, and remove it again.",
-                    peer.public_key
-                );
-            }
-            warn!(
-                "the peer will drop at its next handshake; no cryptographic \
-                 revocation exists (ADR-004)"
-            );
-            match purge_failure {
-                None => Ok(()),
-                Some(error) => Err(anyhow::anyhow!(
-                    "{} is removed from network.toml, but its entry may remain in the static PSK \
-                     table: {error}. `peer remove` cannot be run again: the peer is no longer in \
-                     the file. If it has a static PSK, do not admit this key again before a \
-                     running heliosd has logged \"static PSK of peer {} removed from the sealed \
-                     table\" (it purges when it applies the removal, and logs \"static PSK table \
-                     not purged\" if it cannot either: repair the table first). If heliosd was \
-                     stopped, no purge follows: admit it again with a new preshared_key in \
-                     network.toml before the next start, or, once heliosd runs, admit it, let the \
-                     daemon apply the admission, and remove it again.",
-                    peer.name,
-                    peer.public_key
-                )),
-            }
-        }
+        PeerCommand::Remove { name } => peer_remove(&name),
     }
 }
 
-/// Writes the peer table an offline command edited.
+/// Revokes a peer: the file first, the sealed table after.
+///
+/// Takes no loaded configuration, so that a file refused for an unrelated
+/// reason, or a PSK it holds for another peer, never keeps a peer admitted.
+pub(crate) fn peer_remove(name: &str) -> anyhow::Result<()> {
+    // Persisted before the table is touched: a file that cannot be written
+    // leaves the peer admitted, and its static PSK with it.
+    let removal = NetworkConfig::remove_peer_on_disk(name)
+        .context("writing the network configuration")?
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "revocation refused: {}",
+                helios_provisioning::AdmissionError::Unknown(name.trim().to_string())
+            )
+        })?;
+    let name = name.trim();
+    println!("{name} removed");
+    let identity = &removal.identity;
+    let mut failures = Vec::new();
+    if let Some(refusal) = &removal.still_refused {
+        failures.push(format!(
+            "{name} is removed from network.toml, but the file is still refused: {refusal}. A \
+             running heliosd keeps its current configuration, which may still admit {name}, \
+             until the file is fixed."
+        ));
+    }
+    // The peer leaves the table too. Leaving its PSK behind would keep a shared
+    // secret alive for an identity nobody admits any more, and would make it
+    // slide back onto that public key if it were ever re-admitted. A failure
+    // here never undoes the revocation.
+    if let Some(public_key) = &removal.public_key {
+        let table = static_psk::default_path();
+        if !identity.is_empty() {
+            let purged = static_psk::load(&table, identity.expose()).and_then(|mut map| {
+                if map.remove(public_key) {
+                    static_psk::store(&table, identity.expose(), &map)?;
+                    info!("static PSK removed with the peer");
+                }
+                Ok(())
+            });
+            if let Err(error) = purged {
+                failures.push(format!(
+                    "{name} is removed from network.toml, but the static PSK table was not \
+                     updated ({error}): if it holds an entry for this key, the entry stays. A \
+                     running heliosd purges it when it applies the removal, if it can open the \
+                     table, and logs \"static PSK of peer {public_key} removed from the sealed \
+                     table\". Without that line, do not admit this key again: it may get its old \
+                     static PSK back. `peer remove` cannot be run again for a peer that is gone \
+                     from the file. If the cause above can be fixed (permissions, disk), fix it, \
+                     then admit the key, let heliosd apply it, and remove it again. Helios has no \
+                     procedure to repair a table that cannot be decrypted or decoded."
+                ));
+            }
+        } else if table.exists() {
+            println!(
+                "static PSK table not purged by this command: the gateway identity is \
+                 sealed. Only a running heliosd purges it, when it applies the removal. If \
+                 this peer has a static PSK, wait for the daemon to log \"static PSK of peer \
+                 {public_key} removed from the sealed table\" before admitting this key again; \
+                 without that line, it may get its old static PSK back. If heliosd was stopped, \
+                 no purge follows: admit it again with a new preshared_key in network.toml \
+                 before the next start, or, once heliosd runs, admit it, let the daemon \
+                 apply the admission, and remove it again."
+            );
+        }
+    }
+    if !identity.is_empty() {
+        warn_plaintext_identity();
+    }
+    warn!(
+        "the peer will drop at its next handshake; no cryptographic \
+         revocation exists (ADR-004)"
+    );
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(anyhow::anyhow!("{}", failures.join("\n")))
+    }
+}
+
+/// A console write carried the plaintext identity over: say so, and how to end
+/// it. Never the key itself.
+fn warn_plaintext_identity() {
+    warn!(
+        "the gateway identity is in the clear in network.toml and this command kept it there. \
+         To seal it: run `heliosd provision-tpm` if the TPM vault does not exist yet, start \
+         heliosd, which seals the key, then remove the `wg_private_key` line (development mode \
+         keeps it by design)"
+    );
+}
+
+/// Writes the peer table `peer add` edited.
 ///
 /// A plaintext gateway identity (development mode, or a legacy file not yet
 /// cleaned) stays in the file as it was read. The projection drops every
@@ -203,15 +238,21 @@ fn persist_peer_table(network: &NetworkConfig) -> anyhow::Result<()> {
     if !holders.is_empty() {
         anyhow::bail!(
             "network.toml still holds a preshared_key for peer(s) {}, and rewriting the file \
-             would erase it. Nothing was changed. Start or restart heliosd, which moves static \
-             PSKs into the sealed table and removes them from network.toml, then run this \
-             command again.",
+             would erase it. Nothing was changed. heliosd moves static PSKs into the sealed \
+             table and out of the file when it starts, given its identity and a usable table: \
+             restart it, then run this command again. If it reports the static PSK table as \
+             unusable, the keys stay in the file and `peer add` stays refused; `peer remove` \
+             still works.",
             holders.join(", ")
         );
     }
     network
         .save_preserving_legacy_identity()
-        .context("writing the network configuration")
+        .context("writing the network configuration")?;
+    if !network.wg_private_key.is_empty() {
+        warn_plaintext_identity();
+    }
+    Ok(())
 }
 
 /// Prepares the console's half of an admission into the certificate registry.
@@ -736,6 +777,22 @@ mod tests {
         PeerCommand::Remove { name: name.into() }
     }
 
+    fn edit_file(edit: impl FnOnce(String) -> String) -> String {
+        let path = NetworkConfig::path();
+        let file = edit(std::fs::read_to_string(&path).expect("seeded file"));
+        std::fs::write(&path, &file).expect("operator edit");
+        file
+    }
+
+    fn psk_of<'a>(network: &'a NetworkConfig, name: &str) -> Option<&'a str> {
+        network
+            .peers
+            .iter()
+            .find(|peer| peer.name == name)
+            .and_then(|peer| peer.preshared_key.as_ref())
+            .map(aether::SecretString::expose)
+    }
+
     #[test]
     fn peer_remove_with_a_plaintext_identity_keeps_it_and_purges_the_table() {
         if run_isolated_scenario(
@@ -743,15 +800,24 @@ mod tests {
         ) {
             return;
         }
-        let mut network = seed_legacy_gateway();
-        // A PSK the file still holds for the removed peer goes with it.
-        network.peers[0].preshared_key = Some(LEGACY_PSK.into());
+        let network = seed_legacy_gateway();
+        // A PSK the file still holds for the removed peer goes with it, and
+        // the one it holds for another stays.
+        edit_file(|file| {
+            let file = file.replacen(
+                "name = \"alice\"\n",
+                &format!("name = \"alice\"\npreshared_key = \"{LEGACY_PSK}\"\n"),
+                1,
+            );
+            format!("{file}preshared_key = \"{LEGACY_PSK}\"\n")
+        });
 
         peer_command(network, remove("alice")).expect("revocation succeeds");
 
         let persisted = NetworkConfig::load().expect("rewritten file loads");
         assert_eq!(persisted.peers.len(), 1);
         assert_eq!(persisted.peers[0].name, "bob");
+        assert_eq!(psk_of(&persisted, "bob"), Some(LEGACY_PSK));
         assert_eq!(persisted.wg_private_key.expose(), legacy_identity());
         assert_eq!(table_peers(), [peer_key(22)]);
     }
@@ -806,7 +872,8 @@ mod tests {
             "alice is removed from network.toml",
             "static PSK table",
             "`peer remove` cannot be run again",
-            "admit it again with a new preshared_key in network.toml before the next start",
+            "do not admit this key again",
+            "no procedure to repair a table that cannot be decrypted or decoded",
         ] {
             assert!(message.contains(expected), "{message}");
         }
@@ -817,33 +884,103 @@ mod tests {
     }
 
     #[test]
-    fn a_preshared_key_left_in_the_file_refuses_the_command_without_effect() {
+    fn a_preshared_key_left_in_the_file_refuses_an_admission_without_effect() {
         if run_isolated_scenario(
-            "a_preshared_key_left_in_the_file_refuses_the_command_without_effect",
+            "a_preshared_key_left_in_the_file_refuses_an_admission_without_effect",
         ) {
             return;
         }
         seed_legacy_gateway();
-        let path = NetworkConfig::path();
-        let mut file = std::fs::read_to_string(&path).expect("seeded file");
-        file.push_str(&format!("preshared_key = \"{LEGACY_PSK}\"\n"));
-        std::fs::write(&path, &file).expect("operator edit");
+        let file = edit_file(|file| format!("{file}preshared_key = \"{LEGACY_PSK}\"\n"));
 
-        for command in [
-            remove("alice"),
+        let error = peer_command(
+            NetworkConfig::load().expect("edited file loads"),
             add_command("carol", &peer_key(23), None, None),
-        ] {
-            let error = peer_command(NetworkConfig::load().expect("edited file loads"), command)
-                .expect_err("rewriting would erase the PSK of bob");
+        )
+        .expect_err("rewriting would erase the PSK of bob");
 
-            let message = format!("{error:#}");
-            assert!(message.contains("preshared_key"), "{message}");
-            assert!(message.contains("bob"), "{message}");
-            assert!(message.contains("Nothing was changed"), "{message}");
-            assert!(!message.contains(LEGACY_PSK), "{message}");
-            assert_eq!(std::fs::read_to_string(&path).expect("file"), file);
-            assert_eq!(table_peers(), [peer_key(21), peer_key(22)]);
+        let message = format!("{error:#}");
+        for expected in ["preshared_key", "bob", "Nothing was changed", "unusable"] {
+            assert!(message.contains(expected), "{message}");
         }
+        assert!(!message.contains(LEGACY_PSK), "{message}");
+        assert_eq!(
+            std::fs::read_to_string(NetworkConfig::path()).expect("file"),
+            file
+        );
+        assert_eq!(table_peers(), [peer_key(21), peer_key(22)]);
+    }
+
+    /// A table that cannot be read keeps the PSKs of the file there for good:
+    /// they must not hold back a revocation.
+    #[test]
+    fn peer_remove_is_not_blocked_by_the_psk_of_another_peer() {
+        if run_isolated_scenario("peer_remove_is_not_blocked_by_the_psk_of_another_peer") {
+            return;
+        }
+        let network = seed_legacy_gateway();
+        edit_file(|file| format!("{file}preshared_key = \"{LEGACY_PSK}\"\n"));
+        std::fs::write(static_psk::default_path(), b"damaged").expect("damage the table");
+
+        let error = peer_command(network, remove("alice")).expect_err("the purge failed");
+
+        assert!(
+            format!("{error:#}").contains("static PSK table"),
+            "{error:#}"
+        );
+        let persisted = NetworkConfig::load().expect("rewritten file loads");
+        assert_eq!(persisted.peers.len(), 1);
+        assert_eq!(psk_of(&persisted, "bob"), Some(LEGACY_PSK));
+        assert_eq!(persisted.wg_private_key.expose(), legacy_identity());
+    }
+
+    #[test]
+    fn peer_remove_takes_the_peer_out_of_a_file_refused_for_another_reason() {
+        if run_isolated_scenario(
+            "peer_remove_takes_the_peer_out_of_a_file_refused_for_another_reason",
+        ) {
+            return;
+        }
+        seed_legacy_gateway();
+        edit_file(|file| format!("key_negotiation_port = 0\n{file}"));
+
+        let error = peer_command(NetworkConfig::default(), remove("alice"))
+            .expect_err("the file is still refused");
+
+        let message = format!("{error:#}");
+        for expected in [
+            "alice is removed from network.toml",
+            "still refused",
+            "key_negotiation_port",
+            "may still admit",
+        ] {
+            assert!(message.contains(expected), "{message}");
+        }
+        let file = std::fs::read_to_string(NetworkConfig::path()).expect("file");
+        assert!(!file.contains(&peer_key(21)), "{file}");
+        assert!(file.contains(&peer_key(22)), "{file}");
+        assert_eq!(table_peers(), [peer_key(22)]);
+    }
+
+    #[test]
+    fn peer_remove_leaves_a_file_that_is_not_toml_as_it_was() {
+        if run_isolated_scenario("peer_remove_leaves_a_file_that_is_not_toml_as_it_was") {
+            return;
+        }
+        seed_legacy_gateway();
+        let file = edit_file(|file| format!("{file}preshared_key = \"SECRET-SENTINEL\n"));
+
+        let error = peer_command(NetworkConfig::default(), remove("alice"))
+            .expect_err("nothing can be edited");
+
+        let message = format!("{error:#}");
+        assert!(message.contains("TOML parse error at line"), "{message}");
+        assert!(!message.contains("SENTINEL"), "{message}");
+        assert_eq!(
+            std::fs::read_to_string(NetworkConfig::path()).expect("file"),
+            file
+        );
+        assert_eq!(table_peers(), [peer_key(21), peer_key(22)]);
     }
 
     #[test]

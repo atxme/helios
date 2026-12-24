@@ -376,6 +376,16 @@ impl From<&NordvpnMeshnetConfig> for NordvpnMeshnetPolicy {
     }
 }
 
+/// What [`NetworkConfig::remove_peer_on_disk`] took out of `network.toml`.
+pub struct DiskRemoval {
+    /// The WireGuard key of the removed peer, if its entry had one.
+    pub public_key: Option<String>,
+    /// The plaintext gateway identity the file holds, empty without one.
+    pub identity: SecretString,
+    /// Why [`NetworkConfig::load`] still refuses the edited file, if it does.
+    pub still_refused: Option<String>,
+}
+
 /// Serde default for the flags that are open unless the operator closes them.
 fn default_true() -> bool {
     true
@@ -1069,6 +1079,64 @@ impl NetworkConfig {
         Ok(true)
     }
 
+    /// Takes the peer named `name` out of `network.toml`, editing the document
+    /// on disk. `None`, with nothing written, when the file holds no such peer.
+    ///
+    /// Only the TOML syntax is required: a revocation is not held back by a
+    /// file [`Self::load`] refuses for another reason, and the refusal is
+    /// reported in [`DiskRemoval::still_refused`]. Every other value is kept,
+    /// the other peers' PSKs and a plaintext identity included.
+    ///
+    /// Same limitation across processes as [`Self::raise_peer_floor_on_disk`].
+    /// Errors never quote the file.
+    pub fn remove_peer_on_disk(name: &str) -> Result<Option<DiskRemoval>> {
+        let path = Self::path();
+        let Some(raw) = Self::read_file(&path)? else {
+            return Ok(None);
+        };
+        let mut document: toml::Value = toml::from_str(&raw).map_err(|e| {
+            let refusal = crate::error::toml_error_without_content(&raw, &e);
+            HeliosError::Config(format!("parsing {}: {refusal}", path.display()))
+        })?;
+        let identity = document
+            .get("wg_private_key")
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default()
+            .into();
+        let Some(peers) = document
+            .get_mut("peers")
+            .and_then(toml::Value::as_array_mut)
+        else {
+            return Ok(None);
+        };
+        let named = |peer: &toml::Value| {
+            peer.get("name")
+                .and_then(toml::Value::as_str)
+                .is_some_and(|written| written.trim() == name.trim())
+        };
+        let Some(index) = peers.iter().position(named) else {
+            return Ok(None);
+        };
+        let removed = peers.remove(index);
+        let public_key = removed
+            .get("public_key")
+            .and_then(toml::Value::as_str)
+            .map(str::to_string);
+        // Every entry of that key goes: one left behind would keep it admitted.
+        if let Some(key) = &public_key {
+            peers.retain(|peer| {
+                peer.get("public_key").and_then(toml::Value::as_str) != Some(key.as_str())
+            });
+        }
+        Self::write_document(&path, &document)?;
+        let still_refused = Self::load().err().map(|error| error.to_string());
+        Ok(Some(DiskRemoval {
+            public_key,
+            identity,
+            still_refused,
+        }))
+    }
+
     /// Replaces `network.toml` with an edited document, atomically.
     fn write_document(path: &std::path::Path, document: &toml::Value) -> Result<()> {
         // Same reason as the read buffer: the file may carry secrets.
@@ -1117,12 +1185,13 @@ impl NetworkConfig {
         self.save_projected(true)
     }
 
-    /// Rewrites a legacy configuration while preserving the plaintext gateway
+    /// Rewrites a configuration while preserving the plaintext gateway
     /// identity it already contained and excluding every peer PSK.
     ///
-    /// This narrow compatibility path prevents an in-place migration from
-    /// deleting the gateway's only identity before it has been sealed. New
-    /// production writes must use [`Self::save`] or [`Self::save_redacted`].
+    /// This narrow compatibility path, taken by the adoption of static PSKs
+    /// and by `heliosd peer add`, prevents an in-place rewrite from deleting
+    /// the gateway's only identity before it has been sealed. New production
+    /// writes must use [`Self::save`] or [`Self::save_redacted`].
     pub fn save_preserving_legacy_identity(&self) -> Result<()> {
         self.save_projected(true)
     }
