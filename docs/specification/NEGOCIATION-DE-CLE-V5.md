@@ -1988,9 +1988,10 @@ Sur échec de l'écriture du PSK d'un pair, l'orchestrateur ne tente pas de
 seconde écriture de lui-même et l'état du plan de données est incertain. Quand
 c'est la pose d'un candidat qui échoue, il remet le PSK de sa configuration en
 mémoire à la valeur d'avant la pose, puis la transaction réécrit le PSK
-précédent. Si cette restauration échoue aussi, la sortie de la connexion peut la
-redemander aussitôt ; si aucune demande n'aboutit, la limite connue ci-dessous
-s'applique.
+précédent. Si cette restauration échoue aussi, la sortie de la connexion la
+redemande une fois ([§13](#13-déroulement-nominal), étape 4), sauf si la
+connexion est détruite quand le processus n'a plus de runtime pour l'exécuter
+(arrêt) ; si elle échoue encore, la limite connue ci-dessous s'applique.
 
 La demande de restauration est marquée comme telle. Quand son écriture est
 refusée, la configuration en mémoire de la gateway porte le PSK demandé, le
