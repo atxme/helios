@@ -579,3 +579,39 @@ fn offline_peer_removal_announces_that_it_does_not_purge_the_sealed_table() {
         assert!(printed.contains(remedy), "{printed}");
     }
 }
+
+/// With a plaintext identity the console removes the peer itself; a table it
+/// cannot purge afterwards fails the command without keeping the peer admitted.
+#[test]
+fn peer_removal_with_an_unpurgeable_table_removes_the_peer_and_exits_non_zero() {
+    let directory = tempfile::tempdir().unwrap();
+    let config = directory.path().join("network.toml");
+    let legacy = configured_gateway("100.64.0.1/10")
+        .replace("admin = true", "admin = false")
+        .replace(&format!("preshared_key = \"{STATIC_PSK}\""), "");
+    fs::write(&config, legacy).unwrap();
+    let identity = directory.path().join("identity");
+    fs::create_dir(&identity).unwrap();
+    fs::write(identity.join("static-psk.hvlt"), b"damaged").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_heliosd"))
+        .args(["peer", "remove", "--name", "operator"])
+        .env("HELIOS_NETWORK_CONFIG", &config)
+        .env("HELIOS_IDENTITY_DIR", &identity)
+        .output()
+        .expect("run heliosd");
+
+    assert!(!output.status.success());
+    let printed = String::from_utf8_lossy(&output.stdout);
+    let reported = String::from_utf8_lossy(&output.stderr);
+    assert!(printed.contains("operator removed"), "{printed}{reported}");
+    assert!(
+        reported.contains("operator is removed from network.toml"),
+        "{reported}"
+    );
+    assert!(!printed.contains(GATEWAY_PRIVATE_KEY), "{printed}");
+    assert!(!reported.contains(GATEWAY_PRIVATE_KEY), "{reported}");
+    let rewritten = fs::read_to_string(&config).unwrap();
+    assert!(!rewritten.contains(PEER_PUBLIC_KEY), "{rewritten}");
+    assert!(rewritten.contains(GATEWAY_PRIVATE_KEY));
+}
