@@ -95,8 +95,12 @@ impl KernelBackend {
     /// Translates a Helios peer into a `defguard` peer. **Without an
     /// endpoint**: see the module's doc-comment.
     fn build_peer(cfg: &PeerConfig) -> Result<Peer> {
-        let key = Key::try_from(cfg.public_key.as_str())
-            .map_err(|e| WgError::BadKey(format!("{}: {e}", cfg.public_key)))?;
+        let key = Key::try_from(cfg.public_key.as_str()).map_err(|_| {
+            WgError::BadKey(format!(
+                "peer public key refused: not a 32-byte base64 key, {}",
+                crate::value_length(&cfg.public_key)
+            ))
+        })?;
         let mut peer = Peer::new(key);
 
         // An empty list used to be impossible to write — the field was one
@@ -123,9 +127,12 @@ impl KernelBackend {
             .map(|psk| psk.as_str())
             .filter(|k| !k.trim().is_empty())
         {
-            Some(psk) => {
-                Key::try_from(psk).map_err(|e| WgError::BadKey(format!("post-quantum PSK: {e}")))?
-            }
+            Some(psk) => Key::try_from(psk).map_err(|_| {
+                WgError::BadKey(format!(
+                    "post-quantum PSK: not a 32-byte base64 key, {}",
+                    crate::value_length(psk)
+                ))
+            })?,
             None => Key::new(NO_PRESHARED_KEY),
         };
         peer.preshared_key = Some(psk);
@@ -155,8 +162,12 @@ impl KernelBackend {
         config: &InterfaceConfig,
         peers: &[PeerConfig],
     ) -> Result<InterfaceConfiguration> {
-        Key::try_from(config.private_key.as_str())
-            .map_err(|e| WgError::BadKey(format!("gateway private key: {e}")))?;
+        Key::try_from(config.private_key.as_str()).map_err(|_| {
+            WgError::BadKey(format!(
+                "gateway private key: not a 32-byte base64 key, {}",
+                crate::value_length(&config.private_key)
+            ))
+        })?;
         if config.addresses.is_empty() {
             return Err(WgError::BadAddress("no gateway address".into()));
         }
@@ -180,8 +191,13 @@ impl KernelBackend {
         values
             .iter()
             .map(|value| {
-                IpAddrMask::from_str(value)
-                    .map_err(|e| WgError::BadAddress(format!("{value}: {e}")))
+                IpAddrMask::from_str(value).map_err(|_| {
+                    // What does not parse is not a prefix, and is not quoted.
+                    WgError::BadAddress(format!(
+                        "not a CIDR prefix, {}",
+                        crate::value_length(value)
+                    ))
+                })
             })
             .collect()
     }
@@ -499,7 +515,7 @@ mod tests {
         ));
         assert!(matches!(
             KernelBackend::build_interface(&interface(&["100.64.0.1/10", "fd3c::1/999"]), &[]),
-            Err(WgError::BadAddress(message)) if message.contains("fd3c::1/999")
+            Err(WgError::BadAddress(message)) if message.contains("a value of 11 characters")
         ));
     }
 
@@ -520,5 +536,35 @@ mod tests {
             persistent_keepalive_secs: 25,
         })
         .is_err());
+    }
+
+    #[test]
+    fn a_refused_key_or_address_is_never_quoted() {
+        const WITNESS: &str = "D101+Witness/SecretKeyMaterialDoNotPrint01!=";
+        let suffixed = format!("100.64.0.1/{WITNESS}");
+        let peer = |key: &str, ip: &str, psk: Option<&str>| {
+            KernelBackend::build_peer(&PeerConfig {
+                public_key: key.into(),
+                allowed_ips: vec![ip.into()],
+                preshared_key: psk.map(|psk| Zeroizing::new(psk.into())),
+                persistent_keepalive_secs: 25,
+            })
+            .map(drop)
+        };
+        let mut gateway = interface(&["100.64.0.1/10"]);
+        gateway.private_key = Zeroizing::new(WITNESS.into());
+        for result in [
+            peer(WITNESS, "100.64.1.2/32", None),
+            peer(KEY_B, &suffixed, None),
+            peer(KEY_B, "100.64.1.2/32", Some(WITNESS)),
+            KernelBackend::build_interface(&interface(&[&suffixed]), &[]).map(drop),
+            KernelBackend::build_interface(&gateway, &[]).map(drop),
+        ] {
+            let error = result.expect_err("must be refused");
+            for text in [format!("{error}"), format!("{error:?}")] {
+                assert!(!text.contains("Witness"), "{text}");
+                assert!(!text.contains("symbol"), "{text}");
+            }
+        }
     }
 }
