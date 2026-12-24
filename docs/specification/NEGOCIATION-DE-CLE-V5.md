@@ -1845,6 +1845,16 @@ retombe jamais sur le slot. Le tunnel reste armé côté gateway ; le client
 renégociera si le commit ne lui parvient pas, et le remplacement atomique de
 [§12.2](#122-cycle-de-vie-du-psk) remettra les deux bouts en phase.
 
+La persistance de l'étape 4 ne modifie que le plancher de ce pair dans le
+document `network.toml` lu à cet instant ; la configuration courante, qui peut
+être plus ancienne que le fichier tant qu'une publication s'applique, n'y est
+pas réécrite. Si le plancher doit monter et que le fichier ne porte plus ce
+pair avec son identité PQ, le commit est refusé (`rejected`) sans écriture :
+un pair retiré ne commite pas ([§11.1](#111-états-gateway), priorité 1). Un
+fichier illisible ou une écriture refusée refuse aussi le commit. Limite
+connue : aucun verrou ne lie cette lecture à l'écriture ; une écriture du
+fichier par l'API ou la CLI tombée entre les deux est écrasée.
+
 La persistance du plancher précède la signature, et c'est délibéré. Un plancher
 qui monte alors que le client ne verra jamais le commit reste **exact** : le
 pair vient de prouver un handshake WireGuard à ce niveau, et c'est exactement ce
