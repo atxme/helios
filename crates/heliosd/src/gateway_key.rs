@@ -1866,6 +1866,37 @@ mod tests {
         assert_eq!(table_psk(&old, &peer).as_deref(), Some("cHNr"));
     }
 
+    /// The same order for `init-identity`: the table takes the staged one's
+    /// place only once the identity is sealed.
+    #[test]
+    fn a_refused_initialization_leaves_the_table_under_the_old_identity() {
+        if run_isolated_identity_scenario(
+            "a_refused_initialization_leaves_the_table_under_the_old_identity",
+        ) {
+            return;
+        }
+        let dir = identity_dir();
+        let Some(trial) = KeyTrial::start(&dir) else {
+            return;
+        };
+        let tpm = &trial.settings;
+        let secret = boot_secret(tpm);
+        let (old, _) = keypair();
+        let peer = seal_table_under(&old);
+        // A directory where the vault goes: the seal cannot replace it.
+        std::fs::create_dir_all(keystore_path()).expect("blocker");
+        let network = NetworkConfig {
+            wg_private_key: old.as_str().into(),
+            ..NetworkConfig::default()
+        };
+
+        let error = initialize(&network, &BootDecision::Unsealed(secret), true, tpm)
+            .expect_err("the vault cannot be written");
+
+        assert!(error.contains("could not seal the identity"), "{error}");
+        assert_eq!(table_psk(&old, &peer).as_deref(), Some("cHNr"));
+    }
+
     /// A rotation that cannot have the table to itself is refused before the
     /// identity moves (D-98).
     #[test]
