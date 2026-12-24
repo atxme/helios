@@ -3,7 +3,8 @@
 Dates : 2026-12-23 et 2026-12-24. Coordinateur : Fable. Chaque lot a été écrit
 par un implémenteur et relu par un agent distinct, sur une branche
 `fix/formal-<lot>` partie de `main`. Ce fichier résume les verdicts, sert de
-source aux fiches D-96 à D-100 et tient lieu de relecture de classement pour
+source aux fiches D-96 à D-98, D-100 et D-101 (l'identifiant D-99 n'est pas
+attribué : les cas invalides des lots EXP s'en servent comme fiche inconnue) et tient lieu de relecture de classement pour
 D-95, D-96 et D-97.
 
 ## Verdicts
@@ -66,5 +67,5 @@ perdus, comme les écritures existantes).
 ## Non vérifié
 
 Aucun essai sur cible réelle (TPM, noyau, WireGuard), aucun démon réel pour
-les parcours de la CLI, Windows non essayé. Les fiches D-96 à D-100 viennent
+les parcours de la CLI, Windows non essayé. Les fiches D-96 à D-98, D-100 et D-101 viennent
 de lectures du code.
