@@ -98,16 +98,17 @@ impl RotationLog {
 /// is read: a `Preparing` slot's previous PSK and transaction identifier, and
 /// a `Committed` slot's transaction and address, stay where they are. A
 /// revoked peer holds no PSK, so it projects as empty.
-fn project(public_key: &str, slot: &PeerSlot, now: std::time::Instant) -> PskSlotView {
+fn project(public_key: &str, slot: &PeerSlot, now: Clocks) -> PskSlotView {
     let (kind, age_seconds, bytes_baseline) = match &slot.state {
         SlotState::Empty | SlotState::Revoked => (PskSlotKind::Empty, None, None),
         SlotState::ConfiguredStatic => (PskSlotKind::Static, None, None),
         SlotState::Committed(installed) => (
             PskSlotKind::Committed,
-            Some(
-                now.saturating_duration_since(installed.installed_at)
-                    .as_secs(),
-            ),
+            // The age the lifetime is judged on, which counts a suspend.
+            // Without the suspend-inclusive clock it is unknown.
+            now.boot
+                .and(installed.installed_boot)
+                .map(|_| installed.age(now).as_secs()),
             installed.bytes_baseline,
         ),
         SlotState::Preparing { .. } => (PskSlotKind::Preparing, None, None),
@@ -129,7 +130,7 @@ const SLOTS_LOCK_WAIT: std::time::Duration = std::time::Duration::from_millis(20
 #[async_trait::async_trait]
 impl PskTelemetry for GatewayHandler {
     async fn slots(&self) -> Vec<PskSlotView> {
-        let now = std::time::Instant::now();
+        let now = Clocks::read();
         // Projected under the lock and returned as owned values, so nothing
         // borrowed from the table outlives it.
         match tokio::time::timeout(SLOTS_LOCK_WAIT, self.transactions.lock()).await {
@@ -204,13 +205,19 @@ mod tests {
     #[test]
     fn slots_never_expose_more_than_the_view() {
         let now = base();
+        let wall = std::time::SystemTime::now();
+        let clocks = Clocks {
+            monotonic: now,
+            boot: Some(hours(1) + std::time::Duration::from_secs(120)),
+            wall,
+        };
         let installed = InstalledPsk {
             transaction_id: [9; 16],
             public_key: "peer".into(),
             address: "100.64.1.2/32".into(),
             installed_at: now - std::time::Duration::from_secs(120),
-            installed_boot: None,
-            installed_wall: std::time::SystemTime::UNIX_EPOCH,
+            installed_boot: Some(hours(1)),
+            installed_wall: wall - std::time::Duration::from_secs(120),
             bytes_baseline: Some(42),
             handshake_seen: HandshakeSighting {
                 value: None,
@@ -224,7 +231,7 @@ mod tests {
             resting_until: None,
         };
 
-        let view = project("peer", &committed, now);
+        let view = project("peer", &committed, clocks);
         assert_eq!(view.public_key, "peer");
         assert_eq!(view.slot, PskSlotKind::Committed);
         assert_eq!(view.generation, 7);
@@ -237,9 +244,60 @@ mod tests {
             state: SlotState::Revoked,
             resting_until: None,
         };
-        let view = project("peer", &revoked, now);
+        let view = project("peer", &revoked, clocks);
         assert_eq!(view.slot, PskSlotKind::Empty, "a revoked peer holds no PSK");
         assert_eq!(view.age_seconds, None);
         assert_eq!(view.bytes_baseline, None);
+    }
+
+    /// A committed slot posed two minutes of running time ago, the system
+    /// having been suspended for an hour since: `Instant` did not count it.
+    fn committed_before_a_suspend(clocks: Clocks, boot: Option<std::time::Duration>) -> PeerSlot {
+        let ran = std::time::Duration::from_secs(120);
+        PeerSlot {
+            admission_epoch: 0,
+            generation: 1,
+            state: SlotState::Committed(InstalledPsk {
+                transaction_id: [9; 16],
+                public_key: "peer".into(),
+                address: "100.64.1.2/32".into(),
+                installed_at: clocks.monotonic - ran,
+                installed_boot: boot,
+                // Stepped back by the hour since: only the suspend-inclusive
+                // clock still tells it.
+                installed_wall: clocks.wall - ran,
+                bytes_baseline: None,
+                handshake_seen: HandshakeSighting {
+                    value: None,
+                    at: clocks.monotonic,
+                },
+            }),
+            resting_until: None,
+        }
+    }
+
+    #[test]
+    fn the_slot_age_counts_a_suspend() {
+        let clocks = Clocks {
+            monotonic: base(),
+            boot: Some(hours(10)),
+            wall: std::time::SystemTime::now(),
+        };
+        let posed = hours(9) - std::time::Duration::from_secs(120);
+        let slot = committed_before_a_suspend(clocks, Some(posed));
+
+        assert_eq!(project("peer", &slot, clocks).age_seconds, Some(3_720));
+    }
+
+    #[test]
+    fn a_slot_age_without_the_suspend_inclusive_clock_is_unknown() {
+        let clocks = Clocks {
+            monotonic: base(),
+            boot: None,
+            wall: std::time::SystemTime::now(),
+        };
+        let slot = committed_before_a_suspend(clocks, Some(hours(1)));
+
+        assert_eq!(project("peer", &slot, clocks).age_seconds, None);
     }
 }
