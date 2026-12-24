@@ -217,6 +217,14 @@ mod tests {
         (RenewalClock::start(posed, Some(0)), posed)
     }
 
+    /// The production reading must carry the third clock: every other test
+    /// chooses its own.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_reading_now_carries_the_suspend_inclusive_clock() {
+        assert!(Clocks::now().boot.is_some());
+    }
+
     #[test]
     fn the_psk_expires_at_one_hundred_percent_of_either_limit() {
         let (mut clock, posed) = clock();
