@@ -2011,15 +2011,17 @@ pair avec son identité PQ, avec les mêmes épingles, le commit est refusé
 ([§11.1](#111-états-gateway), priorité 1). Les deux épingles du fichier sont
 comparées à celles que la relecture de confiance de l'étape 4 a vues dans la
 configuration courante, non au certificat qui négocie. Une exception : si la
-configuration courante porte encore ces dernières et que le registre contredit
-celles du fichier ([§11.1](#111-états-gateway)), elles restent en service et le
-commit n'est pas refusé pour cet écart. Un
-fichier illisible (TOML non analysable, plancher inconnu) ou une écriture
-refusée refuse aussi le commit. La validation complète du fichier n'est pas
-rejouée : un fichier qu'elle refuse pour une autre raison est édité et reste
-refusé, l'édition n'ajoutant ni ne retirant aucun pair, sauf si son seul
-défaut était le plancher absent de ce pair : il redevient valide et le
-veilleur l'applique.
+configuration courante porte encore ces dernières, que le fichier porte ses
+deux épingles et que le registre les contredit ([§11.1](#111-états-gateway)),
+les épingles courantes restent en service et le commit n'est pas refusé pour
+cet écart. Quand le plancher n'a pas à monter, le fichier n'est pas lu : le
+commit n'est alors pas refusé, même si le fichier ne porte plus le pair ou
+porte d'autres épingles. Un fichier illisible (TOML non analysable, plancher
+inconnu) ou une écriture refusée refuse le commit qui doit élever le plancher.
+La validation complète du fichier n'est pas rejouée : un fichier qu'elle refuse
+pour une autre raison est édité et reste refusé, l'édition n'ajoutant ni ne
+retirant aucun pair, sauf si son seul défaut était le plancher absent de ce
+pair : il redevient valide et le veilleur l'applique.
 
 Le commit tient la configuration courante en écriture pendant cette lecture et
 ce renommage, et l'API la tient en lecture pendant qu'elle écrit le fichier :
