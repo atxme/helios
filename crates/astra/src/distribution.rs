@@ -57,6 +57,7 @@
 use std::sync::Arc;
 
 use aether::certificates::{
+    revocation::RevocationScope,
     transport::{
         signing::{build_transaction, TransactionPlan},
         AuthenticatedTrustUpdateRequest, TrustUpdateChunk, TrustUpdateObject,
@@ -296,17 +297,25 @@ fn select_objects(
     }
     // Revocation counters are independent from certificate generations and
     // are not carried by `TrustUpdateRequest`. While a revocation's own
-    // signed validity remains, offer it unconditionally; receivers deduplicate
-    // its tombstone, while a client that missed it gets another chance to
-    // learn the decision.
+    // signed validity remains, offer it again: receivers deduplicate it, and a
+    // client that missed it gets another chance to learn the decision. A
+    // gateway revocation concerns every peer. A client one concerns only the
+    // peer it names: any other refuses the whole batch over it. The gateway
+    // gets client revocations over the private channel, not from here.
     for stored in &state.transitions {
         if let TrustUpdateObject::CertificateRevocation(revocation) = &stored.object {
+            let concerns_this_peer = match revocation.scope {
+                RevocationScope::Gateway => true,
+                RevocationScope::Client => {
+                    revocation.identity_key == request.request.client_wg_public_key
+                }
+            };
             let still_relevant = revocation
                 .revoked_tls_not_after
                 .into_iter()
                 .chain(revocation.revoked_pq_not_after)
                 .any(|not_after| now_unix < not_after);
-            if still_relevant {
+            if concerns_this_peer && still_relevant {
                 objects.push(stored.object.clone());
             }
         }
@@ -521,9 +530,7 @@ mod tests {
     }
 
     fn state_with_revocation() -> crate::registry::AstraState {
-        use aether::certificates::revocation::{
-            EmergencyCertificateRevocation, RevocationReason, RevocationScope,
-        };
+        use aether::certificates::revocation::{EmergencyCertificateRevocation, RevocationReason};
 
         let mut state = state_with_transition(1);
         let (ca_private, ca_public) = generate_ml_dsa_87_keypair().expect("keygen");
@@ -735,8 +742,6 @@ mod tests {
 
     #[test]
     fn a_gateway_revocation_is_offered_to_every_peer() {
-        use aether::certificates::revocation::RevocationScope;
-
         let mut state = state_with_revocation();
         if let TrustUpdateObject::CertificateRevocation(revocation) =
             &mut state.transitions[0].object
