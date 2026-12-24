@@ -705,16 +705,53 @@ mod tests {
         assert!(select_objects(&state, &request(1), 90_000).is_empty());
     }
 
+    /// The request of the peer [`state_with_revocation`] revokes.
+    fn request_from_the_revoked_peer() -> AuthenticatedTrustUpdateRequest {
+        let mut request = request(1);
+        request.request.client_wg_public_key = WireGuardKey::from_bytes([9; 32]);
+        request
+    }
+
     #[test]
     fn a_revocation_is_offered_until_its_last_signed_expiry() {
         let state = state_with_revocation();
-        let selected = select_objects(&state, &request(1), 59_999);
+        let revoked = request_from_the_revoked_peer();
+        let selected = select_objects(&state, &revoked, 59_999);
         assert_eq!(selected.len(), 1);
         assert!(matches!(
             selected[0],
             TrustUpdateObject::CertificateRevocation(_)
         ));
-        assert!(select_objects(&state, &request(1), 60_000).is_empty());
+        assert!(select_objects(&state, &revoked, 60_000).is_empty());
+    }
+
+    /// A client refuses a whole batch naming another client's identity, so
+    /// that revocation must never reach it.
+    #[test]
+    fn a_client_revocation_is_not_offered_to_another_peer() {
+        let state = state_with_revocation();
+        assert!(select_objects(&state, &request(1), 2_000).is_empty());
+    }
+
+    #[test]
+    fn a_gateway_revocation_is_offered_to_every_peer() {
+        use aether::certificates::revocation::RevocationScope;
+
+        let mut state = state_with_revocation();
+        if let TrustUpdateObject::CertificateRevocation(revocation) =
+            &mut state.transitions[0].object
+        {
+            revocation.scope = RevocationScope::Gateway;
+            revocation.identity_key = WireGuardKey::from_bytes([1; 32]);
+            revocation.server_name = Some("gateway.example".into());
+        }
+        for request in [request(1), request_from_the_revoked_peer()] {
+            let selected = select_objects(&state, &request, 2_000);
+            assert!(matches!(
+                selected.as_slice(),
+                [TrustUpdateObject::CertificateRevocation(_)]
+            ));
+        }
     }
 
     fn state_with_gateway_abort(published: bool) -> crate::registry::AstraState {
