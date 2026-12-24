@@ -53,6 +53,27 @@ class EngineeringDocsTest(unittest.TestCase):
         found = self.after("RTM.md", r"state\.rs::only_up_allows_traffic", "state.rs::only_down_allows_traffic")
         self.assertIn("SRS-TUN-003: no test crates/aether/src/state.rs::only_down_allows_traffic", found)
 
+    def test_a_cited_function_must_be_a_test(self):
+        found = self.after("RTM.md", r"state\.rs::only_up_allows_traffic", "state.rs::traffic_allowed")
+        self.assertIn("SRS-TUN-003: no test crates/aether/src/state.rs::traffic_allowed", found)
+        source = "#[tokio::test]\n#[ignore]\nasync fn real() {\n}\nfn helper() {\n}\n"
+        self.assertTrue(engineering_docs.is_test(source, "real"))
+        self.assertFalse(engineering_docs.is_test(source, "helper"))
+
+    def test_every_documented_family_is_looked_up(self):
+        for identifier in ("ICD-999", "CRY-KEY-999", "SEC-BIEN-999", "SEC-NOUVEAU-01",
+                           "SRS-PSK-999", "PSK-999", "MEC-99", "CMP-99"):
+            found = self.after("SDD.md", r"PAR-07", identifier)
+            self.assertIn(f"unknown identifier {identifier}", found)
+
+    def test_a_duplicated_matrix_row_is_reported(self):
+        found = self.after("RTM.md", r"^(\| SRS-TUN-001 .*)$", r"\1\n\1")
+        self.assertIn("SRS-TUN-001: 2 rows in RTM", found)
+
+    def test_a_system_test_verifies_the_requirement_of_its_number(self):
+        found = self.after("VTP.md", r"^\| VTP-SYS-12 \| SYS-12 \|", "| VTP-SYS-12 | SYS-13 |")
+        self.assertIn("VTP-SYS-12: verifies SYS-13", found)
+
     def test_an_open_discrepancy_must_show_in_the_verdict(self):
         found = self.after("RTM.md", r"^(\| SRS-SEC-012 .*)\*\*non conforme\*\* \(ECA-09\)", r"\1à inspecter")
         self.assertIn("SRS-SEC-012: open discrepancies ['ECA-09'], verdict «à inspecter»", found)

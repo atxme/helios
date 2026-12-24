@@ -23,8 +23,13 @@ DEFINERS = {"SRS": "SRS.md", "PAR": "SRS.md", "SYS": "SyRS.md", "ECA": "ECARTS.m
 VERDICTS = ("vérifiée", "à jouer sur cible", "à inspecter", "à relire", "partielle",
             "non vérifiée", "non conforme")
 
-IDENTIFIER = (r"(?:SRS-[A-Z]+|SDD-[A-Z]+|SAD-[A-Z]+|SEC-(?:SCN|ADV|RIS|BIE)|SYRS-ENV|SYS-CON"
-              r"|VTP-ENV|VTP-SYS|PERF-MET|PERF|VTP|VTR|SYS|UC|ECA|PAR|CRY)-\d+")
+# A family is a document prefix with any sub-family, so that a new or a mistyped
+# sub-family is looked up too. The second line holds the families that are cited
+# without their document: PSK-013 for SRS-PSK-013, MEC-12 for SDD-MEC-12.
+PREFIXES = ("SRS|SDD|SAD|SEC|SYRS|SYS|VTP|VTR|PERF|CRY|ICD|UC|ECA|PAR"
+            "|TUN|FW|NET|NEG|PSK|ADM|PKI|TPM|UPD|API|ORI|OPS|ETA|SEQ|DON|MEC|LIM|CTX|CMP|PRO|DEF")
+IDENTIFIER = rf"(?:{PREFIXES})(?:-[A-Z]+)?-\d+"
+OMITTED = ("SRS-", "SDD-", "SAD-")
 DEFINITION = re.compile(rf"^(?:\| |#+ )({IDENTIFIER})\b", re.MULTILINE)
 REFERENCE = re.compile(rf"(?<![\w-])({IDENTIFIER})\b")
 OBLIGATION = re.compile(r"\bdoi(?:t|vent)\b")
@@ -108,6 +113,8 @@ def check_references(root, documents, defined):
         if name == "README.md":
             continue
         for identifier in sorted(set(REFERENCE.findall(text)) - known):
+            if any(prefix + identifier in known for prefix in OMITTED):
+                continue
             yield f"{name}: unknown identifier {identifier}"
     base = root / DOCS
     for name, text in documents.items():
@@ -174,11 +181,36 @@ def check_parents(documents, known):
                 yield f"{system}: unknown requirement {identifier}"
         for identifier in set(carried) & set(helped):
             yield f"{system}: {identifier} is both carried and contributing"
-        if f"| VTP-{system} |" not in documents["VTP.md"]:
-            yield f"{system}: no system test in VTP"
     for identifier in known:
         if parents[identifier] != 1:
             yield f"SRS-{identifier}: {parents[identifier]} principal parents instead of 1"
+
+
+def check_system_tests(documents):
+    """Each system requirement has the one system test that bears its number."""
+    systems = {row[0] for row in rows(documents["SyRS.md"], "SYS-") if len(row) == 5}
+    tests = {row[0]: row[1] for row in rows(documents["VTP.md"], "VTP-SYS-")}
+    for system in sorted(systems - {test[4:] for test in tests}):
+        yield f"{system}: no system test in VTP"
+    for test, system in tests.items():
+        if test != f"VTP-{system}":
+            yield f"{test}: verifies {system}"
+        elif system not in systems:
+            yield f"{test}: unknown requirement {system}"
+
+
+def is_test(source, name):
+    """Whether a function called `name` carries a test attribute."""
+    lines = source.splitlines()
+    for index, line in enumerate(lines):
+        if not re.search(rf"\bfn {name}\b", line):
+            continue
+        for above in reversed(lines[:index]):
+            if not above.strip() or above.strip() == "}":
+                break
+            if re.match(r"\s*#\[(?:\w+::)*test\b", above):
+                return True
+    return False
 
 
 def open_discrepancies(documents):
@@ -203,7 +235,11 @@ def expected_verdict(methods, coverage):
 
 def check_matrix(root, documents, known):
     matrix = documents["RTM.md"]
-    lines = {row[0][4:]: row for row in rows(section(matrix, "Du logiciel aux tests"), "SRS-")}
+    listed = rows(section(matrix, "Du logiciel aux tests"), "SRS-")
+    lines = {row[0][4:]: row for row in listed}
+    for identifier, count in Counter(row[0] for row in listed).items():
+        if count > 1:
+            yield f"{identifier}: {count} rows in RTM"
     for identifier in sorted(set(known) ^ set(lines)):
         yield f"SRS-{identifier}: present in only one of SRS and RTM"
     discrepancies, verdicts, tests = open_discrepancies(documents), Counter(), set()
@@ -230,7 +266,7 @@ def check_matrix(root, documents, known):
             file = root / path
             if not file.is_file():
                 yield f"SRS-{identifier}: no file {path}"
-            elif not re.search(rf"\bfn {name}\b", file.read_text(encoding="utf-8")):
+            elif not is_test(file.read_text(encoding="utf-8"), name):
                 yield f"SRS-{identifier}: no test {path}::{name}"
         against = discrepancies.get(identifier, set())
         if against != set(re.findall(r"ECA-\d+", verdict)):
@@ -300,6 +336,7 @@ def findings(root, base=None, documents=None):
         *check_tables(documents),
         *check_requirements(documents),
         *check_parents(documents, known),
+        *check_system_tests(documents),
         *check_matrix(root, documents, known),
     ]
     if base:

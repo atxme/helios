@@ -41,8 +41,8 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 2 |
 | à jouer sur cible | 10 |
 | à inspecter | 10 |
-| à relire | 289 |
-| partielle | 13 |
+| à relire | 285 |
+| partielle | 17 |
 | non vérifiée | 19 |
 | non conforme | 19 |
 | **total** | **362** |
@@ -68,7 +68,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-TUN-001 | SEQ-01 | [`heliosd/src/daemon.rs`](../../crates/heliosd/src/daemon.rs) | `crates/heliosd/src/daemon.rs::a_real_start_engages_the_kill_switch_before_the_tpm_unseal`<br>`crates/heliosd/src/orchestrator/tests.rs::startup_firewall_refusal_prevents_wireguard_bring_up` | non relue | à relire |
 | SRS-TUN-002 | ETA-01 | [`aether/src/state.rs`](../../crates/aether/src/state.rs) | `crates/aether/src/state.rs::nominal_lifecycle`<br>`crates/aether/src/state.rs::captive_portal_lifecycle` | non relue | à relire |
 | SRS-TUN-003 | ETA-01 MEC-01 | [`aether/src/state.rs`](../../crates/aether/src/state.rs)<br>[`helios-firewall/src/ruleset.rs`](../../crates/helios-firewall/src/ruleset.rs) | `crates/aether/src/state.rs::only_up_allows_traffic`<br>`crates/helios-firewall/src/ruleset/tests/access.rs::up_allows_lan_forward`<br>`crates/helios-firewall/src/ruleset/tests/transport.rs::down_blocks_lan_forward` | non relue | à relire |
-| SRS-TUN-004 | ETA-01 | [`heliosd/src/orchestrator/observation.rs`](../../crates/heliosd/src/orchestrator/observation.rs) | `crates/heliosd/src/orchestrator/tests.rs::handshake_freshness_covers_absent_recent_stale_and_future_timestamps` | non relue | à relire |
+| SRS-TUN-004 | ETA-01 | [`heliosd/src/orchestrator/observation.rs`](../../crates/heliosd/src/orchestrator/observation.rs) | `crates/heliosd/src/orchestrator/tests.rs::handshake_freshness_covers_absent_recent_stale_and_future_timestamps` | partielle | partielle |
 | SRS-TUN-005 | SEQ-01 | [`heliosd/src/orchestrator/mod.rs`](../../crates/heliosd/src/orchestrator/mod.rs) | sans objet | — | à inspecter |
 | SRS-TUN-006 | SEQ-01 | [`heliosd/src/orchestrator/startup.rs`](../../crates/heliosd/src/orchestrator/startup.rs) | `crates/heliosd/src/orchestrator/startup.rs::a_startup_that_fails_before_the_policy_is_known_blocks_all_transit` | partielle | partielle |
 | SRS-TUN-007 | SEQ-02 | [`heliosd/src/orchestrator/mod.rs`](../../crates/heliosd/src/orchestrator/mod.rs) | `crates/heliosd/src/orchestrator/tests.rs::shutdown_applies_the_down_posture_before_removing_wireguard_even_on_errors` | relue | à jouer sur cible |
@@ -187,7 +187,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-NEG-035 | SEQ-03 | [`aether/src/key_negotiation/messages.rs`](../../crates/aether/src/key_negotiation/messages.rs) | `crates/aether/src/key_negotiation/tests.rs::a_tls_leaf_of_another_pair_is_refused` | non relue | à relire |
 | SRS-NEG-036 | SEQ-03 | [`aether/src/key_negotiation/mod.rs`](../../crates/aether/src/key_negotiation/mod.rs) | `crates/aether/src/key_negotiation/tests.rs::the_static_psk_commitment_differs_across_transactions` | non relue | à relire |
 | SRS-NEG-037 | SEQ-03 MEC-08 | [`aether-key-negotiation/src/endpoint.rs`](../../crates/aether-key-negotiation/src/endpoint.rs) | **aucun** | aucune | non vérifiée |
-| SRS-NEG-038 | SEQ-03 | [`aether/src/key_negotiation/messages.rs`](../../crates/aether/src/key_negotiation/messages.rs) | `crates/aether/src/key_negotiation/tests.rs::response_refuses_mode_downgrade_transaction_and_challenge_replay` | non relue | à relire |
+| SRS-NEG-038 | SEQ-03 | [`aether/src/key_negotiation/messages.rs`](../../crates/aether/src/key_negotiation/messages.rs) | `crates/aether/src/key_negotiation/tests.rs::response_refuses_mode_downgrade_transaction_and_challenge_replay` | partielle | partielle |
 
 ### PSK — Cycle de vie du slot PSK
 
@@ -207,7 +207,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PSK-012 | DON-05 | [`aether/src/config.rs`](../../crates/aether/src/config.rs) | `crates/helios-api/src/security_tests.rs::real_persistence_contains_neither_private_key_nor_psk`<br>`crates/aether/src/config/tests.rs::production_save_excludes_runtime_secrets_and_development_keeps_only_identity` | non relue | à relire |
 | SRS-PSK-013 | SEQ-05 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | `crates/heliosd/src/key_negotiation/tests/renewal.rs::the_lifetime_counts_from_the_pose_and_through_a_suspension` | partielle | **non conforme** (ECA-39) |
 | SRS-PSK-014 | SEQ-05 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | `crates/heliosd/src/key_negotiation/tests/renewal.rs::the_lifetime_counts_from_the_pose_and_through_a_suspension` | partielle | partielle |
-| SRS-PSK-015 | SEQ-05 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | `crates/heliosd/src/key_negotiation/tests/transaction.rs::a_slot_without_a_handshake_since_its_commit_is_reclaimed`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::a_candidate_being_prepared_is_not_reclaimable` | non relue | à relire |
+| SRS-PSK-015 | SEQ-05 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | `crates/heliosd/src/key_negotiation/tests/transaction.rs::a_slot_without_a_handshake_since_its_commit_is_reclaimed`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::a_candidate_being_prepared_is_not_reclaimable` | partielle | partielle |
 | SRS-PSK-016 | SEQ-04 | [`orion-core/src/backend/renewal.rs`](../../crates/orion-core/src/backend/renewal.rs) | `crates/orion-core/src/backend/renewal.rs::the_lifetime_triggers_at_nineteen_hours_twelve`<br>`crates/orion-core/src/backend/renewal.rs::the_volume_triggers_at_eighty_gib`<br>`crates/orion-core/src/backend/renewal.rs::nothing_is_due_before_eighty_percent` | non relue | à relire |
 | SRS-PSK-017 | SEQ-04 | [`orion-core/src/backend/slot_renewal.rs`](../../crates/orion-core/src/backend/slot_renewal.rs) | `crates/orion-core/src/backend/tests.rs::a_wide_tunnel_still_renews_inside` | non relue | à relire |
 | SRS-PSK-018 | SEQ-04 | [`orion-core/src/backend/slot_renewal.rs`](../../crates/orion-core/src/backend/slot_renewal.rs) | `crates/orion-core/src/backend/tests.rs::a_renewal_without_a_handshake_puts_the_previous_psk_back` | non relue | à relire |
@@ -248,7 +248,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PSK-053 | SEQ-04 | [`orion-core/src/backend/renewal.rs`](../../crates/orion-core/src/backend/renewal.rs) | `crates/orion-core/src/backend/tests.rs::at_one_hundred_percent_the_psk_is_erased_and_renewals_stop` | non relue | **non conforme** (ECA-31) |
 | SRS-PSK-054 | SEQ-05 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::disconnecting_during_a_profile_switch_still_releases_the_previous_receipt` | non relue | à relire |
 | SRS-PSK-055 | SEQ-04 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::a_manual_renewal_requested_while_one_runs_is_refused_aloud` | non relue | à relire |
-| SRS-PSK-056 | ETA-02 MEC-11 | [`heliosd/src/key_negotiation/protocol.rs`](../../crates/heliosd/src/key_negotiation/protocol.rs) | `crates/heliosd/src/key_negotiation/tests/sequences.rs::random_sequences_keep_the_slot_invariants` | non relue | à relire |
+| SRS-PSK-056 | ETA-02 MEC-11 | [`heliosd/src/key_negotiation/protocol.rs`](../../crates/heliosd/src/key_negotiation/protocol.rs) | `crates/heliosd/src/key_negotiation/tests/sequences.rs::random_sequences_keep_the_slot_invariants` | partielle | partielle |
 | SRS-PSK-057 | MEC-16 | [`heliosd/src/key_negotiation/transaction.rs`](../../crates/heliosd/src/key_negotiation/transaction.rs) | `crates/heliosd/src/key_negotiation/tests/transaction.rs::a_peer_absent_from_the_file_does_not_commit`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::a_peer_the_file_holds_without_an_identity_does_not_commit` | partielle | **non conforme** (ECA-40) |
 | SRS-PSK-058 | MEC-12 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | **aucun** | aucune | **non conforme** (ECA-39) |
 
@@ -521,14 +521,18 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-API-006 | JSON obligatoire | une seule route est essayée |
 | SRS-NEG-012 | Taille d'un message | une trame trop grande n'est pas présentée |
 | SRS-NEG-013 | Erreurs publiques | un seul des trois codes est observé |
+| SRS-NEG-038 | Mode vérifié par Orion | le refus est vérifié sur le message ; l'absence de pose du PSK dans le plan de données ne l'est pas |
 | SRS-PKI-017 | Identité révoquée refusée | ni le maintien du tunnel déjà monté, ni sa fin à PAR-08, ne sont observés |
 | SRS-PKI-043 | Révocation prioritaire | un seul ordre est joué : candidat préparé, révocation, puis validation et promotion |
 | SRS-PSK-007 | Plancher durable | la synchronisation sur disque avant la signature n'est pas observée |
 | SRS-PSK-008 | Plancher monotone | ni l'API ni le rechargement à chaud ne sont essayés |
 | SRS-PSK-013 | Fin de vie par l'âge | le test vérifie un retrait à la limite, pas avant |
 | SRS-PSK-014 | Horloge manipulée | le recul d'horloge n'est pas essayé |
+| SRS-PSK-015 | Pair silencieux | le dépassement du seuil est essayé ; ni la borne de 299 s, ni le délai de la demande |
 | SRS-PSK-025 | Ancien PSK détruit | la destruction de l'ancien PSK n'est pas observée |
+| SRS-PSK-056 | Réservation atomique | des suites aléatoires d'opérations gardent les invariants du slot ; aucun observateur concurrent n'est placé pendant la réservation |
 | SRS-PSK-057 | Identité disparue du fichier | l'identité PQ remplacée n'est pas essayée ; le code ne la compare pas |
+| SRS-TUN-004 | Passage à `up` | âge nul, PAR-06 atteint, handshake absent ou futur : essayés ; la borne juste en dessous, 149 s, ne l'est pas |
 | SRS-TUN-006 | Démarrage en échec | une seule étape de démarrage est mise en échec : la configuration illisible |
 | SRS-TUN-009 | Pas de repli simulé | l'absence de backend n'est pas provoquée ; seul un démarrage réel avec configuration illisible l'est |
 | SRS-TUN-017 | Retour à l'attente | la transition est testée, pas le délai entre l'expiration et la transition |

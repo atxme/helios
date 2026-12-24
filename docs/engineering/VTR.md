@@ -104,8 +104,8 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 | vérifiée | 2 |
 | à jouer sur cible | 10 |
 | à inspecter | 10 |
-| à relire | 289 |
-| partielle | 13 |
+| à relire | 285 |
+| partielle | 17 |
 | non vérifiée | 19 |
 | non conforme | 19 |
 | **total** | **362** |

@@ -538,10 +538,27 @@ Un PSK en préparation n'est jamais visé.
 
 **La limite d'un PSK est stricte** : décision du 24 décembre 2026. Le tableau décrit
 le logiciel actuel, qui ne la tient pas (ECA-39). Conception visée, non disponible :
-le seuil de retrait est placé avant PAR-08 et PAR-09. La marge vaut PAR-07 et la
-durée du retrait pour l'âge, deux fois PAR-07 au débit maximal du lien pour le volume,
-soit 2,5 Go à 1 Gbit/s. Elle tient dans les 20 % laissés au renouvellement (PAR-12).
-Si le retrait est refusé, le trafic du pair est bloqué à la limite.
+un retrait anticipé, puis un blocage qui ne dépend pas de lui.
+
+1. **Retrait anticipé.** Le seuil est placé avant PAR-08 et PAR-09. Pour l'âge, la
+   marge couvre PAR-07 et la durée du retrait. Pour le volume, elle couvre ce qui peut
+   passer pendant deux fois PAR-07 et la durée du retrait, **dans les deux sens** : le
+   compteur additionne octets reçus et émis.
+
+   | Lien plein dans les deux sens | Volume en 20 s | Part des 20 Gio laissés par PAR-12 |
+   | --- | --- | --- |
+   | 500 Mbit/s | 2,5 Go | 12 % |
+   | 1 Gbit/s | 5 Go | 23 % |
+   | 2,5 Gbit/s | 12,5 Go | 58 % |
+   | 10 Gbit/s | 50 Go | impossible : plus que la fenêtre |
+
+2. **Blocage à la limite** (SRS-PSK-058). La marge repose sur trois hypothèses : un
+   débit maximal, un relevé à l'heure et un retrait accepté. Si l'une tombe, la
+   surveillance périodique ne garantit plus rien. La limite doit donc être tenue par le
+   plan de données lui-même, sans attendre `heliosd`. Piste à évaluer : un quota
+   d'octets et une échéance par pair dans nftables. À démontrer avant de la retenir :
+   le compte des octets, surcoût WireGuard compris ; la conservation du compteur quand
+   les règles sont recompilées ; l'échéance après une veille ; un démon arrêté.
 
 La **fraîcheur** d'un pair (PAR-06), qui décide de l'état `up`, se compte avec
 l'horloge qui inclut la veille, depuis le dernier changement observé. Une valeur

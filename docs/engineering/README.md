@@ -24,7 +24,7 @@ l'écart est à corriger ici, ou à inscrire au
 | Document | Désignation | Contenu | État |
 | --- | --- | --- | --- |
 | [CONOPS](CONOPS.md) | Concept of Operations | contexte d'exploitation, acteurs, cas d'utilisation, modes | rédigé |
-| [SyRS](SyRS.md) | System Requirements Specification | exigences du système entier, modes, hypothèses, contraintes | rédigé, 31 exigences |
+| [SyRS](SyRS.md) | System Requirements Specification | exigences du système entier, modes, hypothèses, contraintes | rédigé, 32 exigences |
 | [SRS](SRS.md) | Software Requirements Specification | exigences logicielles avec critère d'acceptation, paramètres, glossaire | rédigé, 362 exigences |
 | [SAD](SAD.md) | Software Architecture Description | contexte, composants, processus et privilèges, domaines de panne | rédigé |
 | [SDD](SDD.md) | Software Design Description | états, séquences, données, mécanismes, limites | rédigé |
@@ -34,7 +34,7 @@ l'écart est à corriger ici, ou à inscrire au
 | [CRYPTO-SPEC](CRYPTO-SPEC.md) | Cryptographic Specification | algorithmes, clés, octets signés, dérivations | rédigé, à l'octet |
 | [VTP](VTP.md) | Verification Test Plan | méthodes, environnements, campagnes, essais système, critères | rédigé |
 | [VTR](VTR.md) | Verification Test Report | résultats | tests automatisés concluants ; aucun essai sur cible |
-| [RTM](RTM.md) | Requirements Traceability Matrix | exigence → conception → code → test → verdict | complète ; 289 lignes dont les tests restent à relire |
+| [RTM](RTM.md) | Requirements Traceability Matrix | exigence → conception → code → test → verdict | complète ; 285 lignes dont les tests restent à relire |
 | [PERF](PERF.md) | Performance Documentation | objectifs, limites, méthodes, mesures | 13 objectifs à chiffrer ; presque aucune mesure |
 | [SBOM](SBOM.md) | Software Bill of Materials | dépendances, licences, contrôles | rédigé ; pas de fichier normalisé |
 | [ECARTS](ECARTS.md) | registre des écarts | ce que le logiciel ne tient pas encore, gravité, décision, preuve | tenu à jour |
@@ -196,7 +196,8 @@ Contrôles à refaire après une modification :
 - chaque écart ouvert : reporté en « non conforme » dans la RTM.
 
 Le script [`engineering_docs.py`](../../scripts/engineering_docs.py) fait ces
-contrôles, ainsi que la concordance des verdicts, des écarts et des totaux publiés.
+contrôles, ainsi que la concordance des verdicts, des écarts, des essais système et des
+totaux publiés. Une fonction citée doit être un vrai test.
 La CI le lance à chaque modification, code compris : renommer un test cité casse la
 matrice et doit la mettre à jour. Il ne juge pas le sens : dire qu'un test prouve son
 exigence reste une relecture.

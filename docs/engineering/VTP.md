@@ -115,6 +115,7 @@ cette forme à ce jour.**
 | VTP-SYS-29 | SYS-29 | relever les privilèges des deux services en marche | identiques à l'ICD §2.1 | 04 |
 | VTP-SYS-30 | SYS-30 | provoquer chaque mode dégradé et chaque type de refus | cause lisible dans l'état ou le journal | 04, 05 |
 | VTP-SYS-31 | SYS-31 | révoquer un poste **sans retirer son admission**, puis le laisser négocier avec l'ancien puis le nouveau certificat ; vérifier avant et après que le pair est toujours admis | deux refus, dus à la révocation et non au retrait ; un tunnel déjà monté continue | 04, 05 |
+| VTP-SYS-32 | SYS-32 | PERF-MET-07, dans chaque sens | médiane au moins égale à PERF-07 dans chaque sens ; toutes les valeurs consignées | 04, 05 |
 
 ## 6. Ce qui manque
 

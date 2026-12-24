@@ -26,39 +26,54 @@ PERF-07 est une décision du responsable, du 24 décembre 2026.
 | PERF-07 | débit utile minimal d'un poste seul, dans chaque sens | 500 Mbit/s |
 
 **Conditions de PERF-07.** TCP, à travers le tunnel et le relais de la gateway,
-mesuré séparément dans chaque sens. Le poste, la gateway et tout le trajet sont reliés
-à 1 Gbit/s au moins. Jamais mesuré à ce jour. PERF-MET-01 ne suffit pas : il s'arrête
-sur la gateway. Le dernier relevé du lien de la gateway de l'exploitant donnait
-100 Mbit/s ([ECOCONCEPTION](../architecture/ECOCONCEPTION.md)) : à ce débit de lien,
-l'objectif est hors d'atteinte quel que soit le logiciel.
+un sens à la fois, par PERF-MET-07. Jamais mesuré à ce jour. PERF-MET-01 ne suffit
+pas : il s'arrête sur la gateway.
 
-À 500 Mbit/s soutenus, un PSK atteint le seuil de renouvellement (80 Gio) en 23 minutes
-environ, et sa limite (100 Gio) moins de 6 minutes plus tard.
+- **Matériel** : la gateway et le poste de production, décrits au VTR (processeur, carte
+  réseau, noyau, versions). Le poste, la gateway, le serveur de mesure et tout le trajet
+  sont reliés à 1 Gbit/s au moins ; le débit négocié de chaque lien est relevé.
+- **Mesure** : quatre flux TCP, 60 s par essai, cinq essais par sens, sans autre poste.
+- **Réussite** : médiane des cinq essais au moins égale au seuil, dans chacun des deux
+  sens. Les cinq valeurs sont consignées, avec le processeur de la gateway.
+
+Le dernier relevé du lien de la gateway de l'exploitant donnait 100 Mbit/s
+([ECOCONCEPTION](../architecture/ECOCONCEPTION.md)) : à ce débit de lien, l'objectif
+est hors d'atteinte quel que soit le logiciel. Son état actuel est à relever.
+
+À 500 Mbit/s soutenus dans un seul sens, un PSK atteint le seuil de
+renouvellement (80 Gio) en 23 minutes environ, et sa limite (100 Gio) moins de
+6 minutes plus tard. Ces durées sont deux fois plus courtes si les deux sens sont
+pleins.
 
 ### 2.2 À fixer par le responsable
 
-Aucun seuil n'est proposé : il dépend du besoin et du matériel visé. « Connu
+« Proposé » vient de la troisième revue, du 24 décembre 2026 : ce n'est pas une
+décision, et rien n'est mesuré. « — » : attendre une première campagne. « Connu
 aujourd'hui » donne ce que la conception impose déjà ; ce n'est ni une mesure ni un
 engagement.
+
+PERF-10 et PERF-18 se comptent **après** le constat de la panne. Ce que l'utilisateur
+attend est plus long : la perte du tunnel n'est constatée qu'après PAR-06, et un échec
+de connexion qu'après PAR-20 essais.
 
 Ordre de décision proposé : PERF-12, puis PERF-10, PERF-09, PERF-17, PERF-13 et
 PERF-14, PERF-05 et PERF-06, enfin le débit total, la mémoire et le processeur.
 
-| ID | Grandeur à fixer | Exigence | Connu aujourd'hui | À mesurer par |
-| --- | --- | --- | --- | --- |
-| PERF-05 | nombre de postes enregistrés | SYS-11 | aucune limite dans le code | PERF-MET-04 |
-| PERF-06 | nombre de tunnels actifs à la fois | SYS-06 | PAR-14 négociations simultanées ; tunnels non limités | PERF-MET-04 |
-| PERF-08 | débit total minimal de la gateway | aucune | jamais mesuré | PERF-MET-02, puis essai sur cible |
-| PERF-09 | temps maximal de connexion | SYS-05 | une négociation est coupée à PAR-13 | essai sur cible |
-| PERF-10 | temps maximal de reconnexion après coupure | SYS-05 | la perte n'est constatée qu'après PAR-06 | essai sur cible |
-| PERF-11 | durée maximale d'un redémarrage de la gateway | SYS-26 | non mesurée ; les postes renégocient ensuite | essai sur cible |
-| PERF-12 | délai maximal entre le retrait d'un poste et la coupure de son trafic | SYS-15, SRS-ADM-006 | par l'API : mis en file aussitôt ; par le fichier : relu toutes les PAR-49 | capture sur la gateway |
-| PERF-13 | indisponibilité maximale pendant une mise à jour | SYS-26 | non mesurée | essai sur cible |
-| PERF-14 | durée maximale d'un retour à la version précédente | SYS-26 | PAR-46 d'attente, puis un redémarrage | essai sur cible |
-| PERF-15 | mémoire maximale de `heliosd` | aucune | jamais mesurée | PERF-MET-04 |
-| PERF-16 | processeur de `heliosd`, au repos et en charge | aucune | un relevé isolé, §5 | PERF-MET-04 |
-| PERF-17 | charge d'attaque à soutenir, et part des connexions légitimes qui doivent réussir | SYS-06 | PAR-14, PAR-15, PAR-16 | banc avec sources multiples |
-| PERF-18 | délai maximal d'affichage d'une erreur dans Orion | SYS-30 | trois essais espacés de 11 s avant l'échec | essai sur poste |
+| ID | Grandeur à fixer | Proposé | Exigence | Connu aujourd'hui | À mesurer par |
+| --- | --- | --- | --- | --- | --- |
+| PERF-05 | nombre de postes enregistrés | — | SYS-11 | aucune limite dans le code | PERF-MET-04 |
+| PERF-06 | nombre de tunnels actifs à la fois | — | SYS-06 | PAR-14 négociations simultanées ; tunnels non limités | PERF-MET-04 |
+| PERF-08 | débit total minimal de la gateway | — | aucune | jamais mesuré | PERF-MET-02, puis essai sur cible |
+| PERF-09 | temps maximal de connexion | ≤ 5 s, réseau sain | SYS-05 | une négociation est coupée à PAR-13 | essai sur cible |
+| PERF-10 | temps maximal de reconnexion après coupure | ≤ 10 s après constat de la panne, réseau rétabli | SYS-05 | la perte n'est constatée qu'après PAR-06 | essai sur cible |
+| PERF-11 | durée maximale d'un redémarrage de la gateway | ≤ 30 s, système démarré | SYS-26 | non mesurée ; les postes renégocient ensuite | essai sur cible |
+| PERF-12 | délai maximal entre le retrait d'un poste et la coupure de son trafic | ≤ 1 s par l'API ; ≤ 3 s par le fichier | SYS-15, SRS-ADM-006 | par l'API : mis en file aussitôt ; par le fichier : relu toutes les PAR-49 | capture sur la gateway |
+| PERF-13 | indisponibilité maximale pendant une mise à jour | ≤ 30 s, mise à jour applicative réussie | SYS-26 | non mesurée | essai sur cible |
+| PERF-14 | durée maximale d'un retour à la version précédente | ≤ 120 s | SYS-26 | PAR-46 d'attente, puis un redémarrage | essai sur cible |
+| PERF-15 | mémoire maximale de `heliosd` | — | aucune | jamais mesurée | PERF-MET-04 |
+| PERF-16 | processeur de `heliosd`, au repos et en charge | — | aucune | un relevé isolé, §5 | PERF-MET-04 |
+| PERF-17 | charge d'attaque à soutenir, et part des connexions légitimes qui doivent réussir | — | SYS-06 | PAR-14, PAR-15, PAR-16 | banc avec sources multiples |
+| PERF-18 | délai maximal d'affichage d'une erreur dans Orion | ≤ 1 s après constat | SYS-30 | trois essais espacés de 11 s avant l'échec | essai sur poste |
 
 La rétention du journal est déjà fixée : PAR-47 et PAR-48.
 
@@ -87,6 +102,7 @@ Ces valeurs bornent le système. Ce ne sont pas des mesures.
 | PERF-MET-04 | processeur, mémoire, latence de l'API | [guide de profilage](../development/profiling.md) | à jouer sur les machines cibles |
 | PERF-MET-05 | PERF-01 à PERF-04 | VTP-12 | demande Windows et une gateway physique |
 | PERF-MET-06 | taille des livrables | `scripts/binary-size.py` | borne : PAR-33 |
+| PERF-MET-07 | débit utile d'un poste vers un serveur placé derrière la gateway | `iperf3`, serveur côté WAN de la gateway | mesure aussi le serveur et son lien : les qualifier d'abord sans tunnel |
 
 Règles de mesure :
 
