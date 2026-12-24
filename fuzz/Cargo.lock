@@ -55,7 +55,7 @@ dependencies = [
 
 [[package]]
 name = "aether-key-negotiation"
-version = "2.5.2"
+version = "2.5.3"
 dependencies = [
  "aether",
  "async-trait",
@@ -1689,7 +1689,7 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "orion-core"
-version = "4.5.13"
+version = "4.5.14"
 dependencies = [
  "aether",
  "aether-fido",
