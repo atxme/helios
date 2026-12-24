@@ -2185,8 +2185,11 @@ reprise plus précoce, et l'écart est celui du
 [§12.5](#125-redémarrage-de-la-gateway). Une tentative complète pose un nouveau
 PSK des deux côtés.
 
-Après trois échecs, le tunnel reste en erreur et l'utilisateur doit se
-déconnecter puis se reconnecter.
+Après trois échecs, le tunnel reste en erreur. Si le reçu détenu ne prouve
+plus le PSK du pilote, Orion renégocie de lui-même
+([§12.5](#125-redémarrage-de-la-gateway)), dans la limite de son budget ;
+sinon, ou une fois ce budget épuisé, l'utilisateur doit se déconnecter puis
+se reconnecter.
 
 ### 11.5 Perte du commit : divergence tolérée
 
