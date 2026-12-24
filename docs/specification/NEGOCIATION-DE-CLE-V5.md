@@ -773,7 +773,7 @@ casserait `aether::sig` et donc toute la chaîne de livraison.
 | Paramètre | Valeur |
 | --- | --- |
 | dérive maximale de l'horloge | ±30 secondes |
-| validité d'un `server_challenge` | 45 secondes |
+| validité d'un `server_challenge` | 45 s depuis l'acceptation du flux |
 | challenges vivants par connexion | 1 |
 | demandes de challenge par connexion | 1 |
 | handshakes par adresse | 8 par fenêtre de 60 secondes, par IPv4 ou préfixe IPv6 `/64` |
@@ -975,8 +975,12 @@ Règles normatives :
    connexion détient exactement un challenge. Un second `challenge_request`
    est une erreur de protocole et ferme la connexion ; il ne rafraîchit ni le
    challenge ni l'échéance absolue.
-4. Il expire au bout de 45 secondes, ou avec la connexion si elle se ferme
-   avant.
+4. Il expire 45 secondes après que la gateway a accepté le flux, et non après
+   son émission : l'échéance est posée avant la lecture du `challenge_request`.
+   `expires_in_secs`, qui annonce toujours 45, est une borne haute de ce qui
+   reste au client : le temps réellement restant est inférieur du délai écoulé
+   entre l'acceptation et l'émission, et il est nul si ce délai atteint 45
+   secondes. Le challenge disparaît avec la connexion si elle se ferme avant.
 5. Il est **consommé atomiquement** à la lecture de la première requête
    applicative qui le porte, avant tout contrôle de cette requête. La
    connexion est son seul porteur : deux requêtes concurrentes portant le même
