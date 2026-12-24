@@ -1944,7 +1944,7 @@ fixes:
 - id: D-71
   source: gov-review/HEBDO-2026-12-23/R3-B60.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -1964,6 +1964,16 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement.md
   batch: B62
+  branch: fix/formal-D-71
+  commits:
+  - ecd9e68a
+  - 2f59752b
+  - c724d845
+  tests:
+  - 'orion-core : sealed_store (neuf tests), exécutés sous Windows par la CI « Régression », job orion-windows, commit e099cbbb (docs/engineering/VTR.md, VTR-22)'
+  version: 'Orion 7.8.9'
+  merged_in: 536a5687
+  reexamen: 'Point (2) levé le 2026-12-24 : le responsable consigne dans `docs/engineering/VTR.md` (VTR-22) et `FORMAL-MAPPING.md` §8 que la CI Windows a exécuté les neuf tests `sealed_store`, conformes au second passage. Fable n’a pas lu le journal de la CI lui-même.'
 - id: D-72
   source: gov-review/HEBDO-2026-12-23/R1-B61.md
   nature: écart
@@ -3219,7 +3229,8 @@ fixes:
     (contrôler la forme des clés à la validation, sans citer la valeur ; `400` ; rejet sans
     valeur). (4) Confirmé par le relecteur de D-101, antérieur : le backend noyau accepte une
     clé publique écrite en 64 caractères hexadécimaux (crate `defguard`), le backend simulé ne
-    lit que la base64 ; `validate()` devra accepter exactement ce que le backend réel accepte.
+    lit que la base64 ; `validate()` devra accepter exactement ce que le backend réel accepte. (5) Ajouté par le responsable (ECA-30, par lecture) : un PSK statique qui ne fait pas
+    32 octets passe aussi la validation, alors que V5 §9.1 le veut refusé au chargement.
   clauses: []
   adr: []
   batch: B62
@@ -3240,7 +3251,13 @@ fixes:
 - id: D-110
   source: corrections/reviews/B62-vague-6.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    À l’échéance, poser le pair sous une clé aléatoire (`rekey_peer`), ce qui retire le PSK du pilote sans laisser le tunnel continuer sans PSK ni démonter l’adaptateur. Conditions de la relecture : ne pas écraser un candidat en vol, ne pas restaurer l’ancien PSK, réessayer si la pose échoue, retirer la « Limite connue » du §12.2. Option la plus sûre, sans escalade.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-6.md
   proposition: >-
     Relevé le 2026-12-24 par l’implémenteur et le relecteur de D-104, par lecture. Le §12.2
     dit le PSK « zéroïsé » à l’échéance de 100 % côté Orion. Le code n’efface que la copie du
@@ -3254,5 +3271,159 @@ fixes:
     (changement de comportement visible du client) ; sinon `contrat`, déjà fait.
   clauses:
   - §12.2
+  adr: []
+  batch: B62
+- id: D-111
+  source: corrections/reviews/B62-vague-6.md
+  nature: écart
+  status: classe
+  disposition: code+contrat
+  decided_by: responsable
+  rationale: >-
+    Décision du responsable du 2026-12-24 (ECARTS, ECA-37 et ECA-43 ; ADR-001 §3 bis amendé ; conception SDD-MEC-19) : les flux destinés au tunnel sont bloqués dès la demande de connexion et rétablis si elle échoue ou si Orion s’arrête.
+  weakens_guarantee: false
+  proposition: >-
+    Écarts ECA-37 et ECA-43 du responsable (`docs/engineering/ECARTS.md`), transmis à la campagne
+    le 2026-12-24 par `docs/engineering/FORMAL-MAPPING.md` §8 ; constatés par lui, non reproduits ici.
+    (1) Pour un profil Helios, Orion ne monte l’adaptateur qu’après la réponse de la gateway, à la
+    pose du PSK candidat (`negotiation.rs`) : pendant les essais de négociation puis après leur
+    échec, le trafic part en clair ; bloquer le port de négociation suffit. (2) Quand une
+    connexion demandée échoue après la pose du PSK, Orion garde l’adaptateur monté
+    (`connect_with_key_negotiation`) et l’accès reste coupé jusqu’à « Déconnecter ». Le catalogue
+    (VIE-09) et V5 §11.4 et §17.1 sont à corriger avec le code. Gravité : P1 et P2 selon le
+    responsable.
+    Complété par la relecture du classement : un tunnel établi puis perdu reste protégé ; la
+    mort du moteur ou de l’interface rétablit l’accès (risque accepté, ECA-36) ; conception
+    SDD-MEC-19 ; les tests `adapter_stays_mounted_after_failure` et
+    `failed_handshake_keeps_the_adapter_until_explicit_disconnect` sont à réécrire ; TESTING,
+    README d’Orion et ARCHITECTURE sont à mettre à jour. Essais exigés sous Windows, contrôleur
+    commun : comportement Linux et macOS à vérifier. VIE-09 à recaler.
+  clauses:
+  - §11.4
+  - §17.1
+  adr: []
+  batch: B62
+- id: D-112
+  source: corrections/reviews/B62-vague-6.md
+  nature: écart
+  status: classe
+  disposition: code+contrat
+  decided_by: responsable
+  rationale: >-
+    Décision du responsable du 2026-12-24 (ECARTS, ECA-39) : le retrait reste à 24 heures et 100 Gio ; un plafond strict s’ajoute à 25 heures et 120 Gio, auquel la gateway bloque le pair si chaque retrait est refusé (SDD-MEC-12, SRS-PSK-058). Sans urgence.
+  weakens_guarantee: false
+  proposition: >-
+    Écart ECA-39 du responsable, transmis à la campagne le 2026-12-24. Un retrait de PSK refusé
+    par le noyau laisse la clé en service jusqu’à un essai réussi, sans borne ; aucun cas
+    observé. V5 §12.3 est à compléter du plafond strict.
+    Complété par la relecture : le blocage cesse au retrait du PSK ou au commit d’un nouveau ;
+    essai sur flux continu avec chaque retrait refusé ; le blocage n’est pas encore conçu ;
+    gateway Linux seulement.
+  clauses:
+  - §12.3
+  adr: []
+  batch: B62
+- id: D-113
+  source: corrections/reviews/B62-vague-6.md
+  nature: écart
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Comparer les épingles du fichier à celles vues par la relecture de confiance, et non à l’empreinte qui négocie (tout client renouvelé serait refusé). Côté fermé.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-6.md
+  proposition: >-
+    Écart ECA-40 du responsable, transmis à la campagne le 2026-12-24, constaté par lecture. V5
+    §11.2 refuse le commit si le fichier ne porte plus le pair avec son identité PQ ; le code
+    (`raise_peer_floor`) vérifie qu’une identité PQ est présente, pas que c’est celle qui
+    négocie : un plancher peut être relevé sur la nouvelle identité du pair. Fenêtre : celle de
+    la relecture du fichier. Le responsable laisse le choix ouvert (comparer l’empreinte, ou
+    écrire que la présence suffit). Classement proposé : `code` (comparer l’empreinte, option la
+    plus sûre).
+  clauses:
+  - §11.2
+  adr: []
+  batch: B62
+- id: D-114
+  source: corrections/reviews/B62-vague-6.md
+  nature: écart
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Aucune promotion à `up` tant que le commit de la négociation en cours n’est pas vérifié ; un profil `static_psk`, sans reçu, n’est pas bloqué. Le backend simulé émet `Up` à la pose : l’essai en tient compte.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-6.md
+  proposition: >-
+    Écart ECA-42 du responsable, transmis à la campagne le 2026-12-24, constaté par lecture, non
+    reproduit. V5 §13 étape 9 réserve `up` au commit vérifié ; la surveillance d’Orion
+    (`controller.rs`, `poll_handshake`) passe de `connecting` à `up` sur un simple handshake
+    récent, y compris entre la preuve et le commit d’une négociation : l’interface peut
+    annoncer un succès quelques secondes avant un échec. Classement proposé : `code` (attendre
+    le reçu pour un profil Helios).
+  clauses:
+  - §13
+  adr: []
+  batch: B62
+- id: D-115
+  source: corrections/reviews/B62-vague-6.md
+  nature: écart
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Reclassé `code` par la relecture : accepter sans effet le rejeu d’une révocation aux octets identiques, comme ROTATION §4.2 l’écrit. Le refus nuit, d’après la lecture : un rejeu après réponse perdue échoue toujours côté Astra, et Orion rejette tout un manifeste qui ressert une révocation déjà appliquée. Aucun format ne change ; le responsable, qui proposait d’écrire l’exception, est à informer.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-6.md
+  proposition: >-
+    Écart ECA-38 du responsable, transmis à la campagne le 2026-12-24. ROTATION §4.2 rend sans
+    effet la répétition d’une décision aux octets identiques ; la gateway et Orion refusent une
+    révocation répétée, même identique. Aucun effet connu : l’identité reste révoquée. Le
+    responsable laisse le choix ouvert (aligner le code, ou écrire l’exception dans ROTATION).
+    Hors du contrat de négociation V5 : à classer avec le périmètre de la rotation.
+  clauses:
+  adr: []
+  batch: B62
+- id: D-116
+  source: corrections/reviews/B62-classement-6.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par le relecteur du classement de D-115, par lecture, à reproduire.
+    `astra/src/distribution.rs` (vers 302-312) ne filtre pas les révocations par identité : la
+    révocation d’un poste bloquerait les mises à jour de confiance des autres
+    (`orion-core/src/certificates.rs`, vers 473) jusqu’à l’expiration de la feuille révoquée.
+    Hors du contrat de négociation V5 (rotation). Gravité à établir à la reproduction.
+  clauses: []
+  adr: []
+  batch: B62
+- id: D-117
+  source: corrections/reviews/B62-vague-7.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par l’implémenteur et le relecteur de D-108, par lecture. Le backend
+    noyau accepte une clé publique écrite en 64 caractères hexadécimaux ; `heliosd` compare
+    l’état du noyau en base64 (`orchestrator/observation.rs`, vers 61) : un tel pair ne serait
+    pas reconnu. La détection de doublons compare aussi les textes et non les octets. Déjà
+    atteignable sur `main`. Gravité moyenne. Classement proposé : `code` (comparer les octets).
+  clauses: []
+  adr: []
+  batch: B62
+- id: D-118
+  source: corrections/reviews/B62-vague-7.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par l’implémenteur et le relecteur de D-108, par lecture. Gravité
+    faible. (1) `gateway_key` ne lit que la base64 : une clé privée hexadécimale n’est pas
+    scellée. (2) Une clé privée entourée d’espaces dans un corps `POST /api/network` passe la
+    validation et serait refusée par le backend. (3) `helios-api/src/key_negotiation.rs` (vers
+    210) journalise l’erreur `serde_json` brute d’un corps refusé. (4) Au rechargement à chaud,
+    une `wg_private_key` non vide du fichier remplacerait la clé en mémoire, même avec une
+    identité scellée (`aether/src/config.rs`, vers 1507) ; à confirmer. Classement proposé :
+    `code`.
+  clauses: []
   adr: []
   batch: B62
