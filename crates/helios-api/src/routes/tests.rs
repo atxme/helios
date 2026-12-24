@@ -896,3 +896,29 @@ async fn a_publication_is_not_written_while_a_commit_persists_its_floor() {
         .expect("publication");
     assert_eq!(floor_after_a_restart(), Some(ProtectionMode::MlKem));
 }
+
+/// The API writes `network.toml` only once no other writer holds it (D-96).
+#[tokio::test]
+async fn a_publication_waits_for_the_writer_that_holds_the_file() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, _commands) = negotiating_state().await;
+    let updated = state.network.read().await.duplicate();
+    let mut name = path.clone().into_os_string();
+    name.push(".lock");
+    let held = std::fs::File::create(name).expect("lock file");
+    held.try_lock().expect("free");
+
+    let publisher = state.clone();
+    let publication = tokio::spawn(async move {
+        network::apply_network(&publisher, updated, Default::default()).await
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    assert!(!path.exists(), "written beside the holder");
+    drop(held);
+    publication
+        .await
+        .expect("publication task")
+        .expect("publication");
+    assert!(path.exists());
+}

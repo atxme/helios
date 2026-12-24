@@ -259,18 +259,19 @@ fn refused_psk(
     !repeated && epochs.has_held_psk(&peer.public_key, psk)
 }
 
-/// Writes `updated` to `network.toml`, never below the floors and pins of
+/// Writes `updated` to `network.toml`, under its lock, never below the floors and pins of
 /// `running`.
 fn persist_over(
+    file: &aether::config::NetworkConfigLock,
     running: &aether::NetworkConfig,
     updated: &mut aether::NetworkConfig,
     dry_run: bool,
 ) -> aether::Result<()> {
     updated.adopt_negotiation_trust_from(running);
     if dry_run {
-        updated.save_for_development()
+        file.save_for_development(updated)
     } else {
-        updated.save_redacted()
+        file.save_redacted(updated)
     }
 }
 
@@ -295,14 +296,24 @@ fn persist_over(
 /// while it raises a floor in the file, so neither overwrites the other, and
 /// `updated`, built before that commit, cannot lower the floor on disk (V5
 /// spec §14). The write is synchronous, so no `await` runs under the guard.
+///
+/// The lock of the file is taken before the guard and off the runtime, as every
+/// writer of `network.toml` takes it. It orders the writes; a publication built
+/// from a view older than the file still replaces what it did not see.
 pub(super) async fn apply_network(
     s: &AppState,
     mut updated: aether::NetworkConfig,
     basis: aether::PublicationBasis,
 ) -> Result<(), (StatusCode, String)> {
+    let internal = |e: String| (StatusCode::INTERNAL_SERVER_ERROR, e);
+    let file = tokio::task::spawn_blocking(aether::NetworkConfig::lock)
+        .await
+        .map_err(|e| internal(e.to_string()))?
+        .map_err(|e| internal(e.to_string()))?;
     // The borrow keeps the guard until the file is written.
-    persist_over(&*s.network.read().await, &mut updated, s.dry_run)
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    persist_over(&file, &*s.network.read().await, &mut updated, s.dry_run)
+        .map_err(|e| internal(e.to_string()))?;
+    drop(file);
 
     s.cmd_tx
         .send(OrchestratorCmd::LoadNetworkConfig(Box::new(updated), basis))

@@ -28,11 +28,12 @@ fn choose_prefix<E: std::fmt::Display>(
 fn persist_prefix<E: std::fmt::Display>(
     fill: impl FnOnce(&mut [u8]) -> Result<(), E>,
 ) -> anyhow::Result<PrefixAction> {
+    // Held from the load to the write.
+    let file = NetworkConfig::lock()?;
     let mut network = NetworkConfig::load().context("loading the network config")?;
     let action = choose_prefix(&mut network, fill)?;
     if matches!(action, PrefixAction::Generated(_)) {
-        network
-            .save()
+        file.save(&network)
             .context("writing the network configuration")?;
     }
     Ok(action)
@@ -54,6 +55,35 @@ pub(crate) fn init_ipv6_prefix() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_prefix_is_added_to_the_file_once_its_holder_has_written() {
+        with_config("wg_listen_port = 1000\n", |path| {
+            let mut name = path.as_os_str().to_owned();
+            name.push(".lock");
+            let held = std::fs::File::create(name).expect("lock file");
+            held.try_lock().expect("free");
+
+            let init = std::thread::spawn(|| {
+                persist_prefix(|bytes: &mut [u8]| {
+                    bytes.fill(7);
+                    Ok::<_, std::convert::Infallible>(())
+                })
+                .map(|_| ())
+            });
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            fs::write(path, "wg_listen_port = 2000\n").expect("the holder's write");
+            drop(held);
+            init.join().expect("thread").expect("prefix");
+
+            let written = NetworkConfig::load().expect("network.toml");
+            assert_eq!(written.wg_listen_port, 2000);
+            assert!(
+                written.wg_address_v6.is_some(),
+                "the prefix was overwritten"
+            );
+        });
+    }
     use std::{fs, path::Path};
 
     fn with_config<T>(raw: &str, body: impl FnOnce(&Path) -> T) -> T {

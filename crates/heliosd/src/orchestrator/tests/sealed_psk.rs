@@ -206,12 +206,9 @@ async fn a_removal_by_any_entry_never_gives_the_old_psk_back() {
                 network
             }
             "cli" => {
-                crate::commands::peer::peer_command(
-                    NetworkConfig::load().expect("network.toml"),
-                    crate::PeerCommand::Remove {
-                        name: peer.name.clone(),
-                    },
-                )
+                crate::commands::peer::peer_command(crate::PeerCommand::Remove {
+                    name: peer.name.clone(),
+                })
                 .expect("peer remove");
                 gateway.merged_from_file().await
             }

@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use aether::NetworkConfig;
+use aether::{config::NetworkConfigLock, NetworkConfig};
 use anyhow::Context;
 use tracing::{info, warn};
 
@@ -23,25 +23,10 @@ use crate::{NegotiationMode, PeerCommand};
 ///
 /// The secrets are not in the file, and must not be: the daemon restores its
 /// sealed private key and its negotiated PSKs from memory when it reloads.
-pub(crate) fn peer_command(mut network: NetworkConfig, command: PeerCommand) -> anyhow::Result<()> {
+pub(crate) fn peer_command(command: PeerCommand) -> anyhow::Result<()> {
     match command {
         PeerCommand::List => {
-            if network.peers.is_empty() {
-                println!("no admitted peers");
-                return Ok(());
-            }
-            for peer in &network.peers {
-                let role = if peer.admin { " [admin]" } else { "" };
-                let pq = if peer.preshared_key.is_some() {
-                    " [PQ]"
-                } else {
-                    ""
-                };
-                println!(
-                    "{}\t{}\t{}{role}{pq}",
-                    peer.name, peer.address, peer.public_key
-                );
-            }
+            list_peers(&load_network()?);
             Ok(())
         }
         PeerCommand::Add {
@@ -72,6 +57,10 @@ pub(crate) fn peer_command(mut network: NetworkConfig, command: PeerCommand) -> 
                 key_negotiation_pq_certificate_sha256.is_some(),
             )
             .unwrap_or(aether::key_negotiation::ProtectionMode::MlKem);
+            // Held from the load to the write: `peer add` rewrites the whole
+            // peer table from what it read.
+            let file = NetworkConfig::lock()?;
+            let mut network = load_network()?;
             // No live table here: this process only knows the file, and the
             // data plane belongs to the daemon. The collision view still
             // holds every declared peer, which is what the live table mirrors;
@@ -91,8 +80,9 @@ pub(crate) fn peer_command(mut network: NetworkConfig, command: PeerCommand) -> 
             .map_err(|e| anyhow::anyhow!("admission refused: {e}"))?;
             let peer = &admission.peer;
             if admission.changed_config() {
-                persist_peer_table(&network)?;
+                persist_peer_table(&file, &network)?;
             }
+            drop(file);
             // Only a first admission queues a certificate generation: a
             // readmitted peer already has one, and queueing it again would
             // replace the registry's renewal state for that peer.
@@ -125,6 +115,29 @@ pub(crate) fn peer_command(mut network: NetworkConfig, command: PeerCommand) -> 
         }
         PeerCommand::Remove { name } => peer_remove(&name),
     }
+}
+
+fn list_peers(network: &NetworkConfig) {
+    if network.peers.is_empty() {
+        println!("no admitted peers");
+        return;
+    }
+    for peer in &network.peers {
+        let role = if peer.admin { " [admin]" } else { "" };
+        let pq = if peer.preshared_key.is_some() {
+            " [PQ]"
+        } else {
+            ""
+        };
+        println!(
+            "{}\t{}\t{}{role}{pq}",
+            peer.name, peer.address, peer.public_key
+        );
+    }
+}
+
+fn load_network() -> anyhow::Result<NetworkConfig> {
+    NetworkConfig::load().context("loading the network config")
 }
 
 /// Revokes a peer: the file first, the sealed table after.
@@ -239,7 +252,7 @@ fn warn_plaintext_identity() {
 /// cleaned) stays in the file as it was read. The projection drops every
 /// `preshared_key`, so a file still holding one is refused before any effect:
 /// heliosd is what moves it into the sealed table.
-fn persist_peer_table(network: &NetworkConfig) -> anyhow::Result<()> {
+fn persist_peer_table(file: &NetworkConfigLock, network: &NetworkConfig) -> anyhow::Result<()> {
     let holders: Vec<&str> = network
         .peers
         .iter()
@@ -261,8 +274,7 @@ fn persist_peer_table(network: &NetworkConfig) -> anyhow::Result<()> {
             holders.join(", ")
         );
     }
-    network
-        .save_preserving_legacy_identity()
+    file.save_preserving_legacy_identity(network)
         .context("writing the network configuration")?;
     if !network.wg_private_key.is_empty() {
         warn_plaintext_identity();
@@ -347,7 +359,7 @@ mod tests {
 
     #[test]
     fn listing_peers_is_safe_for_empty_and_populated_configuration() {
-        peer_command(NetworkConfig::default(), PeerCommand::List).unwrap();
+        list_peers(&NetworkConfig::default());
         let network = NetworkConfig {
             peers: vec![aether::WgPeer {
                 name: "portable".into(),
@@ -363,7 +375,7 @@ mod tests {
             }],
             ..NetworkConfig::default()
         };
-        peer_command(network, PeerCommand::List).unwrap();
+        list_peers(&network);
     }
 
     #[test]
@@ -549,24 +561,23 @@ mod tests {
         std::fs::write(&pq_path, br#"{"leaf":"pq"}"#).expect("PQ certificate fixture");
         let public_key = base64::engine::general_purpose::STANDARD.encode([9u8; 32]);
 
-        peer_command(
-            NetworkConfig::default(),
-            add_command(
-                "alice",
-                &public_key,
-                Some(tls_path.clone()),
-                Some(pq_path.clone()),
-            ),
-        )
+        peer_command(add_command(
+            "alice",
+            &public_key,
+            Some(tls_path.clone()),
+            Some(pq_path.clone()),
+        ))
         .expect("new peer is admitted");
 
         let initial_config = std::fs::read(&config_path).expect("first admission persists");
         std::fs::write(&tls_path, b"replacement TLS leaf").expect("replacement TLS fixture");
         std::fs::write(&pq_path, b"replacement PQ leaf").expect("replacement PQ fixture");
-        peer_command(
-            NetworkConfig::load().expect("readmitted config loads"),
-            add_command("alice", &public_key, Some(tls_path), Some(pq_path)),
-        )
+        peer_command(add_command(
+            "alice",
+            &public_key,
+            Some(tls_path),
+            Some(pq_path),
+        ))
         .expect("unchanged readmission succeeds");
         assert_eq!(
             std::fs::read(&config_path).expect("config after readmission"),
@@ -645,15 +656,12 @@ mod tests {
         std::fs::write(&pq_path, b"pq").expect("PQ certificate fixture");
         let public_key = base64::engine::general_purpose::STANDARD.encode([10u8; 32]);
 
-        let error = peer_command(
-            NetworkConfig::default(),
-            add_command(
-                "alice",
-                &public_key,
-                Some(directory.join("missing-client.der")),
-                Some(pq_path),
-            ),
-        )
+        let error = peer_command(add_command(
+            "alice",
+            &public_key,
+            Some(directory.join("missing-client.der")),
+            Some(pq_path),
+        ))
         .expect_err("missing trust certificate blocks admission");
 
         assert!(error.to_string().contains("missing-client.der"));
@@ -702,7 +710,7 @@ mod tests {
         network.save().expect("initial peer table");
         let before = std::fs::read(NetworkConfig::path()).expect("saved table");
 
-        let error = peer_command(network, add_command("alice", &second_key, None, None))
+        let error = peer_command(add_command("alice", &second_key, None, None))
             .expect_err("a name cannot be rebound to another WireGuard key");
 
         assert!(error.to_string().contains("already admitted"), "{error:#}");
@@ -724,22 +732,16 @@ mod tests {
         };
         network.save().expect("initial peer table");
 
-        peer_command(
-            network,
-            PeerCommand::Remove {
-                name: "alice".into(),
-            },
-        )
+        peer_command(PeerCommand::Remove {
+            name: "alice".into(),
+        })
         .expect("known peer is revoked");
         assert!(NetworkConfig::load().unwrap().peers.is_empty());
         let after_remove = std::fs::read(NetworkConfig::path()).unwrap();
 
-        let error = peer_command(
-            NetworkConfig::load().unwrap(),
-            PeerCommand::Remove {
-                name: "unknown".into(),
-            },
-        )
+        let error = peer_command(PeerCommand::Remove {
+            name: "unknown".into(),
+        })
         .expect_err("unknown peer removal must be refused");
         assert!(error.to_string().contains("unknown"));
         assert_eq!(std::fs::read(NetworkConfig::path()).unwrap(), after_remove);
@@ -757,7 +759,7 @@ mod tests {
 
     /// `alice` and `bob` behind a plaintext gateway identity, each with an
     /// entry in the sealed table.
-    fn seed_legacy_gateway() -> NetworkConfig {
+    fn seed_legacy_gateway() {
         // Fingerprints of their own, so that `add_command` can admit a third.
         let mut alice = admitted_peer("alice", &peer_key(21));
         alice.key_negotiation_certificate_sha256 = Some(test_fingerprint(0x55));
@@ -777,7 +779,6 @@ mod tests {
         table.insert(peer_key(22), LEGACY_PSK.into());
         static_psk::store(&static_psk::default_path(), &legacy_identity(), &table)
             .expect("seed the sealed table");
-        network
     }
 
     fn table_peers() -> Vec<String> {
@@ -815,7 +816,7 @@ mod tests {
         ) {
             return;
         }
-        let network = seed_legacy_gateway();
+        seed_legacy_gateway();
         // A PSK the file still holds for the removed peer goes with it, and
         // the one it holds for another stays.
         edit_file(|file| {
@@ -827,7 +828,7 @@ mod tests {
             format!("{file}preshared_key = \"{LEGACY_PSK}\"\n")
         });
 
-        peer_command(network, remove("alice")).expect("revocation succeeds");
+        peer_command(remove("alice")).expect("revocation succeeds");
 
         let persisted = NetworkConfig::load().expect("rewritten file loads");
         assert_eq!(persisted.peers.len(), 1);
@@ -842,10 +843,9 @@ mod tests {
         if run_isolated_scenario("peer_add_with_a_plaintext_identity_keeps_it") {
             return;
         }
-        let network = seed_legacy_gateway();
+        seed_legacy_gateway();
 
-        peer_command(network, add_command("carol", &peer_key(23), None, None))
-            .expect("admission succeeds");
+        peer_command(add_command("carol", &peer_key(23), None, None)).expect("admission succeeds");
 
         let persisted = NetworkConfig::load().expect("rewritten file loads");
         assert_eq!(persisted.peers.len(), 3);
@@ -857,13 +857,13 @@ mod tests {
         if run_isolated_scenario("peer_remove_purges_nothing_when_the_file_cannot_be_written") {
             return;
         }
-        let network = seed_legacy_gateway();
+        seed_legacy_gateway();
         // A non-empty directory in place of the file: the rename fails.
         let path = NetworkConfig::path();
         std::fs::remove_file(&path).expect("drop the seeded file");
         std::fs::create_dir_all(path.join("occupied")).expect("block the path");
 
-        let error = peer_command(network, remove("alice")).expect_err("nothing can be written");
+        let error = peer_command(remove("alice")).expect_err("nothing can be written");
 
         assert!(
             format!("{error:#}").contains("revocation not applied"),
@@ -877,10 +877,10 @@ mod tests {
         if run_isolated_scenario("peer_remove_stands_and_fails_when_the_table_cannot_be_purged") {
             return;
         }
-        let network = seed_legacy_gateway();
+        seed_legacy_gateway();
         std::fs::write(static_psk::default_path(), b"damaged").expect("damage the table");
 
-        let error = peer_command(network, remove("alice")).expect_err("the purge failed");
+        let error = peer_command(remove("alice")).expect_err("the purge failed");
 
         let message = format!("{error:#}");
         for expected in [
@@ -908,11 +908,8 @@ mod tests {
         seed_legacy_gateway();
         let file = edit_file(|file| format!("{file}preshared_key = \"{LEGACY_PSK}\"\n"));
 
-        let error = peer_command(
-            NetworkConfig::load().expect("edited file loads"),
-            add_command("carol", &peer_key(23), None, None),
-        )
-        .expect_err("rewriting would erase the PSK of bob");
+        let error = peer_command(add_command("carol", &peer_key(23), None, None))
+            .expect_err("rewriting would erase the PSK of bob");
 
         let message = format!("{error:#}");
         for expected in ["preshared_key", "bob", "Nothing was changed", "unusable"] {
@@ -933,11 +930,11 @@ mod tests {
         if run_isolated_scenario("peer_remove_is_not_blocked_by_the_psk_of_another_peer") {
             return;
         }
-        let network = seed_legacy_gateway();
+        seed_legacy_gateway();
         edit_file(|file| format!("{file}preshared_key = \"{LEGACY_PSK}\"\n"));
         std::fs::write(static_psk::default_path(), b"damaged").expect("damage the table");
 
-        let error = peer_command(network, remove("alice")).expect_err("the purge failed");
+        let error = peer_command(remove("alice")).expect_err("the purge failed");
 
         assert!(
             format!("{error:#}").contains("static PSK table"),
@@ -959,8 +956,7 @@ mod tests {
         seed_legacy_gateway();
         edit_file(|file| format!("key_negotiation_port = 0\n{file}"));
 
-        let error = peer_command(NetworkConfig::default(), remove("alice"))
-            .expect_err("the file is still refused");
+        let error = peer_command(remove("alice")).expect_err("the file is still refused");
 
         let message = format!("{error:#}");
         for expected in [
@@ -992,8 +988,7 @@ mod tests {
         held.try_lock().expect("free");
         let before = std::fs::read(static_psk::default_path()).expect("table");
 
-        let error = peer_command(NetworkConfig::default(), remove("alice"))
-            .expect_err("the table cannot be purged");
+        let error = peer_command(remove("alice")).expect_err("the table cannot be purged");
 
         let message = format!("{error:#}");
         assert!(
@@ -1007,6 +1002,35 @@ mod tests {
         );
     }
 
+    /// `peer add` rewrites the whole peer table: what it writes is built from
+    /// the file as it stands once no other writer holds it (D-96).
+    #[test]
+    fn peer_add_waits_for_the_writer_that_holds_the_file() {
+        if run_isolated_scenario("peer_add_waits_for_the_writer_that_holds_the_file") {
+            return;
+        }
+        let mut network = NetworkConfig::default();
+        let mut alice = admitted_peer("alice", &peer_key(21));
+        alice.key_negotiation_certificate_sha256 = Some(test_fingerprint(0x33));
+        alice.key_negotiation_pq_certificate_sha256 = Some(test_fingerprint(0x44));
+        network.peers.push(alice);
+        network.save().expect("initial peer table");
+        let mut name = NetworkConfig::path().into_os_string();
+        name.push(".lock");
+        let held = std::fs::File::create(name).expect("lock file");
+        held.try_lock().expect("free");
+
+        let add =
+            std::thread::spawn(|| peer_command(add_command("carol", &peer_key(23), None, None)));
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        // The holder revokes alice.
+        std::fs::write(NetworkConfig::path(), "").expect("the holder's write");
+        drop(held);
+        add.join().expect("thread").expect("admission");
+
+        assert_eq!(peers_on_disk(), [("carol".to_string(), peer_key(23))]);
+    }
+
     #[test]
     fn peer_remove_leaves_a_file_that_is_not_toml_as_it_was() {
         if run_isolated_scenario("peer_remove_leaves_a_file_that_is_not_toml_as_it_was") {
@@ -1015,8 +1039,7 @@ mod tests {
         seed_legacy_gateway();
         let file = edit_file(|file| format!("{file}preshared_key = \"SECRET-SENTINEL\n"));
 
-        let error = peer_command(NetworkConfig::default(), remove("alice"))
-            .expect_err("nothing can be edited");
+        let error = peer_command(remove("alice")).expect_err("nothing can be edited");
 
         let message = format!("{error:#}");
         for expected in [
@@ -1048,10 +1071,10 @@ mod tests {
         if run_isolated_scenario("peer_remove_matches_the_whole_name_only") {
             return;
         }
-        let network = seed_legacy_gateway();
+        seed_legacy_gateway();
         edit_file(|file| file.replace("name = \"bob\"", "name = \"al\""));
 
-        peer_command(network, remove("al")).expect("revocation succeeds");
+        peer_command(remove("al")).expect("revocation succeeds");
 
         assert_eq!(peers_on_disk(), [("alice".to_string(), peer_key(21))]);
     }
@@ -1061,10 +1084,10 @@ mod tests {
         if run_isolated_scenario("peer_remove_takes_every_entry_of_the_key_it_revokes") {
             return;
         }
-        let network = seed_legacy_gateway();
+        seed_legacy_gateway();
         edit_file(|file| file.replace(&peer_key(22), &peer_key(21)));
 
-        peer_command(network, remove("alice")).expect("revocation succeeds");
+        peer_command(remove("alice")).expect("revocation succeeds");
 
         assert_eq!(peers_on_disk(), []);
     }
@@ -1074,11 +1097,11 @@ mod tests {
         if run_isolated_scenario("peer_remove_does_not_take_an_empty_key_for_an_identity") {
             return;
         }
-        let network = seed_legacy_gateway();
+        seed_legacy_gateway();
         edit_file(|file| file.replace(&peer_key(21), "").replace(&peer_key(22), ""));
 
         // Whether the file is accepted afterwards is not the point here.
-        let _ = peer_command(network, remove("alice"));
+        let _ = peer_command(remove("alice"));
 
         let file = std::fs::read_to_string(NetworkConfig::path()).expect("file");
         assert!(!file.contains("name = \"alice\""), "{file}");
@@ -1090,10 +1113,10 @@ mod tests {
         if run_isolated_scenario("peer_remove_fails_while_a_namesake_stays_admitted") {
             return;
         }
-        let network = seed_legacy_gateway();
+        seed_legacy_gateway();
         edit_file(|file| file.replace("name = \"bob\"", "name = \"alice\""));
 
-        let error = peer_command(network, remove("alice")).expect_err("a namesake is left");
+        let error = peer_command(remove("alice")).expect_err("a namesake is left");
 
         let message = format!("{error:#}");
         assert!(
@@ -1101,7 +1124,7 @@ mod tests {
             "{message}"
         );
         assert_eq!(peers_on_disk(), [("alice".to_string(), peer_key(22))]);
-        peer_command(NetworkConfig::default(), remove("alice")).expect("the namesake goes too");
+        peer_command(remove("alice")).expect("the namesake goes too");
         assert_eq!(peers_on_disk(), []);
     }
 

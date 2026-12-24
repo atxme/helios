@@ -344,3 +344,50 @@ pub(super) fn isolated_boot(directory: &std::path::Path) -> Option<helios_tpm::B
     };
     Some(helios_tpm::BootController::unlock(&settings).expect("provision test vault root"))
 }
+
+/// A commit that cannot have `network.toml` to itself is refused, with the
+/// floor in memory and on disk left as they were (D-96).
+#[test]
+fn a_floor_raise_is_refused_while_another_writer_keeps_the_file() {
+    let directory = tempfile::tempdir().expect("temporary configuration directory");
+    let path = directory.path().join("network.toml");
+    crate::with_network_config_test(&path, || {
+        let mut network = aether::NetworkConfig::default();
+        let key = client_key();
+        network.peers.push(aether::WgPeer {
+            name: "client".into(),
+            public_key: key.to_string(),
+            address: "100.64.1.2/32".into(),
+            address_v6: None,
+            admin: false,
+            preshared_key: None,
+            key_negotiation_certificate_sha256: Some("a".repeat(64)),
+            key_negotiation_pq_certificate_sha256: Some("b".repeat(64)),
+            minimum_key_negotiation_mode: Some(fixtures::ProtectionMode::StaticPsk),
+            persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
+        });
+        network.save_redacted().expect("network.toml");
+        let written = std::fs::read(&path).expect("read");
+        let running = std::sync::Arc::new(tokio::sync::RwLock::new(network));
+        let held =
+            std::fs::File::create(directory.path().join("network.toml.lock")).expect("lock file");
+        held.try_lock().expect("free");
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let raised = runtime.block_on(raise_floor_as_a_commit_does(
+            &running,
+            key,
+            fixtures::ProtectionMode::MlKem,
+        ));
+
+        assert!(!raised);
+        assert_eq!(
+            running.blocking_read().peers[0].minimum_key_negotiation_mode,
+            Some(fixtures::ProtectionMode::StaticPsk)
+        );
+        assert_eq!(std::fs::read(&path).expect("read"), written);
+    });
+}

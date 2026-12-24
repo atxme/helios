@@ -114,6 +114,7 @@ impl StaticPskMap {
         self.0.insert(public_key.into(), psk);
     }
 
+    #[cfg(test)]
     pub fn remove(&mut self, public_key: &str) -> bool {
         self.0.remove(public_key).is_some()
     }
@@ -140,6 +141,7 @@ impl StaticPskMap {
         self.0.len()
     }
 
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -591,26 +593,24 @@ fn strip_from_file() -> Result<(), StaticPskError> {
         // API has no file yet, and creating one here would be a surprise.
         return Ok(());
     }
-    let mut on_disk = aether::NetworkConfig::load().map_err(|e| StaticPskError::Io {
+    let failed = |e: aether::HeliosError| StaticPskError::Io {
         path: path.display().to_string(),
         cause: e.to_string(),
-    })?;
-    if on_disk
-        .peers
-        .iter()
-        .all(|peer| peer.preshared_key.is_none())
-    {
+    };
+    let carries = |config: &aether::NetworkConfig| {
+        config.peers.iter().any(|peer| peer.preshared_key.is_some())
+    };
+    // A file with nothing to redact waits for nobody.
+    if !carries(&aether::NetworkConfig::load().map_err(failed)?) {
         return Ok(());
     }
+    let file = aether::NetworkConfig::lock().map_err(failed)?;
+    let mut on_disk = aether::NetworkConfig::load().map_err(failed)?;
     for peer in &mut on_disk.peers {
         peer.preshared_key = None;
     }
-    on_disk
-        .save_preserving_legacy_identity()
-        .map_err(|e| StaticPskError::Io {
-            path: path.display().to_string(),
-            cause: e.to_string(),
-        })
+    file.save_preserving_legacy_identity(&on_disk)
+        .map_err(failed)
 }
 
 #[cfg(test)]

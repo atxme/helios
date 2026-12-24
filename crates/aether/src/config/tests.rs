@@ -1071,8 +1071,7 @@ fn a_floor_raise_edits_one_value_of_the_file() {
         );
     // `poste` has no PQ identity: its floor is not one a negotiation raises.
     with_network_file("raise", Some(&file), |path| {
-        let raised = NetworkConfig::raise_peer_floor_on_disk("CLE-NEGOCIE", ProtectionMode::MlKem)
-            .expect("raise");
+        let raised = raise_floor("CLE-NEGOCIE", ProtectionMode::MlKem).expect("raise");
         assert!(raised);
         let mut expected: toml::Value = toml::from_str(&file).expect("seed parses");
         expected["peers"][1]["minimum_key_negotiation_mode"] = "ml_kem".into();
@@ -1083,14 +1082,10 @@ fn a_floor_raise_edits_one_value_of_the_file() {
         );
         assert!(written.contains("PSK-NOT-YET-READ"), "{written}");
 
-        assert!(
-            NetworkConfig::raise_peer_floor_on_disk("CLE-NEGOCIE", ProtectionMode::StaticPsk)
-                .expect("no lowering")
-        );
+        assert!(raise_floor("CLE-NEGOCIE", ProtectionMode::StaticPsk).expect("no lowering"));
         for absent in ["CLE-RETIREE", "CLE-POSTE"] {
             assert!(
-                !NetworkConfig::raise_peer_floor_on_disk(absent, ProtectionMode::MlKem)
-                    .expect("absent"),
+                !raise_floor(absent, ProtectionMode::MlKem).expect("absent"),
                 "{absent}"
             );
         }
@@ -1112,10 +1107,7 @@ fn a_floor_raise_edits_a_file_the_typed_load_refuses() {
         );
     with_network_file("invalid", Some(&file), |_| {
         NetworkConfig::load().expect_err("a negotiating peer without keep-alives");
-        assert!(
-            NetworkConfig::raise_peer_floor_on_disk("CLE-NEGOCIE", ProtectionMode::MlKem)
-                .expect("raise")
-        );
+        assert!(raise_floor("CLE-NEGOCIE", ProtectionMode::MlKem).expect("raise"));
         NetworkConfig::load().expect_err("still refused");
     });
 }
@@ -1127,8 +1119,7 @@ fn a_floor_raise_refuses_an_unreadable_file_without_quoting_it() {
     use crate::key_negotiation::ProtectionMode;
     let file = "[[peers]]\npreshared_key = \"PSK-SECRET\" trailing\n";
     with_network_file("unreadable", Some(file), |path| {
-        let error = NetworkConfig::raise_peer_floor_on_disk("CLE", ProtectionMode::MlKem)
-            .expect_err("unreadable");
+        let error = raise_floor("CLE", ProtectionMode::MlKem).expect_err("unreadable");
         assert!(!error.to_string().contains("PSK-SECRET"), "{error}");
         assert_eq!(std::fs::read_to_string(path).expect("read"), file);
     });
@@ -1189,8 +1180,7 @@ fn a_parse_error_gives_its_position_and_never_quotes_the_file() {
                     NetworkConfig::migrate_legacy_classic_floor().expect_err("refused at startup"),
                 );
                 errors.push(
-                    NetworkConfig::raise_peer_floor_on_disk("CLE", ProtectionMode::MlKem)
-                        .expect_err("refused at commit"),
+                    raise_floor("CLE", ProtectionMode::MlKem).expect_err("refused at commit"),
                 );
             }
             for error in errors {
@@ -1597,4 +1587,76 @@ fn overlay_interfaces_are_named_even_in_a_refused_file() {
         ),
         ["ts0", "wt0", "nordlynx"]
     );
+}
+
+/// The lock of `network.toml` as another writer holds it, taken without the
+/// code under test.
+#[cfg(unix)]
+fn another_writer(path: &std::path::Path) -> std::fs::File {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".lock");
+    let file = std::fs::File::create(name).expect("lock file");
+    file.try_lock().expect("free");
+    file
+}
+
+#[cfg(unix)]
+fn writers_file(peers: usize) -> String {
+    (0..peers)
+        .map(|index| {
+            format!(
+                "[[peers]]\nname = \"p{index}\"\npublic_key = \"KEY-{index}\"\n\
+                 address = \"100.64.1.{}/32\"\n",
+                index + 2
+            )
+        })
+        .collect()
+}
+
+/// A writer that read the file before a removal, and writes after it, would
+/// bring the removed peer back: the removal waits for it (D-96).
+#[cfg(unix)]
+#[test]
+fn a_removal_is_not_overwritten_by_the_writer_that_holds_the_file() {
+    let file = writers_file(2);
+    with_network_file("holder", Some(&file), |path| {
+        let held = another_writer(path);
+        let read = std::fs::read_to_string(path).expect("the holder's read");
+        let removal = std::thread::spawn(|| NetworkConfig::remove_peer_on_disk("p0"));
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        std::fs::write(path, read.replace("\"p1\"", "\"renamed\"")).expect("the holder's write");
+        drop(held);
+        removal.join().expect("thread").expect("removal");
+
+        let written = std::fs::read_to_string(path).expect("read");
+        assert!(!written.contains("KEY-0"), "{written}");
+        assert!(written.contains("renamed"), "{written}");
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn concurrent_removals_do_not_lose_each_other() {
+    const PEERS: usize = 16;
+    for _ in 0..8 {
+        with_network_file("concurrent", Some(&writers_file(PEERS)), |path| {
+            std::thread::scope(|scope| {
+                for index in 0..PEERS {
+                    scope.spawn(move || {
+                        NetworkConfig::remove_peer_on_disk(&format!("p{index}")).expect("removal")
+                    });
+                }
+            });
+            let written = std::fs::read_to_string(path).expect("read");
+            assert!(!written.contains("KEY-"), "{written}");
+        });
+    }
+}
+
+/// A floor raise as the daemon does it: under the lock of the file.
+fn raise_floor(
+    public_key: &str,
+    mode: crate::key_negotiation::ProtectionMode,
+) -> crate::Result<bool> {
+    NetworkConfig::lock()?.raise_peer_floor(public_key, mode)
 }

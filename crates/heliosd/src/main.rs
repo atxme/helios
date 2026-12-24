@@ -645,7 +645,9 @@ async fn main() -> anyhow::Result<()> {
                         // Before the first load: the typed load refuses a legacy
                         // `classic` floor, so it is rewritten here, and a failure
                         // stops the daemon.
-                        migrate_legacy_key_negotiation_floors()?;
+                        tokio::task::spawn_blocking(migrate_legacy_key_negotiation_floors)
+                            .await
+                            .context("migrating the legacy floors")??;
                         let network =
                             NetworkConfig::load().context("loading the network config")?;
                         run(
@@ -745,10 +747,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Peer {
             command: PeerCommand::Remove { name },
         } => peer_remove(&name),
-        Command::Peer { command } => {
-            let network = NetworkConfig::load().context("loading the network config")?;
-            peer_command(network, command)
-        }
+        Command::Peer { command } => peer_command(command),
         Command::Tpm { command } => tpm_command(command),
     }
 }

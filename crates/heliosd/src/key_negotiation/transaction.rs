@@ -1293,6 +1293,34 @@ impl GatewayHandler {
         public_key: &str,
         mode: ProtectionMode,
     ) -> Result<(), PublicError> {
+        // Only a floor to raise writes the file, and waits for its lock. The
+        // lock comes first, off the runtime, so that the configuration is not
+        // held while it is waited for.
+        {
+            let network = self.network.read().await;
+            let unchanged = network.peers.iter().any(|peer| {
+                peer.public_key == public_key
+                    && peer
+                        .minimum_key_negotiation_mode
+                        .is_some_and(|current| current == mode || !mode.satisfies(current))
+            });
+            if unchanged {
+                return Ok(());
+            }
+        }
+        let file = tokio::task::spawn_blocking(NetworkConfig::lock)
+            .await
+            .map_err(|error| error.to_string())
+            .and_then(|locked| locked.map_err(|error| error.to_string()))
+            .map_err(|error| {
+                tracing::error!(
+                    peer = %public_key,
+                    %error,
+                    "confirmation failed: the security floor cannot be persisted"
+                );
+                PublicError::Internal
+            })?;
+
         let mut network = self.network.write().await;
         let Some(previous) = elevate_security_floor(&mut network, public_key, mode)? else {
             return Ok(());
@@ -1300,7 +1328,7 @@ impl GatewayHandler {
 
         // The file, not `network`, is edited: while a publication is being
         // applied, the running configuration is older than the file.
-        let refusal = match NetworkConfig::raise_peer_floor_on_disk(public_key, mode) {
+        let refusal = match file.raise_peer_floor(public_key, mode) {
             Ok(true) => return Ok(()),
             Ok(false) => {
                 tracing::warn!(

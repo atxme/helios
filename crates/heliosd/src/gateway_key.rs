@@ -1806,8 +1806,11 @@ mod tests {
             return;
         }
         let dir = identity_dir();
-        let tpm = tpm_in(&dir);
-        let secret = boot_secret(&tpm);
+        let Some(trial) = KeyTrial::start(&dir) else {
+            return;
+        };
+        let tpm = &trial.settings;
+        let secret = boot_secret(tpm);
         let (old, _) = keypair();
         seal_vault(&secret, &old);
         let peer = seal_table_under(&old);
@@ -1816,7 +1819,7 @@ mod tests {
             &NetworkConfig::default(),
             &BootDecision::Unsealed(secret.clone()),
             true,
-            &tpm,
+            tpm,
         )
         .expect("rotation");
 
@@ -1835,8 +1838,11 @@ mod tests {
             return;
         }
         let dir = identity_dir();
-        let tpm = tpm_in(&dir);
-        let secret = boot_secret(&tpm);
+        let Some(trial) = KeyTrial::start(&dir) else {
+            return;
+        };
+        let tpm = &trial.settings;
+        let secret = boot_secret(tpm);
         let (old, _) = keypair();
         let (new, _) = keypair();
         let peer = seal_table_under(&old);
@@ -1851,7 +1857,7 @@ mod tests {
             &network,
             &BootDecision::Unsealed(secret),
             &new,
-            &tpm,
+            tpm,
             &Ok(table_lock()),
         )
         .expect_err("the vault cannot be written");
@@ -1870,8 +1876,11 @@ mod tests {
             return;
         }
         let dir = identity_dir();
-        let tpm = tpm_in(&dir);
-        let secret = boot_secret(&tpm);
+        let Some(trial) = KeyTrial::start(&dir) else {
+            return;
+        };
+        let tpm = &trial.settings;
+        let secret = boot_secret(tpm);
         let (old, _) = keypair();
         seal_vault(&secret, &old);
         let peer = seal_table_under(&old);
@@ -1884,7 +1893,7 @@ mod tests {
             &NetworkConfig::default(),
             &BootDecision::Unsealed(secret.clone()),
             true,
-            &tpm,
+            tpm,
         )
         .expect_err("the table is locked");
 
@@ -1901,8 +1910,11 @@ mod tests {
             return;
         }
         let dir = identity_dir();
-        let tpm = tpm_in(&dir);
-        let secret = boot_secret(&tpm);
+        let Some(trial) = KeyTrial::start(&dir) else {
+            return;
+        };
+        let tpm = &trial.settings;
+        let secret = boot_secret(tpm);
         let (held, _) = keypair();
         let (foreign, _) = keypair();
         seal_vault(&secret, &held);
@@ -1912,7 +1924,7 @@ mod tests {
                 &NetworkConfig::default(),
                 &BootDecision::Unsealed(secret.clone()),
                 true,
-                &tpm,
+                tpm,
             )
         };
 
