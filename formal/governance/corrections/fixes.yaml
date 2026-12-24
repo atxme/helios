@@ -3217,7 +3217,9 @@ fixes:
     refusé, qui peut citer une valeur (par lecture). Gravité faible à moyenne (disponibilité :
     une seule entrée fautive empêche la pose de tous les pairs). Classement proposé : `code`
     (contrôler la forme des clés à la validation, sans citer la valeur ; `400` ; rejet sans
-    valeur).
+    valeur). (4) Confirmé par le relecteur de D-101, antérieur : le backend noyau accepte une
+    clé publique écrite en 64 caractères hexadécimaux (crate `defguard`), le backend simulé ne
+    lit que la base64 ; `validate()` devra accepter exactement ce que le backend réel accepte.
   clauses: []
   adr: []
   batch: B62
@@ -3233,5 +3235,24 @@ fixes:
     classement. Gravité faible.
   clauses:
   - §12.4
+  adr: []
+  batch: B62
+- id: D-110
+  source: corrections/reviews/B62-vague-6.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par l’implémenteur et le relecteur de D-104, par lecture. Le §12.2
+    dit le PSK « zéroïsé » à l’échéance de 100 % côté Orion. Le code n’efface que la copie du
+    reçu que tient le contrôleur (`orion-core/src/backend/controller.rs`) ; le pilote
+    WireGuard garde le PSK sur le pair jusqu’à son remplacement ou au démontage de
+    l’adaptateur, parce que l’effacer laisserait le tunnel continuer sans PSK. La gateway
+    ayant vidé son slot, ce PSK n’établit plus de session avec elle. Écrit comme limite
+    connue au §12.2 par la branche de D-104. Reste à décider : garder la limite, ou démonter
+    le pair à l’échéance (côté fermé, coupe le tunnel au lieu d’attendre le handshake
+    suivant). Gravité faible. Classement proposé : `escalade` si le démontage est retenu
+    (changement de comportement visible du client) ; sinon `contrat`, déjà fait.
+  clauses:
+  - §12.2
   adr: []
   batch: B62

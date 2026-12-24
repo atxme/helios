@@ -2,14 +2,15 @@
 
 Date : 2026-12-24. Coordinateur : Fable. Lot écrit par un implémenteur et relu
 par un agent distinct, sur `fix/formal-D-101`, partie de `main`. Ce fichier
-résume les verdicts et sert de source à la fiche D-108. Il est complété à la
+résume les verdicts et sert de source aux fiches D-108 et D-110. Il est complété à la
 fusion de la vague.
 
 ## Verdicts
 
 | Lot | Fiches | Verdict |
 |---|---|---|
-| `fix/formal-D-101` | D-101, D-100 | refusé en première ronde |
+| `fix/formal-D-101` | D-101, D-100 | refusé, puis approuvé avec réserves |
+| `fix/formal-D-104` | D-104, D-105, D-109 | approuvé avec réserves |
 
 ## Constats
 
