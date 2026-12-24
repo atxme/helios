@@ -1750,11 +1750,16 @@ Les priorités sont normatives :
    L'adoption au démarrage relit `network.toml` sous le verrou de la table,
    sans prendre celui du fichier : elle n'inscrit un PSK que pour un pair que
    le fichier déclare encore sous la même identité d'admission et avec la même
-   valeur, et ne retire du fichier que les valeurs que la table tient. Le veilleur part de l'état
-   du fichier relevé avant son chargement initial : un changement fait pendant
-   le démarrage, un retrait en premier lieu, est appliqué. `peer remove`
-   cherche la table sous son verrou, et purge donc aussi celle qu'un démarrage
-   est en train de créer.
+   valeur, et ne retire du fichier que les valeurs que la table tient. Le
+   veilleur part de l'état du fichier relevé avant son chargement initial : un
+   changement fait pendant le démarrage, un retrait en premier lieu, est
+   appliqué. Une relecture ne remplace jamais l'identité de gateway en mémoire
+   par un `wg_private_key` différent trouvé dans le fichier : un tel changement
+   ne prend effet qu'au redémarrage, où une identité scellée l'emporte. Avec
+   une identité en clair dans `network.toml`, `peer remove` cherche la table
+   sous son verrou, et purge donc aussi celle qu'un démarrage est en train de
+   créer ; avec une identité scellée, la commande ne purge rien et seule la
+   purge du démon, à l'application du retrait, agit.
    L'API ne retire jamais de `network.toml` un `preshared_key` que le fichier
    porte pour un pair gardé sous la même identité d'admission : il peut n'être
    attesté nulle part ailleurs. Seule l'adoption au démarrage le retire, après
@@ -1851,7 +1856,9 @@ Les priorités sont normatives :
    Quand une requête d'API fournit un PSK pour un pair, la valeur différente
    que `network.toml` porte pour lui est notée comme déjà tenue, avant
    l'écriture : écrite à la main et jamais appliquée, elle ne remplace donc pas
-   le PSK fourni à la relecture suivante. Elle reste dans le fichier.
+   le PSK fourni à la relecture suivante. Elle reste dans le fichier. La marque
+   étant posée avant l'écriture, si celle-ci échoue ou si le PSK fourni est
+   écarté, la valeur du fichier reste refusée en 409 jusqu'au redémarrage.
    Pour cela la gateway garde en mémoire des empreintes SHA-256, jamais
    journalisées ni persistées, conservées au retrait du pair : sans limite pour
    le premier PSK remplacé depuis le démarrage et pour ceux qu'une publication
