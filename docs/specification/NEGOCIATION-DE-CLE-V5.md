@@ -1823,7 +1823,17 @@ Les priorités sont normatives :
    démon redémarre avant qu'un nouvel essai ait réussi.
    Limite connue : un retrait suivi d'une réadmission à identité identique,
    réunis en une seule publication (par exemple entre deux sondages de
-   `network.toml`), est indétectable et ne révoque rien.
+   `network.toml`), est indétectable et ne révoque rien : le pair réadmis sans
+   PSK reprend l'ancien PSK statique tenu en mémoire. Il en est de même au
+   démarrage, quand le retrait et la réadmission tombent entre le chargement de
+   `network.toml` et la première relecture du veilleur : l'ancien PSK, s'il
+   était dans le fichier chargé ou encore dans la table quand l'adoption la
+   lit, est posé pour le pair réadmis, et le reste après cette relecture,
+   jusqu'à un retrait appliqué, un changement d'épingle, un nouveau PSK ou le
+   redémarrage.
+   L'adoption au démarrage ne l'inscrit pas de nouveau dans la table, mais une
+   entrée que la table tenait déjà et que `peer remove` n'a pas purgée le rend
+   encore au redémarrage suivant.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
    un no-op : seule la garde de rollback de la transaction peut restaurer

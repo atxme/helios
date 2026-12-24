@@ -1348,3 +1348,69 @@ async fn a_hexadecimal_gateway_key_is_rotated_in_as_base64() {
     };
     assert_eq!(key.expose(), "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s=");
 }
+
+/// What overtakes a request between the copy it edits and its write.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Overtaken {
+    Not,
+    InMemory,
+    OnDisk,
+}
+
+/// D-81: a request refused with `409` writes nothing, and records nothing. The
+/// `preshared_key` written by hand for a peer the request supplies another PSK
+/// for must stay one the watcher can apply.
+#[tokio::test]
+async fn an_overtaken_request_holds_no_psk_of_the_file() {
+    const IN_FILE: &str = "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=";
+    const SUPPLIED: &str = "Q0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0M=";
+
+    for case in [Overtaken::Not, Overtaken::InMemory, Overtaken::OnDisk] {
+        let (_lock, path) = crate::security_tests::isolated_config().await;
+        let (state, mut commands, _) = two_peers_on_disk(&path).await;
+        let key_line = format!("public_key = \"{OTHER_KEY}\"\n");
+        let raw = std::fs::read_to_string(&path).expect("network.toml");
+        assert!(raw.contains(&key_line));
+        let by_hand = raw.replace(
+            &key_line,
+            &format!("{key_line}preshared_key = \"{IN_FILE}\"\n"),
+        );
+        std::fs::write(&path, &by_hand).expect("network.toml");
+
+        let (mut updated, _) = edit_of(&state).await;
+        updated.peers[1].preshared_key = Some(SUPPLIED.into());
+        let basis = {
+            let running = state.network.read().await;
+            network::EditBasis::new(
+                &running,
+                state
+                    .admission_epochs
+                    .publication_basis(&running, Some(&updated)),
+            )
+        };
+        match case {
+            Overtaken::Not => {}
+            Overtaken::InMemory => state.network.write().await.peers[0].name = "renamed".into(),
+            Overtaken::OnDisk => {
+                let renamed = by_hand.replace("test-workstation", "renamed");
+                std::fs::write(&path, renamed).expect("network.toml");
+            }
+        }
+
+        let outcome = network::apply_network(&state, updated, basis).await;
+
+        let held = state
+            .admission_epochs
+            .has_held_psk(OTHER_KEY, &IN_FILE.into());
+        if case == Overtaken::Not {
+            // The same request, not refused, does hold it.
+            outcome.expect("written");
+            assert!(held, "{case:?}");
+        } else {
+            let refused = outcome.expect_err("overtaken").0;
+            assert_eq!(refused, StatusCode::CONFLICT, "{case:?}");
+            assert!(!held, "{case:?}");
+            assert!(commands.try_recv().is_err(), "{case:?}: nothing published");
+        }
+    }
+}
