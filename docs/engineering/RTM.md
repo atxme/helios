@@ -41,13 +41,13 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 8 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 289 |
+| à relire | 290 |
 | partielle | 29 |
 | non vérifiée | 21 |
 | non conforme | 21 |
-| **total** | **392** |
+| **total** | **393** |
 
-La matrice cite 514 tests distincts, passés le 24 décembre 2026
+La matrice cite 516 tests distincts, passés le 24 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir
 (ECA-14) : c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -202,6 +202,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-NEG-049 | SEQ-03 | [`aether/src/pq.rs`](../../crates/aether/src/pq.rs) | sans objet | — | à inspecter |
 | SRS-NEG-050 | SEQ-10 | [`aether/src/key_negotiation/derivation.rs`](../../crates/aether/src/key_negotiation/derivation.rs) | `crates/aether/src/key_negotiation/tests.rs::a_static_psk_is_exactly_thirty_two_bytes` | partielle | **non conforme** (ECA-30) |
 | SRS-NEG-051 | SEQ-03 | [`aether-key-negotiation/src/server.rs`](../../crates/aether-key-negotiation/src/server.rs) | `crates/aether-key-negotiation/src/tests/connection_lifecycle.rs::a_mismatched_confirmation_is_refused_then_the_connection_is_closed`<br>`crates/aether-key-negotiation/src/tests/connection_lifecycle.rs::a_wrong_challenge_is_refused_then_the_connection_is_closed` | relue | vérifiée |
+| SRS-NEG-052 | MEC-08 | [`aether-key-negotiation/src/rate_limit.rs`](../../crates/aether-key-negotiation/src/rate_limit.rs)<br>[`aether-key-negotiation/src/server.rs`](../../crates/aether-key-negotiation/src/server.rs) | `crates/aether-key-negotiation/src/tests/limits.rs::a_single_source_holds_at_most_a_quarter_of_the_permits`<br>`crates/aether-key-negotiation/src/tests/transport.rs::a_source_holding_its_share_of_connections_is_refused_until_one_ends` | non relue | à relire |
 
 ### PSK — Cycle de vie du slot PSK
 

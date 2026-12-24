@@ -72,7 +72,7 @@ PERF-14, PERF-05 et PERF-06, enfin le débit total, la mémoire et le processeur
 | PERF-14 | durée maximale d'un retour à la version précédente | ≤ 120 s | SYS-26 | PAR-46 d'attente, puis un redémarrage | essai sur cible |
 | PERF-15 | mémoire maximale de `heliosd` | — | aucune | jamais mesurée | PERF-MET-04 |
 | PERF-16 | processeur de `heliosd`, au repos et en charge | — | aucune | un relevé isolé, §5 | PERF-MET-04 |
-| PERF-17 | charge d'attaque à soutenir, et part des connexions légitimes qui doivent réussir | — | SYS-06 | PAR-14, PAR-15, PAR-16 | banc avec sources multiples |
+| PERF-17 | charge d'attaque à soutenir, et part des connexions légitimes qui doivent réussir | — | SYS-06 | PAR-14, PAR-15, PAR-16, PAR-57 | banc avec sources multiples |
 | PERF-18 | délai maximal d'affichage d'une erreur dans Orion | ≤ 1 s après constat | SYS-30 | trois essais espacés de 11 s avant l'échec | essai sur poste |
 
 La rétention du journal est déjà fixée : PAR-47 et PAR-48.
@@ -85,7 +85,8 @@ Ces valeurs bornent le système. Ce ne sont pas des mesures.
 | --- | --- | --- |
 | négociations simultanées | PAR-14 | plafond du port public |
 | négociations par poste | PAR-16 | quota par identité |
-| connexions depuis une même adresse | PAR-15 | quota par source ; des postes derrière un même NAT le partagent. Au pire, une adresse occupe 96 des 128 places (V5 §4.5) |
+| connexions depuis une même adresse | PAR-15 | quota par source ; des postes derrière un même NAT le partagent |
+| connexions tenues à la fois par une même adresse | PAR-57 | places par source, un quart de PAR-14 |
 | tunnels montés | aucune fixée | la négociation se ferme après le commit |
 | volume par clé | retrait à PAR-09, plafond PAR-56 | un renouvellement à PAR-12 de ce volume |
 | fréquence de renouvellement à 1 Gbit/s soutenu | environ une toutes les 11 minutes | calcul : 80 Gio à 1 Gbit/s |

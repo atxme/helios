@@ -70,8 +70,8 @@ la campagne précédente.
 | VTR-24 | limite par adresse portée à 32 et texte de V5 §13 (D-70, ECA-28), commit `0ca7f46c` | `clippy` toutes features, `cargo test --workspace --all-features`, `cargo test -p heliosd`, tests des scripts, campagne de provisioning simulée | 5518 tests Rust réussis toutes features, tests de documentation compris, 0 échec, 2 ignorés ; `heliosd` : 0 échec ; scripts : 0 échec ; campagne simulée conforme. Le nouveau test échoue avec l'ancienne limite. Essai de charge et relecture par un relecteur distinct à faire |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
-tous été exécutés et sont passés. La RTM en nomme 514 depuis sa révision du même
-jour : 504 pris dans ces suites, neuf ajoutés par les corrections de VTR-23, un par
+tous été exécutés et sont passés. La RTM en nomme 516 depuis sa révision du même
+jour : 504 pris dans ces suites, neuf ajoutés par les corrections de VTR-23, trois par
 celle de VTR-24.
 
 N'ont pas été joués : les contrôles de construction en `release`, l'audit des
@@ -108,11 +108,11 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 | vérifiée | 8 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 289 |
+| à relire | 290 |
 | partielle | 29 |
 | non vérifiée | 21 |
 | non conforme | 21 |
-| **total** | **392** |
+| **total** | **393** |
 
 - **Non conformes** : SRS-ADM-006, SRS-ADM-020, SRS-API-009, SRS-NEG-046, SRS-NEG-048, SRS-NEG-050, SRS-OPS-002, SRS-ORI-024, SRS-ORI-026, SRS-PKI-044, SRS-PKI-048, SRS-PSK-022, SRS-PSK-053, SRS-PSK-057, SRS-PSK-058, SRS-PSK-059, SRS-SEC-008, SRS-SEC-009, SRS-SEC-012, SRS-SEC-014, SRS-TUN-015. Causes et priorités : [ECARTS](ECARTS.md).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle

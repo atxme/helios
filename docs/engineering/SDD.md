@@ -436,8 +436,10 @@ l'échéance, rien d'autre.
 ### SDD-MEC-08 — Quotas du port public
 
 Du moins cher au plus cher : validation d'adresse sans état, quota par source,
-plafond global, TLS mutuel, quota par identité, durée absolue de connexion. Une
-source IPv6 est comptée par `/64`.
+places par source, plafond global, TLS mutuel, quota par identité, durée absolue de
+connexion. Une source IPv6 est comptée par `/64`. Le quota borne le débit (PAR-15) ;
+les places bornent ce qu'une source garde ouvert (PAR-57), et chacune est rendue à la
+fin de sa connexion, erreur et annulation comprises.
 
 ### SDD-MEC-09 — Erreurs
 

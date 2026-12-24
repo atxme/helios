@@ -1,4 +1,10 @@
-use std::{collections::HashMap, hash::Hash, net::IpAddr, time::Instant};
+use std::{
+    collections::HashMap,
+    hash::Hash,
+    net::IpAddr,
+    sync::{Arc, Mutex, PoisonError},
+    time::Instant,
+};
 
 use crate::SOURCE_RATE_WINDOW;
 
@@ -57,5 +63,68 @@ impl<K: Hash + Eq> RateLimiter<K> {
         }
         entry.1 = entry.1.saturating_add(1);
         entry.1 <= self.budget
+    }
+}
+
+/// Counts the connections each source holds right now.
+///
+/// Where [`RateLimiter`] bounds how fast a source opens connections, this
+/// bounds how many it keeps. An entry lives only as long as its source holds a
+/// connection, so the map never outgrows the global connection ceiling.
+pub(crate) struct SourceSlots {
+    active: Mutex<HashMap<IpAddr, usize>>,
+    limit: usize,
+}
+
+impl SourceSlots {
+    pub(crate) fn new(limit: usize) -> Arc<Self> {
+        Arc::new(Self {
+            active: Mutex::new(HashMap::new()),
+            limit,
+        })
+    }
+
+    /// A slot for `source`, or `None` if it already holds its full share.
+    /// The slot is given back when the returned guard is dropped, whatever
+    /// ends the connection.
+    pub(crate) fn try_acquire(self: &Arc<Self>, source: IpAddr) -> Option<SourceSlot> {
+        // A poisoned lock must not open the port wide: refuse instead.
+        let mut active = self.active.lock().ok()?;
+        let held = active.get(&source).copied().unwrap_or(0);
+        if held >= self.limit {
+            return None;
+        }
+        active.insert(source, held.saturating_add(1));
+        Some(SourceSlot {
+            slots: Arc::clone(self),
+            source,
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn sources(&self) -> usize {
+        self.active.lock().unwrap().len()
+    }
+}
+
+/// One connection's share of its source's budget, given back on drop.
+pub(crate) struct SourceSlot {
+    slots: Arc<SourceSlots>,
+    source: IpAddr,
+}
+
+impl Drop for SourceSlot {
+    fn drop(&mut self) {
+        let mut active = self
+            .slots
+            .active
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        match active.get_mut(&self.source) {
+            Some(held) if *held > 1 => *held = held.saturating_sub(1),
+            _ => {
+                active.remove(&self.source);
+            }
+        }
     }
 }

@@ -964,7 +964,9 @@ le sérialiseur par pair, la validation d'adresse QUIC et les limites de source,
 les 1200 octets de datagramme et la découverte de MTU désactivée.
 
 La valeur de la limite par adresse a changé le 24 décembre 2026 : 32 handshakes par
-minute au lieu de 8, car les postes d'un même site partagent souvent une adresse
+minute au lieu de 8, car les postes d'un même site partagent souvent une adresse.
+Une limite s'y ajoute : 32 négociations tenues en même temps par adresse, un quart
+des 128 places, pour qu'une seule adresse ne prive pas les autres postes du port
 ([V5 §4.5](../specification/NEGOCIATION-DE-CLE-V5.md#45-délais-et-limites)).
 
 Le maintien du chemin Orion `classic` ne crée pas de troisième mode v5 : il est

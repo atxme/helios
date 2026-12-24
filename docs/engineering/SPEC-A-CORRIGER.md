@@ -49,4 +49,4 @@ effet sur le logiciel, restent dans [REPRISE §4](REPRISE.md#4-contradictions-en
 | ECA-24 | V5 §11.2 : une modification par l'API est refusée si la configuration a changé ; un retrait ne l'est jamais | 24 décembre 2026 |
 | ECA-26 | V5 §11.1 : des épingles que la fiche du registre contredit sont refusées | 24 décembre 2026 |
 | ECA-27 | V5 §3.4, ROTATION §0.2 et §13.2 : aucune tolérance d'un certificat auto-signé dès que le profil a une ancre `CA-PQ` | 24 décembre 2026 |
-| ECA-28 | V5 §4.5 et §13 : aucun nombre de négociations par minute promis par Orion ; 32 handshakes par adresse et par minute sur la gateway | 24 décembre 2026 |
+| ECA-28 | V5 §4.5 et §13 : aucun nombre de négociations par minute promis par Orion ; 32 handshakes par minute et 32 négociations simultanées par adresse sur la gateway | 24 décembre 2026 |

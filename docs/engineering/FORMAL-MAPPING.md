@@ -99,7 +99,7 @@ Bilan : 49 complètes, 2 divergences, déjà tranchées.
 | VIE-09 | divergence | ORI-001, ORI-002, ORI-023 à ORI-026, PSK-050 | **tranché le 24 décembre 2026 : ADR-001 §3 bis amendé**. Une connexion demandée qui échoue, ou un plantage d'Orion, rétablit l'accès ; un tunnel établi puis perdu garde sa protection. V5 §11.4 et §17.1 et le catalogue sont à corriger ; ECA-37, ECA-43 |
 | OBS-01 | complète | NEG-006, NEG-013, NEG-025, OPS-001, NEG-051 | le temps de réponse n'est pas promis constant (V5 §17.3, SEC-RIS-11) |
 | OBS-02 | complète | PSK-020, PSK-049, PSK-063 | — |
-| OBS-03 | complète | NEG-014, NEG-015, NEG-016, NEG-030, NEG-031 | — |
+| OBS-03 | complète | NEG-014, NEG-015, NEG-016, NEG-030, NEG-031, NEG-052 | — |
 | OBS-04 | complète | NEG-012, NEG-020, API-011 | — |
 | OBS-05 | complète | FW-014, FW-027, NEG-018, SEC-001, SEC-004, SEC-009 | dépend de SYRS-ENV-03 et SYRS-ENV-06 |
 
@@ -257,7 +257,8 @@ branche de la campagne à `15637539`.
 8. **D-70 est tranché** le 24 décembre 2026, par le texte : V5 §13 étape 7 ne promet plus
    de nombre de négociations par minute. Le même jour, la limite par adresse passe de 8 à
    32 par minute (V5 §4.5) : l'hypothèse HC-07 et toute borne tirée de l'ancienne valeur
-   sont à reprendre. La limite par identité reste à 8.
+   sont à reprendre. La limite par identité reste à 8. S'y ajoute une borne nouvelle, 32
+   négociations simultanées par adresse (SRS-NEG-052), à reporter dans OBS-03.
 
 **Corrections.** La campagne corrige elle-même ses écarts, depuis `main` (DEC-22). Tant
 qu'elle est en cours, personne d'autre ne corrige un écart de ce tableau sans se

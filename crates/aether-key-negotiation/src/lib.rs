@@ -94,9 +94,18 @@ pub const CHALLENGE_VALIDITY: std::time::Duration = std::time::Duration::from_se
 ///
 /// Wider than [`MAX_NEGOTIATIONS_PER_IDENTITY`], because peers behind one NAT
 /// share it: after an outage, ten of them making Orion's three attempts each
-/// have to fit in one window. The price is on concurrency: one address can
-/// hold more of the [`MAX_ACTIVE_NEGOTIATIONS`] permits at once.
+/// have to fit in one window. What one address may hold **at once** is bounded
+/// separately, by [`MAX_ACTIVE_NEGOTIATIONS_PER_SOURCE`].
 pub const MAX_HANDSHAKES_PER_SOURCE: u32 = 32;
+
+/// Concurrent negotiations one source address may hold.
+///
+/// The rate alone does not bound this: a connection may live for
+/// [`MAX_CONNECTION_LIFETIME`], longer than [`SOURCE_RATE_WINDOW`], so an
+/// address holding every connection it opens would pile up several windows'
+/// worth and take most of [`MAX_ACTIVE_NEGOTIATIONS`]. A quarter of that total
+/// keeps a few addresses from starving every other peer.
+pub const MAX_ACTIVE_NEGOTIATIONS_PER_SOURCE: usize = 32;
 
 /// Negotiations one admitted identity may open per [`SOURCE_RATE_WINDOW`].
 ///
