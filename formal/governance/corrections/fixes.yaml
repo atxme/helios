@@ -3002,3 +3002,41 @@ fixes:
   - §11.1
   adr: []
   batch: B62
+- id: D-104
+  source: corrections/reviews/B62-vague-5.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par l’implémenteur et le relecteur de D-88, par lecture, antérieur à
+    la campagne. (1) `orion-core/src/backend/controller.rs` (vers 913) : `poll_renewal` sort
+    tout de suite hors de l’état `Up` ; en `Connecting`, et surtout en `Failed` après trois
+    renégociations, l’échéance de 100 % n’est pas appliquée : la copie en mémoire du PSK et le
+    reçu restent au-delà de 24 heures, sans borne jusqu’à la déconnexion, contre le §12.2
+    (« PSK zéroïsé »). Pas de côté ouvert face à une gateway conforme, qui vide son slot à
+    24 heures : l’ancien PSK ne rétablit rien ; au retour en `Up` l’expiration tombe dans le
+    même tour. (2) Vers 952 : l’attente entre deux tentatives (`next_attempt`) reste en
+    `Instant` et ne progresse pas pendant une veille sous Linux (15 minutes d’éveil de retard
+    au plus, sans effet sur l’expiration). Gravité faible. Classement proposé : `code`
+    (appliquer l’échéance de 100 % dans tout état qui tient un PSK).
+  clauses:
+  - §12.2
+  - §12.3
+  adr: []
+  batch: B62
+- id: D-105
+  source: corrections/reviews/B62-vague-5.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par l’implémenteur de D-89, par lecture de `HandshakeWatch`
+    (`heliosd`), non reproduit. Après un recul de l’horloge murale, un nouveau handshake daté
+    plus tôt que le précédent n’est pas vu comme un changement observé et est jugé à l’horloge
+    murale seule ; un saut avant entre son horodatage et sa lecture (10 secondes au plus) le
+    périmerait : le tunnel passerait `Down` (côté fermé) jusqu’au handshake suivant. Le §12.4
+    ne couvre pas ce coin depuis D-89. Gravité faible (disponibilité). Classement proposé :
+    `code` (tout changement de l’horodatage, dans un sens ou l’autre, est une observation), ou
+    `contrat` (dire la limite).
+  clauses:
+  - §12.4
+  adr: []
+  batch: B62
