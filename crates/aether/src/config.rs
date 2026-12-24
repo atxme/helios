@@ -990,17 +990,94 @@ impl NetworkConfig {
         if migrated.is_empty() {
             return Ok(migrated);
         }
-        // Same reason as the read buffer: a legacy file carries secrets.
+        Self::write_document(&path, &document)?;
+        Ok(migrated)
+    }
+
+    /// Raises the mode floor of one peer in `network.toml`, editing the
+    /// document on disk. `false`, with nothing written, when the file holds no
+    /// negotiating peer of that key: none, or one without a PQ identity, on
+    /// which a floor would make the whole file invalid.
+    ///
+    /// The running configuration is never written here: while a publication is
+    /// being applied it is older than the file, and persisting it would bring
+    /// back a peer that publication removed. Every other value of the file is
+    /// kept, a PSK the daemon has not read included; like the migration above,
+    /// the TOML is re-serialized from its parsed form. A floor is never
+    /// lowered, and a file already at or above `mode` is not written.
+    ///
+    /// Only the TOML syntax and the edited peer are checked, not the typed
+    /// validation of [`Self::load`]: a file it refuses for another reason is
+    /// still edited and stays refused. A file whose only fault was this peer's
+    /// missing floor becomes valid again, and the watcher applies it. The edit
+    /// adds or removes no peer and only raises a floor, while the daemon runs
+    /// on its in-memory configuration; refusing would block every such commit
+    /// on an unrelated error.
+    ///
+    /// The caller holds the running configuration's write guard, which the
+    /// API's writes exclude. **Limite connue** : no lock ties the read to the
+    /// rename across processes. A CLI write landing between the two is
+    /// overwritten by the document read before it. A peer the CLI removed
+    /// there is back in the file: the watcher may already have applied the
+    /// removal, and then readmits the peer. Lifting it needs a file lock
+    /// shared by every writer.
+    ///
+    /// Errors never quote the file: it may hold secrets.
+    pub fn raise_peer_floor_on_disk(
+        public_key: &str,
+        mode: crate::key_negotiation::ProtectionMode,
+    ) -> Result<bool> {
+        let path = Self::path();
+        let Some(raw) = Self::read_file(&path)? else {
+            return Ok(false);
+        };
+        let mut document: toml::Value = toml::from_str(&raw).map_err(|e: toml::de::Error| {
+            HeliosError::Config(format!("parsing {}: {}", path.display(), e.message()))
+        })?;
+        let Some(peer) = document
+            .get_mut("peers")
+            .and_then(toml::Value::as_array_mut)
+            .and_then(|peers| {
+                peers
+                    .iter_mut()
+                    .filter_map(toml::Value::as_table_mut)
+                    .find(|peer| {
+                        peer.get("public_key").and_then(toml::Value::as_str) == Some(public_key)
+                    })
+            })
+        else {
+            return Ok(false);
+        };
+        if !peer.contains_key(PQ_IDENTITY_KEY) {
+            return Ok(false);
+        }
+        if let Some(written) = peer.get(MINIMUM_MODE_KEY) {
+            let written: crate::key_negotiation::ProtectionMode =
+                written.clone().try_into().map_err(|_| {
+                    HeliosError::Config(format!("{}: unknown {MINIMUM_MODE_KEY}", path.display()))
+                })?;
+            if written.satisfies(mode) {
+                return Ok(true);
+            }
+        }
+        let floor = toml::Value::try_from(mode).map_err(|e| HeliosError::Config(e.to_string()))?;
+        peer.insert(MINIMUM_MODE_KEY.into(), floor);
+        Self::write_document(&path, &document)?;
+        Ok(true)
+    }
+
+    /// Replaces `network.toml` with an edited document, atomically.
+    fn write_document(path: &std::path::Path, document: &toml::Value) -> Result<()> {
+        // Same reason as the read buffer: the file may carry secrets.
         let rewritten = zeroize::Zeroizing::new(
-            toml::to_string_pretty(&document).map_err(|e| HeliosError::Config(e.to_string()))?,
+            toml::to_string_pretty(document).map_err(|e| HeliosError::Config(e.to_string()))?,
         );
         if let Some(parent) = path.parent() {
             crate::private_file::create_private_dir(parent)
                 .map_err(|e| HeliosError::Config(format!("creating directory: {e}")))?;
         }
-        crate::private_file::write_private_atomic(&path, rewritten.as_bytes())
-            .map_err(|e| HeliosError::Config(format!("private atomic write: {e}")))?;
-        Ok(migrated)
+        crate::private_file::write_private_atomic(path, rewritten.as_bytes())
+            .map_err(|e| HeliosError::Config(format!("private atomic write: {e}")))
     }
 
     /// Persists an already public network config atomically (rename).

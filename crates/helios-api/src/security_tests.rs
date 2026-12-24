@@ -62,7 +62,8 @@ fn state_with_mode(dry_run: bool) -> (AppState, mpsc::Receiver<OrchestratorCmd>)
 /// `HELIOS_NETWORK_CONFIG` is process-wide state: without this lock, two
 /// parallel tests would read each other's file and fail intermittently,
 /// which is worse than a missing test.
-async fn isolated_config() -> (tokio::sync::MutexGuard<'static, ()>, std::path::PathBuf) {
+pub(crate) async fn isolated_config() -> (tokio::sync::MutexGuard<'static, ()>, std::path::PathBuf)
+{
     // Async lock: the tests that take it cross `await` points, which a
     // `std::sync::Mutex` cannot hold safely.
     static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
