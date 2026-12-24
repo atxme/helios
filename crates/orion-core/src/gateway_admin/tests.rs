@@ -485,6 +485,17 @@ async fn revoking_a_peer_posts_its_name_to_the_gateway() {
     );
 }
 
+/// The gateway removed the peer but says the removal may be undone.
+#[tokio::test]
+async fn a_revocation_hands_the_gateways_warning_to_its_caller() {
+    let body = r#"{"name":"PORTABLE","warning":"written without its lock"}"#;
+    let (base, _) = fake_gateway(vec![("/api/peers/revoke", 200, body.into())]).await;
+    assert_eq!(
+        revoke_peer(&client(), &base, "PORTABLE").await.unwrap(),
+        Some("written without its lock".to_string())
+    );
+}
+
 #[test]
 fn the_revocation_body_carries_the_name_and_nothing_else() {
     let body = serde_json::to_value(RevokeWire { name: "PORTABLE" }).unwrap();
