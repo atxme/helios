@@ -177,7 +177,13 @@ pub(crate) async fn raise_floor_as_a_commit_does(
     let (mut handler, _plane) =
         fixtures::gateway_with(&fixture, &previous_psk, fixtures::ProtectionMode::MlKem);
     handler.network = std::sync::Arc::clone(running);
-    handler.raise_security_floor(public_key, mode).await.is_ok()
+    let Ok(file) = handler.floor_lock(public_key, mode).await else {
+        return false;
+    };
+    handler
+        .raise_security_floor(file, public_key, mode)
+        .await
+        .is_ok()
 }
 
 /// A gateway whose PSK requests the test receives itself, so it can publish
@@ -276,6 +282,22 @@ impl InterceptedGateway {
             )
             .await
             .expect("candidate committed");
+    }
+
+    /// As [`Self::commit`], left running; tells whether the candidate was
+    /// committed.
+    pub(crate) async fn spawn_commit(&self) -> tokio::task::JoinHandle<bool> {
+        use aether_key_negotiation::NegotiationHandler as _;
+
+        self.plane.handshake_happens().await;
+        let handler = std::sync::Arc::clone(&self.handler);
+        let confirmation = aether::key_negotiation::authenticate_confirmation(
+            fixtures::TEST_CHALLENGE,
+            [49; 16],
+            &self.fixture.client_private_key,
+        )
+        .expect("confirmation");
+        tokio::spawn(async move { handler.confirm(confirmation).await.is_ok() })
     }
 
     /// The signed release of the slot committed by [`Self::commit`]; tells

@@ -1288,11 +1288,14 @@ impl GatewayHandler {
             .await;
     }
 
-    pub(super) async fn raise_security_floor(
+    /// The lock a commit needs to raise the floor, `None` when there is none
+    /// to raise. A commit takes it before its last checks: the wait for it
+    /// must not separate them from the signature.
+    pub(super) async fn floor_lock(
         &self,
         public_key: &str,
         mode: ProtectionMode,
-    ) -> Result<(), PublicError> {
+    ) -> Result<Option<NetworkConfigLock>, PublicError> {
         // Only a floor to raise writes the file, and waits for its lock. The
         // lock comes first, off the runtime, so that the configuration is not
         // held while it is waited for.
@@ -1305,10 +1308,10 @@ impl GatewayHandler {
                         .is_some_and(|current| current == mode || !mode.satisfies(current))
             });
             if unchanged {
-                return Ok(());
+                return Ok(None);
             }
         }
-        let file = tokio::task::spawn_blocking(NetworkConfig::lock)
+        tokio::task::spawn_blocking(NetworkConfig::lock)
             .await
             .map_err(|error| error.to_string())
             .and_then(|locked| locked.map_err(|error| error.to_string()))
@@ -1319,8 +1322,21 @@ impl GatewayHandler {
                     "confirmation failed: the security floor cannot be persisted"
                 );
                 PublicError::Internal
-            })?;
+            })
+            .map(Some)
+    }
 
+    /// Raises the floor in memory and in `network.toml`, under the lock of
+    /// [`Self::floor_lock`].
+    pub(super) async fn raise_security_floor(
+        &self,
+        file: Option<NetworkConfigLock>,
+        public_key: &str,
+        mode: ProtectionMode,
+    ) -> Result<(), PublicError> {
+        let Some(file) = file else {
+            return Ok(());
+        };
         let mut network = self.network.write().await;
         let Some(previous) = elevate_security_floor(&mut network, public_key, mode)? else {
             return Ok(());

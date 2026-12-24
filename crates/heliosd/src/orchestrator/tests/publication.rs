@@ -1601,3 +1601,61 @@ async fn a_psk_dropped_by_a_new_identity_is_reported() {
     );
     assert!(warnings.iter().all(|warning| !warning.contains(&running)));
 }
+
+/// §11.2, step 4: the client's trust is read after every wait of the commit,
+/// the one for the lock of `network.toml` included. In a child process, as the
+/// configuration path is process-wide.
+#[tokio::test]
+async fn a_trust_lost_while_the_commit_waits_for_the_file_refuses_it() {
+    const CHILD: &str = "HELIOS_TEST_TRUST_AFTER_LOCK_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::\
+                 a_trust_lost_while_the_commit_waits_for_the_file_refuses_it",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .status()
+            .expect("isolated commit test starts");
+        assert!(status.success(), "isolated commit test must succeed");
+        return;
+    }
+
+    let served = ServedGateway::new(0);
+    {
+        let mut running = served.shared.write().await;
+        let complete = configured_network();
+        running.wg_iface = complete.wg_iface;
+        running.wg_private_key = complete.wg_private_key;
+        running.wg_address = complete.wg_address;
+        running.wg_listen_port = complete.wg_listen_port;
+        running.peers[0].minimum_key_negotiation_mode = Some(ProtectionMode::StaticPsk);
+        running.save_redacted().expect("network.toml");
+    }
+    prepare(&served).await;
+    let mut name = NetworkConfig::path().into_os_string();
+    name.push(".lock");
+    let held = std::fs::File::options()
+        .write(true)
+        .open(name)
+        .expect("lock file");
+    held.try_lock().expect("free");
+
+    let commit = served.gateway.spawn_commit().await;
+    time::sleep(Duration::from_millis(500)).await;
+    served.shared.write().await.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+    drop(held);
+
+    assert!(!within(commit).await.expect("commit task"), "committed");
+    assert_eq!(
+        served.shared.read().await.peers[0].minimum_key_negotiation_mode,
+        Some(ProtectionMode::StaticPsk)
+    );
+}
