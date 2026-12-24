@@ -1006,10 +1006,20 @@ impl NetworkConfig {
     /// the TOML is re-serialized from its parsed form. A floor is never
     /// lowered, and a file already at or above `mode` is not written.
     ///
-    /// **Limite connue** : no lock ties the read to the rename. A write by the
-    /// API or the CLI landing between the two is overwritten by the document
-    /// read before it. Lifting it needs a lock shared by every writer of the
-    /// file.
+    /// Only the TOML syntax and the edited peer are checked, not the typed
+    /// validation of [`Self::load`]: a file it refuses for another reason is
+    /// still edited and stays refused. The edit adds or removes no peer and
+    /// only raises a floor, while the daemon runs on its in-memory
+    /// configuration; refusing would block every such commit on an unrelated
+    /// error.
+    ///
+    /// The caller holds the running configuration's write guard, which the
+    /// API's writes exclude. **Limite connue** : no lock ties the read to the
+    /// rename across processes. A CLI write landing between the two is
+    /// overwritten by the document read before it. A peer the CLI removed
+    /// there is back in the file: the watcher may already have applied the
+    /// removal, and then readmits the peer. Lifting it needs a file lock
+    /// shared by every writer.
     ///
     /// Errors never quote the file: it may hold secrets.
     pub fn raise_peer_floor_on_disk(

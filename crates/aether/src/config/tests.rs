@@ -1098,6 +1098,28 @@ fn a_floor_raise_edits_one_value_of_the_file() {
     });
 }
 
+/// The typed validation is not run: a file it already refuses is edited, and
+/// stays refused.
+#[cfg(unix)]
+#[test]
+fn a_floor_raise_edits_a_file_the_typed_load_refuses() {
+    use crate::key_negotiation::ProtectionMode;
+    let file = LEGACY_CLASSIC_FILE
+        .replace("\"classic\"", "\"static_psk\"")
+        .replace(
+            "persistent_keepalive_secs = 25",
+            "persistent_keepalive_secs = 0",
+        );
+    with_network_file("invalid", Some(&file), |_| {
+        NetworkConfig::load().expect_err("a negotiating peer without keep-alives");
+        assert!(
+            NetworkConfig::raise_peer_floor_on_disk("CLE-NEGOCIE", ProtectionMode::MlKem)
+                .expect("raise")
+        );
+        NetworkConfig::load().expect_err("still refused");
+    });
+}
+
 /// The error of an unreadable file must not quote it: it may hold secrets.
 #[cfg(unix)]
 #[test]
