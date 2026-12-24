@@ -1575,6 +1575,11 @@ initial_states:
   - {clause: C-07.6-09, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1170, 1171], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '  jamais de clé de recherche), si son slot est **committé en `ml_kem`**, et si'}
   - {clause: C-12.5-30, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2172, 2172], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: Le reçu précédent reste détenu jusqu'au commit de son remplaçant. Une}
   scenarios: [MEN-21, MEN-19]
+revisions:
+- id: ST-R01
+  date: '2026-12-24'
+  change: 'TR-C05 : rangs 1 à 12 du §13 étape 4 (avant la réservation), numérotation postérieure à D-86.'
+  reason: Arbitrage de Fable après D-86.
 transitions:
 - id: TR-S00
   name: état initial d'un pair non admis ou jamais touché
@@ -1733,13 +1738,13 @@ transitions:
     ambiguities: [AMB-92]
     questions: [Q-05]
 - id: TR-C05
-  name: requête rejetée au rang 1 à 11
+  name: requête rejetée au rang 1 à 12
   layer: logique
   from: challenge présent
   to: challenge conservé ou retiré selon la lecture
   trigger: RequestRejected
   related_events: []
-  guard: Un contrôle des rangs 1 à 11 échoue ; `gw.connection_challenge` présent.
+  guard: Un contrôle des rangs 1 à 12 échoue ; `gw.connection_challenge` présent.
   effect: Écrit `gw.connection_challenge` seulement selon l'ordre de consommation retenu (D-10, Q-05 ouverte) ; le code public est un observable (CT-36).
   variables_written: [gw.connection_challenge]
   status: lecture de travail (gate)

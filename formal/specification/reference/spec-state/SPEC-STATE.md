@@ -253,7 +253,7 @@ Colonnes : couche, de, vers, événement déclencheur et événements liés (ide
 | TR-S01x | réservation refusée (génération épuisée) | logique | tout état non `revoked` à génération maximale | inchangé, erreur ferme | `GenerationCounterExhausted` | `RequestRejected` | - | - |
 | TR-C03 | challenge émis pour la connexion | logique | aucun challenge | challenge lié à la connexion et au démarrage | `ChallengeIssued` | - | - | - |
 | TR-C04 | challenge détruit | logique | challenge présent | aucun challenge | `ChallengeDestroyed` | - | - | - |
-| TR-C05 | requête rejetée au rang 1 à 11 | logique | challenge présent | challenge conservé ou retiré selon la lecture | `RequestRejected` | - | - | D-11, D-29 |
+| TR-C05 | requête rejetée au rang 1 à 12 | logique | challenge présent | challenge conservé ou retiré selon la lecture | `RequestRejected` | - | - | D-11, D-29 |
 | TR-R01 | adresse source validée par Retry | logique | budget par adresse non entamé | budget par adresse mis à jour | `QuicAddressValidated` | - | - | - |
 | TR-R02 | permis de négociation acquis | logique | permis libre | permis détenu | `NegotiationPermitAcquired` | - | - | - |
 | TR-R03 | permis de négociation libéré | logique | permis détenu | permis libre | `NegotiationPermitReleased` | - | - | - |
@@ -379,6 +379,10 @@ Revue : `REVIEW-B13.md` (SPEC-STATE : P1-5, P1-6, P2-11, P2-12, P3-6 à P3-8). D
 | P3-7 | appliqué en partie | `trust.negotiation_snapshot` dite indexée par acteur (TR-T04a et b) ; effet de TR-A13 dit que la clé privée n'est pas une variable. Les quatre clauses communes de TR-T02a à e restent partagées : leur citation est identique dans le contrat (C-15.4-14, C-15.4-15, C-12.3-31, C-03.3-05). |
 | P3-8 | appliqué | `check_state.py` ne plante plus sur une variable inconnue ; un LIN rattaché doit contenir le déclencheur ou un événement lié. |
 | Mutations non détectées (B13 §2) | appliqué | Détectées maintenant : écrivain déclaré dans `writers` d'une variable écrite par la transition d'un autre ; rattachement de TR-A04 à LIN-01 (aucun événement commun) ; effet recopié avec un mot changé (ratio de similarité à 0,9) ; garde de TR-D08 avec « La consommation est durable avant l'admission. ». |
+
+### Révision du 2026-12-24
+
+TR-C05 porte les rangs 1 à 12 du §13 étape 4 (tout ce qui précède la réservation), numérotation postérieure à D-86. Arbitrage de Fable.
 
 ## 15. Sortie exacte du script
 

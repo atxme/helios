@@ -549,7 +549,7 @@ properties:
     scope: deux connexions
     quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
     statement: ∃ g,p,s,s',c,c',b,t,i,j,k,l. ChallengeIssued(g,s,c,b,p)@i ∧ ChallengeIssued(g,s',c',b,p)@l ∧ s ≠ s' ∧ c ≠ c' ∧ ChallengeConsumed(s,c,t)@j ∧ RequestAccepted(g,p,s,c,t,m;_,_,_)@k ∧ i < j ∧ j ≤ k
-    nominal_trace: 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. ChallengeIssued(g1,s2,c2,b1,p1) ; 4. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 5. RequestReceived(s1,t1;r1) ; 6. ChallengeConsumed(s1,c1,t1) ; 7. ClockRead(gateway,wall,1002,freshness(s1)) ; 8. RequestChecksPassed(s1,t1,ranks_1_11) ; 9. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 10. QuicConnectionClosed(s1,orion,clean) ; 11. QuicConnectionClosed(s2,gateway,idle)
+    nominal_trace: 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. ChallengeIssued(g1,s2,c2,b1,p1) ; 4. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 5. RequestReceived(s1,t1;r1) ; 6. ChallengeConsumed(s1,c1,t1) ; 7. ClockRead(gateway,wall,1002,freshness(s1)) ; 8. RequestChecksPassed(s1,t1,ranks_1_12) ; 9. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 10. QuicConnectionClosed(s1,orion,clean) ; 11. QuicConnectionClosed(s2,gateway,idle)
     trace:
     - ChallengeRequested(s1)
     - ChallengeIssued(g1,s1,c1,b1,p1)
@@ -558,7 +558,7 @@ properties:
     - RequestReceived(s1,t1;r1)
     - ChallengeConsumed(s1,c1,t1)
     - ClockRead(gateway,wall,1002,freshness(s1))
-    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestChecksPassed(s1,t1,ranks_1_12)
     - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
     - QuicConnectionClosed(s1,orion,clean)
     - QuicConnectionClosed(s2,gateway,idle)
@@ -624,13 +624,13 @@ properties:
     scope: deux connexions
     quantifiers: existentiel ; m est le mode de la trace (une trace par mode)
     statement: ∃ code,why,g,p,s,s',c,c',b,t,i,j,k,e,x,o,y,r,l. ChallengeIssued(g,s,c,b,p)@i ∧ ChallengeConsumed(s,c,t)@j ∧ RequestAccepted(g,p,s,c,t,m;_,_,_)@k ∧ TimerExpired(challenge_validity,gateway,s)@e ∧ ChallengeIssued(g,s',c',b,p)@x ∧ TimerExpired(challenge_validity,gateway,s')@o ∧ AdversaryMessageInjected(quic,request,s)@y ∧ RequestReceived(s',t;_)@r ∧ RequestRejected(s',challenge,code,why)@l ∧ j ≤ k ∧ k < e ∧ x < o ∧ o < y ∧ y < r ∧ r < l
-    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) tau=0 ; 2. RequestReceived(s1,t1;r1) tau=1 ; 3. ChallengeConsumed(s1,c1,t1) tau=1 ; 4. ClockRead(gateway,wall,1002,freshness(s1)) tau=1 ; 5. RequestChecksPassed(s1,t1,ranks_1_11) tau=1 ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) tau=1 ; 7. TimerExpired(challenge_validity,gateway,s1) tau=46 ; 8. ChallengeIssued(g1,s2,c2,b1,p1) tau=47 ; 9. TimerExpired(challenge_validity,gateway,s2) tau=92 ; 10. AdversaryMessageInjected(quic,request,s1) tau=93 ; 11. RequestReceived(s2,t1;r1) tau=93 ; 12. RequestRejected(s2,challenge,none,expired) tau=93 ; 13. QuicConnectionClosed(s2,gateway,rejected) tau=93
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) tau=0 ; 2. RequestReceived(s1,t1;r1) tau=1 ; 3. ChallengeConsumed(s1,c1,t1) tau=1 ; 4. ClockRead(gateway,wall,1002,freshness(s1)) tau=1 ; 5. RequestChecksPassed(s1,t1,ranks_1_12) tau=1 ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) tau=1 ; 7. TimerExpired(challenge_validity,gateway,s1) tau=46 ; 8. ChallengeIssued(g1,s2,c2,b1,p1) tau=47 ; 9. TimerExpired(challenge_validity,gateway,s2) tau=92 ; 10. AdversaryMessageInjected(quic,request,s1) tau=93 ; 11. RequestReceived(s2,t1;r1) tau=93 ; 12. RequestRejected(s2,challenge,none,expired) tau=93 ; 13. QuicConnectionClosed(s2,gateway,rejected) tau=93
     trace:
     - ChallengeIssued(g1,s1,c1,b1,p1) tau=0
     - RequestReceived(s1,t1;r1) tau=1
     - ChallengeConsumed(s1,c1,t1) tau=1
     - ClockRead(gateway,wall,1002,freshness(s1)) tau=1
-    - RequestChecksPassed(s1,t1,ranks_1_11) tau=1
+    - RequestChecksPassed(s1,t1,ranks_1_12) tau=1
     - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) tau=1
     - TimerExpired(challenge_validity,gateway,s1) tau=46
     - ChallengeIssued(g1,s2,c2,b1,p1) tau=47
@@ -819,14 +819,14 @@ properties:
     scope: 'une connexion ; les trames partielles et les demandes répétées n''ont pas d''événement dans events.yaml : le temps de modèle qui s''écoule entre deux événements les représente (limite déclarée)'
     quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
     statement: ∃ g,p,s,c,t,i,j,k. NegotiationPermitAcquired(s)@i ∧ RequestAccepted(g,p,s,c,t,m;_,_,_)@j ∧ ConfirmationReceived(s,t)@k ∧ i < j ∧ j < k ∧ τ(k) - τ(i) ≤ 90 s
-    nominal_trace: 1. NegotiationPermitAcquired(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestReceived(s1,t1;r1) ; 4. ChallengeConsumed(s1,c1,t1) ; 5. ClockRead(gateway,wall,1002,freshness(s1)) ; 6. RequestChecksPassed(s1,t1,ranks_1_11) ; 7. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 8. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 9. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 10. ConfirmationReceived(s1,t1) ; 11. ConfirmationAccepted(p1,t1,c1,1) ; 12. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 13. QuicConnectionClosed(s1,gateway,clean)
+    nominal_trace: 1. NegotiationPermitAcquired(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestReceived(s1,t1;r1) ; 4. ChallengeConsumed(s1,c1,t1) ; 5. ClockRead(gateway,wall,1002,freshness(s1)) ; 6. RequestChecksPassed(s1,t1,ranks_1_12) ; 7. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 8. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 9. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 10. ConfirmationReceived(s1,t1) ; 11. ConfirmationAccepted(p1,t1,c1,1) ; 12. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 13. QuicConnectionClosed(s1,gateway,clean)
     trace:
     - NegotiationPermitAcquired(s1)
     - ChallengeIssued(g1,s1,c1,b1,p1)
     - RequestReceived(s1,t1;r1)
     - ChallengeConsumed(s1,c1,t1)
     - ClockRead(gateway,wall,1002,freshness(s1))
-    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestChecksPassed(s1,t1,ranks_1_12)
     - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
     - SlotReserved(p1,t1,0,1,idle,ml_kem)
     - ResponseSigned(t1,ml_kem,30,86400;g1,c1)
@@ -1340,7 +1340,7 @@ properties:
     scope: une connexion, une transaction, aucune action adverse
     quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
     statement: ∃ g,p,s,c,b,t,tgt,ts,req,i,j,k,l. honnete(p) ∧ ChallengeIssued(g,s,c,b,p)@i ∧ RequestSent(s,t;c,tgt,ts,m,req)@j ∧ ChallengeConsumed(s,c,t)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@l ∧ tgt = ident(g) ∧ i < j ∧ j < k ∧ k ≤ l
-    nominal_trace: 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 4. RequestReceived(s1,t1;r1) ; 5. ChallengeConsumed(s1,c1,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s1)) ; 7. RequestChecksPassed(s1,t1,ranks_1_11) ; 8. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 9. QuicConnectionClosed(s1,orion,clean)
+    nominal_trace: 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 4. RequestReceived(s1,t1;r1) ; 5. ChallengeConsumed(s1,c1,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s1)) ; 7. RequestChecksPassed(s1,t1,ranks_1_12) ; 8. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 9. QuicConnectionClosed(s1,orion,clean)
     trace:
     - ChallengeRequested(s1)
     - ChallengeIssued(g1,s1,c1,b1,p1)
@@ -1348,7 +1348,7 @@ properties:
     - RequestReceived(s1,t1;r1)
     - ChallengeConsumed(s1,c1,t1)
     - ClockRead(gateway,wall,1002,freshness(s1))
-    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestChecksPassed(s1,t1,ranks_1_12)
     - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
     - QuicConnectionClosed(s1,orion,clean)
     trace_facts:
@@ -1415,13 +1415,13 @@ properties:
     scope: deux connexions de la même gateway ; l'origine du message injecté est la connexion s, sa destination est celle de RequestReceived
     quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
     statement: ∃ g,p,s,s',c,c',b,t,tgt,ts,req,code,why,i,j,k,r,l,x. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@j ∧ ChallengeIssued(g,s',c',b,p)@x ∧ AdversaryMessageInjected(quic,request,s)@k ∧ RequestReceived(s',t;req)@r ∧ RequestRejected(s',challenge,code,why)@l ∧ s ≠ s' ∧ c ≠ c' ∧ j < x ∧ x < k ∧ k < r ∧ r < l
-    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. ChallengeIssued(g1,s2,c2,b1,p1) ; 8. AdversaryMessageInjected(quic,request,s1) ; 9. RequestReceived(s2,t1;r1) ; 10. RequestRejected(s2,challenge,none,other_challenge) ; 11. QuicConnectionClosed(s2,gateway,rejected) ; 12. QuicConnectionClosed(s1,gateway,clean)
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_12) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. ChallengeIssued(g1,s2,c2,b1,p1) ; 8. AdversaryMessageInjected(quic,request,s1) ; 9. RequestReceived(s2,t1;r1) ; 10. RequestRejected(s2,challenge,none,other_challenge) ; 11. QuicConnectionClosed(s2,gateway,rejected) ; 12. QuicConnectionClosed(s1,gateway,clean)
     trace:
     - ChallengeIssued(g1,s1,c1,b1,p1)
     - RequestReceived(s1,t1;r1)
     - ChallengeConsumed(s1,c1,t1)
     - ClockRead(gateway,wall,1002,freshness(s1))
-    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestChecksPassed(s1,t1,ranks_1_12)
     - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
     - ChallengeIssued(g1,s2,c2,b1,p1)
     - AdversaryMessageInjected(quic,request,s1)
@@ -1487,13 +1487,13 @@ properties:
     scope: une gateway, un redémarrage, une transaction avant et une après
     quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
     statement: ∃ g,p,s,s',c,c',b,b',t,t',i,j,k,l,o. ChallengeIssued(g,s,c,b,p)@i ∧ RequestAccepted(g,p,s,c,t,m;_,_,_)@j ∧ ProcessStarted(g,b')@k ∧ ChallengeIssued(g,s',c',b',p)@l ∧ RequestAccepted(g,p,s',c',t',m;_,_,_)@o ∧ i < j ∧ j < k ∧ k < l ∧ l < o ∧ b ≠ b'
-    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. QuicConnectionClosed(s1,gateway,clean) ; 8. ProcessStarted(g1,b2) ; 9. ChallengeIssued(g1,s2,c2,b2,p1) ; 10. RequestReceived(s2,t2;r2) ; 11. ChallengeConsumed(s2,c2,t2) ; 12. ClockRead(gateway,wall,1102,freshness(s2)) ; 13. RequestChecksPassed(s2,t2,ranks_1_11) ; 14. RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1100,r2) ; 15. QuicConnectionClosed(s2,gateway,clean)
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_12) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. QuicConnectionClosed(s1,gateway,clean) ; 8. ProcessStarted(g1,b2) ; 9. ChallengeIssued(g1,s2,c2,b2,p1) ; 10. RequestReceived(s2,t2;r2) ; 11. ChallengeConsumed(s2,c2,t2) ; 12. ClockRead(gateway,wall,1102,freshness(s2)) ; 13. RequestChecksPassed(s2,t2,ranks_1_12) ; 14. RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1100,r2) ; 15. QuicConnectionClosed(s2,gateway,clean)
     trace:
     - ChallengeIssued(g1,s1,c1,b1,p1)
     - RequestReceived(s1,t1;r1)
     - ChallengeConsumed(s1,c1,t1)
     - ClockRead(gateway,wall,1002,freshness(s1))
-    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestChecksPassed(s1,t1,ranks_1_12)
     - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
     - QuicConnectionClosed(s1,gateway,clean)
     - ProcessStarted(g1,b2)
@@ -1501,7 +1501,7 @@ properties:
     - RequestReceived(s2,t2;r2)
     - ChallengeConsumed(s2,c2,t2)
     - ClockRead(gateway,wall,1102,freshness(s2))
-    - RequestChecksPassed(s2,t2,ranks_1_11)
+    - RequestChecksPassed(s2,t2,ranks_1_12)
     - RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1100,r2)
     - QuicConnectionClosed(s2,gateway,clean)
     trace_facts:
@@ -1965,7 +1965,7 @@ properties:
     scope: une transaction honnête
     quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
     statement: ∃ g,p,s,c,t,gb,gen,prev,md,cto,life,to,tgt,ts,req,i1,i2,i3,i4,i5,i6,i7,i8,i9,i10,i11. honnete(p) ∧ RequestSent(s,t;c,tgt,ts,m,req)@i1 ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i2 ∧ SlotReserved(p,t,gb,gen,prev,m)@i3 ∧ ResponseSigned(t,md,cto,life;g,c)@i4 ∧ ResponseVerifiedByOrion(t,accepted,to;s,c,g)@i5 ∧ ConfirmationSent(t,c)@i6 ∧ ConfirmationReceived(s,t)@i7 ∧ ConfirmationAccepted(p,t,c,gen)@i8 ∧ CommitSigned(p,t,c,gen,m;g)@i9 ∧ CommitReceivedByOrion(s,t)@i10 ∧ CommitVerifiedByOrion(t,accepted;s,c,g)@i11 ∧ i1 < i2 ∧ i2 ≤ i3 ∧ i3 < i4 ∧ i4 < i5 ∧ i5 < i6 ∧ i6 < i7 ∧ i7 < i8 ∧ i8 < i9 ∧ i9 < i10 ∧ i10 < i11
-    nominal_trace: 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 4. RequestReceived(s1,t1;r1) ; 5. ChallengeConsumed(s1,c1,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s1)) ; 7. RequestChecksPassed(s1,t1,ranks_1_11) ; 8. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 9. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 10. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 11. ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1) ; 12. ConfirmationSent(t1,c1) ; 13. ConfirmationReceived(s1,t1) ; 14. ConfirmationAccepted(p1,t1,c1,1) ; 15. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 16. CommitReceivedByOrion(s1,t1) ; 17. CommitVerifiedByOrion(t1,accepted;s1,c1,g1) ; 18. QuicConnectionClosed(s1,orion,clean)
+    nominal_trace: 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 4. RequestReceived(s1,t1;r1) ; 5. ChallengeConsumed(s1,c1,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s1)) ; 7. RequestChecksPassed(s1,t1,ranks_1_12) ; 8. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 9. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 10. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 11. ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1) ; 12. ConfirmationSent(t1,c1) ; 13. ConfirmationReceived(s1,t1) ; 14. ConfirmationAccepted(p1,t1,c1,1) ; 15. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 16. CommitReceivedByOrion(s1,t1) ; 17. CommitVerifiedByOrion(t1,accepted;s1,c1,g1) ; 18. QuicConnectionClosed(s1,orion,clean)
     trace:
     - ChallengeRequested(s1)
     - ChallengeIssued(g1,s1,c1,b1,p1)
@@ -1973,7 +1973,7 @@ properties:
     - RequestReceived(s1,t1;r1)
     - ChallengeConsumed(s1,c1,t1)
     - ClockRead(gateway,wall,1002,freshness(s1))
-    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestChecksPassed(s1,t1,ranks_1_12)
     - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
     - SlotReserved(p1,t1,0,1,idle,ml_kem)
     - ResponseSigned(t1,ml_kem,30,86400;g1,c1)
@@ -2050,7 +2050,7 @@ properties:
     scope: deux transactions successives du même pair, la seconde sous une génération cliente suivante
     quantifiers: existentiel, une trace par mode m
     statement: ∃ p,t1,t2,c1,c2,gen1,gen2,g,s1,s2,s3,gc,at,tgt,ts,m,req,code,why,a,b,d,e,f,x,h. honnete(p) ∧ ConfirmationAccepted(p,t1,c1,gen1)@a ∧ CommitVerifiedByOrion(t1,accepted;s1,c1,g)@b ∧ ClientGenerationCommitted(p,gc,at)@d ∧ RequestSent(s2,t2;c2,tgt,ts,m,req)@e ∧ AdversaryMessageInjected(quic,confirmation,s1)@f ∧ RequestRejected(s3,protocol,code,why)@x ∧ ConfirmationAccepted(p,t2,c2,gen2)@h ∧ c1 ≠ c2 ∧ s2 ≠ s3 ∧ a < b ∧ b < d ∧ d < e ∧ e < f ∧ f < x ∧ x < h
-    nominal_trace: 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 4. RequestReceived(s1,t1;r1) ; 5. ChallengeConsumed(s1,c1,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s1)) ; 7. RequestChecksPassed(s1,t1,ranks_1_11) ; 8. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 9. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 10. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 11. ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1) ; 12. ConfirmationSent(t1,c1) ; 13. ConfirmationReceived(s1,t1) ; 14. ConfirmationAccepted(p1,t1,c1,1) ; 15. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 16. CommitReceivedByOrion(s1,t1) ; 17. CommitVerifiedByOrion(t1,accepted;s1,c1,g1) ; 18. QuicConnectionClosed(s1,orion,clean) ; 19. ClientGenerationCommitted(p1,1,40) ; 20. ChallengeRequested(s2) ; 21. ChallengeIssued(g1,s2,c2,b1,p1) ; 22. RequestSent(s2,t2;c2,G1,1100,ml_kem,r2) ; 23. RequestReceived(s2,t2;r2) ; 24. ChallengeConsumed(s2,c2,t2) ; 25. ClockRead(gateway,wall,1102,freshness(s2)) ; 26. RequestChecksPassed(s2,t2,ranks_1_11) ; 27. RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1100,r2) ; 28. SlotReserved(p1,t2,1,2,active,ml_kem) ; 29. ResponseSigned(t2,ml_kem,30,86400;g1,c2) ; 30. ResponseVerifiedByOrion(t2,accepted,30;s2,c2,g1) ; 31. AdversaryMessageInjected(quic,confirmation,s1) ; 32. RequestRejected(s3,protocol,none,confirmation_before_request) ; 33. ConfirmationSent(t2,c2) ; 34. ConfirmationReceived(s2,t2) ; 35. ConfirmationAccepted(p1,t2,c2,2) ; 36. CommitSigned(p1,t2,c2,2,ml_kem;g1) ; 37. CommitReceivedByOrion(s2,t2) ; 38. CommitVerifiedByOrion(t2,accepted;s2,c2,g1) ; 39. QuicConnectionClosed(s2,orion,clean)
+    nominal_trace: 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 4. RequestReceived(s1,t1;r1) ; 5. ChallengeConsumed(s1,c1,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s1)) ; 7. RequestChecksPassed(s1,t1,ranks_1_12) ; 8. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 9. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 10. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 11. ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1) ; 12. ConfirmationSent(t1,c1) ; 13. ConfirmationReceived(s1,t1) ; 14. ConfirmationAccepted(p1,t1,c1,1) ; 15. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 16. CommitReceivedByOrion(s1,t1) ; 17. CommitVerifiedByOrion(t1,accepted;s1,c1,g1) ; 18. QuicConnectionClosed(s1,orion,clean) ; 19. ClientGenerationCommitted(p1,1,40) ; 20. ChallengeRequested(s2) ; 21. ChallengeIssued(g1,s2,c2,b1,p1) ; 22. RequestSent(s2,t2;c2,G1,1100,ml_kem,r2) ; 23. RequestReceived(s2,t2;r2) ; 24. ChallengeConsumed(s2,c2,t2) ; 25. ClockRead(gateway,wall,1102,freshness(s2)) ; 26. RequestChecksPassed(s2,t2,ranks_1_12) ; 27. RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1100,r2) ; 28. SlotReserved(p1,t2,1,2,active,ml_kem) ; 29. ResponseSigned(t2,ml_kem,30,86400;g1,c2) ; 30. ResponseVerifiedByOrion(t2,accepted,30;s2,c2,g1) ; 31. AdversaryMessageInjected(quic,confirmation,s1) ; 32. RequestRejected(s3,protocol,none,confirmation_before_request) ; 33. ConfirmationSent(t2,c2) ; 34. ConfirmationReceived(s2,t2) ; 35. ConfirmationAccepted(p1,t2,c2,2) ; 36. CommitSigned(p1,t2,c2,2,ml_kem;g1) ; 37. CommitReceivedByOrion(s2,t2) ; 38. CommitVerifiedByOrion(t2,accepted;s2,c2,g1) ; 39. QuicConnectionClosed(s2,orion,clean)
     trace:
     - ChallengeRequested(s1)
     - ChallengeIssued(g1,s1,c1,b1,p1)
@@ -2058,7 +2058,7 @@ properties:
     - RequestReceived(s1,t1;r1)
     - ChallengeConsumed(s1,c1,t1)
     - ClockRead(gateway,wall,1002,freshness(s1))
-    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestChecksPassed(s1,t1,ranks_1_12)
     - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
     - SlotReserved(p1,t1,0,1,idle,ml_kem)
     - ResponseSigned(t1,ml_kem,30,86400;g1,c1)
@@ -2077,7 +2077,7 @@ properties:
     - RequestReceived(s2,t2;r2)
     - ChallengeConsumed(s2,c2,t2)
     - ClockRead(gateway,wall,1102,freshness(s2))
-    - RequestChecksPassed(s2,t2,ranks_1_11)
+    - RequestChecksPassed(s2,t2,ranks_1_12)
     - RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1100,r2)
     - SlotReserved(p1,t2,1,2,active,ml_kem)
     - ResponseSigned(t2,ml_kem,30,86400;g1,c2)
@@ -2302,7 +2302,7 @@ properties:
       line: 273
       contains: self.request.assert_fresh(
     tests: []
-    gaps: Ambiguïté CT-52 (lecture des contrôles FIPS, voir limites). L'ordre des rangs 3 à 6 du §13 est celui du code depuis D-86.
+    gaps: Réserve CT-52 levée (R-11), la fraîcheur (rang 6) précède les contrôles FIPS (rangs 8, 9 et 14). L'ordre des rangs 3 à 6 du §13 est celui du code depuis D-86.
     validations_remaining: RUST-02, RUST-08.
   adversary:
     profiles:
@@ -2406,13 +2406,13 @@ properties:
     scope: deux connexions
     quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
     statement: ∃ g,p,s,s',c,c',t,t',tgt,ts,req,req',now,now',ck,code,why,a,b,d,e,o,r,r'. RequestReceived(s,t;req)@r ∧ ClockRead(gateway,wall,now,freshness(s))@a ∧ RequestChecksPassed(s,t,ck)@b ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@d ∧ RequestReceived(s',t';req')@r' ∧ ClockRead(gateway,wall,now',freshness(s'))@e ∧ RequestRejected(s',freshness,code,why)@o ∧ |now - ts| ≤ 30 ∧ |now' - ts_of(req')| > 30 ∧ r < a ∧ a < b ∧ b < d ∧ d < r' ∧ r' < e ∧ e < o
-    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. QuicConnectionClosed(s1,gateway,clean) ; 8. ChallengeIssued(g1,s2,c2,b1,p1) ; 9. RequestReceived(s2,t2;r2) ; 10. ChallengeConsumed(s2,c2,t2) ; 11. ClockRead(gateway,wall,1102,freshness(s2)) ; 12. RequestRejected(s2,freshness,none,out_of_window) ; 13. QuicConnectionClosed(s2,gateway,rejected)
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_12) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. QuicConnectionClosed(s1,gateway,clean) ; 8. ChallengeIssued(g1,s2,c2,b1,p1) ; 9. RequestReceived(s2,t2;r2) ; 10. ChallengeConsumed(s2,c2,t2) ; 11. ClockRead(gateway,wall,1102,freshness(s2)) ; 12. RequestRejected(s2,freshness,none,out_of_window) ; 13. QuicConnectionClosed(s2,gateway,rejected)
     trace:
     - ChallengeIssued(g1,s1,c1,b1,p1)
     - RequestReceived(s1,t1;r1)
     - ChallengeConsumed(s1,c1,t1)
     - ClockRead(gateway,wall,1002,freshness(s1))
-    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestChecksPassed(s1,t1,ranks_1_12)
     - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
     - QuicConnectionClosed(s1,gateway,clean)
     - ChallengeIssued(g1,s2,c2,b1,p1)
@@ -2484,7 +2484,7 @@ properties:
     scope: deux connexions, deux requêtes à moins de 30 s l'une de l'autre
     quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
     statement: ∃ g,p,s,s',s'',s0,s0'',c,c',c'',b,t,t'',tgt,ts,ts'',req,req'',code,why,a,d,e,f,r,l,x,h,o. honnete(p) ∧ ChallengeIssued(g,s,c,b,p)@a ∧ RequestSent(s0,t;c,tgt,ts,m,req)@d ∧ ChallengeIssued(g,s',c',b,p)@e ∧ AdversaryMessageInjected(quic,request,s0)@f ∧ RequestReceived(s',t;req)@r ∧ RequestRejected(s',challenge,code,why)@l ∧ ChallengeIssued(g,s'',c'',b,p)@x ∧ RequestSent(s0'',t'';c'',tgt,ts'',m,req'')@h ∧ RequestAccepted(g,p,s'',c'',t'',m;tgt,ts'',req'')@o ∧ |ts'' - ts| ≤ 30 ∧ s ≠ s' ∧ s' ≠ s'' ∧ a < d ∧ d < e ∧ e < f ∧ f < r ∧ r < l ∧ l < x ∧ x < h ∧ h < o
-    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestSent(o1,t1;c1,G1,1000,ml_kem,r1) ; 3. ChallengeIssued(g1,s2,c2,b1,p1) ; 4. AdversaryMessageInjected(quic,request,o1) ; 5. RequestReceived(s2,t1;r1) ; 6. RequestRejected(s2,challenge,none,other_challenge) ; 7. QuicConnectionClosed(s2,gateway,rejected) ; 8. ChallengeIssued(g1,s3,c3,b1,p1) ; 9. RequestSent(o3,t3;c3,G1,1010,ml_kem,r3) ; 10. RequestReceived(s3,t3;r3) ; 11. ChallengeConsumed(s3,c3,t3) ; 12. ClockRead(gateway,wall,1012,freshness(s3)) ; 13. RequestChecksPassed(s3,t3,ranks_1_11) ; 14. RequestAccepted(g1,p1,s3,c3,t3,ml_kem;G1,1010,r3) ; 15. QuicConnectionClosed(s3,orion,clean) ; 16. QuicConnectionClosed(s1,network,idle)
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestSent(o1,t1;c1,G1,1000,ml_kem,r1) ; 3. ChallengeIssued(g1,s2,c2,b1,p1) ; 4. AdversaryMessageInjected(quic,request,o1) ; 5. RequestReceived(s2,t1;r1) ; 6. RequestRejected(s2,challenge,none,other_challenge) ; 7. QuicConnectionClosed(s2,gateway,rejected) ; 8. ChallengeIssued(g1,s3,c3,b1,p1) ; 9. RequestSent(o3,t3;c3,G1,1010,ml_kem,r3) ; 10. RequestReceived(s3,t3;r3) ; 11. ChallengeConsumed(s3,c3,t3) ; 12. ClockRead(gateway,wall,1012,freshness(s3)) ; 13. RequestChecksPassed(s3,t3,ranks_1_12) ; 14. RequestAccepted(g1,p1,s3,c3,t3,ml_kem;G1,1010,r3) ; 15. QuicConnectionClosed(s3,orion,clean) ; 16. QuicConnectionClosed(s1,network,idle)
     trace:
     - ChallengeIssued(g1,s1,c1,b1,p1)
     - RequestSent(o1,t1;c1,G1,1000,ml_kem,r1)
@@ -2498,7 +2498,7 @@ properties:
     - RequestReceived(s3,t3;r3)
     - ChallengeConsumed(s3,c3,t3)
     - ClockRead(gateway,wall,1012,freshness(s3))
-    - RequestChecksPassed(s3,t3,ranks_1_11)
+    - RequestChecksPassed(s3,t3,ranks_1_12)
     - RequestAccepted(g1,p1,s3,c3,t3,ml_kem;G1,1010,r3)
     - QuicConnectionClosed(s3,orion,clean)
     - QuicConnectionClosed(s1,network,idle)
@@ -2872,13 +2872,13 @@ properties:
     scope: deux connexions
     quantifiers: existentiel ; une trace par mode
     statement: ∃ s,s',c,c',t,t',ck,code,why,r,j,i,r',j',i'. RequestReceived(s,t;_)@r ∧ ChallengeConsumed(s,c,t)@j ∧ RequestChecksPassed(s,t,ck)@i ∧ RequestReceived(s',t';_)@r' ∧ ChallengeConsumed(s',c',t')@j' ∧ RequestRejected(s',signature,code,why)@i' ∧ r ≤ j ∧ j < i ∧ r' ≤ j' ∧ j' < i'
-    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. QuicConnectionClosed(s1,gateway,clean) ; 8. ChallengeIssued(g1,s2,c2,b1,p1) ; 9. RequestReceived(s2,t2;r2) ; 10. ChallengeConsumed(s2,c2,t2) ; 11. ClockRead(gateway,wall,1002,freshness(s2)) ; 12. RequestRejected(s2,signature,none,bad_signature) ; 13. QuicConnectionClosed(s2,gateway,rejected)
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_12) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. QuicConnectionClosed(s1,gateway,clean) ; 8. ChallengeIssued(g1,s2,c2,b1,p1) ; 9. RequestReceived(s2,t2;r2) ; 10. ChallengeConsumed(s2,c2,t2) ; 11. ClockRead(gateway,wall,1002,freshness(s2)) ; 12. RequestRejected(s2,signature,none,bad_signature) ; 13. QuicConnectionClosed(s2,gateway,rejected)
     trace:
     - ChallengeIssued(g1,s1,c1,b1,p1)
     - RequestReceived(s1,t1;r1)
     - ChallengeConsumed(s1,c1,t1)
     - ClockRead(gateway,wall,1002,freshness(s1))
-    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestChecksPassed(s1,t1,ranks_1_12)
     - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
     - QuicConnectionClosed(s1,gateway,clean)
     - ChallengeIssued(g1,s2,c2,b1,p1)
@@ -2958,13 +2958,13 @@ properties:
     scope: une connexion, deux requêtes ; la seconde est une copie ou une autre requête signée sur la même connexion pendant l'attente de confirmation
     quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
     statement: ∃ g,p,s,c,b,t,t2,m,req,req2,code,why,i,r,j,k,r2,l. ChallengeIssued(g,s,c,b,p)@i ∧ RequestReceived(s,t;req)@r ∧ ChallengeConsumed(s,c,t)@j ∧ RequestAccepted(g,p,s,c,t,m;_,_,req)@k ∧ RequestReceived(s,t2;req2)@r2 ∧ RequestRejected(s,confirmation,code,why)@l ∧ i < r ∧ r ≤ j ∧ j < k ∧ k < r2 ∧ r2 < l
-    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. RequestReceived(s1,t2;r2) ; 8. RequestRejected(s1,confirmation,none,unexpected_frame) ; 9. QuicConnectionClosed(s1,gateway,rejected)
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_12) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. RequestReceived(s1,t2;r2) ; 8. RequestRejected(s1,confirmation,none,unexpected_frame) ; 9. QuicConnectionClosed(s1,gateway,rejected)
     trace:
     - ChallengeIssued(g1,s1,c1,b1,p1)
     - RequestReceived(s1,t1;r1)
     - ChallengeConsumed(s1,c1,t1)
     - ClockRead(gateway,wall,1002,freshness(s1))
-    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestChecksPassed(s1,t1,ranks_1_12)
     - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
     - RequestReceived(s1,t2;r2)
     - RequestRejected(s1,confirmation,none,unexpected_frame)
@@ -3002,6 +3002,447 @@ properties:
     - ADV-PEER
     obtains: sa propre requête acceptée
     presents: une seconde requête sur la même connexion
+- id: FRA-03-P07
+  kind: elementary
+  summary: Par le tunnel, seul un slot ml_kem committé est réservé, par une demande ml_kem.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §13 étape 4 rang 12, §7.6
+    clause: par le tunnel, seul un slot ml_kem committé est renouvelable, par une
+  threats:
+  - MEN-09
+  - MEN-17
+  obligation:
+    id: FRA-03
+    objective: Vérifier les liaisons à travers un renouvellement.
+    natures:
+    - Authentification
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)'
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - TunnelConnectionClassified
+    - RequestAccepted
+    - SlotReserved
+    scope: connexions de tunnel, tout état de slot à la réservation et tout mode demandé ; attribution par défaut à FRA-03, l'obligation propre étant VIE-01
+    quantifiers: universel sur les valeurs citées
+    statement: ∀ s,v,p,q,md,o,g,c,t,m,gb,ga,prev,i,j,k. TunnelConnectionClassified(s,v,p,q,md,o)@i ∧ RequestAccepted(g,p,s,c,t,m;_,_,_)@j ∧ SlotReserved(p,t,gb,ga,prev,m)@k ⇒ prev = committed_ml_kem ∧ m = ml_kem
+    nominal_trace: Connexion de tunnel classée, demande ml_kem acceptée, réservation sur un slot ml_kem committé.
+  antecedent:
+  - TunnelConnectionClassified
+  - RequestAccepted
+  - SlotReserved
+  reachability:
+  - FRA-03-E03
+  refutation: Une réservation faite par le tunnel sur un slot qui n'est pas committé en ml_kem, ou pour une demande static_psk.
+  mutation:
+    custom: La gateway réserve sans contrôler l'état du slot ni le mode d'une connexion de tunnel.
+    expected: FRA-03-P07 contredite ; FRA-03-E03 reste atteinte.
+  carriers:
+  - TAM-05
+  - TAM-09
+  clauses:
+  - C05
+  tool_symbols:
+    tamarin: FRA_03_P07
+  current_result:
+    verdict: ouverte
+    reason: Énoncé ajouté après D-86 ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: À établir.
+    tests: []
+    gaps: Aucune ancre lue.
+    validations_remaining: Toute la correspondance.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: un canal de tunnel depuis sa propre VIP
+    presents: une demande de renouvellement sur un slot non renouvelable, ou en static_psk
+- id: FRA-03-P08
+  kind: elementary
+  summary: Un engagement static_psk refusé l'est après la réservation et ne laisse rien de durable.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §13 étape 4 rang 15, §9.1
+    clause: 'Les contrôles 14 et 15 échouent après la réservation : la gateway abandonne alors la transaction.'
+  threats:
+  - MEN-09
+  - MEN-17
+  obligation:
+    id: FRA-03
+    objective: Vérifier la liaison de l'engagement à la réception de la requête.
+    natures:
+    - Authentification
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)'
+    conditions_result: true
+  modes:
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - RequestReceived
+    - SlotReserved
+    - RequestRejected
+    - CandidateDerivedAtGateway
+    - InstallCallIssued
+    - FloorSyncCallReturned
+    - TransactionIdRecorded
+    - SlotRestoredLogically
+    - RestoreFailed
+    scope: une transaction pour le pair ; restauration réussie, ou échouée (le slot reste alors preparing, fermé par défaut) ; les autres effets durables et le repos ne sont pas des événements énoncés ici
+    quantifiers: universel sur les valeurs citées
+    statement: ∀ s,t,p,req,code,why,gb,ga,prev,m,r,i,j. RequestReceived(s,t;req)@r ∧ SlotReserved(p,t,gb,ga,prev,m)@i ∧ RequestRejected(s,static_commitment,code,why)@j ⇒ m = static_psk ∧ r < i ∧ i < j ∧ gb ≠ ga ∧ (∄ md,cd,k. CandidateDerivedAtGateway(t,md,cd)@k) ∧ (∄ ci,gn,l. InstallCallIssued(p,t,ci,gn)@l) ∧ (∄ f,w,o,n. FloorSyncCallReturned(p,f,w,o)@n ∧ i < n) ∧ (∃ h. TransactionIdRecorded(t,p)@h) ∧ ((∃ gr,x. SlotRestoredLogically(p,t,prev,ga,gr)@x ∧ gr ≠ ga ∧ i < x) ∨ (∃ cs,y. RestoreFailed(p,t,cs)@y ∧ i < y))
+    nominal_trace: Réservation, identifiant au cache, refus, restauration du slot avec une seconde génération.
+  antecedent:
+  - RequestReceived
+  - SlotReserved
+  - RequestRejected
+  reachability:
+  - FRA-03-E04
+  refutation: Un refus à cet étage sans réservation préalable, ou suivi d'un candidat posé, d'un plancher relevé, d'un identifiant absent du cache ou d'un slot non rendu sans échec de restauration.
+  mutation:
+    custom: La gateway rend le refus sans abandonner la transaction réservée.
+    expected: FRA-03-P08 contredite ; FRA-03-E04 reste atteinte.
+  carriers:
+  - TAM-05
+  - TAM-09
+  clauses:
+  - C04
+  tool_symbols:
+    tamarin: FRA_03_P08
+  current_result:
+    verdict: ouverte
+    reason: Énoncé ajouté après D-86 ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: À établir.
+    tests: []
+    gaps: La comparaison en temps constant n'est pas observable par événement.
+    validations_remaining: Toute la correspondance.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: aucun PSK configuré ou un PSK faux
+    presents: une requête static_psk dont l'engagement ne correspond pas
+- id: FRA-03-P09
+  kind: elementary
+  summary: Une clé d'encapsulation refusée au contrôle FIPS 203 l'est après la réservation et ne laisse rien de durable.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §13 étape 4 rang 14, §11.3
+    clause: 'Les contrôles 14 et 15 échouent après la réservation : la gateway abandonne alors la transaction.'
+  threats:
+  - MEN-09
+  - MEN-17
+  obligation:
+    id: FRA-03
+    objective: Vérifier l'entrée liée à la transaction à la réception de la requête.
+    natures:
+    - Authentification
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)'
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - RequestReceived
+    - SlotReserved
+    - RequestRejected
+    - CandidateDerivedAtGateway
+    - InstallCallIssued
+    - FloorSyncCallReturned
+    - TransactionIdRecorded
+    - SlotRestoredLogically
+    - RestoreFailed
+    scope: une transaction pour le pair ; restauration réussie, ou échouée (le slot reste alors preparing, fermé par défaut) ; les autres effets durables et le repos ne sont pas des événements énoncés ici
+    quantifiers: universel sur les valeurs citées
+    statement: ∀ s,t,p,req,code,why,gb,ga,prev,m,r,i,j. RequestReceived(s,t;req)@r ∧ SlotReserved(p,t,gb,ga,prev,m)@i ∧ RequestRejected(s,kem_input,code,why)@j ⇒ m = ml_kem ∧ r < i ∧ i < j ∧ gb ≠ ga ∧ (∄ md,cd,k. CandidateDerivedAtGateway(t,md,cd)@k) ∧ (∄ ci,gn,l. InstallCallIssued(p,t,ci,gn)@l) ∧ (∄ f,w,o,n. FloorSyncCallReturned(p,f,w,o)@n ∧ i < n) ∧ (∃ h. TransactionIdRecorded(t,p)@h) ∧ ((∃ gr,x. SlotRestoredLogically(p,t,prev,ga,gr)@x ∧ gr ≠ ga ∧ i < x) ∨ (∃ cs,y. RestoreFailed(p,t,cs)@y ∧ i < y))
+    nominal_trace: Réservation, identifiant au cache, refus, restauration du slot avec une seconde génération.
+  antecedent:
+  - RequestReceived
+  - SlotReserved
+  - RequestRejected
+  reachability:
+  - FRA-03-E05
+  refutation: Un refus à cet étage sans réservation préalable, ou suivi d'un candidat posé, d'un plancher relevé, d'un identifiant absent du cache ou d'un slot non rendu sans échec de restauration.
+  mutation:
+    custom: La gateway rend le refus sans abandonner la transaction réservée.
+    expected: FRA-03-P09 contredite ; FRA-03-E05 reste atteinte.
+  carriers:
+  - TAM-05
+  - TAM-09
+  clauses:
+  - C04
+  tool_symbols:
+    tamarin: FRA_03_P09
+  current_result:
+    verdict: ouverte
+    reason: Énoncé ajouté après D-86 ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: À établir.
+    tests: []
+    gaps: Aucune ancre lue.
+    validations_remaining: Toute la correspondance.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: une clé ML-KEM de bonne longueur qui échoue au contrôle du module
+    presents: sa requête signée portant cette clé
+- id: FRA-03-E03
+  kind: reachability
+  summary: Un renouvellement par le tunnel réserve un slot ml_kem committé ; un autre est refusé sur un slot statique.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §13 étape 4 rang 12, §7.6
+    clause: 'paraphrase : renouvellement accepté sur un slot ml_kem committé, refusé sinon'
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-03
+    objective: Atteignabilité de l'antécédent de la propriété citante.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)'
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - TunnelConnectionClassified
+    - RequestAccepted
+    - SlotReserved
+    - RequestRejected
+    scope: deux connexions de tunnel
+    quantifiers: existentiel ; une trace par mode
+    statement: ∃ s,s2,v,v2,p,g,c,t,gb,ga,q,md,o,code,why,i,j,k,l,n. TunnelConnectionClassified(s,v,p,committed_ml_kem,ml_kem,accepted)@i ∧ RequestAccepted(g,p,s,c,t,ml_kem;_,_,_)@j ∧ SlotReserved(p,t,gb,ga,committed_ml_kem,ml_kem)@k ∧ TunnelConnectionClassified(s2,v2,p,q,md,o)@l ∧ RequestRejected(s2,renewal,code,why)@n ∧ i < j ∧ j ≤ k ∧ k < l ∧ l < n
+    nominal_trace: 1. TunnelConnectionClassified(s1,vip1,p1,committed_ml_kem,ml_kem,accepted) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestReceived(s1,t1;r1) ; 4. ChallengeConsumed(s1,c1,t1) ; 5. ClockRead(gateway,wall,1002,freshness(s1)) ; 6. RequestChecksPassed(s1,t1,ranks_1_12) ; 7. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 8. SlotReserved(p1,t1,4,5,committed_ml_kem,ml_kem) ; 9. QuicConnectionClosed(s1,gateway,clean) ; 10. TunnelConnectionClassified(s2,vip1,p1,configured_static,ml_kem,refused) ; 11. ChallengeIssued(g1,s2,c2,b1,p1) ; 12. RequestReceived(s2,t2;r2) ; 13. ChallengeConsumed(s2,c2,t2) ; 14. RequestRejected(s2,renewal,none,not_renewable) ; 15. QuicConnectionClosed(s2,gateway,rejected)
+    trace:
+    - TunnelConnectionClassified(s1,vip1,p1,committed_ml_kem,ml_kem,accepted)
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestReceived(s1,t1;r1)
+    - ChallengeConsumed(s1,c1,t1)
+    - ClockRead(gateway,wall,1002,freshness(s1))
+    - RequestChecksPassed(s1,t1,ranks_1_12)
+    - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+    - SlotReserved(p1,t1,4,5,committed_ml_kem,ml_kem)
+    - QuicConnectionClosed(s1,gateway,clean)
+    - TunnelConnectionClassified(s2,vip1,p1,configured_static,ml_kem,refused)
+    - ChallengeIssued(g1,s2,c2,b1,p1)
+    - RequestReceived(s2,t2;r2)
+    - ChallengeConsumed(s2,c2,t2)
+    - RequestRejected(s2,renewal,none,not_renewable)
+    - QuicConnectionClosed(s2,gateway,rejected)
+    trace_facts:
+      honest: []
+      functions:
+        ident:
+          g1: G1
+        chal:
+          r1: c1
+          r2: c2
+        ts_of:
+          r1: 1000
+          r2: 1000
+  tool_symbols:
+    tamarin: FRA_03_E03
+  carriers:
+  - TAM-05
+  - TAM-09
+  current_result:
+    verdict: ouverte
+    reason: Énoncé ajouté après D-86 ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: un canal de tunnel depuis sa propre VIP
+    presents: une demande sur un slot statique
+- id: FRA-03-E04
+  kind: reachability
+  summary: Refus à l'étage static_commitment après la réservation, puis restauration du slot.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §13 étape 4 rang 15, §9.1
+    clause: 'Les contrôles 14 et 15 échouent après la réservation : la gateway abandonne alors la transaction.'
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-03
+    objective: Atteignabilité de l'antécédent de la propriété citante.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)'
+    conditions_result: true
+  modes:
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - RequestReceived
+    - SlotReserved
+    - RequestRejected
+    - TransactionIdRecorded
+    - SlotRestoredLogically
+    scope: une transaction
+    quantifiers: existentiel ; une trace par mode
+    statement: ∃ s,t,p,req,code,why,gb,ga,prev,gr,r,i,h,j,x. RequestReceived(s,t;req)@r ∧ SlotReserved(p,t,gb,ga,prev,static_psk)@i ∧ TransactionIdRecorded(t,p)@h ∧ RequestRejected(s,static_commitment,code,why)@j ∧ SlotRestoredLogically(p,t,prev,ga,gr)@x ∧ r < i ∧ i < j ∧ i < x
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_12) ; 6. RequestAccepted(g1,p1,s1,c1,t1,static_psk;G1,1000,r1) ; 7. SlotReserved(p1,t1,0,1,idle,static_psk) ; 8. TransactionIdRecorded(t1,p1) ; 9. RequestRejected(s1,static_commitment,none,commitment_mismatch) ; 10. RestoreCallIssued(p1,t1,previous) ; 11. SlotRestoredLogically(p1,t1,idle,1,2) ; 12. QuicConnectionClosed(s1,gateway,rejected)
+    trace:
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestReceived(s1,t1;r1)
+    - ChallengeConsumed(s1,c1,t1)
+    - ClockRead(gateway,wall,1002,freshness(s1))
+    - RequestChecksPassed(s1,t1,ranks_1_12)
+    - RequestAccepted(g1,p1,s1,c1,t1,static_psk;G1,1000,r1)
+    - SlotReserved(p1,t1,0,1,idle,static_psk)
+    - TransactionIdRecorded(t1,p1)
+    - RequestRejected(s1,static_commitment,none,commitment_mismatch)
+    - RestoreCallIssued(p1,t1,previous)
+    - SlotRestoredLogically(p1,t1,idle,1,2)
+    - QuicConnectionClosed(s1,gateway,rejected)
+    trace_facts:
+      honest: []
+      functions:
+        ident:
+          g1: G1
+        chal:
+          r1: c1
+          r2: c2
+        ts_of:
+          r1: 1000
+          r2: 1000
+  tool_symbols:
+    tamarin: FRA_03_E04
+  carriers:
+  - TAM-05
+  - TAM-09
+  current_result:
+    verdict: ouverte
+    reason: Énoncé ajouté après D-86 ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: aucun PSK configuré ou un PSK faux
+    presents: une requête static_psk dont l'engagement ne correspond pas
+- id: FRA-03-E05
+  kind: reachability
+  summary: Refus à l'étage kem_input après la réservation, puis restauration du slot.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §13 étape 4 rang 14, §11.3
+    clause: 'Les contrôles 14 et 15 échouent après la réservation : la gateway abandonne alors la transaction.'
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-03
+    objective: Atteignabilité de l'antécédent de la propriété citante.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)'
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - RequestReceived
+    - SlotReserved
+    - RequestRejected
+    - TransactionIdRecorded
+    - SlotRestoredLogically
+    scope: une transaction
+    quantifiers: existentiel ; une trace par mode
+    statement: ∃ s,t,p,req,code,why,gb,ga,prev,gr,r,i,h,j,x. RequestReceived(s,t;req)@r ∧ SlotReserved(p,t,gb,ga,prev,ml_kem)@i ∧ TransactionIdRecorded(t,p)@h ∧ RequestRejected(s,kem_input,code,why)@j ∧ SlotRestoredLogically(p,t,prev,ga,gr)@x ∧ r < i ∧ i < j ∧ i < x
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_12) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 8. TransactionIdRecorded(t1,p1) ; 9. RequestRejected(s1,kem_input,none,bad_kem_key) ; 10. RestoreCallIssued(p1,t1,previous) ; 11. SlotRestoredLogically(p1,t1,idle,1,2) ; 12. QuicConnectionClosed(s1,gateway,rejected)
+    trace:
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestReceived(s1,t1;r1)
+    - ChallengeConsumed(s1,c1,t1)
+    - ClockRead(gateway,wall,1002,freshness(s1))
+    - RequestChecksPassed(s1,t1,ranks_1_12)
+    - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+    - SlotReserved(p1,t1,0,1,idle,ml_kem)
+    - TransactionIdRecorded(t1,p1)
+    - RequestRejected(s1,kem_input,none,bad_kem_key)
+    - RestoreCallIssued(p1,t1,previous)
+    - SlotRestoredLogically(p1,t1,idle,1,2)
+    - QuicConnectionClosed(s1,gateway,rejected)
+    trace_facts:
+      honest: []
+      functions:
+        ident:
+          g1: G1
+        chal:
+          r1: c1
+          r2: c2
+        ts_of:
+          r1: 1000
+          r2: 1000
+  tool_symbols:
+    tamarin: FRA_03_E05
+  carriers:
+  - TAM-05
+  - TAM-09
+  current_result:
+    verdict: ouverte
+    reason: Énoncé ajouté après D-86 ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: une clé ML-KEM de bonne longueur qui échoue au contrôle du module
+    presents: sa requête signée portant cette clé
 coverage:
   FRA-01:
   - id: C01
@@ -3085,13 +3526,16 @@ coverage:
     - FRA-03-P04
     - FRA-03-P05
     - FRA-03-P06
-    note: 'Réception de la requête par la gateway : FRA-02.'
+    - FRA-03-P08
+    - FRA-03-P09
+    note: 'Réception de la requête par la gateway : FRA-02, sauf les contrôles des rangs 14 et 15 (P08, P09).'
   - id: C05
     text: y compris à travers une rotation ou un renouvellement
     properties:
     - FRA-03-P02
     - FRA-03-P04
-    note: Portées à rotation et renouvellement ; atteignabilité FRA-03-E02.
+    - FRA-03-P07
+    note: Portées à rotation et renouvellement ; atteignabilité FRA-03-E02 ; renouvellement par le tunnel en P07 (FRA-03-E03).
   FRA-04:
   - id: C01
     text: Les horodatages signés restent soumis à la fenêtre et aux bornes arithmétiques de la v5
@@ -3576,6 +4020,12 @@ revisions:
 - id: R-10
   change: 'Réalignement sur le §13 étape 4 récrit par D-86 (quinze contrôles) : citations des étages challenge et forms et de FRA-02-E05, rangs et ordre de conventions.stages, rangs cités par FRA-02-P09 et FRA-04-P02 et P03 ; FRA-02-E04, PT-PEER-06 et PT-RELAY-02 ne lisent plus l''horloge avant un refus à l''étage target, qui précède désormais la fraîcheur.'
   reason: Correction de contrat D-86 ; aucun énoncé formel n'est modifié.
+- id: R-11
+  change: '2026-12-24 : réserve CT-52 sur FRA-04-P03 levée ; lecture de CT-52 et AMB-45 retenue.'
+  reason: 'Le §13 étape 4 place la fraîcheur au rang 6, avant les contrôles FIPS 204 (rangs 8 et 9) et FIPS 203 (rang 14).'
+- id: R-12
+  change: '2026-12-24 : étages renewal, kem_input et static_commitment ; fiches FRA-03-P07 à P09 et FRA-03-E03 à E05 ; traces PT-PEER-07 à 09 ; littéral ranks_1_11 remplacé par ranks_1_12 (tout ce qui précède la réservation).'
+  reason: Arbitrage de Fable sur les points laissés ouverts par R-10.
 ambiguities:
 - id: AMB-36
   reading: 'Résolue par le texte de B61 (§6.1 règle 5) : consommation à la lecture de la première requête, avant tout contrôle.'
@@ -3586,11 +4036,11 @@ ambiguities:
 - id: AMB-21
   reading: Horloge murale de la gateway contre timestamp_unix d'Orion ; la dérive entre les deux est libre, la borne porte sur la lecture de la gateway.
 - id: CT-52
-  reading: 'Lecture A : les contrôles FIPS 203 et 204 du rang 1 sont des contrôles de forme ; sous la lecture B, FRA-04-P03 est rapportée avec réserve.'
+  reading: 'Lecture retenue le 2026-12-24 (arbitrage de Fable après D-86) : le décodage ne vérifie que longueurs et formes ; les contrôles FIPS 204 précèdent la vérification de signature (rangs 8 et 9) et le contrôle FIPS 203 est fait à l''encapsulation (rang 14), après la réservation. Aucune réserve sur FRA-04-P03.'
 - id: AMB-91
   reading: 'Sans effet sur ces énoncés : la concurrence entre transactions d''un même pair relève d''ETAT-01.'
 - id: AMB-45
-  reading: Même question que CT-52, même lecture.
+  reading: 'Même question que CT-52, même lecture retenue le 2026-12-24.'
 - id: AMB-38
   reading: Aucun énoncé ne dépend du code public d'un refus.
 - id: AMB-18
@@ -3600,15 +4050,14 @@ ambiguities:
 limits:
 - 'Énoncés seulement : aucun modèle exécuté, aucun verdict ; la falsifiabilité des mutations personnalisées n''est pas vérifiée par exécution.'
 - 'Écart clos par D-86 : le §13 étape 4 ordonne désormais clé WireGuard (rang 3), cible (4), plancher (5), horodatage (6), ordre suivi par server.rs puis protocol.rs et messages.rs.'
-- 'Contrôles ajoutés au §13 étape 4 par D-86 et non portés par ce lot : renouvellement par le tunnel (rang 12), contrôle FIPS 203 de la clé d''encapsulation (rang 14) et engagement de PSK statique (rang 15), les deux derniers après la réservation. Aucun étage de conventions.stages ne les nomme ; RequestChecksPassed (ranks_1_11) s''arrête avant le rang 12.'
-- 'CT-52 et AMB-45 (lecture A : contrôles FIPS comme contrôles de forme, « rang 1 ») sont antérieures à D-86 : le contrat place les contrôles FIPS 204 aux rangs 8 et 9, après l''horodatage, et le contrôle FIPS 203 au rang 14. Lecture non arbitrée à nouveau.'
+- 'Rangs 12, 14 et 15 (D-86) portés par FRA-03-P07 à P09, rattachés par défaut à FRA-03 : l''obligation propre du rang 12 est VIE-01, celle de l''abandon des rangs 14 et 15 est ETAT-05. La comparaison en temps constant et l''absence de repos ne sont pas énoncées.'
 - 'Rust : ancres lues à f9555c87 pour les fiches « examinée » seulement ; aucun test exécuté.'
 - La fraîcheur au sens d'imprévisibilité et la qualité de l'aléa ne sont pas énoncées ici (CLE-04, CLE-06).
 - 'MUT-02 de mutation-lot.yaml attend FRA-02-P03 contredite ; retirer la comparaison de la gateway désignée contredit FRA-02-P04 (trois traces : pair malveillant, rotation, relais), pas P03. Mutation-lot.yaml n''est pas modifié ici (réserve transmise).'
 - 'Corrections relues sur le texte courant : D-10 (FRA-02-P01, P06, P09 ; R-06), D-11 et D-29 (FRA-01-P06), D-18 (consommation locale à la connexion, hors sérialiseur : FRA-02-P01), D-08 (FRA-03-P03), D-09 (RPL-21) ; D-12 et D-56 ne touchent pas FRA (PROP-IDE, ETAT-03) ; D-07 et D-13 sont retirées.'
 - 'Le test a_challenge_cannot_be_replayed_on_another_connection (tests/transport.rs:223) n''est cité par aucune fiche : negotiate refuse localement le challenge différent (client.rs:258-262) et la requête rejouée n''atteint pas la gateway. Le test a_wrong_challenge_is_refused_then_the_connection_is_closed (connection_lifecycle.rs:348) écrit une requête à challenge inconnu sur le flux et ne montre que : rejected, puis fermeture.'
 - 'Les trames partielles et les demandes répétées n''ont pas d''événement dans events.yaml : FRA-01-E05 ne les énonce pas.'
-- 'events.yaml (définition de RequestChecksPassed, LIN-01, state.yaml) porte encore l''ancien ordre (consommation au rang 12), périmé depuis B61 : à signaler à l''hôte.'
+- 'events.yaml (définition de RequestChecksPassed, LIN-01, state.yaml) porte encore l''ancien ordre (consommation au rang 12), périmé depuis B61 : à signaler à l''hôte. La définition de RequestChecksPassed est reprise le 2026-12-24 (EV-R01) ; LIN-01 reste à reprendre.'
 - 'RPL-09 (relais en temps réel vers la gateway désignée) n''est exclu par aucune propriété de FRA : limite déclarée de FRA-02, transmise à PROP-IDE (AUT-01, AUT-02) comme énoncé à porter ou limite à son tour.'
 - 'Les énoncés sont analysés et évalués par un évaluateur fini intégré à check_props.py (X-23 à X-25) sur des traces ordonnées de quelques dizaines d''événements : il détecte une contradiction entre un énoncé et une trace, il ne prouve rien sur l''ensemble des traces du modèle. Le premier conjoint de FRA-04-P02 (∀ ts,now ∈ u64 : fresh se calcule sans débordement et vaut ts ≠ 0 ∧ écart ≤ 30) est hors de l''évaluateur : check_props.py le retire avant l''analyse (eval_text) et n''évalue que le second conjoint ; la matrice « aucune case fausse » ne couvre donc pas la partie arithmétique, qui relève de RUST-02.'
 - 'Le code répond protocol à une requête mal formée (rang 2 du contrat : étage forms), après consommation du challenge (server.rs:509-520) : écart contrat et code transmis à FIX-02, non corrigé ici.'
@@ -3618,6 +4067,10 @@ limits:
 - 'FRA-01-P07, FRA-02-P03 (sous ADV-GW-ALT), FRA-02-P04 et FRA-02-P05 : sous leurs profils, le modèle non muté refuse l''attaque, et la faute visée (consommation après fermeture, acceptation d''un challenge d''une autre gateway ou d''avant le redémarrage, tgt ≠ ident(g)) n''est atteinte que dans le modèle muté. Leurs traces de profil atteignent l''antécédent par un échange légitime ajouté après le refus (X-25 l''exige désormais) : elles montrent que l''énoncé n''est pas vrai à vide, non qu''il résiste à l''attaque.'
 - 'Les règles X-17 à X-25 de check_props.py sont obligatoires pour tout registre PROP-* depuis la vague finale de B15 : un registre sans event_additions emploie les paramètres d''events.yaml tels quels, et `conventions` est requis.'
 transmitted:
+- to: PROP-VIE
+  item: 'VIE-01 : FRA-03-P07 énonce le contrôle du rang 12 faute de registre VIE ; à reprendre ou confirmer.'
+- to: PROP-ETAT
+  item: 'ETAT-05 : FRA-03-P08 et P09 énoncent l''abandon après les rangs 14 et 15 ; à reprendre ou confirmer, avec l''absence de repos.'
 - to: PROP-IDE
   item: 'AUT-01 : la gateway désignée (tgt) par la requête acceptée est celle qu''Orion a choisie ; FRA-02-P04 ne porte que la comparaison locale.'
 - to: PROP-IDE
@@ -3641,7 +4094,7 @@ transmitted:
 - to: FIX-02
   item: 'Écart à fiche : server.rs:509-520 répond protocol à une requête mal formée après consommation du challenge, alors que le §13 dit « tout échec produit un unique rejected » et que le §5.3 réserve protocol à « avant toute authentification ». Contrat ou code à trancher par la session hôte.'
 - to: FIX-02
-  item: events.yaml, LIN-01 et state.yaml portent l'ancien ordre de consommation (rang 12) ; définition de RequestChecksPassed (« rangs 1 à 11 ») périmée depuis B61 (D-10).
+  item: events.yaml, LIN-01 et state.yaml portent l'ancien ordre de consommation (rang 12) ; définition de RequestChecksPassed (« rangs 1 à 11 ») périmée depuis B61 (D-10), reprise le 2026-12-24 (EV-R01).
 - to: TIM-01
   item: 'AMB-92 : origine des 45 s du challenge (émission par la gateway, lecture retenue par FRA-01-P05) ; marge de latence réseau entre l''émission et la réception par Orion à instruire.'
 - to: PROP-IDE
@@ -3779,6 +4232,9 @@ conventions:
   - accepted
   - rejected
   - u64
+  - committed_ml_kem
+  - ml_kem
+  - static_psk
   stages:
   - id: challenge
     source:
@@ -3835,11 +4291,26 @@ conventions:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
       section: §13 étape 4 rang 11
     quote: absence de transaction concurrente et de période de repos pour ce pair
+  - id: renewal
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §13 étape 4 rang 12
+    quote: par le tunnel, seul un slot ml_kem committé est renouvelable, par une
   - id: reservation
     source:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
       section: §13 étape 4 rang 13
     quote: réservation de la génération, sous le sérialiseur du pair
+  - id: kem_input
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §13 étape 4 rang 14
+    quote: en ml_kem, contrôle d'entrée FIPS 203 de la clé d'encapsulation
+  - id: static_commitment
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §13 étape 4 rang 15
+    quote: en static_psk, PSK configuré présent et engagement égal, comparé en temps
   - id: protocol
     source:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -3913,7 +4384,7 @@ profile_traces:
   - RequestReceived(s1,t1;r1)
   - ChallengeConsumed(s1,c1,t1)
   - ClockRead(gateway,wall,1002,freshness(s1))
-  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestChecksPassed(s1,t1,ranks_1_12)
   - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
   - RequestReceived(s1,t2;r2)
   - RequestRejected(s1,confirmation,none,unexpected_frame)
@@ -3974,7 +4445,7 @@ profile_traces:
   - RequestReceived(s2,t2;r2) tau=49
   - ChallengeConsumed(s2,c2,t2) tau=49
   - ClockRead(gateway,wall,1002,freshness(s2)) tau=49
-  - RequestChecksPassed(s2,t2,ranks_1_11) tau=49
+  - RequestChecksPassed(s2,t2,ranks_1_12) tau=49
   - RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1000,r2) tau=49
   - TimerExpired(challenge_validity,gateway,s2) tau=50
   trace_facts:
@@ -4002,7 +4473,7 @@ profile_traces:
   - RequestReceived(s1,t1;r1)
   - ChallengeConsumed(s1,c1,t1)
   - ClockRead(gateway,wall,1002,freshness(s1))
-  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestChecksPassed(s1,t1,ranks_1_12)
   - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
   - SlotReserved(p1,t1,0,1,idle,ml_kem)
   - ResponseSigned(t1,ml_kem,30,86400;g1,c1)
@@ -4032,7 +4503,7 @@ profile_traces:
   - RequestReceived(s1,t1;r1)
   - ChallengeConsumed(s1,c1,t1)
   - ClockRead(gateway,wall,1030,freshness(s1))
-  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestChecksPassed(s1,t1,ranks_1_12)
   - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
   - QuicConnectionClosed(s1,gateway,clean)
   - ChallengeIssued(g1,s2,c2,b1,p1)
@@ -4069,7 +4540,7 @@ profile_traces:
   - RequestReceived(s2,t2;r2)
   - ChallengeConsumed(s2,c2,t2)
   - ClockRead(gateway,wall,1002,freshness(s2))
-  - RequestChecksPassed(s2,t2,ranks_1_11)
+  - RequestChecksPassed(s2,t2,ranks_1_12)
   - RequestAccepted(g2,p1,s2,c2,t2,ml_kem;G2,1000,r2)
   trace_facts:
     honest: []
@@ -4099,7 +4570,7 @@ profile_traces:
   - RequestReceived(s3,t2;r2)
   - ChallengeConsumed(s3,c3,t2)
   - ClockRead(gateway,wall,1002,freshness(s3))
-  - RequestChecksPassed(s3,t2,ranks_1_11)
+  - RequestChecksPassed(s3,t2,ranks_1_12)
   - RequestAccepted(g1,p1,s3,c3,t2,ml_kem;G1,1000,r2)
   trace_facts:
     honest: []
@@ -4127,7 +4598,7 @@ profile_traces:
   - RequestReceived(s1,t1;r1)
   - ChallengeConsumed(s1,c1,t1)
   - ClockRead(gateway,wall,1002,freshness(s1))
-  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestChecksPassed(s1,t1,ranks_1_12)
   - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
   - QuicConnectionClosed(s1,gateway,clean)
   - ProcessStarted(g1,b2)
@@ -4140,7 +4611,7 @@ profile_traces:
   - RequestReceived(s3,t2;r2)
   - ChallengeConsumed(s3,c3,t2)
   - ClockRead(gateway,wall,1002,freshness(s3))
-  - RequestChecksPassed(s3,t2,ranks_1_11)
+  - RequestChecksPassed(s3,t2,ranks_1_12)
   - RequestAccepted(g1,p1,s3,c3,t2,ml_kem;G1,1000,r2)
   trace_facts:
     honest: []
@@ -4174,7 +4645,7 @@ profile_traces:
   - RequestReceived(s3,t3;r3)
   - ChallengeConsumed(s3,c3,t3)
   - ClockRead(gateway,wall,1012,freshness(s3))
-  - RequestChecksPassed(s3,t3,ranks_1_11)
+  - RequestChecksPassed(s3,t3,ranks_1_12)
   - RequestAccepted(g1,p1,s3,c3,t3,ml_kem;G1,1010,r3)
   - QuicConnectionClosed(s3,orion,clean)
   - QuicConnectionClosed(s1,network,idle)
@@ -4212,7 +4683,7 @@ profile_traces:
   - RequestReceived(s1,t2;r2)
   - ChallengeConsumed(s1,c1,t2)
   - ClockRead(gateway,wall,1002,freshness(s1))
-  - RequestChecksPassed(s1,t2,ranks_1_11)
+  - RequestChecksPassed(s1,t2,ranks_1_12)
   - RequestAccepted(g1,p1,s1,c1,t2,ml_kem;G1,1000,r2)
   trace_facts:
     honest:
@@ -4242,7 +4713,7 @@ profile_traces:
   - RequestReceived(s1,t1;r1)
   - ChallengeConsumed(s1,c1,t1)
   - ClockRead(gateway,wall,1002,freshness(s1))
-  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestChecksPassed(s1,t1,ranks_1_12)
   - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
   - SlotReserved(p1,t1,0,1,idle,ml_kem)
   - ResponseSigned(t1,ml_kem,30,86400;g1,c1)
@@ -4312,7 +4783,7 @@ profile_traces:
   - RequestReceived(s1,t1;r1)
   - ChallengeConsumed(s1,c1,t1)
   - ClockRead(gateway,wall,1002,freshness(s1))
-  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestChecksPassed(s1,t1,ranks_1_12)
   - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
   - SlotReserved(p1,t1,0,1,idle,ml_kem)
   - ResponseSigned(t1,ml_kem,30,86400;g1,c1)
@@ -4334,3 +4805,96 @@ profile_traces:
         r1: c1
       ts_of:
         r1: 1000
+- id: PT-PEER-07
+  profiles:
+  - ADV-PEER
+  targets:
+  - FRA-03-P07
+  summary: 'Pair malveillant : renouvellement permis, puis demande par le tunnel sur un slot statique, refusée au rang 12.'
+  trace:
+  - TunnelConnectionClassified(s1,vip1,p1,committed_ml_kem,ml_kem,accepted)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
+  - ChallengeConsumed(s1,c1,t1)
+  - ClockRead(gateway,wall,1002,freshness(s1))
+  - RequestChecksPassed(s1,t1,ranks_1_12)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - SlotReserved(p1,t1,4,5,committed_ml_kem,ml_kem)
+  - QuicConnectionClosed(s1,gateway,clean)
+  - TunnelConnectionClassified(s2,vip1,p1,configured_static,ml_kem,refused)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - RequestReceived(s2,t2;r2)
+  - ChallengeConsumed(s2,c2,t2)
+  - RequestRejected(s2,renewal,none,not_renewable)
+  - QuicConnectionClosed(s2,gateway,rejected)
+  trace_facts:
+    honest: []
+    functions:
+      ident:
+        g1: G1
+      chal:
+        r1: c1
+        r2: c2
+      ts_of:
+        r1: 1000
+        r2: 1000
+- id: PT-PEER-08
+  profiles:
+  - ADV-PEER
+  targets:
+  - FRA-03-P08
+  summary: 'Pair malveillant : engagement static_psk faux, refusé au rang 15 après la réservation.'
+  trace:
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
+  - ChallengeConsumed(s1,c1,t1)
+  - ClockRead(gateway,wall,1002,freshness(s1))
+  - RequestChecksPassed(s1,t1,ranks_1_12)
+  - RequestAccepted(g1,p1,s1,c1,t1,static_psk;G1,1000,r1)
+  - SlotReserved(p1,t1,0,1,idle,static_psk)
+  - TransactionIdRecorded(t1,p1)
+  - RequestRejected(s1,static_commitment,none,commitment_mismatch)
+  - RestoreCallIssued(p1,t1,previous)
+  - SlotRestoredLogically(p1,t1,idle,1,2)
+  - QuicConnectionClosed(s1,gateway,rejected)
+  trace_facts:
+    honest: []
+    functions:
+      ident:
+        g1: G1
+      chal:
+        r1: c1
+        r2: c2
+      ts_of:
+        r1: 1000
+        r2: 1000
+- id: PT-PEER-09
+  profiles:
+  - ADV-PEER
+  targets:
+  - FRA-03-P09
+  summary: 'Pair malveillant : clé d''encapsulation invalide, refusée au rang 14 après la réservation.'
+  trace:
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
+  - ChallengeConsumed(s1,c1,t1)
+  - ClockRead(gateway,wall,1002,freshness(s1))
+  - RequestChecksPassed(s1,t1,ranks_1_12)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - SlotReserved(p1,t1,0,1,idle,ml_kem)
+  - TransactionIdRecorded(t1,p1)
+  - RequestRejected(s1,kem_input,none,bad_kem_key)
+  - RestoreCallIssued(p1,t1,previous)
+  - SlotRestoredLogically(p1,t1,idle,1,2)
+  - QuicConnectionClosed(s1,gateway,rejected)
+  trace_facts:
+    honest: []
+    functions:
+      ident:
+        g1: G1
+      chal:
+        r1: c1
+        r2: c2
+      ts_of:
+        r1: 1000
+        r2: 1000

@@ -9,6 +9,11 @@ note: 'Catalogue des événements partagés. Un événement ne prouve rien : auc
 actors: [gateway, Orion, backend WireGuard gateway, backend WireGuard Orion, stockage, Astra/opérateur, adversaire, environnement]
 statuses: [défini par le texte, lecture de travail (gate), ouvert]
 groups: [adversaire, canal, commit, confiance, confirmation, enrolment, handshake, horloge, orion, plancher, pose, preparation, rechargement, redemarrage, release, renouvellement, requete, retrait, revocation, rollback]
+revisions:
+- id: EV-R01
+  date: '2026-12-24'
+  change: '2026-12-24 : RequestChecksPassed couvre les rangs 1 à 12 du §13 étape 4 (tout ce qui précède la réservation, numérotation postérieure à D-86) au lieu des rangs 1 à 11.'
+  reason: Arbitrage de Fable après D-86.
 events:
 - id: EnrollmentInvitationIssued
   group: enrolment
@@ -458,7 +463,7 @@ events:
   actor: gateway
   exogenous: false
   params: [connection, transaction_id, checks_passed]
-  instant: Les contrôles de rang 1 à 11 de l'étape 4 ont réussi (version et formes, horodatage, challenge présent non expiré non consommé, ciblage de la gateway, clé WireGuard liée, plancher, certificat PQ, empreinte PQ admise, signature, cache, pas de transaction concurrente ni de repos). Le rang 12 (consommation et réservation) n'est pas inclus.
+  instant: Les contrôles de rang 1 à 12 de l'étape 4 ont réussi (challenge présent non expiré non consommé et consommé, version et formes, clé WireGuard liée, ciblage de la gateway, plancher, fraîcheur, empreinte PQ admise, certificat PQ, signature, cache, ni transaction concurrente ni repos, renouvellement par le tunnel). La réservation (rang 13) et les contrôles qui la suivent (14 et 15) ne sont pas inclus. Numérotation du contrat postérieure à D-86 ; les clauses citées restent celles de la baseline.
   status: défini par le texte
   clauses:
   - {clause: C-13-34, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2251, 2252], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '1. version, représentations canoniques, formes, matériaux de mode, exclusivité'}
@@ -2837,7 +2842,7 @@ model_semantics_map:
 - old: ChallengeConsumed
   action: conservé et séparé
   new: [ChallengeConsumed, RequestChecksPassed]
-  note: Distinct de RequestAccepted (Q-05, D-10). RequestChecksPassed nomme les rangs 1 à 11 qui précèdent la consommation dans l'ordre normatif.
+  note: Distinct de RequestAccepted (Q-05, D-10). RequestChecksPassed nomme les rangs 1 à 12 qui précèdent la réservation dans l'ordre normatif.
 - old: RequestAccepted
   action: conservé et séparé
   new: [RequestAccepted]

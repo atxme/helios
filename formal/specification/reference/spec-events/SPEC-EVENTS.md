@@ -139,7 +139,7 @@ Aucun ordre n'est supposé entre les bouts. Le contrat n'en nomme que deux (« i
 
 ### 3.3 Challenge et acceptation (Q-05, D-10)
 
-`ChallengeConsumed` et `RequestAccepted` sont deux événements. Le texte les veut « la même opération » (C-06.1-13) : la lecture de travail les sépare pour que `FRA-02-P06` vérifie leur ordre. `RequestChecksPassed` nomme les rangs 1 à 11 qui précèdent la consommation dans l'ordre normatif ; le Rust consomme d'abord (variante D-10).
+`ChallengeConsumed` et `RequestAccepted` sont deux événements. Le texte les veut « la même opération » (C-06.1-13) : la lecture de travail les sépare pour que `FRA-02-P06` vérifie leur ordre. `RequestChecksPassed` nomme les rangs 1 à 12 qui précèdent la réservation dans l'ordre normatif ; le Rust consomme d'abord (variante D-10).
 
 ### 3.4 Durabilité (`AMB-30`)
 
@@ -164,7 +164,7 @@ Trois classes de panne : `ProcessStopped` (arrêt du processus), `PowerLost` (co
 | `PeerAdmitted` | conservé | `PeerAdmitted` | Reste abstrait et postérieur à la consommation durable de l'invitation (CT-21). Paramètre `readmission` pour la réadmission d'une clé retirée. |
 | `ChannelAuthenticated` | scindé | `ChannelAuthenticatedAtGateway`, `ChannelAuthenticatedAtOrion` | Un événement par côté : la gateway accepte l'identité cliente, Orion accepte l'identité de la gateway. |
 | `ChallengeIssued` | conservé | `ChallengeIssued` | S'ajoutent ChallengeRequested, ChallengeVerifiedByOrion et ChallengeDestroyed. |
-| `ChallengeConsumed` | conservé et séparé | `ChallengeConsumed`, `RequestChecksPassed` | Distinct de RequestAccepted (Q-05, D-10). RequestChecksPassed nomme les rangs 1 à 11 qui précèdent la consommation dans l'ordre normatif. |
+| `ChallengeConsumed` | conservé et séparé | `ChallengeConsumed`, `RequestChecksPassed` | Distinct de RequestAccepted (Q-05, D-10). RequestChecksPassed nomme les rangs 1 à 12 qui précèdent la réservation dans l'ordre normatif. |
 | `RequestAccepted` | conservé et séparé | `RequestAccepted` | Décision d'acceptation seule ; ne contient ni consommation, ni réservation. |
 | `SlotReserved` | conservé | `SlotReserved`, `GenerationCounterExhausted` | La génération épuisée devient un événement propre (CT-18). |
 | `PSKDerived` | renommé et scindé | `CandidateDerivedAtGateway`, `CandidateDerivedAtOrion` | Le nom `PSK` est abandonné : en `static_psk` rien n'est dérivé, un PSK configuré est sélectionné. Le candidat est un identifiant de modèle. |
@@ -337,6 +337,10 @@ Décomptes (avant, après) : événements 154 -> 156 ; définis par le texte 78 
 | C-21 (P3) | appliqué en partie | `events.yaml` figure dans les `inputs` de SPEC-STATE ; `limits` complétée. Les YAML n'ont pas d'en-tête RESULT-HEADER : contesté, `RESULT-HEADER.md` vise les livrables `.md` ; les YAML portent `task`, `batch`, `baseline_revision`. |
 | C-22 (P3) | appliqué | Nouvel événement `StaleOperationRefused` (compare-and-swap) ; balayage : voir C-09. |
 | C-23 (P3) | appliqué | Les instants de `HandshakeStarted` et `HandshakeCompleted` disent que les clauses citées tracent ETAT-03 sans fonder l'instant. |
+
+### Révision du 2026-12-24
+
+RequestChecksPassed couvre les rangs 1 à 12 du §13 étape 4 (tout ce qui précède la réservation, numérotation postérieure à D-86) au lieu des rangs 1 à 11. Arbitrage de Fable après D-86 ; les clauses citées restent celles de la baseline.
 
 ## 12. Sortie exacte du script
 
