@@ -145,9 +145,12 @@ fn plain(value: &str, max: usize) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
 }
 
-/// `name` if an error may repeat it: short, and made of `[A-Za-z0-9._-]`.
+/// `name` if an error may repeat it: short, made of `[A-Za-z0-9._-]`, and not
+/// a full-length run of hexadecimal digits, which reads as key material.
 pub fn quotable_name(name: &str) -> Option<&str> {
-    plain(name, MAX_QUOTED_NAME).then_some(name)
+    let hexadecimal =
+        name.len() >= MAX_QUOTED_NAME && name.bytes().all(|byte| byte.is_ascii_hexdigit());
+    (plain(name, MAX_QUOTED_NAME) && !hexadecimal).then_some(name)
 }
 
 /// What an error says of a refused value: its length, never its content.

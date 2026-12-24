@@ -253,3 +253,13 @@ fn an_address_refusal_from_json_never_repeats_the_value() {
         }
     }
 }
+
+#[test]
+fn a_long_all_hexadecimal_name_is_not_quoted() {
+    use crate::error::{entry_label, quotable_name};
+    let key = "d101d101d101d101d101d101d101d101";
+    assert_eq!(quotable_name(key), None);
+    assert_eq!(entry_label("peers", 3, key), "peers[3]");
+    assert!(quotable_name(&key[1..]).is_some());
+    assert!(quotable_name("gateway-paris-01.example_lab").is_some());
+}
