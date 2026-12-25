@@ -116,6 +116,8 @@ pub(super) struct NegotiationProgress {
     /// tunnel in place rather than of a fresh connection.
     renewal: bool,
     candidate_installed: AtomicBool,
+    /// Some `up` of this run may have reached the driver.
+    driver_touched: AtomicBool,
     confirmation_sent: AtomicBool,
     confirmed: std::sync::Mutex<Option<ConfirmedAttempt>>,
     /// The PSK this run's candidate is put over, if a receipt holds one.
@@ -432,7 +434,9 @@ pub(super) async fn negotiate_and_mount(
         Some(fate) => fate.lock().await.expired,
         None => false,
     };
-    let left = if !progress.renewal {
+    let left = if !progress.renewal && !progress.driver_touched.load(Ordering::SeqCst) {
+        "Aucun PSK de cette connexion n'a été posé côté client."
+    } else if !progress.renewal {
         "Le PSK du dernier essai reste posé côté client. Tant que les deux bouts ne tiennent \
          pas le même PSK, aucun handshake n'aboutira. Se déconnecter puis se reconnecter en \
          repart proprement."
@@ -688,7 +692,11 @@ pub(super) async fn pose_and_await_proof(
             fate.pose_attempted = true;
         }
         let posed = backend.up(negotiated_profile, sink).await;
-        if posed.as_ref().is_err_and(NothingPosed::marks) {
+        let nothing_posed = posed.as_ref().is_err_and(NothingPosed::marks);
+        if !nothing_posed {
+            progress.driver_touched.store(true, Ordering::SeqCst);
+        }
+        if nothing_posed {
             if let (Some(slot), Some(previous)) = (slot.as_mut(), previous) {
                 **slot = previous;
             }

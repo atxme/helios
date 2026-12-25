@@ -564,3 +564,26 @@ async fn a_pose_that_did_nothing_proves_no_unverified_receipt() {
 
     assert_ne!(ctrl.state(), TunnelState::Up);
 }
+
+/// The closing message of an abandoned negotiation speaks of a PSK left posed
+/// only when a pose may have reached the driver.
+#[tokio::test]
+async fn an_abandoned_negotiation_claims_no_psk_it_did_not_pose() {
+    for posed_in_part in [false, true] {
+        let (dry, ctrl, next) = holding_a_receipt_of_the_same_profile(true).await;
+        if posed_in_part {
+            dry.fail_routing_after_up();
+        } else {
+            dry.refuse_before_posing();
+        }
+        let (log, lines) = logging_sink();
+
+        ctrl.connect(next, log).await;
+        await_connection(&ctrl).await;
+
+        let claims = lines_naming(&lines, "reste posé côté client");
+        assert_eq!(claims, usize::from(posed_in_part), "{posed_in_part}");
+        let denials = lines_naming(&lines, "Aucun PSK de cette connexion");
+        assert_eq!(denials, usize::from(!posed_in_part), "{posed_in_part}");
+    }
+}
