@@ -403,6 +403,23 @@ impl CertificateService {
     /// Run on the same lock as everything else, so a purge never races the
     /// commit it competes with.
     pub async fn maintain(&self, now_unix: u64) -> Result<()> {
+        self.sweep(now_unix, |registry| {
+            crate::gateway_rotation::maintain_gateway_identity(
+                registry,
+                self.gateway_identity_secret.as_ref(),
+                now_unix,
+            )
+        })
+        .await
+    }
+
+    /// [`Self::maintain`], with the promotion of the gateway identity given:
+    /// the real one needs the sealed slots.
+    pub(crate) async fn sweep(
+        &self,
+        now_unix: u64,
+        promote_gateway: impl FnOnce(&mut CertificateRegistry) -> Result<bool>,
+    ) -> Result<()> {
         let mut registry = self.registry.lock().await;
         let purged = registry.purge_expired(now_unix)?;
         for peer in &purged {
@@ -412,6 +429,10 @@ impl CertificateService {
         for peer in &promoted {
             tracing::info!(peer = %peer, "certificate generation promoted at the end of its overlap");
         }
+        // Promoted first, as a start does (spec §11.1): compared before, a
+        // healthy gateway was told at every rotation that a restart would
+        // refuse. A failed promotion is returned after the notice.
+        let promoted = promote_gateway(&mut registry);
         if let Some(reason) =
             crate::key_negotiation::restart_due(Some(&registry.state().gateway), now_unix)
         {
@@ -421,13 +442,7 @@ impl CertificateService {
             // gateway that quietly kept serving the outgoing identity.
             tracing::warn!(%reason, "the key-negotiation identity in service is out of date");
         }
-        if crate::gateway_rotation::maintain_gateway_identity(
-            &mut registry,
-            self.gateway_identity_secret.as_ref(),
-            now_unix,
-        )
-        .context("maintaining the gateway certificate identity")?
-        {
+        if promoted.context("maintaining the gateway certificate identity")? {
             tracing::info!(
                 "gateway certificate identity promoted; the outgoing sealed key was destroyed"
             );

@@ -75,8 +75,8 @@ pub async fn start(
         gateway_certificates.as_ref(),
         now_unix,
     )?;
-    let operator_client_ca =
-        std::fs::read(CLIENT_CA_PATH).context("reading key-negotiation client CA certificate")?;
+    let operator_client_ca = std::fs::read(listener_anchor(CLIENT_CA_PATH))
+        .context("reading key-negotiation client CA certificate")?;
     // The TLS half of the admission question, asked as the PQ half already
     // asks it (`client_leaf_issuers`): the operator CA that admits a
     // first-generation leaf, plus the domain anchors the registry names —
@@ -119,7 +119,7 @@ pub async fn start(
     // Recorded so the lifecycle sweep can tell when the registry has moved
     // past it. Set once: a second listener in one process would be two
     // identities, which nothing here builds.
-    let _ = SERVED_SLOT.set(slot);
+    let _ = SERVED_LEAVES.set(ServedLeaves::loaded(&identity)?);
     // One dual-stack `[::]` socket: an Orion whose only uplink is IPv6, or
     // whose profile names a `[v6]:port` endpoint, must reach the same port as
     // an IPv4 one. A host without IPv6 keeps serving IPv4 and says so below;
@@ -132,7 +132,7 @@ pub async fn start(
         admission_epochs,
         handshake_tx,
         gateway_public_key,
-        client_pq_ca_public_key: std::fs::read(CLIENT_PQ_CA_PATH)
+        client_pq_ca_public_key: std::fs::read(listener_anchor(CLIENT_PQ_CA_PATH))
             .context("reading key-negotiation client PQ CA public key")?,
         registry,
         served_certificate_fingerprint: identity
@@ -230,4 +230,23 @@ pub(super) fn spawn_psk_reclaimer(
             handler.ceiling.want(handler.past_ceiling(&observed).await);
         }
     })
+}
+
+/// Where the listener reads a client anchor.
+#[cfg(not(test))]
+fn listener_anchor(path: &str) -> &Path {
+    Path::new(path)
+}
+
+/// Under test only: a test that starts the listener brings its own anchors.
+#[cfg(test)]
+fn listener_anchor(path: &str) -> std::path::PathBuf {
+    match std::env::var_os("HELIOS_TEST_LISTENER_ANCHORS") {
+        Some(directory) => Path::new(&directory).join(
+            Path::new(path)
+                .file_name()
+                .expect("an anchor path names a file"),
+        ),
+        None => path.into(),
+    }
 }

@@ -3946,13 +3946,19 @@ contournés :
   des négociations y détiennent des slots de PSK. Toute bascule programmée est
   donc un redémarrage — `activation_at`, `not_after`, et l'expiration d'un
   rollback borné pareillement. Ce qui manquait n'était pas la bascule, c'était
-  **de le dire** : la passe d'entretien compare maintenant, à chaque tour, le
-  slot que ce processus a choisi à celui qu'un démarrage neuf choisirait, et
-  quand ils diffèrent elle porte la raison dans le journal et dans la vue que
-  la console affiche. Un démarrage qui *refuserait* — identité révoquée,
-  chevauchement passé `not_after` sans promotion — transmet son erreur plutôt
-  qu'un verdict : redémarrer à l'aveugle est précisément ce qu'il ne faut pas
-  faire là. **Limite connue** : rien ne redémarre le démon à la place de
+  **de le dire** : la passe d'entretien compare maintenant, à chaque tour, les
+  empreintes TLS et PQ que ce processus sert à celles qu'un démarrage neuf
+  servirait, et tant qu'elles diffèrent elle porte la raison dans le journal et
+  dans la vue que la console affiche. La comparaison porte sur les feuilles,
+  non sur les slots : la promotion ne l'efface pas. Quand une feuille servie
+  n'est plus dans le registre, la raison dit que les négociations sont
+  refusées, et les renouvellements clients aussi s'il s'agit de la feuille PQ.
+  Un démarrage qui *refuserait* — identité révoquée,
+  chevauchement passé `not_after` que la promotion n'a pas pu clore — transmet
+  son erreur plutôt qu'un verdict : redémarrer à l'aveugle est précisément ce
+  qu'il ne faut pas faire là. La passe promeut avant de comparer, comme le
+  démarrage ; la vue, calculée à la demande, peut annoncer ce refus pendant au
+  plus 60 s entre `not_after` et la passe suivante. **Limite connue** : rien ne redémarre le démon à la place de
   l'opérateur, et rien ne doit le faire tant que la feuille servie est
   descellée une seule fois ;
 - la **bascule coordonnée du §13.2** d'un parc existant, depuis la leaf gateway
