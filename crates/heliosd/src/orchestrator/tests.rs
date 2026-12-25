@@ -39,6 +39,36 @@ impl WireguardBackend for ObservedPeersBackend {
     }
 }
 
+/// D-117: the kernel reports keys in base64, whichever form declared the peer.
+#[tokio::test]
+async fn a_peer_declared_in_hexadecimal_is_observed() {
+    let mut observed = connected_peer("127.0.0.1:1234");
+    observed.public_key = vec![0xab; 32];
+    observed.last_handshake = Some(std::time::UNIX_EPOCH + Duration::from_secs(12345));
+    let backend = ObservedPeersBackend {
+        peers: Some(vec![observed.clone()]),
+    };
+    let declared: aether::WgPeer = serde_json::from_value(serde_json::json!({
+        "name": "alice",
+        "public_key": "ab".repeat(32),
+        "address": "100.64.1.2/32",
+    }))
+    .expect("peer");
+    let (reply, response) = tokio::sync::oneshot::channel();
+
+    observe_peer_handshake(
+        ObserveHandshakeRequest {
+            public_key: declared.public_key,
+            reply,
+        },
+        &backend,
+    )
+    .await;
+
+    let seen = response.await.expect("observation reply").expect("read");
+    assert_eq!(seen.last_handshake, observed.last_handshake);
+}
+
 #[tokio::test]
 async fn handshake_observation_distinguishes_peer_absence_from_backend_failure() {
     async fn observe(

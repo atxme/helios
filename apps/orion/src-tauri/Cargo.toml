@@ -1,6 +1,6 @@
 [package]
 name = "orion"
-version = "7.8.28"
+version = "7.8.30"
 publish = false
 edition.workspace = true
 authors.workspace = true
@@ -72,6 +72,8 @@ aether = { workspace = true, features = ["publisher-signing"] }
 x25519-dalek.workspace = true
 # Une clé simulée signe de vraies assertions, celles que la cérémonie vérifie.
 aws-lc-rs.workspace = true
+# Émet un enregistrement comme la bibliothèque WireGuard, par le pont `log`.
+log = "0.4"
 # Le domaine fini et les campagnes qu'Astra signerait, pour les tests de la révocation.
 # La feature n'existe que pour les tests : aucun build de production ne l'active.
 astra-operator = { workspace = true, features = ["test-fixtures"] }

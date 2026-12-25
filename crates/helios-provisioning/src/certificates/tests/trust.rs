@@ -677,3 +677,20 @@ fn an_abort_is_refused_once_the_local_clock_reaches_activation() {
         Some(2)
     );
 }
+
+/// D-117: the registry is indexed by the base64 form of a key. A declaration
+/// writing it in hexadecimal is held to the same record.
+#[test]
+fn a_peer_declared_in_hexadecimal_is_held_to_its_record() {
+    let registry = fixture().registry;
+    let repinned: aether::WgPeer = serde_json::from_value(serde_json::json!({
+        "name": "workstation",
+        "public_key": "02".repeat(32),
+        "address": "100.64.1.2/32",
+        "key_negotiation_certificate_sha256": "a".repeat(64),
+        "key_negotiation_pq_certificate_sha256": "b".repeat(64),
+    }))
+    .expect("peer");
+
+    assert!(registry.state().contradicts_pins(&repinned));
+}

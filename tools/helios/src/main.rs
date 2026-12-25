@@ -603,7 +603,8 @@ async fn cmd_network_load(client: &Client, base: &str, file: &PathBuf) -> Result
     // there would make any `to_string(&config)` emit them (ADR-006 §4/§5).
     // Sending the document keeps this command's behaviour exactly as it was —
     // a legacy file carrying a plaintext identity still reaches
-    // `POST /api/network`, which is what installs it.
+    // `POST /api/network`, which installs it on a gateway that has none and
+    // refuses it (409) when it differs from the identity in use.
     let document: toml::Value = toml::from_str(&raw).map_err(refused)?;
     let body = serde_json::to_string(&document)?;
     let response = client

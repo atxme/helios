@@ -168,6 +168,22 @@ impl StaticPskMap {
         Ok(out)
     }
 
+    /// The table under the form `network.toml` peers are read in. An earlier
+    /// daemon sealed a key as the file spelt it, hexadecimal included. Of two
+    /// spellings of one key, the canonical entry wins.
+    fn under_canonical_keys(self) -> Self {
+        let mut map = BTreeMap::new();
+        for (written, psk) in self.0 {
+            let public_key = aether::wg::canonical_key(&written);
+            if public_key == written {
+                map.insert(public_key, psk);
+            } else {
+                map.entry(public_key).or_insert(psk);
+            }
+        }
+        Self(map)
+    }
+
     fn encode(&self) -> Result<Zeroizing<Vec<u8>>, StaticPskError> {
         let mut out = Zeroizing::new(Vec::with_capacity(256));
         out.push(TABLE_VERSION);
@@ -394,7 +410,8 @@ pub fn load(
             "le contexte ne décrit pas la table qu'il scelle".into(),
         ));
     }
-    Ok(map)
+    // After the context check, which covers the keys as they were sealed.
+    Ok(map.under_canonical_keys())
 }
 
 /// Where a rotation writes the re-wrapped table, beside the table.
@@ -635,17 +652,51 @@ fn read_current(
     }
 }
 
-/// Gives the table's PSK to the peers that carry none.
+/// Gives the table's PSK to the peers that carry none. One whose sealed value
+/// is no PSK gets a random key nobody holds, as under [`withhold_unkeyed`].
 fn fill_missing(network: &mut aether::NetworkConfig, map: &StaticPskMap) {
     for peer in &mut network.peers {
         let carries = peer
             .preshared_key
             .as_ref()
             .is_some_and(|psk| !psk.is_empty());
-        if let Some(psk) = map.get(&peer.public_key).filter(|_| !carries) {
-            peer.preshared_key = Some(psk.duplicate());
+        if let Some(sealed) = map.get(&peer.public_key).filter(|_| !carries) {
+            peer.preshared_key = Some(posable(&peer.name, sealed));
         }
     }
+}
+
+/// The PSK to pose for `peer`, whose sealed value is `sealed`.
+fn posable(peer: &str, sealed: &SecretString) -> SecretString {
+    if aether::wg::read_backend_key(sealed.expose()).is_some() {
+        return sealed.duplicate();
+    }
+    match blocking_key() {
+        Ok(key) => {
+            tracing::error!(
+                %peer,
+                "sealed static PSK is not a WireGuard key: this peer is posed under a \
+                 blocking key and cannot connect; write a new one as its preshared_key in \
+                 network.toml, then restart heliosd to seal it"
+            );
+            SecretString::new(key.as_str())
+        }
+        // As sealed: the data plane refuses it, and poses nothing without one.
+        Err(error) => {
+            tracing::error!(%peer, %error, "sealed static PSK is not a WireGuard key");
+            sealed.duplicate()
+        }
+    }
+}
+
+/// A PSK nobody holds, in base64.
+fn blocking_key() -> Result<Zeroizing<String>, aether::random::RandomError> {
+    use base64::Engine as _;
+
+    let random = aether::random::secret_bytes::<32>()?;
+    Ok(Zeroizing::new(
+        base64::engine::general_purpose::STANDARD.encode(random.as_slice()),
+    ))
 }
 
 /// The data plane of a gateway that may not know which peers must have a PSK.
@@ -688,16 +739,11 @@ struct Withholding(Arc<dyn WireguardBackend>);
 
 impl Withholding {
     fn keyed(peer: &PeerConfig) -> helios_wireguard::Result<PeerConfig> {
-        use base64::Engine as _;
-
         let psk = match &peer.preshared_key {
             Some(psk) if !psk.trim().is_empty() => Zeroizing::new(psk.to_string()),
-            _ => {
-                let random = aether::random::secret_bytes::<32>().map_err(|e| {
-                    helios_wireguard::WgError::Unavailable(format!("blocking key: {e}"))
-                })?;
-                Zeroizing::new(base64::engine::general_purpose::STANDARD.encode(random.as_slice()))
-            }
+            _ => blocking_key().map_err(|e| {
+                helios_wireguard::WgError::Unavailable(format!("blocking key: {e}"))
+            })?,
         };
         Ok(PeerConfig {
             public_key: peer.public_key.clone(),
@@ -1798,6 +1844,127 @@ mod tests {
         );
         assert!(!path.exists(), "nothing to store, nothing written");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// D-117: the two spellings of one peer key, `[0xab; 32]`.
+    const HEX_KEY: &str = "abababababababababababababababababababababababababababababababab";
+
+    fn hex_key_in_base64() -> String {
+        use base64::Engine as _;
+        base64::engine::general_purpose::STANDARD.encode([0xab; 32])
+    }
+
+    /// A file that declares the peer in hexadecimal, without its PSK.
+    fn hex_declared(dir: &std::path::Path) -> aether::NetworkConfig {
+        std::fs::write(
+            dir.join("network.toml"),
+            format!(
+                "[[peers]]\nname = \"alice\"\npublic_key = \"{HEX_KEY}\"\n\
+                 address = \"100.64.1.2/32\"\n"
+            ),
+        )
+        .expect("network.toml");
+        aether::NetworkConfig::load().expect("an accepted key")
+    }
+
+    /// D-117: a table keeps the spelling its writer used. Neither one may leave
+    /// the peer to be posed without its PSK.
+    #[test]
+    fn a_peer_written_in_hexadecimal_gets_the_psk_sealed_under_either_form() {
+        let upper = HEX_KEY.to_ascii_uppercase();
+        for (tag, sealed_as) in [
+            ("b64", hex_key_in_base64()),
+            ("hex", HEX_KEY.to_string()),
+            ("upper", upper),
+        ] {
+            let dir = dir(&format!("form-{tag}"));
+            let path = dir.join("static-psk.hvlt");
+            let gateway = identity();
+            store(&path, &gateway, &table(&[(sealed_as.as_str(), ALICE_PSK)])).expect("store");
+
+            let filled = with_network_config(&dir, || {
+                let mut network = hex_declared(&dir);
+                adopt_from_config(&mut network, &path, &gateway).expect("adopt");
+                network.peers[0]
+                    .preshared_key
+                    .as_ref()
+                    .map(|psk| psk.expose().to_string())
+            });
+            assert_eq!(filled.as_deref(), Some(ALICE_PSK), "sealed as {tag}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// D-117: the revocation names the canonical key; the entry goes whichever
+    /// spelling sealed it.
+    #[test]
+    fn a_purge_drops_the_entry_sealed_in_hexadecimal() {
+        let dir = dir("form-purge");
+        let path = dir.join("static-psk.hvlt");
+        let gateway = identity();
+        store(&path, &gateway, &table(&[(HEX_KEY, ALICE_PSK)])).expect("store");
+
+        let revoked = hex_key_in_base64();
+        let held = lock(&path).expect("lock");
+        let dropped = purge(&held, &path, &gateway, |key| key != revoked).expect("purge");
+
+        assert_eq!(dropped, [revoked]);
+        assert!(load(&path, &gateway).expect("load").is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// D-117: a table holding both spellings of one peer keeps the value sealed
+    /// under the canonical one.
+    #[test]
+    fn a_table_holding_both_forms_keeps_the_canonical_entry() {
+        let dir = dir("form-both");
+        let path = dir.join("static-psk.hvlt");
+        let gateway = identity();
+        let canonical = hex_key_in_base64();
+        let upper = HEX_KEY.to_ascii_uppercase();
+        // Upper case sorts before the canonical form, lower case after it.
+        let map = table(&[
+            (upper.as_str(), ALICE_PSK),
+            (canonical.as_str(), NEW_PSK),
+            (HEX_KEY, ALICE_PSK),
+        ]);
+        store(&path, &gateway, &map).expect("store");
+
+        let loaded = load(&path, &gateway).expect("load");
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded.get(&canonical).expect("psk").expose(), NEW_PSK);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// D-118: an earlier daemon could seal a value that is no PSK. Given to the
+    /// data plane as it stands it stops the whole bring-up; dropped, it would
+    /// let the WireGuard key alone connect. The peer gets a key nobody holds.
+    #[test]
+    fn a_sealed_value_that_is_no_psk_blocks_its_peer_only() {
+        for (tag, malformed) in [("short", "cHNr"), ("text", "not a psk"), ("blank", "  ")] {
+            let dir = dir(&format!("shape-{tag}"));
+            let path = dir.join("static-psk.hvlt");
+            let gateway = identity();
+            let (alice, bob) = (peer(), peer());
+            let sealed = table(&[(alice.as_str(), malformed), (bob.as_str(), ALICE_PSK)]);
+            store(&path, &gateway, &sealed).expect("store");
+            let mut network = aether::NetworkConfig {
+                peers: vec![admitted(&alice, None), admitted(&bob, None)],
+                ..aether::NetworkConfig::default()
+            };
+
+            with_network_config(&dir, || {
+                adopt_from_config(&mut network, &path, &gateway).expect("adopt");
+            });
+
+            let blocking = psk_of(&network, &alice).expect("posed without any PSK");
+            assert!(aether::wg::read_backend_key(blocking).is_some(), "{tag}");
+            assert_eq!(psk_of(&network, &bob), Some(ALICE_PSK), "{tag}");
+            // The table is left for the operator to repair.
+            let kept = load(&path, &gateway).expect("load");
+            assert_eq!(kept.get(&alice).expect("entry").expose(), malformed);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]

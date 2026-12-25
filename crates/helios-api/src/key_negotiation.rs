@@ -207,6 +207,7 @@ pub async fn release(
     let authenticated: AuthenticatedPskRelease = match serde_json::from_slice(&body) {
         Ok(value) => value,
         Err(error) => {
+            let error = crate::body::unreadable(&error);
             tracing::warn!(peer = %caller_key, %error, "release refused: unreadable body");
             return StatusCode::BAD_REQUEST;
         }
@@ -352,6 +353,60 @@ mod tests {
         let (key, release) = seen.expect("the release must reach the state machine");
         assert_eq!(key, CLIENT_KEY);
         assert_eq!(release.installed_transaction_id, [9; 16]);
+    }
+
+    /// Every field of every event emitted on this thread, as one text.
+    #[derive(Clone, Default)]
+    struct Journal(Arc<Mutex<String>>);
+
+    impl tracing::Subscriber for Journal {
+        fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+            true
+        }
+        fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+            tracing::span::Id::from_u64(1)
+        }
+        fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+        fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+        fn event(&self, event: &tracing::Event<'_>) {
+            struct Text<'a>(&'a mut String);
+            impl tracing::field::Visit for Text<'_> {
+                fn record_debug(
+                    &mut self,
+                    field: &tracing::field::Field,
+                    value: &dyn std::fmt::Debug,
+                ) {
+                    use std::fmt::Write as _;
+                    let _ = write!(self.0, "{}={value:?} ", field.name());
+                }
+            }
+            event.record(&mut Text(&mut self.0.lock().unwrap()));
+        }
+        fn enter(&self, _: &tracing::span::Id) {}
+        fn exit(&self, _: &tracing::span::Id) {}
+    }
+
+    /// D-118: the parser's message quotes values of a refused body, here a
+    /// signature written where an object is expected. The journal keeps its
+    /// kind and position only.
+    #[tokio::test]
+    async fn a_refused_release_body_is_journalled_without_its_values() {
+        const WITNESS: &str = "D118+Witness/SecretMaterialDoNotPrint0123456=";
+        let journal = Journal::default();
+        let _capture = tracing::subscriber::set_default(journal.clone());
+
+        let status = release(
+            State(state_with(None)),
+            Extension(caller(Some(CLIENT_KEY))),
+            Bytes::from(format!("\"{WITNESS}\"")),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let journal = journal.0.lock().unwrap().clone();
+        assert!(journal.contains("release refused"), "{journal}");
+        assert!(!journal.contains("SecretMaterial"), "{journal}");
+        assert!(journal.contains("line 1"), "{journal}");
     }
 
     /// `--dev` admits a loopback identity with no WireGuard key at all. A

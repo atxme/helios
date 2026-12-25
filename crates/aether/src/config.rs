@@ -92,6 +92,40 @@ fn refused_address(key: &str, text: &str, error: &AddressError) -> String {
     format!("{key}: {} ({})", error.without_text(), value_length(text))
 }
 
+/// The `public_key` a peer table of the document holds, in the form
+/// [`WgPeer::public_key`] has once read. Every edit of the document compares
+/// keys through this: its spelling is the operator's.
+fn written_public_key(peer: &toml::Value) -> Option<String> {
+    peer.get("public_key")
+        .and_then(toml::Value::as_str)
+        .map(crate::wg::canonical_key)
+}
+
+/// The form [`NetworkConfig::wg_private_key`] has once read. A text that holds
+/// no key is returned as written, for the checks to refuse.
+fn canonical_private_key(written: &str) -> SecretString {
+    let trimmed = written.trim();
+    if crate::wg::read_backend_key(trimmed).is_some() {
+        SecretString::new(crate::wg::canonical_key(trimmed))
+    } else {
+        SecretString::from(written)
+    }
+}
+
+fn de_private_key<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<SecretString, D::Error> {
+    let written = SecretString::deserialize(deserializer)?;
+    Ok(canonical_private_key(written.expose()))
+}
+
+fn de_public_key<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<String, D::Error> {
+    let written = String::deserialize(deserializer)?;
+    Ok(crate::wg::canonical_key(&written))
+}
+
 /// Reads a peer's optional `address_v6`: one host, written `…/128` (§2.3 of
 /// `ADRESSAGE-IPV6.md`), through [`parse_vip_v6`].
 ///
@@ -293,8 +327,10 @@ pub struct NetworkConfig {
     ///
     /// Nominally it comes from the TPM vault and this field is filled at
     /// startup; a legacy `network.toml` may still carry it in the clear,
-    /// which is why it still deserializes (ADR-006 §4).
-    #[serde(default)]
+    /// which is why it still deserializes (ADR-006 §4). Read trimmed, in
+    /// base64 or hexadecimal, and held in base64: only the kernel reads
+    /// hexadecimal, and nothing else here derives a public key from it.
+    #[serde(default, deserialize_with = "de_private_key")]
     pub wg_private_key: SecretString,
     /// Gateway's address in the tunnel network (CGNAT, ADR-001 §4).
     #[serde(default = "default_wg_address")]
@@ -457,6 +493,7 @@ impl NetworkConfigLock {
             .get_mut("peers")
             .and_then(toml::Value::as_array_mut)
         {
+            let public_key = crate::wg::canonical_key(public_key.trim());
             let text = |peer: &toml::Value, key: &str| {
                 peer.get(key)
                     .and_then(toml::Value::as_str)
@@ -464,7 +501,10 @@ impl NetworkConfigLock {
             };
             peers.retain(|peer| {
                 text(peer, "name").as_deref() != Some(name.trim())
-                    && text(peer, "public_key").as_deref() != Some(public_key.trim())
+                    && text(peer, "public_key")
+                        .map(|written| crate::wg::canonical_key(&written))
+                        .as_deref()
+                        != Some(public_key.as_str())
             });
         }
         NetworkConfig::write_document(&self.path, &document)?;
@@ -576,7 +616,7 @@ impl NetworkConfigLock {
             .into_iter()
             .flatten()
             .filter_map(|held| {
-                let public_key = text(held, "public_key")?;
+                let public_key = written_public_key(held)?;
                 let psk = text(held, "preshared_key").filter(|psk| !psk.is_empty())?;
                 config
                     .peers
@@ -588,7 +628,7 @@ impl NetworkConfigLock {
                             && peer.key_negotiation_pq_certificate_sha256.as_deref()
                                 == text(held, PQ_IDENTITY_KEY)
                     })
-                    .then(|| (public_key.to_string(), SecretString::from(psk)))
+                    .then(|| (public_key, SecretString::from(psk)))
             })
             .collect())
     }
@@ -630,17 +670,16 @@ impl NetworkConfigLock {
             let refusal = crate::error::toml_error_without_content(&raw, &e);
             HeliosError::Config(format!("parsing {}: {refusal}", path.display()))
         })?;
+        let public_key = crate::wg::canonical_key(public_key);
         let Some(peer) = document
             .get_mut("peers")
             .and_then(toml::Value::as_array_mut)
             .and_then(|peers| {
                 peers
                     .iter_mut()
-                    .filter_map(toml::Value::as_table_mut)
-                    .find(|peer| {
-                        peer.get("public_key").and_then(toml::Value::as_str) == Some(public_key)
-                    })
+                    .find(|peer| written_public_key(peer).as_ref() == Some(&public_key))
             })
+            .and_then(toml::Value::as_table_mut)
         else {
             return Ok(false);
         };
@@ -709,7 +748,11 @@ fn default_wg_port() -> u16 {
 pub struct WgPeer {
     /// Friendly name (logging, UI).
     pub name: String,
-    /// Client's Curve25519 public key, in base64 — its identity.
+    /// Client's Curve25519 public key — its identity. Read in base64 or
+    /// hexadecimal, held in base64 ([`crate::wg::canonical_key`]):
+    /// the kernel reports keys in that form, and every comparison of the
+    /// workspace is a comparison of text.
+    #[serde(deserialize_with = "de_public_key")]
     pub public_key: String,
     /// Assigned VIP, in CIDR notation (e.g. `100.64.1.2/32`).
     /// In WireGuard, `AllowedIPs` **is** the cryptographic routing table.
@@ -1346,11 +1389,12 @@ impl NetworkConfig {
             let refusal = crate::error::toml_error_without_content(&raw, &e);
             HeliosError::Config(format!("parsing {}: {refusal}", path.display()))
         })?;
-        let identity = document
-            .get("wg_private_key")
-            .and_then(toml::Value::as_str)
-            .unwrap_or_default()
-            .into();
+        let identity = canonical_private_key(
+            document
+                .get("wg_private_key")
+                .and_then(toml::Value::as_str)
+                .unwrap_or_default(),
+        );
         let Some(peers) = document
             .get_mut("peers")
             .and_then(toml::Value::as_array_mut)
@@ -1374,16 +1418,11 @@ impl NetworkConfig {
         let first = peers.remove(index);
         let mut removed = vec![written_name(&first)];
         // An empty key is nobody's identity.
-        let public_key = first
-            .get("public_key")
-            .and_then(toml::Value::as_str)
-            .filter(|key| !key.is_empty())
-            .map(str::to_string);
+        let public_key = written_public_key(&first).filter(|key| !key.is_empty());
         // Every entry of that key goes: one left behind would keep it admitted.
         if let Some(key) = &public_key {
             peers.retain(|peer| {
-                let same =
-                    peer.get("public_key").and_then(toml::Value::as_str) == Some(key.as_str());
+                let same = written_public_key(peer).as_ref() == Some(key);
                 if same {
                     removed.push(written_name(peer));
                 }

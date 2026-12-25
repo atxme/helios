@@ -67,6 +67,26 @@ fn keep_running_pins(
     }
 }
 
+/// Keeps the identity in use over a different one published, as the
+/// `network.toml` watcher does, and says so. A gateway without an identity
+/// takes the published one. Rotation has its own command, which seals the key.
+fn keep_running_identity(
+    running: &NetworkConfig,
+    published: &mut NetworkConfig,
+    event_tx: &broadcast::Sender<HeliosEvent>,
+) {
+    if running.wg_private_key.is_empty() || published.wg_private_key == running.wg_private_key {
+        return;
+    }
+    published.wg_private_key = running.wg_private_key.duplicate();
+    emit_log(
+        event_tx,
+        "warn",
+        "The published configuration holds a wg_private_key that differs from the identity in \
+         use; it is not applied. Rotate the identity with POST /api/gateway/wireguard-key",
+    );
+}
+
 /// The peers `published` keeps with a modified admission pin. A pin added
 /// where there was none is not a modification.
 fn repinned_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec<String> {
@@ -597,6 +617,9 @@ pub(super) async fn handle_external_cmd(
                 );
                 return Ok(());
             }
+            // `POST /api/network` may carry an identity; the watcher already
+            // keeps the one in use.
+            keep_running_identity(&*shared_network.read().await, &mut new_cfg, event_tx);
             // Before anything reads the candidate's secrets: the data plane
             // and the published configuration must get the same ones.
             discard_retired_secrets(

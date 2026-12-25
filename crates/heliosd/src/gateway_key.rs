@@ -1207,6 +1207,32 @@ mod tests {
         );
     }
 
+    /// D-118: the kernel reads a hexadecimal private key; with a TPM it left
+    /// the gateway with no identity at all.
+    #[test]
+    fn a_hexadecimal_plaintext_key_is_the_identity_and_is_sealed() {
+        if run_isolated_identity_scenario(
+            "a_hexadecimal_plaintext_key_is_the_identity_and_is_sealed",
+        ) {
+            return;
+        }
+        let dir = identity_dir();
+        let Some(trial) = KeyTrial::start(&dir) else {
+            return;
+        };
+        let network: NetworkConfig =
+            serde_json::from_value(serde_json::json!({ "wg_private_key": "ab".repeat(32) }))
+                .expect("configuration");
+        let expected = base64::engine::general_purpose::STANDARD.encode([0xab; 32]);
+
+        let boot = BootController::unlock(&trial.settings).expect("isolated TPM boot");
+        let resolved = resolve(&network, &boot, &trial.settings);
+
+        assert_eq!(resolved.origin, KeyOrigin::PlaintextConfig);
+        assert_eq!(resolved.private_key.expose(), expected);
+        assert!(keystore().exists(), "the identity was not sealed");
+    }
+
     #[test]
     fn a_locked_vault_without_plaintext_fails_closed_and_is_preserved() {
         if run_isolated_identity_scenario(
