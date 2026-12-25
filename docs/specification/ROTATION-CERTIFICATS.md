@@ -1528,6 +1528,11 @@ rejeu identique est idempotent ; toute autre valeur à la même époque est un
 conflit. La suppression du slot et la persistance du tombstone forment une
 seule écriture atomique.
 
+Astra conserve le tombstone accepté aussi longtemps que la transition qu'il
+nomme, soit jusqu'au `not_after` de celle-ci : c'est lui qui interdit de la
+publier. Les deux enregistrements occupent chacun une place dans le magasin
+borné des transitions et le quittent ensemble.
+
 ```text
 "helios-gateway-identity-transition-abort-v5"
 || format_version:u16 || protocol_version:u16
