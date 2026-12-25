@@ -2568,6 +2568,8 @@ Limites. Le plafond est tenu par `heliosd`, non par le noyau :
   la restauration est refusée n'a aucun plafond ;
 - un compteur qui repart de zéro avant 120 Gio fait repartir le volume compté,
   sauf retrait déjà refusé, alors redemandé ;
+- si les compteurs ne se lisent pas sans qu'aucun retrait dû ait été refusé, le
+  volume n'est pas jugé : seul l'âge borne le PSK ;
 - la coupure n'est pas persistée. Un arrêt la maintient dans les règles
   laissées en place ; un démarrage les remplace, avant la remontée de
   l'interface. Si cette remontée échoue alors que l'ancienne interface subsiste,
