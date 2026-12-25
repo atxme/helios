@@ -5,6 +5,7 @@ use std::sync::atomic::AtomicUsize;
 
 mod ceiling;
 mod freshness;
+mod keyless;
 mod lifecycle;
 mod publication;
 mod sealed_psk;
@@ -691,7 +692,8 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
 async fn handshake_promotion_goes_through_the_main_loop() {
     let network = Arc::new(RwLock::new(configured_network()));
     let wireguard = Arc::new(helios_wireguard::DryRunBackend::with_handshakes());
-    let (iface, peers) = wg_config(&*network.read().await, &Ipv6TunnelStatus::NotConfigured);
+    let (iface, peers) =
+        wg_config(&*network.read().await, &Ipv6TunnelStatus::NotConfigured).expect("projection");
     wireguard
         .up(&iface, &peers)
         .await
@@ -1086,7 +1088,7 @@ async fn a_peer_blocked_by_an_unread_table_is_not_reported_as_classic() {
 fn wireguard_projection_keeps_the_interface_and_required_secrets() {
     let network = configured_network();
 
-    let (iface, peers) = wg_config(&network, &Ipv6TunnelStatus::NotConfigured);
+    let (iface, peers) = wg_config(&network, &Ipv6TunnelStatus::NotConfigured).expect("projection");
 
     assert_eq!(iface.name, "helios0");
     assert_eq!(iface.private_key.as_str(), PRIVATE_KEY);
@@ -1530,6 +1532,8 @@ struct RecordingWireguard {
     /// The synchronization to refuse, counted from 1; 0 refuses none.
     refused_sync: AtomicUsize,
     configured: std::sync::Mutex<Vec<String>>,
+    /// The PSK of each single-peer write.
+    configured_psks: std::sync::Mutex<Vec<Option<String>>>,
     /// The single-peer write to refuse, counted from 1; 0 refuses none.
     refused_configure: AtomicUsize,
     /// The peers of the last bring-up, with their PSK.
@@ -1588,6 +1592,10 @@ impl WireguardBackend for RecordingWireguard {
             configured.push(peer.public_key.clone());
             configured.len()
         };
+        self.configured_psks
+            .lock()
+            .expect("recorded PSKs")
+            .push(peer.preshared_key.as_ref().map(|psk| psk.to_string()));
         if let Some((network, epochs)) = self.read_during_configure.get() {
             let running = network.read().await;
             *self
@@ -1807,7 +1815,7 @@ async fn disconnection_tears_down_wireguard_and_re_engages_the_kill_switch() {
     let (internal_tx, _internal_rx) = mpsc::channel(1);
     let firewall = DryRunBackend;
     let wireguard = helios_wireguard::DryRunBackend::new();
-    let (iface, peers) = wg_config(&network, &Ipv6TunnelStatus::NotConfigured);
+    let (iface, peers) = wg_config(&network, &Ipv6TunnelStatus::NotConfigured).expect("projection");
     wireguard.up(&iface, &peers).await.unwrap();
     let mut current_policy = network.firewall_policy();
     current_policy.mss_clamp = Some(1380);
@@ -1853,7 +1861,7 @@ async fn disconnect_firewall_refusal_still_tears_down_wireguard() {
     let (events, mut received) = broadcast::channel(8);
     let (internal_tx, _internal_rx) = mpsc::channel(1);
     let wireguard = helios_wireguard::DryRunBackend::new();
-    let (iface, peers) = wg_config(&network, &Ipv6TunnelStatus::NotConfigured);
+    let (iface, peers) = wg_config(&network, &Ipv6TunnelStatus::NotConfigured).expect("projection");
     wireguard
         .up(&iface, &peers)
         .await
@@ -1909,7 +1917,7 @@ async fn disconnect_wireguard_teardown_failure_is_reported() {
     let (events, _received) = broadcast::channel(8);
     let (internal_tx, _internal_rx) = mpsc::channel(1);
     let wireguard = PartiallyFailingWireguard::new(true, None);
-    let (iface, peers) = wg_config(&network, &Ipv6TunnelStatus::NotConfigured);
+    let (iface, peers) = wg_config(&network, &Ipv6TunnelStatus::NotConfigured).expect("projection");
     wireguard
         .up(&iface, &peers)
         .await
@@ -1952,7 +1960,7 @@ async fn disconnect_reports_both_firewall_and_wireguard_teardown_failures() {
     let (events, _received) = broadcast::channel(8);
     let (internal_tx, _internal_rx) = mpsc::channel(1);
     let wireguard = PartiallyFailingWireguard::new(true, None);
-    let (iface, peers) = wg_config(&network, &Ipv6TunnelStatus::NotConfigured);
+    let (iface, peers) = wg_config(&network, &Ipv6TunnelStatus::NotConfigured).expect("projection");
     wireguard
         .up(&iface, &peers)
         .await
@@ -2117,7 +2125,7 @@ async fn an_accepted_live_reload_synchronizes_wireguard_peers() {
     let running = configured_network();
     let shared_network = Arc::new(RwLock::new(running.duplicate()));
     let wireguard = helios_wireguard::DryRunBackend::new();
-    let (iface, peers) = wg_config(&running, &Ipv6TunnelStatus::NotConfigured);
+    let (iface, peers) = wg_config(&running, &Ipv6TunnelStatus::NotConfigured).expect("projection");
     wireguard
         .up(&iface, &peers)
         .await
@@ -2164,7 +2172,7 @@ async fn an_accepted_live_reload_synchronizes_wireguard_peers() {
 async fn failed_live_reload_sync_preserves_config_and_closes_the_data_plane() {
     let running = two_peer_test_network();
     let shared_network = Arc::new(RwLock::new(running.duplicate()));
-    let (iface, peers) = wg_config(&running, &Ipv6TunnelStatus::NotConfigured);
+    let (iface, peers) = wg_config(&running, &Ipv6TunnelStatus::NotConfigured).expect("projection");
     let revoked_key = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, PEER_KEY)
         .expect("revoked fixture key");
     let wireguard =
@@ -2224,7 +2232,7 @@ async fn failed_live_reload_sync_preserves_config_and_closes_the_data_plane() {
 async fn failed_live_reload_reports_firewall_and_wireguard_teardown_errors() {
     let running = two_peer_test_network();
     let shared_network = Arc::new(RwLock::new(running.duplicate()));
-    let (iface, peers) = wg_config(&running, &Ipv6TunnelStatus::NotConfigured);
+    let (iface, peers) = wg_config(&running, &Ipv6TunnelStatus::NotConfigured).expect("projection");
     let revoked_key = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, PEER_KEY)
         .expect("revoked fixture key");
     let wireguard =
@@ -2612,51 +2620,6 @@ async fn connect_command_applies_connecting_firewall_state_while_wireguard_start
 }
 
 #[tokio::test]
-async fn custom_firewall_command_reports_dry_run_modes_without_mutating_policy() {
-    let network = Arc::new(RwLock::new(configured_network()));
-    let mut policy = network.read().await.firewall_policy();
-    let running = policy.clone();
-    let shared_policy = Arc::new(RwLock::new(running.clone()));
-    let firewall = TrackingFirewall::accepting();
-
-    for (dry_run, expected_level, expected_message) in [
-        (
-            true,
-            "info",
-            "[dry-run] Nftables rules received — application skipped (simulation mode)",
-        ),
-        (
-            false,
-            "warn",
-            "Custom nftables rules applied — check consistency",
-        ),
-    ] {
-        let (result, events) = run_command_with_mode(
-            OrchestratorCmd::ApplyFirewallRules("add rule".into()),
-            dry_run,
-            &firewall,
-            TunnelState::Down,
-            &network,
-            &mut policy,
-            &shared_policy,
-        )
-        .await;
-        result.expect("rules command is accepted");
-        assert!(matches!(
-            events.as_slice(),
-            [HeliosEvent::Log { level, message }]
-                if level == expected_level && message == expected_message
-        ));
-    }
-    assert_eq!(policy, running);
-    assert_eq!(*shared_policy.read().await, running);
-    assert!(
-        firewall.applied_states().is_empty(),
-        "the command does not transition the firewall policy state"
-    );
-}
-
-#[tokio::test]
 async fn captive_portal_acknowledgement_is_noop_unless_the_portal_is_active() {
     let network = Arc::new(RwLock::new(configured_network()));
     let mut policy = network.read().await.firewall_policy();
@@ -2899,7 +2862,7 @@ async fn reloading_local_services_adds_and_removes_rules_while_the_tunnel_stays_
     let running = configured_network();
     let shared_network = Arc::new(RwLock::new(running.duplicate()));
     let wireguard = helios_wireguard::DryRunBackend::new();
-    let (iface, peers) = wg_config(&running, &Ipv6TunnelStatus::NotConfigured);
+    let (iface, peers) = wg_config(&running, &Ipv6TunnelStatus::NotConfigured).expect("projection");
     wireguard
         .up(&iface, &peers)
         .await
@@ -2947,7 +2910,7 @@ fn addresses_and_allowed_ips(
     network: &NetworkConfig,
     ipv6: &Ipv6TunnelStatus,
 ) -> (Vec<String>, Vec<String>) {
-    let (iface, peers) = wg_config(network, ipv6);
+    let (iface, peers) = wg_config(network, ipv6).expect("projection");
     (iface.addresses, peers[0].allowed_ips.clone())
 }
 
@@ -2964,7 +2927,7 @@ fn a_gateway_without_a_prefix_projects_exactly_the_ipv4_data_plane() {
             minimum: 1280,
         }),
     ] {
-        let (iface, peers) = wg_config(&network, &ipv6);
+        let (iface, peers) = wg_config(&network, &ipv6).expect("projection");
         assert_eq!(iface.addresses, ["100.64.0.1/10"], "{ipv6:?}");
         assert_eq!(peers.len(), 1);
         assert_eq!(peers[0].allowed_ips, ["100.64.1.2/32"], "{ipv6:?}");

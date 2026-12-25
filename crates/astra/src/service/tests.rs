@@ -238,6 +238,7 @@ mod http_routes {
         let service = Arc::new(AstraService {
             registry: tokio::sync::Mutex::new(registry),
             issuer: RwLock::new(None),
+            issuer_seal: crate::issuer::seal::IssuerSeal::for_tests(directory.path()),
             challenges: tokio::sync::Mutex::new(ChallengeStore::with_capacity(MAX_LIVE_CHALLENGES)),
             budgets: tokio::sync::Mutex::new(SourceBudget::default()),
             service_private_key: service_private,

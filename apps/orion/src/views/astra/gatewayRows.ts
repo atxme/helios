@@ -49,6 +49,9 @@ export const REPLACEMENT_IN_TRANSITION =
   "Une transition est en cours : le remplaçant n'est possible qu'après sa fin."
 
 export const RESTART_SENTENCE = 'Redémarrer heliosd sur la gateway.'
+export const RESTART_REFUSED_SENTENCE = 'Ne pas redémarrer heliosd : le démarrage serait refusé.'
+/** How heliosd words a restart notice when a start would refuse (`restart_reason`). */
+const RESTART_REFUSED = 'a restart would refuse'
 
 /** What a waiting revocation leaves untouched: the replacement is in, the revocation is not signed. */
 export const REVOCATION_TO_SIGN =
@@ -68,8 +71,11 @@ export function gatewayRow(o: RotationsOverview, local: number): GatewayRow {
   const now = effectiveNow(o, local)
   const domain = valueOf(o.domain)
   const waiting = o.gatewayPending
-  const restart = domain?.gateway_restart_due ? RESTART_SENTENCE : null
   const restartMotif = domain?.gateway_restart_due ?? null
+  let restart: string | null = null
+  if (restartMotif) {
+    restart = restartMotif.startsWith(RESTART_REFUSED) ? RESTART_REFUSED_SENTENCE : RESTART_SENTENCE
+  }
 
   // A revoked gateway takes no renewal, rollback or revocation: only the record's way out.
   // A signed revocation not yet applied is the exception: its answer may have been lost, and

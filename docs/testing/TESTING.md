@@ -593,7 +593,9 @@ Valider avec accès console :
 
   Le conteneur lui-même : rootfs en lecture seule effectif (une écriture hors
   `/var/lib/astra` et `/tmp` doit échouer), aucune capacité, UID 10001, et le
-  volume d'état seul montage. Restaurer une sauvegarde du volume dont la tête
+  volume d'état seul montage inscriptible. `/run/helios/astra` y est en lecture
+  seule, et `/dev/tpmrm0` absent. Le volume copié sur une autre machine ne doit
+  pas permettre d'émettre. Restaurer une sauvegarde du volume dont la tête
   d'audit diffère de `--expected-audit-head` doit **refuser le démarrage**, sauf
   l'extension composée exclusivement des anciennes entrées
   `StatusPublished` produites par une lecture de statut — celles-ci sont une
@@ -895,6 +897,9 @@ un verdict PASS ou FAIL par ligne :
   émis portant les VIP persistées et aucune clé privée ;
 - handshake sur endpoint IPv4 puis IPv6, passage en `Up` sur preuve de
   handshake ;
+- pair `ml_kem` sans PSK négocié : sa clé WireGuard seule n'obtient aucun
+  handshake ; le même client en obtient un dès qu'un PSK est posé des deux
+  côtés (`wg set`, à la place de la négociation, que ce banc ne joue pas) ;
 - ETUDE-IPV6 §12 : IPv4 et IPv6 dans le tunnel, forward IPv4 vers Internet
   (NAT44) en ICMP, TCP et UDP, rejet de l'IPv6 tunnel → WAN (T21),
   anti-spoofing par `AllowedIPs`, résolution ND sous politique `drop` ;

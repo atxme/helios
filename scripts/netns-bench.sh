@@ -184,11 +184,14 @@ eventually "le client joint l'endpoint IPv6 de la gateway hors tunnel" in_cl pin
 echo "==> Gateway"
 "$BIN/helios" campaign --generate-keys 2> /dev/null > "$TMP/gateway.env"
 "$BIN/helios" campaign --generate-keys 2> /dev/null > "$TMP/client.env"
+"$BIN/helios" campaign --generate-keys 2> /dev/null > "$TMP/keyless.env"
 GW_PRIV="$(sed -n 's/^WG_PRIVATE_KEY=//p' "$TMP/gateway.env")"
 GW_PUB="$(sed -n 's/^WG_PUBLIC_KEY=//p' "$TMP/gateway.env")"
 CLIENT_PRIV="$(sed -n 's/^WG_PRIVATE_KEY=//p' "$TMP/client.env")"
 CLIENT_PUB="$(sed -n 's/^WG_PUBLIC_KEY=//p' "$TMP/client.env")"
-for v in GW_PRIV GW_PUB CLIENT_PRIV CLIENT_PUB; do
+KEYLESS_PRIV="$(sed -n 's/^WG_PRIVATE_KEY=//p' "$TMP/keyless.env")"
+KEYLESS_PUB="$(sed -n 's/^WG_PUBLIC_KEY=//p' "$TMP/keyless.env")"
+for v in GW_PRIV GW_PUB CLIENT_PRIV CLIENT_PUB KEYLESS_PRIV KEYLESS_PUB; do
     [ -n "${!v}" ] || { echo "extraction de $v impossible" >&2; exit 1; }
 done
 
@@ -219,6 +222,16 @@ name = "bench"
 public_key = "$CLIENT_PUB"
 address = "$VIP4"
 address_v6 = "$VIP6"
+
+# Must negotiate, and never does here: what a gateway holds of it after a
+# restart. Its certificates are never presented, so any digest will do.
+[[peers]]
+name = "keyless"
+public_key = "$KEYLESS_PUB"
+address = "100.64.0.3/32"
+minimum_key_negotiation_mode = "ml_kem"
+key_negotiation_certificate_sha256 = "$(printf 'a%.0s' $(seq 64))"
+key_negotiation_pq_certificate_sha256 = "$(printf 'b%.0s' $(seq 64))"
 EOF
 
 daemon_env=(
@@ -314,6 +327,36 @@ handshake_seen() {
 bring_up_client "$GW_V4:$PORT"
 check "handshake WireGuard sur endpoint IPv4" handshake_seen
 check "la gateway passe en Up sur preuve de handshake" wait_state up
+
+echo "==> Pair ml_kem sans PSK négocié (ECA-53)"
+printf '%s\n' "$KEYLESS_PRIV" > "$TMP/keyless.key"
+wg genpsk > "$TMP/keyless.psk"
+keyless_handshake() {
+    for _ in $(seq 1 14); do
+        [ "$(in_cl wg show wgk0 latest-handshakes | awk '{print $2}')" != "0" ] && return 0
+        sleep 0.5
+    done
+    return 1
+}
+# A new interface each time: no session or retry timer carries over. The
+# keepalive is what starts the handshake, no route is needed.
+keyless_client() {
+    in_cl ip link del wgk0 2> /dev/null || true
+    in_cl ip link add wgk0 type wireguard
+    in_cl wg set wgk0 private-key "$TMP/keyless.key" \
+        peer "$GW_PUB" "$@" endpoint "$GW_V4:$PORT" allowed-ips 100.64.0.1/32 persistent-keepalive 1
+    in_cl ip link set wgk0 up
+}
+check "la gateway déclare le pair ml_kem" \
+    sh -c "ip netns exec gw wg show helios0 peers | grep -qxF '$KEYLESS_PUB'"
+keyless_client
+refuse "sa clé WireGuard seule n'ouvre aucun tunnel" keyless_handshake
+# The control: the same client, once both ends hold a PSK as a negotiation
+# would pose it. Without it, the refusal above could be a broken client.
+in_gw wg set helios0 peer "$KEYLESS_PUB" preshared-key "$TMP/keyless.psk"
+keyless_client preshared-key "$TMP/keyless.psk"
+check "le tunnel monte dès qu'un PSK est posé des deux côtés" keyless_handshake
+in_cl ip link del wgk0
 
 echo "==> Scénarios (ETUDE-IPV6 §12)"
 check "§12.1 IPv4 dans le tunnel : ping de la gateway" in_cl ping -c3 -W2 100.64.0.1
@@ -465,7 +508,7 @@ refuse "aucun forward vers Internet après l'arrêt" in_cl ping -c2 -W2 "$INET_V
 
 echo "==> Aucun secret dans le journal du daemon"
 refuse "clé privée absente du journal" \
-    sh -c "grep -qF -e '$CLIENT_PRIV' -e '$GW_PRIV' '$TMP/daemon.log'"
+    sh -c "grep -qF -e '$CLIENT_PRIV' -e '$KEYLESS_PRIV' -e '$GW_PRIV' '$TMP/daemon.log'"
 
 echo
 if [ "$FAILED" -eq 0 ]; then

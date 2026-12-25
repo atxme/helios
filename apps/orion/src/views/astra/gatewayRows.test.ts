@@ -166,6 +166,13 @@ describe('gatewayRow', () => {
     expect(gatewayRow(withGateway(), NOW).restart).toBeNull()
   })
 
+  it('a_refused_start_advises_no_restart', () => {
+    const motif = 'a restart would refuse to serve this identity: revoked'
+    const row = gatewayRow(withGateway({ gateway_restart_due: motif }), NOW)
+    expect(row.restart).toBe('Ne pas redémarrer heliosd : le démarrage serait refusé.')
+    expect(row.restartMotif).toBe(motif)
+  })
+
   it('discard_is_offered_whenever_a_record_waits', () => {
     const row = gatewayRow(withGateway({}, { gatewayPending: pending() }), NOW)
     expect(row.actions).toEqual(['resume', 'discard'])

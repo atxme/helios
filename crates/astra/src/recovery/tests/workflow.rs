@@ -288,6 +288,7 @@ fn service() -> (
     let service = Arc::new(AstraService {
         registry: Mutex::new(registry),
         issuer: RwLock::new(None),
+        issuer_seal: crate::issuer::seal::IssuerSeal::for_tests(directory.path()),
         challenges: Mutex::new(crate::registry::ChallengeStore::with_capacity(
             crate::service::MAX_LIVE_CHALLENGES,
         )),

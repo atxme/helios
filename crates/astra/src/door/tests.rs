@@ -149,6 +149,7 @@ fn build_service_with_ca(
         state_dir: dir.to_path_buf(),
         registry: Mutex::new(registry),
         issuer: RwLock::new(None),
+        issuer_seal: crate::issuer::seal::IssuerSeal::for_tests(dir),
         challenges: Mutex::new(ChallengeStore::with_capacity(MAX_LIVE_CHALLENGES)),
         budgets: Mutex::new(SourceBudget::default()),
         service_private_key,
@@ -2037,8 +2038,34 @@ async fn an_issuer_request_writes_its_keys_and_returns_the_public_request() {
         request.trust_domain_id,
         TrustDomainId::new([1; 16]).expect("domain").to_hex()
     );
-    assert!(crate::issuer::pq_key_path(dir.path(), 1).exists());
-    assert!(crate::issuer::tls_key_path(dir.path(), 1).exists());
+    for path in [
+        crate::issuer::pq_key_path(dir.path(), 1),
+        crate::issuer::tls_key_path(dir.path(), 1),
+    ] {
+        let stored = std::fs::read(&path).expect("key file");
+        assert!(
+            stored.starts_with(b"HVLT"),
+            "{} is in clear",
+            path.display()
+        );
+    }
+}
+
+/// Without the key of `heliosd`, a drawn private half could only be stored in
+/// clear: nothing is drawn (ECA-09).
+#[tokio::test]
+async fn an_issuer_request_without_the_key_of_heliosd_draws_nothing() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut service = build_service(dir.path(), None, None);
+    service.issuer_seal = crate::issuer::seal::IssuerSeal::new(dir.path().join("absent.key"));
+
+    let refused = service
+        .door(console(), DoorRequest::IssuerRequest {}, NOW)
+        .await;
+
+    assert!(matches!(refused, Err(DoorRefusal::IssuerSealUnavailable)));
+    assert!(!crate::issuer::pq_key_path(dir.path(), 1).exists());
+    assert!(!crate::issuer::tls_key_path(dir.path(), 1).exists());
 }
 
 #[tokio::test]

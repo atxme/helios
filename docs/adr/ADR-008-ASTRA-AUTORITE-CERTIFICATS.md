@@ -269,8 +269,17 @@ même sous une signature `CA-PQ` valide. La v1 ne tourne pas ce pin en ligne :
 changer la politique impose de réémettre et reconfirmer le profil. Sa forme
 canonique est fixée par la spécification §2.4.
 
-La clé opérationnelle est scellée dans l'état Astra de la gateway. Une
-compromission de l'hôte peut donc abuser de cette délégation jusqu'à son
+La clé opérationnelle est chiffrée dans l'état Astra de la gateway, sous une clé
+que `heliosd` dérive de son secret TPM à chaque démarrage et remet à Astra dans
+un répertoire en mémoire, lisible par le seul groupe de son conteneur. Astra
+n'accède pas au TPM : la hiérarchie propriétaire y est sans mot de passe, et un
+Astra compromis pourrait détruire le compteur anti-retour ou lire la fenêtre de
+mise à jour (décision du 25 décembre 2026). Une copie du volume, sauvegarde
+comprise, ne permet donc pas de signer. Conséquences : Astra n'émet pas tant que
+`heliosd` n'a pas remis la clé, et un secret TPM remplacé impose une nouvelle
+délégation. `root` sur la gateway en marche lit la clé.
+
+Une compromission de l'hôte peut donc abuser de cette délégation jusqu'à son
 échéance, mais ne donne pas le pouvoir non borné de `CA-PQ`. Orion et Helios
 vérifient la délégation, son époque, sa fenêtre et ses usages avant toute leaf
 ou grant signé par l'émetteur Astra.

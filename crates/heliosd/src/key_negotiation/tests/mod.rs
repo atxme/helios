@@ -14,6 +14,7 @@ mod sequences;
 mod server_startup;
 mod transaction;
 mod transaction_cancellation;
+mod wiring;
 
 /// A gateway holding one committed negotiated PSK, for the tests of the
 /// orchestrator that publishes the configurations it reads.

@@ -562,30 +562,43 @@ impl TrustStore {
                     // rotation only the record can vouch for it, which is
                     // enough for an object that changes nothing.
                     //
-                    // Known limitations, each refusing the whole batch:
-                    // - a holder that never saw epoch 1 and receives only
-                    //   epoch 2 refuses it as a skipped generation;
-                    // - the ledger keeps one record per leaf, so a revocation
-                    //   whose leaves are all named again by a later one, or
-                    //   have expired and been purged, is no longer recognised.
-                    let replay = revocation.revocation_epoch <= current_epoch
+                    // An older one this store never recorded, or whose record
+                    // a later decision replaced, has no effect either when
+                    // every leaf it names is already withdrawn. Nothing but
+                    // its signature vouches for it, so the pinned anchor must
+                    // verify it.
+                    //
+                    // Known limitation, refusing the whole batch: once the
+                    // named leaves have expired and been purged, neither rule
+                    // recognises the object.
+                    let recorded = revocation.revocation_epoch <= current_epoch
                         && candidate.ledger.holds_revocation(revocation);
-                    if !replay || revocation.ca_epoch == candidate.gateway.ca_epoch {
-                        revocation.verify(
-                            &candidate.gateway.current_ca_public_key,
+                    let outdone = revocation.revocation_epoch < current_epoch
+                        && candidate.ledger.has_withdrawn_every_leaf_of(revocation);
+                    let replay = recorded || outdone;
+                    let anchor = &candidate.gateway.current_ca_public_key;
+                    let ca_epoch = candidate.gateway.ca_epoch;
+                    if !replay {
+                        // This device may have been away, or not yet enrolled,
+                        // when an earlier revocation was served, and Astra no
+                        // longer offers one whose leaves have expired.
+                        revocation.verify_after_missed(
+                            anchor,
                             &candidate.trust_domain_id,
-                            candidate.gateway.ca_epoch,
-                            if replay {
-                                revocation.revocation_epoch.saturating_sub(1)
-                            } else {
-                                current_epoch
-                            },
+                            ca_epoch,
+                            current_epoch,
+                        )?;
+                    } else if !recorded || revocation.ca_epoch == ca_epoch {
+                        revocation.verify_without_counter(
+                            anchor,
+                            &candidate.trust_domain_id,
+                            ca_epoch,
                         )?;
                     }
                     if replay {
                         tracing::info!(
                             revocation_epoch = revocation.revocation_epoch,
-                            "identical revocation already recorded: no effect"
+                            "revocation already in effect here: ignored"
                         );
                         replayed = replayed.saturating_add(1);
                         continue;

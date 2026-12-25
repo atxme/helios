@@ -542,6 +542,29 @@ deployer_astra() {
     helios_ssh_sudo "$CIBLE" "cd '$racine' && [ -f '$env_distant' ] || \
         { printf 'ASTRA_EXPECTED_AUDIT_HEAD=amorcage\n' > '$env_distant'; chmod 600 '$env_distant'; }"
 
+    # La clé qui chiffre l'émetteur délégué (ADR-008 §3). `heliosd` la dérive du
+    # TPM à chaque démarrage et la dépose en mémoire ; Astra n'accède pas au TPM.
+    # Le répertoire est setgid au groupe 10001, celui du conteneur : `heliosd` n'a
+    # pas le droit de donner un fichier, il naît donc dans le bon groupe. L'entrée
+    # `z` corrige celui que `heliosd` a déjà écrit, sans le redémarrer.
+    helios_ssh_sudo "$CIBLE" "
+        printf '%s\n' 'd /run/helios/astra 2750 root 10001 -' \
+            'z /run/helios/astra/issuer-seal.key 0640 root 10001 -' \
+            > /etc/tmpfiles.d/helios-astra.conf &&
+        chmod 644 /etc/tmpfiles.d/helios-astra.conf &&
+        for essai in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+            test -s /run/helios/astra/issuer-seal.key && break
+            sleep 1
+        done
+        systemd-tmpfiles --create /etc/tmpfiles.d/helios-astra.conf &&
+        test -s /run/helios/astra/issuer-seal.key" || {
+        echo "    heliosd n'a pas remis à Astra la clé qui chiffre son émetteur :" >&2
+        echo "      /run/helios/astra/issuer-seal.key" >&2
+        echo "    livrer d'abord la gateway, TPM provisionné, puis reprendre :" >&2
+        echo "      ./scripts/deploy.sh --astra" >&2
+        return 1
+    }
+
     echo "    construction de l'image (peut prendre plusieurs minutes)"
     # La sortie n'est **pas** jetée. Une construction qui échoue sans rien dire
     # laisse l'image absente, et compose enchaîne alors sur un `pull` du nom

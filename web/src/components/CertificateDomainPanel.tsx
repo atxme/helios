@@ -365,6 +365,9 @@ function PeerRow({ peer, now }: { peer: PeerCertificateView; now: number }) {
   )
 }
 
+/** How heliosd words a restart notice when a start would refuse (`restart_reason`). */
+const RESTART_REFUSED = 'a restart would refuse'
+
 export function CertificateDomainPanel() {
   const [domain, setDomain] = useState<CertificateDomain | null>(null)
   const [absent, setAbsent] = useState(false)
@@ -415,7 +418,14 @@ export function CertificateDomainPanel() {
         </KnownLimit>
       )}
 
-      {domain.gateway_restart_due !== null && (
+      {domain.gateway_restart_due?.startsWith(RESTART_REFUSED) && (
+        <KnownLimit register="danger" title="Un redémarrage serait refusé">
+          {domain.gateway_restart_due}. Ne pas redémarrer <code>heliosd</code> avant d’avoir levé
+          cette cause.
+        </KnownLimit>
+      )}
+
+      {domain.gateway_restart_due !== null && !domain.gateway_restart_due.startsWith(RESTART_REFUSED) && (
         <KnownLimit register="danger" title="La feuille en service n’est plus la bonne">
           {domain.gateway_restart_due}. L’identité servie est descellée une seule fois et tenue
           pour la vie du processus — recharger la remplacerait sous des négociations qui

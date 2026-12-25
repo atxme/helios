@@ -480,7 +480,7 @@ Le tableau est exhaustif : toute autre combinaison est refusée sans écriture.
 | `committed` | libération | la demande nomme la transaction validée | `empty` | PSK retiré |
 | `committed` | échéance, volume, silence | génération inchangée | `empty` | PSK retiré |
 | tous | retrait du pair | aucune | `revoked` | pair retiré |
-| `revoked` | réadmission | génération non épuisée | `empty` | pair posé sans PSK négocié |
+| `revoked` | réadmission | génération non épuisée | `empty` | pair posé sans PSK négocié (règle 6) |
 
 Règles d'exécution :
 
@@ -498,6 +498,11 @@ Règles d'exécution :
    une réécriture ultérieure du pair pose celui-là, pas le candidat.
 5. **Une écriture de retrait ratée ne change rien.** Une libération renvoie une
    erreur ; une échéance ou un silence est repris à la période PAR-07 suivante.
+6. **« PSK retiré » n'est pas « clé nulle ».** Un pair de plancher `ml_kem` sans PSK
+   est écrit sous une clé aléatoire que personne ne détient (SRS-PSK-068). Elle est
+   tirée à chaque écriture, dans la projection commune au démarrage, à la publication
+   et à l'écriture d'un seul pair. La mémoire garde « sans PSK ». Si l'aléa manque,
+   l'écriture échoue.
 6. **Compteur épuisé.** Aucune réservation n'est plus acceptée. Une révocation
    reste possible, efface les secrets et devient définitive ; les autres pairs
    continuent d'être traités.
@@ -651,17 +656,18 @@ Répétition d'une décision au compteur courant :
 | registre des clés matérielles | succès sans effet | refus : conflit |
 | tout objet déposé une seconde fois chez Astra, révocation comprise | succès sans effet | refus |
 | révocation reçue par Orion, compteur antérieur compris | succès sans effet | refus : conflit |
-| révocation reçue par la gateway | **refus** : l'identité est déjà révoquée, l'état ne change pas (ECA-38) | refus : conflit |
+| révocation reçue par la gateway | succès sans effet si c'est la dernière appliquée depuis le démarrage ; refus sinon, sans changer l'état | refus : conflit |
 
-Le refus d'une révocation répétée ne bloque pas Astra : avant de renvoyer une
+Ce refus restant ne bloque pas le rattrapage d'Astra : avant de renvoyer une
 révocation, elle lit l'état de la gateway et n'envoie que celle qui manque.
 
 Une époque annulée reste consommée. Un retour de service choisit l'identité à
 présenter sans toucher aux compteurs.
 
 La confiance envers un pair vient du registre dès qu'il y a une fiche. Les
-empreintes de `network.toml` ne servent que sans fiche. Un fichier absent vaut
-« pas de registre » ; un fichier présent mais illisible arrête le démarrage.
+empreintes de `network.toml` ne servent que sans fiche. Un fichier qui n'a
+jamais existé vaut « pas de registre » ; un fichier illisible, ou disparu alors que son
+témoin est là, arrête le démarrage (SRS-PKI-029, SRS-PKI-063).
 
 Une révocation laisse une trace jusqu'à la fin de validité du certificat, dans la
 limite PAR-40. Une trace échue libère sa place ; une trace vivante n'est jamais
@@ -755,7 +761,7 @@ Table scellée au démarrage :
 | État de la table | Effet |
 | --- | --- |
 | lisible | les PSK complètent ceux du fichier, qui l'emporte |
-| absente | pairs posés comme déclarés |
+| absente | pairs posés comme déclarés, selon la règle 6 de MEC-11 |
 | présente, illisible | tout pair sans PSK connu est posé sous une clé aléatoire que personne ne détient |
 | entrée d'une autre admission | ce pair est posé sous une telle clé ; l'entrée reste |
 | ancien format | chaque entrée est liée à l'admission du pair présent, puis la table est réécrite |
@@ -787,7 +793,6 @@ flowchart LR
 | --- | --- | --- |
 | modification ou retrait par l'API | enregistrée et mise en file | l'état de la gateway, relu ensuite |
 | `heliosd peer add`, `heliosd peer remove` | enregistrée ; le démon la relit en PAR-49 | la commande de retrait échoue si le démon en marche refuse le fichier ; sinon l'état de la gateway |
-| `POST /api/firewall/rules` | rien (ECA-10) | impossible |
 
 **Conception visée, non disponible par l'API** (ECA-46) : la réponse distingue « enregistrée »
 et « appliquée », et un refus à l'application remonte à l'appelant. Tant qu'elle

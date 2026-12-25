@@ -858,6 +858,23 @@ mod tests {
         );
     }
 
+    /// Without its registry the gateway would admit a peer that can never
+    /// renew, as if it had no trust domain (ECA-54).
+    #[test]
+    fn a_deleted_registry_refuses_an_admission_and_says_which_file_is_gone() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let registry_path = directory.path().join("certificates.json");
+        std::fs::write(directory.path().join("certificates.json.witness"), b"").expect("witness");
+
+        let Err(refused) = queue_console_admission(&registry_path, "alice", "key", None, None)
+        else {
+            panic!("a deleted registry is not an absent one");
+        };
+
+        let message = format!("{refused:#}");
+        assert!(message.contains("it is gone"), "{message}");
+    }
+
     #[test]
     fn duplicate_name_refusal_leaves_the_persisted_peer_table_unchanged() {
         if run_isolated_scenario("duplicate_name_refusal_leaves_the_persisted_peer_table_unchanged")

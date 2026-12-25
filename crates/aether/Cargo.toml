@@ -1,6 +1,6 @@
 [package]
 name = "aether"
-version = "5.6.3"
+version = "5.7.1"
 publish = false
 edition.workspace = true
 license.workspace = true

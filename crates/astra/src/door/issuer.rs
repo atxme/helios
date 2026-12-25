@@ -18,6 +18,7 @@ use base64::Engine as _;
 
 use super::open::{self, Resolved};
 use super::{DoorConnector, DoorRefusal, Opening, OpeningText, VolumeWritesHeld};
+use crate::issuer::seal::IssuerKeyKind;
 use crate::service::AstraService;
 
 /// A request whose keys are on disk, and the target that pins its material.
@@ -137,6 +138,7 @@ impl AstraService {
             (state.trust_domain_id, state.gateway_wg_public_key, epoch)
         };
         let state_dir = self.state_dir.clone();
+        let seal = self.issuer_seal.clone();
         // Key generation and the sealed writes are blocking work, done with
         // neither lock held.
         tokio::task::spawn_blocking(move || -> Result<Material, DoorRefusal> {
@@ -146,6 +148,10 @@ impl AstraService {
                     DoorRefusal::Internal
                 }
             };
+            seal.check_available().map_err(|error| {
+                tracing::error!(%error, "no delegation key can be stored: none was drawn");
+                DoorRefusal::IssuerSealUnavailable
+            })?;
             let (pq_private_key, pq_public_key) = generate_ml_dsa_87_keypair()
                 .map_err(|error| internal("generate the delegated issuer ML-DSA-87 key")(&error))?;
             let tls_key = rcgen::KeyPair::generate()
@@ -170,14 +176,18 @@ impl AstraService {
             // The private halves first: a request whose keys were not written
             // would name a public key nobody can ever sign with, and the
             // operator would only discover it after a security-key ceremony.
-            aether::private_file::write_private_atomic(
+            seal.store(
                 &crate::issuer::pq_key_path(&state_dir, issuer_epoch),
+                IssuerKeyKind::MlDsa87,
+                issuer_epoch,
                 &pq_private_key,
             )
             .map_err(|error| internal("seal the delegated issuer ML-DSA-87 key")(&error))?;
-            aether::private_file::write_private_atomic(
+            seal.store(
                 &crate::issuer::tls_key_path(&state_dir, issuer_epoch),
-                &tls_key.serialize_der(),
+                IssuerKeyKind::Tls,
+                issuer_epoch,
+                &zeroize::Zeroizing::new(tls_key.serialize_der()),
             )
             .map_err(|error| internal("seal the delegated issuer TLS key")(&error))?;
 

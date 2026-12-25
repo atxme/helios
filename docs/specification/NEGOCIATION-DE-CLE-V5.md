@@ -1798,6 +1798,15 @@ Les priorités sont normatives :
    porte seul `psk_blocked: true`, jusqu'à la pose d'un autre PSK. Les deux
    champs sont absents sinon. La console et `helios` montrent ces pairs
    comme bloqués, non comme sans PSK.
+   Un pair dont le plancher est `ml_kem` et qui n'a aucun PSK en mémoire est
+   toujours posé sous une telle clé, tirée de nouveau à chaque écriture :
+   première admission, démarrage, retrait du PSK, candidat annulé sans PSK
+   antérieur. Sa clé WireGuard seule n'ouvre donc jamais de tunnel. Il revient
+   en négociant sur le port public ; aucun geste n'est attendu et il ne porte
+   pas `psk_blocked`. La configuration en mémoire continue de dire « sans
+   PSK ». Si l'aléa manque, l'écriture est refusée, jamais faite sans clé.
+   Un pair `static_psk` ou WireGuard ordinaire sans PSK n'est pas concerné :
+   il reste joignable avec sa seule clé.
    L'adoption au démarrage relit `network.toml` sous le verrou de la table,
    sans prendre celui du fichier : elle n'inscrit un PSK que pour un pair que
    le fichier déclare encore sous la même identité d'admission et avec la même
@@ -2118,6 +2127,14 @@ montantes, que la gateway suit seule, ne comptent pas comme un changement.
 Avant de se construire, la requête attend au plus trois secondes que le
 fichier soit appliqué.
 
+`POST /api/network` remplace toute la configuration : il exige en plus la
+version dont son corps est parti. `GET /api/network` la rend dans l'en-tête
+`ETag`, et la requête la renvoie dans `If-Match`. C'est une empreinte de toute la
+configuration sans ses secrets, interfaces montantes et planchers compris. Sans
+elle, la réponse est `428` ; si la configuration a changé depuis cette lecture,
+`409`. Rien n'est écrit dans les deux cas. Un corps préparé avant un retrait ne
+peut donc pas réadmettre le pair.
+
 `POST /api/peers/revoke` n'est jamais refusé pour cette raison. Il retire le
 pair du fichier tel qu'il est, sans rien y changer d'autre, puis publie ce
 fichier s'il est applicable à chaud, la configuration courante sans le pair
@@ -2133,8 +2150,6 @@ Limites connues :
 - une configuration écrite que la gateway n'a pas pu appliquer fait refuser
   les modifications suivantes par l'API, non les retraits : corriger le
   fichier, ou le réécrire à l'identique (`touch`) si la cause a disparu ;
-- le corps de `POST /api/network` est la déclaration de l'exploitant : un
-  fichier préparé avant un retrait déclare encore le pair, et le réadmet ;
 - un nom d'interface montante modifié à la main et non encore relu est écrasé ;
 - `scripts/network-bootstrap.sh` et `scripts/key-negotiation-setup.sh` prennent
   ce verrou par `flock(1)`, avec la même attente, et n'écrivent rien à
@@ -2181,8 +2196,9 @@ transaction entre-temps, le rollback est un no-op
 La restauration réinstalle le PSK précédent ou vide le slot ; elle réécrit le
 PSK précédent que la pose du candidat ait commencé ou non. La pose comme la
 restauration n'écrivent que le pair concerné (`configure_peer`), et un slot
-vidé écrit une clé nulle, seule forme que le noyau lit comme un effacement
-(sauf table non lue, §11.1 : clé aléatoire).
+vidé écrit, pour un pair de plancher `ml_kem`, une clé aléatoire que personne
+ne détient (§11.1), et pour un autre une clé nulle, seule forme que le noyau
+lit comme un effacement (sauf table non lue, §11.1 : clé aléatoire).
 Après un rollback survenu une fois l'installation du candidat tentée, que la
 pose ait abouti, échoué ou été annulée, le pair entre dans la période de repos
 de dix secondes de §4.5 avant d'accepter une nouvelle pose.
@@ -2911,7 +2927,9 @@ Un PSK négocié n'est jamais persisté. Un redémarrage de `heliosd` relit
 `network.toml`, qui n'en contient aucun, et resynchronise la table des pairs :
 **tous les slots négociés sont donc vidés au démarrage**. Le mécanisme
 d'adoption des secrets runtime ne couvre que le rechargement à chaud, où un état
-en mémoire existe encore.
+en mémoire existe encore. Un pair de plancher `ml_kem` est alors posé sous une
+clé aléatoire (§11.1) : entre le redémarrage et sa négociation suivante, un
+voleur de sa clé WireGuard n'obtient aucun tunnel.
 
 C'est le comportement voulu — un PSK survivant à un redémarrage sans que le
 client le sache serait pire — mais il crée une situation que la v4 signalait et

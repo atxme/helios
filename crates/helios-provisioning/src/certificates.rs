@@ -103,6 +103,12 @@ pub enum RegistryError {
          already hold higher ones, and every one of them refused"
     )]
     AlreadyBootstrapped(PathBuf),
+    #[error(
+        "this gateway had a certificate registry at {registry}, and it is gone: its revocations \
+         would be forgotten. Restore it from a backup; to give the trust domain up for good, \
+         also delete {witness}"
+    )]
+    Missing { registry: PathBuf, witness: PathBuf },
     #[error("legacy client CA-TLS bootstrap repair refused: {0}")]
     LegacyClientTlsCaRepair(&'static str),
     #[error(

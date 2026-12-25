@@ -55,8 +55,13 @@ const TRANSITION_SWEEP_INTERVAL_SECS: u64 = 2;
 /// revocation is also the only thing that must not wait for an operator.
 const PEER_SWEEP_INTERVAL_SECS: u64 = 60;
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the arguments are the options of `astra run`, passed one by one"
+)]
 pub(crate) fn run(
     state_dir: &Path,
+    issuer_seal: astra::issuer::seal::IssuerSeal,
     bind: SocketAddr,
     expected_audit_head: Option<&str>,
     gateway_channel: Option<SocketAddr>,
@@ -105,7 +110,10 @@ pub(crate) fn run(
         "Astra ready"
     );
 
-    let issuer = astra::issuer::load_from_registry(state_dir, &registry)?;
+    issuer_seal
+        .encrypt_remaining(state_dir)
+        .context("encrypting the issuer keys left in clear")?;
+    let issuer = astra::issuer::load_from_registry(state_dir, &issuer_seal, &registry)?;
     let mut registry = registry;
     let credentials = startup_credentials(state_dir, &mut registry)?;
     let service_public_key = registry.state().astra_service_public_key.clone();
@@ -117,6 +125,7 @@ pub(crate) fn run(
         state_dir: state_dir.to_path_buf(),
         registry: Mutex::new(registry),
         issuer: RwLock::new(issuer.map(Arc::new)),
+        issuer_seal,
         challenges: Mutex::new(ChallengeStore::with_capacity(MAX_LIVE_CHALLENGES)),
         budgets: Mutex::new(SourceBudget::default()),
         service_private_key,
@@ -751,6 +760,7 @@ mod tests {
             state_dir: state_dir.to_path_buf(),
             registry: Mutex::new(AstraRegistry::new(state_dir.join(REGISTRY_FILE), state)),
             issuer: RwLock::new(None),
+            issuer_seal: astra::issuer::seal::IssuerSeal::new(state_dir.join("absent.key")),
             challenges: Mutex::new(ChallengeStore::with_capacity(MAX_LIVE_CHALLENGES)),
             budgets: Mutex::new(SourceBudget::default()),
             service_private_key: service_private,

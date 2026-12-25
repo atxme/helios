@@ -91,13 +91,17 @@ pub trait StageReceiptSigner: Send + Sync {
 /// A missing file is `None`, and that is not an empty domain: without `CA-PQ`
 /// there is no anchor to verify anything against, so the lifecycle routes stay
 /// closed rather than accepting the first object that arrives, and the
-/// negotiation keeps to the pins of `network.toml`.
+/// negotiation keeps to the pins of `network.toml`. A registry that was here
+/// and is gone is an error instead: the witness left below tells them apart.
 pub fn open_registry(path: &std::path::Path) -> Result<Option<SharedRegistry>> {
     let Some(registry) = CertificateRegistry::load(path)
         .with_context(|| format!("reading the certificate registry {}", path.display()))?
     else {
         return Ok(None);
     };
+    registry
+        .witness()
+        .with_context(|| format!("recording that {} is in use", path.display()))?;
     Ok(Some(Arc::new(Mutex::new(registry))))
 }
 

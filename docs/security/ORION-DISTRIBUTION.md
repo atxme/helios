@@ -142,9 +142,9 @@ le build, exiger une signature `Valid`, le certificat attendu et un
 horodatage, puis calculer les empreintes des MSI avant transfert. Le workflow
 privé reprend ces contrôles pour les MSI qu’il produit.
 
-Le chemin `cargo xtask orion-msi --unsigned` reste disponible uniquement pour
-les essais locaux. Aucun artefact empruntant ce chemin n'est publié par la
-release.
+Le chemin `cargo xtask orion-msi --unsigned` est réservé aux essais, en local
+ou via le [build manuel GitHub Actions](../development/build.md#builds-manuels-sur-github-actions).
+Aucun artefact empruntant ce chemin n'est publié par la release.
 
 ## Amorçage circulaire
 

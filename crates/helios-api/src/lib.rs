@@ -770,10 +770,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/gateway/wireguard-key", post(routes::gateway_key_set))
         .route("/api/tunnel/start", post(routes::tunnel_start))
         .route("/api/tunnel/stop", post(routes::tunnel_stop))
-        .route(
-            "/api/firewall/rules",
-            get(routes::firewall_rules_get).post(routes::firewall_rules_apply),
-        )
+        .route("/api/firewall/rules", get(routes::firewall_rules_get))
         .route(
             "/api/captive-portal/release",
             post(routes::captive_portal_release),

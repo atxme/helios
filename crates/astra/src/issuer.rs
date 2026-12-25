@@ -8,8 +8,9 @@
 //!
 //! # What a host compromise buys
 //!
-//! This key is sealed in Astra's state on the gateway, so an attacker with
-//! `root` can use it until the delegation expires. That is accepted and
+//! This key is encrypted in Astra's state ([`seal`]): a copy of the volume opens
+//! nothing. An attacker with `root` on the running gateway can still use it
+//! until the delegation expires. That is accepted and
 //! bounded (ADR-008, *Conséquences*): they can renew tomorrow's leaf of a peer
 //! that is already admitted. They cannot enrol, readmit, recover an expired
 //! identity, rotate the gateway, rotate a CA, or skip a generation — every
@@ -45,6 +46,10 @@ use aether::key_negotiation::{
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use rcgen::{CertificateSigningRequestParams, Issuer, KeyPair, PublicKeyData};
 use zeroize::Zeroizing;
+
+pub mod seal;
+
+use seal::{IssuerKeyKind, IssuerSeal, SealError};
 
 /// Unix seconds as the X.509 encoder wants them.
 fn to_offset_date_time(seconds: u64) -> Result<time::OffsetDateTime, IssuerError> {
@@ -375,8 +380,13 @@ impl DelegatedIssuer {
 /// an incomplete install, and it is reported as such — an issuer silently
 /// forced to `None` would refuse every ordinary renewal with no explanation,
 /// at 80 % of a leaf's life.
+///
+/// Material that no longer opens on this gateway is reported the same way: only
+/// a new delegation repairs it, and drawing one needs the service. A key
+/// `heliosd` has not handed over yet is an error instead.
 pub fn load_from_registry(
     state_dir: &std::path::Path,
+    seal: &IssuerSeal,
     registry: &crate::registry::AstraRegistry,
 ) -> anyhow::Result<Option<DelegatedIssuer>> {
     use anyhow::Context as _;
@@ -399,10 +409,18 @@ pub fn load_from_registry(
         );
         return Ok(None);
     }
-    let pq_private_key =
-        Zeroizing::new(std::fs::read(&pq_key).context("reading the delegated issuer PQ key")?);
-    let tls_private_key =
-        Zeroizing::new(std::fs::read(&tls_key).context("reading the delegated issuer TLS key")?);
+    let epoch = installed.issuer_epoch;
+    let opened = seal
+        .load(&pq_key, IssuerKeyKind::MlDsa87, epoch)
+        .and_then(|pq| Ok((pq, seal.load(&tls_key, IssuerKeyKind::Tls, epoch)?)));
+    let (pq_private_key, tls_private_key) = match opened {
+        Ok(keys) => keys,
+        Err(error @ SealError::Undecipherable(_)) => {
+            tracing::error!(%error, "ordinary renewals will be refused");
+            return Ok(None);
+        }
+        Err(error) => return Err(error).context("opening the delegated issuer's private keys"),
+    };
     registry
         .state()
         .astra_policy_fingerprint
@@ -467,7 +485,7 @@ pub enum AdoptionError {
     )]
     NoPrivateMaterial { issuer_epoch: u64 },
     #[error("reading the delegated issuer's private material: {0}")]
-    PrivateMaterial(#[source] std::io::Error),
+    PrivateMaterial(#[source] SealError),
     #[error("the delegation does not match the private material on disk: {0}")]
     Possession(#[source] IssuerError),
     #[error("recording the delegation: {0}")]
@@ -483,6 +501,7 @@ pub enum AdoptionError {
 pub fn adopt(
     registry: &mut crate::registry::AstraRegistry,
     authorization: AstraIssuerAuthorization,
+    seal: &IssuerSeal,
     pq_key_path: &std::path::Path,
     tls_key_path: &std::path::Path,
     now_unix: u64,
@@ -529,10 +548,12 @@ pub fn adopt(
     if !pq_key_path.exists() || !tls_key_path.exists() {
         return Err(AdoptionError::NoPrivateMaterial { issuer_epoch });
     }
-    let pq_private_key =
-        Zeroizing::new(std::fs::read(pq_key_path).map_err(AdoptionError::PrivateMaterial)?);
-    let tls_private_key =
-        Zeroizing::new(std::fs::read(tls_key_path).map_err(AdoptionError::PrivateMaterial)?);
+    let pq_private_key = seal
+        .load(pq_key_path, IssuerKeyKind::MlDsa87, issuer_epoch)
+        .map_err(AdoptionError::PrivateMaterial)?;
+    let tls_private_key = seal
+        .load(tls_key_path, IssuerKeyKind::Tls, issuer_epoch)
+        .map_err(AdoptionError::PrivateMaterial)?;
     DelegatedIssuer::load(authorization.clone(), pq_private_key, tls_private_key)
         .map_err(AdoptionError::Possession)?;
 
