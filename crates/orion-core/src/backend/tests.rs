@@ -2347,6 +2347,7 @@ mod activation;
 mod expiry;
 mod failed_repair;
 mod future_handshake;
+mod lifecycle;
 mod orphaned_psk;
 mod promotion;
 mod renewal_window;

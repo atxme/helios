@@ -486,6 +486,11 @@ impl PresentedIdentityCache {
 pub struct VpnController {
     backend: Arc<dyn VpnBackend>,
     pub(super) state: Arc<RwLock<TunnelState>>,
+    /// The connection task, and the lifecycle lock (D-134): whoever starts or
+    /// stops work on the data plane holds it throughout. A connection and a
+    /// disconnection wait for it; a poll gives up when it is taken, so that
+    /// nothing inferred before a user's gesture is acted on after it. Taken
+    /// before every other lock of the controller.
     pub(super) task: Mutex<Option<JoinHandle<()>>>,
     /// Receipt for the PSK currently posed, if any.
     ///
@@ -756,7 +761,18 @@ impl VpnController {
     /// at the top of the module — removing this property would reopen the
     /// clear-text leak.
     pub async fn connect(&self, profile: ClientProfile, user_sink: EventSink) {
-        self.abort_task().await;
+        let mut task = self.task.lock().await;
+        self.connect_locked(&mut task, profile, user_sink).await;
+    }
+
+    /// [`Self::connect`], for a caller already holding the lifecycle lock.
+    async fn connect_locked(
+        &self,
+        task: &mut Option<JoinHandle<()>>,
+        profile: ClientProfile,
+        user_sink: EventSink,
+    ) {
+        self.abort_task(task).await;
         // No link to hang up any more. A receipt for this same Helios profile
         // stays valid until a replacement actually commits. Dropping it merely
         // because a renegotiation started lost the only signed handle able to
@@ -818,7 +834,9 @@ impl VpnController {
         let to_release = Arc::clone(&self.to_release);
         let link_lost = Arc::clone(&self.link_lost);
         let orphaned = Arc::clone(&self.orphaned);
-        let handle = tokio::spawn(async move {
+        // No suspension point between the spawn and the store: a caller
+        // cancelled here must not leave a task nothing can abort.
+        *task = Some(tokio::spawn(async move {
             let _negotiation = negotiation;
             // Before anything else: the previous profile's release goes out
             // through the tunnel that is still up.
@@ -883,13 +901,14 @@ impl VpnController {
             // reconnection or disconnection. It remounts from the same copy,
             // so the peer keeps the address it was given.
             upgrade_to_post_quantum(&backend, &mounted, &sink).await;
-        });
-        *self.task.lock().await = Some(handle);
+        }));
     }
 
     /// Unmounts the tunnel — **the only path allowed to remove the adapter**.
     pub async fn disconnect(&self, user_sink: EventSink) -> anyhow::Result<()> {
-        self.abort_task().await;
+        // Held until the adapter is down.
+        let mut task = self.task.lock().await;
+        self.abort_task(&mut task).await;
         // The queue is locked before the receipt is taken: a cancellation while
         // waiting for it leaves the receipt in `installed`. Lock order, here and
         // in `connect`: `installed`, then `to_release`.
@@ -967,6 +986,11 @@ impl VpnController {
     /// would promise a recovery that cannot happen. Neither outcome unmounts the
     /// adapter; that stays the privilege of an explicit disconnection.
     pub async fn poll_handshake(&self, user_sink: EventSink) {
+        // A connection or a disconnection under way decides instead of this
+        // poll. Held until the repair it may start has its task.
+        let Ok(mut task) = self.task.try_lock() else {
+            return;
+        };
         let link_lost = self.link_lost.load(Ordering::SeqCst);
         // Read on both sides of the handshake and the state: a negotiation
         // ending between the reads has already written its outcome, and one
@@ -1023,7 +1047,7 @@ impl VpnController {
             && !link_lost
             && self.stale_renegotiations.load(Ordering::SeqCst) < STALE_RENEGOTIATIONS_ALLOWED
         {
-            self.renegotiate(RepairCause::UnverifiedCommit, &sink, raw_sink)
+            self.renegotiate(RepairCause::UnverifiedCommit, &mut task, &sink, raw_sink)
                 .await;
             return;
         }
@@ -1059,7 +1083,7 @@ impl VpnController {
                     ),
                 ));
                 if self
-                    .renegotiate(RepairCause::StaleHandshake, &sink, raw_sink)
+                    .renegotiate(RepairCause::StaleHandshake, &mut task, &sink, raw_sink)
                     .await
                 {
                     // `connect` has already announced its own transition.
@@ -1114,7 +1138,13 @@ impl VpnController {
     ///
     /// Returns whether a renegotiation was started, so the caller does not
     /// also announce a transition `connect` has just made.
-    async fn renegotiate(&self, cause: RepairCause, sink: &EventSink, raw_sink: EventSink) -> bool {
+    async fn renegotiate(
+        &self,
+        cause: RepairCause,
+        task: &mut Option<JoinHandle<()>>,
+        sink: &EventSink,
+        raw_sink: EventSink,
+    ) -> bool {
         let Some(installed) = self
             .installed
             .lock()
@@ -1148,7 +1178,7 @@ impl VpnController {
                 cause.describe()
             ),
         ));
-        self.connect(installed.profile, raw_sink).await;
+        self.connect_locked(task, installed.profile, raw_sink).await;
         true
     }
 
@@ -1186,6 +1216,12 @@ impl VpnController {
         if up {
             self.refresh_presented_identity().await;
         }
+        // Taken after the reads above, which may be slow and must not hold up
+        // a disconnection. A gesture under way skips this tick.
+        let Ok(mut task) = self.task.try_lock() else {
+            return;
+        };
+        let up = self.state() == TunnelState::Up;
         let (trigger, path) = {
             let mut installed = self.installed.lock().await;
             let Some(receipt) = installed
@@ -1244,14 +1280,16 @@ impl VpnController {
         };
         match path {
             renewal::RenewalPath::InTunnel => {
-                self.start_renewal(trigger, user_sink).await;
+                self.start_renewal(&task, trigger, user_sink).await;
             }
             renewal::RenewalPath::PublicPort {
                 tunnel_mtu,
                 required,
             } => {
-                self.renegotiate_on_narrow_link(trigger, tunnel_mtu, required, user_sink)
-                    .await;
+                self.renegotiate_on_narrow_link(
+                    &mut task, trigger, tunnel_mtu, required, user_sink,
+                )
+                .await;
             }
         }
     }
@@ -1354,6 +1392,7 @@ impl VpnController {
     /// Design: docs/superpowers/specs/2026-12-06-renouvellement-mtu-design.md.
     async fn renegotiate_on_narrow_link(
         &self,
+        task: &mut Option<JoinHandle<()>>,
         trigger: renewal::RenewalTrigger,
         tunnel_mtu: u32,
         required: u32,
@@ -1361,13 +1400,7 @@ impl VpnController {
     ) -> bool {
         // A connection still negotiating (a user one, or the §12.5 repair) owns
         // the data plane: this renewal would race it. Nothing is counted.
-        if self
-            .task
-            .lock()
-            .await
-            .as_ref()
-            .is_some_and(|task| !task.is_finished())
-        {
+        if task.as_ref().is_some_and(|task| !task.is_finished()) {
             return false;
         }
         if self.renewing.swap(true, Ordering::SeqCst) {
@@ -1465,6 +1498,7 @@ impl VpnController {
 
     /// Renews now, at the user's request (and for the V1 measurement).
     pub async fn renew_now(&self, user_sink: EventSink) -> anyhow::Result<()> {
+        let mut task = self.task.lock().await;
         if self.state() != TunnelState::Up || self.installed.lock().await.is_none() {
             anyhow::bail!("aucun tunnel ML-KEM monté : rien à renouveler");
         }
@@ -1496,6 +1530,7 @@ impl VpnController {
         {
             if !self
                 .renegotiate_on_narrow_link(
+                    &mut task,
                     renewal::RenewalTrigger::Manual,
                     tunnel_mtu,
                     required,
@@ -1512,7 +1547,7 @@ impl VpnController {
         // Said, not swallowed: a click during the wait for the renewed
         // handshake otherwise reads as "requested" and does nothing.
         if !self
-            .start_renewal(renewal::RenewalTrigger::Manual, user_sink)
+            .start_renewal(&task, renewal::RenewalTrigger::Manual, user_sink)
             .await
         {
             anyhow::bail!(
@@ -1523,7 +1558,12 @@ impl VpnController {
     }
 
     /// Starts a renewal unless one is in flight; says whether it started.
-    async fn start_renewal(&self, trigger: renewal::RenewalTrigger, user_sink: EventSink) -> bool {
+    async fn start_renewal(
+        &self,
+        _lifecycle: &Option<JoinHandle<()>>,
+        trigger: renewal::RenewalTrigger,
+        user_sink: EventSink,
+    ) -> bool {
         if self.renewing.swap(true, Ordering::SeqCst) {
             return false;
         }
@@ -1561,13 +1601,16 @@ impl VpnController {
     /// Stops the connection task and any renewal in flight, and takes the data
     /// plane over: whatever either of them was about to do to the peer, the
     /// caller — a connection or a disconnection — now decides instead.
-    async fn abort_task(&self) {
+    ///
+    /// Returns once both have ended: an aborted task runs on until its next
+    /// suspension point.
+    async fn abort_task(&self, task: &mut Option<JoinHandle<()>>) {
         self.data_plane_epoch.fetch_add(1, Ordering::SeqCst);
-        if let Some(handle) = self.renewal_task.lock().await.take() {
+        let renewal = self.renewal_task.lock().await.take();
+        for handle in renewal.into_iter().chain(task.take()) {
             handle.abort();
-        }
-        if let Some(handle) = self.task.lock().await.take() {
-            handle.abort();
+            // Cancelled is the expected outcome.
+            let _ = handle.await;
         }
     }
 }
