@@ -480,7 +480,7 @@ Le tableau est exhaustif : toute autre combinaison est refusée sans écriture.
 | `committed` | libération | la demande nomme la transaction validée | `empty` | PSK retiré |
 | `committed` | échéance, volume, silence | génération inchangée | `empty` | PSK retiré |
 | tous | retrait du pair | aucune | `revoked` | pair retiré |
-| `revoked` | réadmission | génération non épuisée | `empty` | pair posé sans PSK négocié |
+| `revoked` | réadmission | génération non épuisée | `empty` | pair posé sans PSK négocié (règle 6) |
 
 Règles d'exécution :
 
@@ -498,6 +498,11 @@ Règles d'exécution :
    une réécriture ultérieure du pair pose celui-là, pas le candidat.
 5. **Une écriture de retrait ratée ne change rien.** Une libération renvoie une
    erreur ; une échéance ou un silence est repris à la période PAR-07 suivante.
+6. **« PSK retiré » n'est pas « clé nulle ».** Un pair de plancher `ml_kem` sans PSK
+   est écrit sous une clé aléatoire que personne ne détient (SRS-PSK-068). Elle est
+   tirée à chaque écriture, dans la projection commune au démarrage, à la publication
+   et à l'écriture d'un seul pair. La mémoire garde « sans PSK ». Si l'aléa manque,
+   l'écriture échoue.
 6. **Compteur épuisé.** Aucune réservation n'est plus acceptée. Une révocation
    reste possible, efface les secrets et devient définitive ; les autres pairs
    continuent d'être traités.
@@ -755,7 +760,7 @@ Table scellée au démarrage :
 | État de la table | Effet |
 | --- | --- |
 | lisible | les PSK complètent ceux du fichier, qui l'emporte |
-| absente | pairs posés comme déclarés |
+| absente | pairs posés comme déclarés, selon la règle 6 de MEC-11 |
 | présente, illisible | tout pair sans PSK connu est posé sous une clé aléatoire que personne ne détient |
 | entrée d'une autre admission | ce pair est posé sous une telle clé ; l'entrée reste |
 | ancien format | chaque entrée est liée à l'admission du pair présent, puis la table est réécrite |

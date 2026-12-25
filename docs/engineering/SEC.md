@@ -81,6 +81,7 @@ Elles sont écartées volontairement ; aucune exigence ne prétend les traiter.
 | SEC-SCN-05 | saturer la négociation | SEC-ADV-03 | NEG-014, NEG-015, NEG-016 | saturation du lien, ou très grand nombre de sources réelles |
 | SEC-SCN-06 | savoir qui est admis | SEC-ADV-02 | NEG-006, NEG-013 | les temps de réponse ne sont pas constants |
 | SEC-SCN-07 | utiliser une identité de négociation volée sans la clé WireGuard | SEC-ADV-05 | PSK-002, PSK-004, PSK-011 | gêne répétée du pair visé, dans la limite des quotas |
+| SEC-SCN-21 | utiliser une clé WireGuard volée sans l'identité de négociation | SEC-ADV-06 | PSK-013, PSK-068 | un pair `static_psk` sans PSK, ou un pair WireGuard ordinaire, n'a que cette clé pour le protéger |
 | SEC-SCN-08 | viser un autre pair depuis un tunnel valide | SEC-ADV-04 | NEG-006, PSK-019, PSK-020, API-002, API-005 | trafic entre clients selon la politique déclarée |
 | SEC-SCN-09 | faire passer du trafic pendant une panne | SEC-ADV-02 | TUN-001, TUN-006, TUN-007, FW-001, FW-002 | si le processus d'Orion meurt, le poste repart en clair (SDD-LIM-01) |
 | SEC-SCN-10 | continuer après un retrait | SEC-ADV-04 | ADM-006, ADM-013, PSK-010 | une édition à la main, sans verrou, peut encore réécrire le poste |

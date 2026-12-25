@@ -71,15 +71,17 @@ la campagne précédente.
 | VTR-25 | PSK scellé lié à son admission (D-93, ECA-25), sur Helios 6.9.3, commit `862acf3d` : corrections de la campagne jusqu'à D-148 comprises | `clippy` avec et sans features, `cargo test --workspace --all-features`, tests des scripts, campagne de provisioning simulée | 5739 tests Rust réussis, 2 ignorés. Quatre tests de l'installateur ont échoué pendant que la campagne tournait en même temps, et réussi seuls ; `a_refused_certificate_body_is_journalled_without_its_values` a échoué une fois sur huit. Scripts : 0 échec ; campagne conforme. Les tests nommés en ECA-25 échouent si l'admission n'est pas comparée. Essai sur la gateway, avec sa vraie table, et relecture par un relecteur distinct à faire |
 | VTR-26 | `main` à Helios 6.9.3 et Orion 7.9.2, commit `4df0f0bf` | CI « Régression » | réussie. Les relectures de la campagne sont dans ses vagues 8 à 20 |
 | VTR-27 | D-93 réunie à Helios 6.9.4 et Orion 7.9.3 (D-154, D-155), commit `93e141c3` ; livrée en Helios 6.9.5 et Orion 7.9.4, commit `b11ca307` | `cargo test --workspace --all-features`, `cargo fmt --check`, tests des scripts ; CI « Régression » sur `main` | 5755 tests Rust réussis, 2 ignorés ; scripts : 0 échec ; CI : réussie ; sur un push, elle ne lance pas les tests Rust sous Linux. `clippy`, les tests par défaut de `heliosd` et la campagne simulée n'ont pas été rejoués sur ce poste : cache de compilation au-delà de son budget |
+| VTR-28 | pair `ml_kem` sans PSK posé sous une clé aléatoire (ECA-53), sur Helios 6.9.5 | `cargo test --workspace --all-features`, tests par défaut de `heliosd`, `cargo clippy` (toutes options, puis `heliosd` par défaut), `cargo fmt --check`, tests des scripts, `netns-bench.sh`, `campaign.sh` | 5760 tests Rust réussis, 2 ignorés ; 842 avec les options par défaut de `heliosd` ; `clippy`, format et scripts : 0 échec ; banc réseau : 29 vérifications, dont le refus d'un pair qui n'a que sa clé WireGuard ; campagne : 31 vérifications. Correction désactivée : 10 tests et le banc échouent. Non fait : gateway réelle |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
-tous été exécutés et sont passés. La RTM en nomme 569 au 25
+tous été exécutés et sont passés. La RTM en nomme 574 au 25
 décembre : 504 pris dans ces suites, neuf ajoutés par les corrections de VTR-23, trois par
-celle de VTR-24, cinq par celle de VTR-25 et 48 par les corrections de la campagne.
+celle de VTR-24, cinq par celle de VTR-25, cinq par celle de VTR-28 et 48 par les corrections de la
+campagne.
 
 N'ont pas été joués : les contrôles de construction en `release`, l'audit des
 dépendances et `cargo deny`. La campagne de provisioning simulée ne l'a été que
-pour VTR-23 à VTR-25, le verrou de `fuzz/` que pour VTR-23.
+pour VTR-23 à VTR-25 et VTR-28, le verrou de `fuzz/` que pour VTR-23.
 
 ## 4. Essais sur cible
 
@@ -111,11 +113,11 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 | vérifiée | 8 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 313 |
+| à relire | 314 |
 | partielle | 29 |
 | non vérifiée | 21 |
 | non conforme | 12 |
-| **total** | **407** |
+| **total** | **408** |
 
 - **Non conformes** : SRS-ADM-006, SRS-NEG-046, SRS-NEG-048, SRS-OPS-008, SRS-ORI-024, SRS-ORI-026, SRS-PKI-012, SRS-PKI-042, SRS-PKI-044, SRS-PKI-048, SRS-PSK-053, SRS-SEC-012. Causes et priorités : [ECARTS](ECARTS.md).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle

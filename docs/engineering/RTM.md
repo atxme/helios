@@ -41,13 +41,13 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 8 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 313 |
+| à relire | 314 |
 | partielle | 29 |
 | non vérifiée | 21 |
 | non conforme | 12 |
-| **total** | **407** |
+| **total** | **408** |
 
-La matrice cite 569 tests distincts, passés les 24 et 25 décembre 2026
+La matrice cite 574 tests distincts, passés les 24 et 25 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir
 (ECA-14) : c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -275,6 +275,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PSK-065 | SEQ-11 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | `crates/orion-core/src/backend/tests/lifecycle.rs::a_disconnection_cancels_the_repair_it_interrupts`<br>`crates/orion-core/src/backend/tests/lifecycle.rs::a_connection_to_another_profile_replaces_the_repair` | non relue | à relire |
 | SRS-PSK-066 | SEQ-05 | [`orion-core/src/backend/renewal.rs`](../../crates/orion-core/src/backend/renewal.rs) | `crates/orion-core/src/backend/tests/orphaned_psk.rs::a_candidate_without_a_receipt_is_withdrawn_at_its_deadline`<br>`crates/orion-core/src/backend/tests/orphaned_psk.rs::a_switch_that_fails_before_any_pose_withdraws_the_previous_psk`<br>`crates/orion-core/src/backend/tests/expired_certificate.rs::an_expired_receipt_is_withdrawn_past_its_certificate` | non relue | à relire |
 | SRS-PSK-067 | MEC-11 | [`heliosd/src/key_negotiation/transaction.rs`](../../crates/heliosd/src/key_negotiation/transaction.rs) | `crates/heliosd/src/key_negotiation/tests/reclaimer.rs::a_refused_restore_is_resumed_once_the_data_plane_accepts_writes` | non relue | à relire |
+| SRS-PSK-068 | MEC-11 | [`heliosd/src/orchestrator/data_plane.rs`](../../crates/heliosd/src/orchestrator/data_plane.rs) | `crates/heliosd/src/orchestrator/tests/keyless.rs::only_an_ml_kem_peer_without_a_psk_is_posed_under_a_blocking_key`<br>`crates/heliosd/src/orchestrator/tests/keyless.rs::a_blocking_key_is_drawn_again_at_each_write`<br>`crates/heliosd/src/orchestrator/tests/keyless.rs::an_ml_kem_peer_is_withheld_from_the_bring_up`<br>`crates/heliosd/src/orchestrator/tests/keyless.rs::a_withdrawn_psk_leaves_a_blocking_key_until_the_next_negotiation`<br>`crates/heliosd/src/orchestrator/tests/keyless.rs::a_rolled_back_first_candidate_leaves_a_blocking_key` | non relue | à relire |
 
 ### ADM — Admission et enrôlement
 
