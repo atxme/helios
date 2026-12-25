@@ -2081,10 +2081,13 @@ L'écriture sans verrou peut aussi écraser ce que le détenteur a écrit entre 
 lecture et le renommage de la révocation : une admission, un plancher relevé
 (par la CLI ou un commit) ou un autre retrait, qui n'est alors plus au fichier.
 Les retraits de l'API s'excluent entre eux, avec ou sans le verrou, et chacun
-construit et envoie sa publication à son tour : aucune publication plus tardive
-ne remet un pair qu'un autre a retiré, y compris quand `network.toml` ne peut
-pas être appliqué à chaud. Les processus distincts (CLI, scripts, édition à la
-main) restent exposés.
+construit et envoie sa publication à son tour : la publication d'un retrait
+plus tardif ne remet pas un pair qu'un autre a retiré, y compris quand
+`network.toml` ne peut pas être appliqué à chaud ou ne se charge pas ; s'il se
+charge, elle écarte tout pair que le fichier ne déclare plus. Avec un fichier
+non applicable à chaud, un pair ôté ou re-clé à la main dans le fichier est donc
+coupé dès la première révocation. Les processus distincts (CLI, scripts,
+édition à la main) restent exposés.
 
 Le commit et l'API prennent le verrou du fichier avant celui de la
 configuration courante : l'ordre inverse tiendrait la configuration pendant
