@@ -433,6 +433,17 @@ async fn drive_renewal_in_map(
         return settle_renewal(&mut renewals, name, outcome, now_unix());
     }
 
+    // A commit an earlier process sent, or was about to: the gateway refuses
+    // a new renewal while it holds that candidate.
+    if let Some(generation) =
+        orion_core::certificate_renewal::replay_kept_commit(&settings, &url, now_unix())
+            .await
+            .map_err(|error| error.to_string())?
+    {
+        tracing::info!(profile = %name, generation, "renouvellement : validation gardée confirmée");
+        return Ok(RenewalProgress::Committed { generation });
+    }
+
     let (session, store, outcome) =
         orion_core::certificate_renewal::begin(&settings, &url, now_unix())
             .await
@@ -745,6 +756,16 @@ impl EngineService {
         }
         if recoveries.contains_key(name) {
             return resume_recovery(&mut recoveries, name).await;
+        }
+
+        // The same for a recovery, whose session did not survive either.
+        if let Some(step) =
+            orion_core::certificate_recovery::replay_kept_commit(&settings, now_unix())
+                .await
+                .map_err(|error| error.to_string())?
+        {
+            tracing::info!(profile = %name, ?step, "récupération §7.5 : validation gardée confirmée");
+            return Ok(RenewalProgress::of_recovery(&step));
         }
 
         let (session, step) = orion_core::certificate_recovery::begin(&settings, now_unix())

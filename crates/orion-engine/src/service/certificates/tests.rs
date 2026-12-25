@@ -78,6 +78,7 @@ mod lifecycle {
     mod approval;
     mod recovery;
     mod refresh;
+    mod restart;
 
     use super::super::*;
 
