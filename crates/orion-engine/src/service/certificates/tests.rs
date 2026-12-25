@@ -422,7 +422,10 @@ mod lifecycle {
         .await
         .expect_err("the new opening stops on its unnamed identity");
 
-        assert!(error.contains("aucune identité protégée"), "{error}");
+        assert!(
+            error.contains("ce profil ne nomme aucune identité protégée"),
+            "{error}"
+        );
         assert!(service.renewals.lock().await.is_empty());
     }
 
