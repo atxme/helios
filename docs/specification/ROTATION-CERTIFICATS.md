@@ -1795,6 +1795,15 @@ peut pas antidater un commit arrivé trop tard. Il transforme atomiquement le
 candidat en `next_committed`, synchronise, puis répond de façon idempotente.
 Orion ne transforme son propre candidat en `next` activable qu'après ce succès.
 
+Si la réponse se perd, Orion redépose les octets exacts du commit signé, gardés
+en mémoire : il n'en signe pas un second, que Helios refuserait. Ce rejeu ne
+dépend plus de l'opération Astra et ne rejuge ni le grant ni le bail : un
+commit déjà pris est confirmé, même après `stage_expires_at`, et Orion
+l'applique à la date `committed_at`. Seul un refus de Helios (`400` ou `403`)
+met fin au rejeu, sans rien promouvoir. Limite : le commit gardé ne survit pas
+au redémarrage d'Orion ; une génération que Helios avait prise n'est alors pas
+adoptée par ce poste.
+
 À `stage_expires_at`, Helios purge automatiquement un `pending_grant` non
 committé : retrait du candidat puis persistance de l'état vide sous le verrou,
 avant de notifier Astra. Orion purge de même `pending_commit` dès qu'un état
