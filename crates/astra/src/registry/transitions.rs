@@ -153,6 +153,27 @@ impl AstraRegistry {
                     // `covers_gateway_transition` that ties them to what an
                     // operator read at a security key.
                     campaign.covers_gateway_transition(transition)?;
+                    // An abort consumed its epoch: no other decision takes it
+                    // (spec §6.3). The cancelled document itself, deposited
+                    // again, was recognised above.
+                    let consumed = self
+                        .state
+                        .transitions
+                        .iter()
+                        .map(|stored| &stored.object)
+                        .chain(fresh.iter())
+                        .any(|held| {
+                            matches!(held, TrustUpdateObject::GatewayTransitionAbort(abort)
+                                if abort.gateway_identity_epoch
+                                    >= transition.gateway_identity_epoch)
+                        });
+                    if consumed {
+                        return Err(RegistryError::Transition(
+                            aether::certificates::CertificateError::IllegalStateTransition(
+                                "an abort consumed this gateway identity epoch",
+                            ),
+                        ));
+                    }
                     transition.verify(
                         &self.state.ca_public_key,
                         &self.state.trust_domain_id,
