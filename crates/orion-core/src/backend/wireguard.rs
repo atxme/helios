@@ -274,6 +274,91 @@ impl WireGuardBackend {
         Ok(peer)
     }
 
+    /// Everything `up` does before it configures the interface.
+    fn prepare_up(
+        &self,
+        profile: &ClientProfile,
+        sink: &EventSink,
+    ) -> anyhow::Result<(
+        InterfaceConfiguration,
+        Peer,
+        Option<u32>,
+        std::sync::MutexGuard<'_, WgApiImpl>,
+    )> {
+        // 1. Everything that can fail without a side effect is done BEFORE
+        //    creating the interface: profile, keys, endpoint, address.
+        //
+        //    `validate_for_data_plane` and not `validate`: the second accepts
+        //    an ML-KEM profile with an empty PSK slot, because that is its
+        //    state at rest. Mounting in that state would establish the tunnel
+        //    on the static key pair alone — WireGuard would handshake, the
+        //    state would go `Up`, and the post-quantum protection the profile
+        //    announces would simply not be there.
+        profile.validate_for_data_plane()?;
+
+        let addresses = adapter_addresses(profile)?;
+
+        // Validates the private key format NOW. `defguard` expects it
+        // encoded in `InterfaceConfiguration::prvkey` and would only reject
+        // it after the interface is created — too late to fail cleanly.
+        Key::try_from(profile.private_key.expose())
+            .map_err(|_| private_key_refusal(profile.private_key.expose()))?;
+
+        let peer = Self::build_peer(profile)?;
+
+        // WireGuard's default (1420) assumes a 1500 transport. Below
+        // that threshold, encrypted packets exceed the link's MTU and
+        // are silently dropped: the handshake and short requests get
+        // through, only large ones disappear. A client interface only
+        // carries one peer, so its MTU can hug the real path.
+        let tunnel_mtu = crate::mtu::mtu_transport(peer.endpoint.map(|e| e.ip()), &self.ifname)
+            .map(aether::mtu::tunnel_mtu);
+        let config = InterfaceConfiguration {
+            name: self.ifname.clone(),
+            prvkey: profile.private_key.expose().to_owned(),
+            addresses: addresses.clone(),
+            port: CLIENT_LISTEN_PORT,
+            peers: vec![peer.clone()],
+            mtu: tunnel_mtu,
+            fwmark: None,
+        };
+
+        sink(ClientEvent::state(TunnelState::Connecting));
+
+        let mut api = self.api()?;
+
+        // 2. Interface creation — **only if it does not exist yet**. `up()` is
+        //    documented as idempotent, and the negotiation calls it again on
+        //    each attempt: on Windows, recreating an adapter already opened by
+        //    this process leaves `wireguard-nt` with a handle onto a device
+        //    that no longer answers ("Failed to connect to adapter
+        //    interface"), and its next configuration read panics inside the
+        //    crate — taking the Tokio worker and our mutexes with it.
+        //
+        //    As soon as the interface exists, `AllowedIPs` captures traffic:
+        //    WireGuard DROPS it as long as the session isn't established. From
+        //    here on, no error path must remove it.
+        if self.adapter_up.load(Ordering::SeqCst) {
+            sink(ClientEvent::log(
+                "info",
+                format!("interface {} déjà montée — reconfiguration", self.ifname),
+            ));
+        } else {
+            api.create_interface()
+                .map_err(|e| anyhow::anyhow!("création de l'interface {} : {e}", self.ifname))?;
+            self.adapter_up.store(true, Ordering::SeqCst);
+            sink(ClientEvent::log(
+                "info",
+                format!(
+                    "interface {} montée ({}) — les paquets hors tunnel sont bloqués",
+                    self.ifname, profile.allowed_ips
+                ),
+            ));
+        }
+
+        Ok((config, peer, tunnel_mtu, api))
+    }
+
     /// Reads back what the adapter captures for `peer_key`, from every place
     /// that can drop a prefix on this platform.
     ///
@@ -1021,77 +1106,15 @@ fn capture_events(check: &CaptureCheck) -> Vec<ClientEvent> {
 #[async_trait]
 impl VpnBackend for WireGuardBackend {
     async fn up(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()> {
-        // 1. Everything that can fail without a side effect is done BEFORE
-        //    creating the interface: profile, keys, endpoint, address.
-        //
-        //    `validate_for_data_plane` and not `validate`: the second accepts
-        //    an ML-KEM profile with an empty PSK slot, because that is its
-        //    state at rest. Mounting in that state would establish the tunnel
-        //    on the static key pair alone — WireGuard would handshake, the
-        //    state would go `Up`, and the post-quantum protection the profile
-        //    announces would simply not be there.
-        profile.validate_for_data_plane()?;
-
-        let addresses = adapter_addresses(profile)?;
-
-        // Validates the private key format NOW. `defguard` expects it
-        // encoded in `InterfaceConfiguration::prvkey` and would only reject
-        // it after the interface is created — too late to fail cleanly.
-        Key::try_from(profile.private_key.expose())
-            .map_err(|_| private_key_refusal(profile.private_key.expose()))?;
-
-        let peer = Self::build_peer(profile)?;
+        // Up to the creation of the interface included, a failure has posed
+        // nothing and says so (§12.2): the peer the driver carried, it still
+        // carries. From the configuration on, it may have gone through in part.
+        let (config, peer, tunnel_mtu, api) = self
+            .prepare_up(profile, sink)
+            .map_err(super::NothingPosed::wrap)?;
+        // The peer now about to be posed, not before: the reads of the previous
+        // one stand until then.
         *self.peer_key() = Some(peer.public_key.clone());
-
-        // WireGuard's default (1420) assumes a 1500 transport. Below
-        // that threshold, encrypted packets exceed the link's MTU and
-        // are silently dropped: the handshake and short requests get
-        // through, only large ones disappear. A client interface only
-        // carries one peer, so its MTU can hug the real path.
-        let tunnel_mtu = crate::mtu::mtu_transport(peer.endpoint.map(|e| e.ip()), &self.ifname)
-            .map(aether::mtu::tunnel_mtu);
-        let config = InterfaceConfiguration {
-            name: self.ifname.clone(),
-            prvkey: profile.private_key.expose().to_owned(),
-            addresses: addresses.clone(),
-            port: CLIENT_LISTEN_PORT,
-            peers: vec![peer.clone()],
-            mtu: tunnel_mtu,
-            fwmark: None,
-        };
-
-        sink(ClientEvent::state(TunnelState::Connecting));
-
-        let mut api = self.api()?;
-
-        // 2. Interface creation — **only if it does not exist yet**. `up()` is
-        //    documented as idempotent, and the negotiation calls it again on
-        //    each attempt: on Windows, recreating an adapter already opened by
-        //    this process leaves `wireguard-nt` with a handle onto a device
-        //    that no longer answers ("Failed to connect to adapter
-        //    interface"), and its next configuration read panics inside the
-        //    crate — taking the Tokio worker and our mutexes with it.
-        //
-        //    As soon as the interface exists, `AllowedIPs` captures traffic:
-        //    WireGuard DROPS it as long as the session isn't established. From
-        //    here on, no error path must remove it.
-        if self.adapter_up.load(Ordering::SeqCst) {
-            sink(ClientEvent::log(
-                "info",
-                format!("interface {} déjà montée — reconfiguration", self.ifname),
-            ));
-        } else {
-            api.create_interface()
-                .map_err(|e| anyhow::anyhow!("création de l'interface {} : {e}", self.ifname))?;
-            self.adapter_up.store(true, Ordering::SeqCst);
-            sink(ClientEvent::log(
-                "info",
-                format!(
-                    "interface {} montée ({}) — les paquets hors tunnel sont bloqués",
-                    self.ifname, profile.allowed_ips
-                ),
-            ));
-        }
 
         // 3. Configuration. On failure we propagate the error WITHOUT
         //    unmounting: an interface that's mounted but misconfigured leaks
@@ -1142,7 +1165,7 @@ impl VpnBackend for WireGuardBackend {
         let capture = assess_capture(
             &RequestedCapture {
                 allowed_ips: &peer.allowed_ips,
-                addresses: &addresses,
+                addresses: &config.addresses,
             },
             &self.observe_capture(&api, &peer.public_key),
         );
@@ -1355,6 +1378,28 @@ impl VpnBackend for WireGuardBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A refusal before the interface is touched says that nothing was posed
+    /// (§12.2). What fails from the configuration on needs a real interface
+    /// and is not reachable here.
+    #[tokio::test]
+    async fn a_refusal_before_the_interface_says_nothing_was_posed() {
+        let backend = WireGuardBackend::with_ifname("orion-test0").expect("backend");
+        let sink: EventSink = std::sync::Arc::new(|_| {});
+        let no_address = ClientProfile {
+            address: None,
+            ..profile()
+        };
+        let bad_peer = ClientProfile {
+            peer_public_key: "short".into(),
+            ..profile()
+        };
+        for refused in [no_address, bad_peer] {
+            let error = backend.up(&refused, &sink).await.expect_err("refused");
+            assert!(crate::backend::NothingPosed::marks(&error), "{error:#}");
+        }
+        assert!(!backend.adapter_is_up());
+    }
 
     /// On Linux an empty list is skipped by defguard, so a `Leave` keeps the
     /// resolvers applied earlier on the adapter. Anywhere else it clears them.

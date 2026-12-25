@@ -86,6 +86,34 @@ pub enum HandshakeReading {
     At(std::time::SystemTime),
 }
 
+/// The error of a [`VpnBackend::up`] that failed before anything reached the
+/// driver: what it carried before, it still carries (§12.2). Any other error
+/// may follow a pose made in part. It reads as the failure it wraps.
+#[derive(Debug)]
+pub(crate) struct NothingPosed(anyhow::Error);
+
+impl NothingPosed {
+    pub(crate) fn wrap(cause: anyhow::Error) -> anyhow::Error {
+        anyhow::Error::new(Self(cause))
+    }
+
+    pub(crate) fn marks(error: &anyhow::Error) -> bool {
+        error.downcast_ref::<Self>().is_some()
+    }
+}
+
+impl std::fmt::Display for NothingPosed {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.0, formatter)
+    }
+}
+
+impl std::error::Error for NothingPosed {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
+
 /// A WireGuard stack capable of mounting/unmounting a tunnel to a gateway.
 #[async_trait]
 pub trait VpnBackend: Send + Sync {
