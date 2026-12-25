@@ -754,7 +754,6 @@ pub(super) async fn handle_external_cmd(
             let mut candidate_policy = policy.clone();
             let mut next_policy = new_cfg.firewall_policy();
             next_policy.blocked_peers = carried_blocks(policy, &feeds.ceiling, &new_cfg);
-            let mut accepted_psks = accepted_psks;
             let mut removals_only = false;
             if let Err(error) = commit_policy(fw, &mut candidate_policy, next_policy, state).await {
                 emit_log(
@@ -774,8 +773,6 @@ pub(super) async fn handle_external_cmd(
                 };
                 *new_cfg = kept;
                 reidentified.clear();
-                accepted_psks.clear();
-                candidate_policy = policy.clone();
                 removals_only = true;
             }
 

@@ -4141,6 +4141,7 @@ async fn a_removal_is_applied_when_the_firewall_refuses_the_publication() {
         published.allow_client_internet = !internet;
         let mut policy = shared.read().await.firewall_policy();
         let shared_policy = Arc::new(RwLock::new(policy.clone()));
+        let in_force = policy.clone();
         let (events, _) = broadcast::channel(8);
         let (internal_tx, _internal_rx) = mpsc::channel(1);
 
@@ -4172,5 +4173,7 @@ async fn a_removal_is_applied_when_the_firewall_refuses_the_publication() {
         assert!(running.peers.is_empty(), "{identity_change}");
         assert_eq!(running.allow_client_internet, internet);
         assert_eq!(epochs.current(&key), 1, "{identity_change}");
+        assert_eq!(policy, in_force, "{identity_change}");
+        assert_eq!(*shared_policy.read().await, in_force, "{identity_change}");
     }
 }
