@@ -5360,7 +5360,13 @@ fixes:
 - id: D-172
   source: corrections/reviews/B62-vague-25.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible, essai seulement. Cause corrigée en relecture : `heliosd` obtient déjà un secret par le TPM simulé ; l’obstacle est le chemin fixe de la clé active. Passer les chemins en paramètre, sans variable d’environnement nouvelle ; ne pas toucher `helios-tpm`.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-17.md
   proposition: >-
     Reste de D-158 et D-166. Aucun essai ne rougit si le chargement de l’identité candidate
     de la gateway charge les certificats actifs (`identity.rs`) : il faudrait un double d’essai
@@ -5374,7 +5380,13 @@ fixes:
 - id: D-173
   source: corrections/reviews/B62-vague-25.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible, essais seulement. Passer le script à `/bin/sh` ne s’applique pas ici (`npm`, `cargo`, `docker` sont trouvés par le `PATH`) : faire écrire les scripts par un processus fils, sans reprise.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-17.md
   proposition: >-
     Reste de D-171. Deux autres scripts écrits puis exécutés dans `tools/xtask` (`main.rs`,
     `verify.rs`) gardent le risque « Text file busy ». Essais ou outillage seulement ; gravité
@@ -5386,7 +5398,13 @@ fixes:
 - id: D-174
   source: corrections/reviews/B62-vague-27.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: contrat
+  decided_by: Fable
+  rationale: >-
+    Gravité faible ; limite à écrire au §7.3. La récupération du §7.5 n’est pas une sortie : elle exige la dernière génération enregistrée, que le poste n’a pas. Seule sortie : retirer puis réadmettre le pair. Garder le fichier plus longtemps seul ne sert à rien. Question facultative au responsable (28) : laisser Orion essayer le candidat après `activation_at`, contraire au §7.3 ; recommandation : garder la limite.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-17.md
   proposition: >-
     Reste de D-164 et D-165. Renouvellement dont la réponse s’est perdue, Orion redémarré
     APRÈS la promotion par la gateway : la génération n’est pas adoptée. La gateway promeut à
@@ -5401,7 +5419,13 @@ fixes:
 - id: D-175
   source: corrections/reviews/B62-vague-27.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. Garder le blocage (une nouvelle demande écraserait les clés d’un candidat peut-être pris) ; il ne fait pas expirer la feuille à lui seul, un commit jamais arrivé recevant `403` après le bail. Ajouter un rejeu périodique avec recul ; limiter la reprise au profil concerné.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-17.md
   proposition: >-
     Restes de D-164, côté Orion. Tant que le rejeu d’un renouvellement échoue sans refus
     (transport, `500`, `503`, `404`), aucune nouvelle demande ne s’ouvre, au pire jusqu’à
@@ -5415,7 +5439,13 @@ fixes:
 - id: D-176
   source: corrections/reviews/B62-vague-27.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible ; conséquence infirmée en relecture : `Registry` n’est rendu qu’au dépôt du grant, appelé par le compagnon et non par Orion. Le classer quand même en erreur interne ; les autres `403` sont de vrais refus, sauf l’aléa indisponible à l’ouverture.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-17.md
   proposition: >-
     Par lecture du relecteur de D-163. Côté Astra, `RecoveryError::Registry` sort encore en
     `403` : une erreur locale de registre à la reprise ferait abandonner la récupération par

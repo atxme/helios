@@ -329,6 +329,17 @@ D-125 (non fusionné) :
     registre (« fiche contredite »), donc un format : accepte-t-on cette
     marque ? D’ici là D-127 et ECA-48 ne sont pas clos.
 
+Question facultative, du 2026-12-26 :
+
+28. **D-174, renouvellement dont la réponse s’est perdue.** Si Orion ne
+    redémarre qu’après la promotion de la génération par la gateway, le poste
+    garde l’ancienne feuille, que la gateway refuse : il faut retirer puis
+    réadmettre le pair (la récupération du §7.5 ne s’applique pas, elle exige
+    la dernière génération enregistrée). La campagne écrit cette limite au
+    §7.3. Veut-on en plus qu’Orion essaie son candidat après
+    `activation_at` ? Ce serait sans format, mais contraire au §7.3 actuel ;
+    le relecteur recommande de garder la limite.
+
 ## 4. Non exécuté
 
 Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de
