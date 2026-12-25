@@ -223,3 +223,134 @@ async fn the_sweep_that_promotes_says_nothing_to_a_daemon_serving_the_successor(
     assert!(!said.contains(OUT_OF_DATE), "{said}");
     assert_eq!(daemon.published(now + 2_000).await, None);
 }
+
+/// A promotion that fails is returned by the sweep, after the notice.
+#[tokio::test]
+async fn a_failed_promotion_is_returned_after_the_notice() {
+    if !in_child("key_negotiation::tests::wiring::a_failed_promotion_is_returned_after_the_notice")
+    {
+        return;
+    }
+    let journal = Journal::default();
+    let writer = journal.clone();
+    let _capture = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish(),
+    );
+    let now = unix_time_now().expect("clock");
+    let daemon = daemon(now, None).await;
+    assert!(daemon
+        .registry
+        .lock()
+        .await
+        .promote_gateway_if_due(now + 2_000)
+        .expect("promotion"));
+    journal.taken();
+
+    let swept = daemon
+        .service
+        .sweep(now + 2_060, |_| anyhow::bail!("the promotion failed"))
+        .await;
+
+    assert!(swept.is_err());
+    let said = journal.taken();
+    assert!(said.contains(OUT_OF_DATE), "{said}");
+}
+
+/// A step that cannot write stops neither the promotion of the gateway identity
+/// nor the notice, and no failure is lost.
+#[tokio::test]
+async fn an_earlier_failed_step_stops_neither_the_promotion_nor_the_notice() {
+    use aether::certificates::encoding::{Fingerprint, Id16};
+    use aether::certificates::state::{ClientCertificatePendingStage, PendingStageState};
+    use aether::certificates::window::TransitionWindow;
+
+    if !in_child(
+        "key_negotiation::tests::wiring::\
+         an_earlier_failed_step_stops_neither_the_promotion_nor_the_notice",
+    ) {
+        return;
+    }
+    let journal = Journal::default();
+    let writer = journal.clone();
+    let _capture = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish(),
+    );
+    let now = unix_time_now().expect("clock");
+    let daemon = daemon(now, None).await;
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let path = directory.path().join("certificates.json");
+    {
+        let mut registry = daemon.registry.lock().await;
+        assert!(registry
+            .promote_gateway_if_due(now + 2_000)
+            .expect("promotion"));
+        // A lease to purge and a client anchor to promote, both to be written.
+        let mut state = registry.state().clone();
+        let mut peer = crate::certificates::tests::peer();
+        let mut candidate = peer.state.active.clone();
+        candidate.generation += 1;
+        peer.state.pending = Some(ClientCertificatePendingStage {
+            stage_id: Id16::new([4; 16]).expect("stage"),
+            authorization_fingerprint: Fingerprint::of(b"authorization"),
+            request_fingerprint: Fingerprint::of(b"request"),
+            candidate,
+            state: PendingStageState::PendingGrant,
+            stage_expires_at: now,
+            window: TransitionWindow {
+                not_before: now,
+                activation_at: now + 1,
+                not_after: now + 2,
+            },
+        });
+        state.peers.insert(CLIENT_KEY.into(), peer);
+        state.client_tls_ca.next_client_tls_ca_certificate =
+            Some(state.client_tls_ca.active_client_tls_ca_certificate.clone());
+        state.client_tls_ca.retire_active_at = Some(now);
+        *registry = CertificateRegistry::bootstrap(path.clone(), state).expect("registry");
+    }
+    // Nothing can be renamed over a directory, whoever runs the test.
+    std::fs::remove_file(&path).expect("registry file");
+    std::fs::create_dir(&path).expect("blocker");
+    journal.taken();
+
+    let mut promotion_tried = false;
+    let swept = daemon
+        .service
+        .sweep(now + 2_060, |_| {
+            promotion_tried = true;
+            Ok(false)
+        })
+        .await;
+
+    let error = format!("{:#}", swept.expect_err("the writes failed"));
+    assert!(error.contains("purging"), "{error}");
+    assert!(promotion_tried);
+    let said = journal.taken();
+    assert!(said.contains(OUT_OF_DATE), "{said}");
+    assert!(said.contains("promoting"), "{said}");
+}
+
+/// The sweep of the daemon promotes the gateway identity itself: what it cannot
+/// read there is its failure.
+#[tokio::test]
+async fn the_sweep_of_the_daemon_runs_the_gateway_promotion() {
+    if !in_child(
+        "key_negotiation::tests::wiring::the_sweep_of_the_daemon_runs_the_gateway_promotion",
+    ) {
+        return;
+    }
+    let now = unix_time_now().expect("clock");
+    let daemon = daemon(now, None).await;
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let transition = directory.path().join("transition.json");
+    std::fs::write(&transition, b"not a transition").expect("damaged transition");
+    std::env::set_var("HELIOS_GATEWAY_TRANSITION", &transition);
+
+    assert!(daemon.service.maintain(now).await.is_err());
+}
