@@ -591,3 +591,45 @@ async fn a_client_still_holding_the_first_aborted_transition_is_served_its_abort
         None
     );
 }
+
+/// Turns start at the lowest epoch: a holder of the first cancelled transition
+/// drops it at its first request.
+#[tokio::test]
+async fn the_first_abort_served_is_that_of_the_lowest_epoch() {
+    let world = World::new().await;
+    let first = world.stage(5).await.expect("staged");
+    let mut client = world.client(5).await;
+    client
+        .store
+        .apply(std::slice::from_ref(&first), 2_000)
+        .expect("held");
+    world.abort(&first).await;
+    let second = world.stage(6).await.expect("staged");
+    world.abort(&second).await;
+
+    world.update(&mut client).await.expect("update");
+
+    let gateway = &client.store.state().gateway;
+    assert_eq!(gateway.next_gateway_identity_epoch, None);
+    assert_eq!(gateway.gateway_decision_epoch, 5);
+}
+
+/// A batch served ahead of the abort takes no turn: the abort that was due is
+/// still the next one.
+#[tokio::test]
+async fn a_new_revocation_does_not_skip_the_abort_that_was_due() {
+    let world = World::new().await;
+    let first = world.stage(5).await.expect("staged");
+    world.abort(&first).await;
+    let second = world.stage(6).await.expect("staged");
+    world.abort(&second).await;
+    let mut client = world.client(4).await;
+    world.update(&mut client).await.expect("the first abort");
+    world.revoke_a_retired_leaf().await;
+    world.update(&mut client).await.expect("the revocation");
+    assert_eq!(client.store.state().gateway.gateway_decision_epoch, 5);
+
+    world.update(&mut client).await.expect("the second abort");
+
+    assert_eq!(client.store.state().gateway.gateway_decision_epoch, 6);
+}
