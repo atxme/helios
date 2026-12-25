@@ -2128,45 +2128,55 @@ une rotation `CA-PQ` ou CA TLS cliente est installée sur la gateway et son
 révocation (`revocation_epoch` non nul). Hors de ces cas, il répond « à jour »
 sans relais.
 
-**Borne.** Un poste, à jour ou en retard, provoque au plus un relais par
-minute : il signe les valeurs qu'il déclare, et peut donc interroger aussi
-souvent qu'il veut. La première demande passe toujours, et les fragments déjà
-en file sont servis sans compter. Une nouvelle époque de révocation ou une
-rotation nouvellement installée est demandée aussitôt, sauf transaction déjà en
-file pour le même état, qui est servie d'abord. Dans la minute, la dernière
-issue vaut sans nouveau relais : sans transaction en file, un poste à jour
-reçoit « à jour » si Astra a répondu et `503` sinon ; un poste en retard reçoit
-`503`, jamais « à jour ».
+**Borne.** Un poste, à jour ou en retard, provoque au plus trois relais par
+minute, quelles que soient les valeurs qu'il déclare : il les signe, et peut
+donc interroger aussi souvent qu'il veut. La minute court depuis le premier de
+ces relais. Les fragments déjà en file sont servis sans compter. Une nouvelle
+époque de révocation ou une rotation nouvellement installée ouvre une nouvelle
+minute, sauf transaction déjà en file pour le même état, qui est servie
+d'abord. Les trois relais consommés, et sans transaction en file, l'issue du
+dernier relais engagé vaut : un poste à jour reçoit « à jour » si Astra y a
+répondu, et `503` s'il n'est pas terminé, a échoué ou a été annulé ; un poste
+en retard reçoit `503`, jamais « à jour ».
 
 Si Astra n'a rien à donner, la réponse à un poste à jour reste « à jour » ; si
 Astra ne répond pas, refuse, ou rend une transaction inutilisable, elle est
-`503`, sans effet sur le tunnel. Sans transaction en file, une requête
-concurrente d'un relais en cours rend `503` ; si la requête qui relaie est
-annulée, les suivantes rendent `503` jusqu'à la fin de la minute.
+`503`, sans effet sur le tunnel. Une requête concurrente ou annulée consomme
+l'un des trois relais.
 
 **Coût :** de l'installation d'une rotation à son `activation_at`, chaque
-connexion de chaque poste à jour relaie vers Astra, au plus une fois par minute
-et par poste, y compris pour le poste qui a déjà préparé le successeur : la
+connexion de chaque poste à jour relaie vers Astra, au plus trois fois par
+minute et par poste, y compris pour le poste qui a déjà préparé le successeur : la
 gateway ne peut pas le savoir, et il le reçoit de nouveau sans effet.
 `revocation_epoch` ne revient jamais à zéro : après une première révocation de
 la gateway, ce relais est permanent, bien après l'expiration des feuilles
 révoquées.
 
-**Limite connue :** un poste en retard dont l'état local change, ou dont la
-transaction est perdue, dans la minute qui suit un relais reçoit `503` et
-n'est pas resservi avant une nouvelle connexion passé ce délai. Il en va de
-même d'un objet installé sur la gateway dans cette minute, hors révocation et
-rotation d'ancre. La borne est par poste : elle ne limite pas le total d'un
-parc.
+**Limite connue :** les trois relais consommés, un poste dont l'état local a
+changé reçoit une réponse calculée pour son ancien état : à jour, il peut
+s'entendre dire « à jour » alors qu'une révocation ou un successeur d'ancre lui
+manque, et ne les recevra qu'à une connexion passé la minute ; en retard, ou
+après une transaction perdue, il reçoit `503` jusque-là. Il en va de même d'un
+objet installé sur la gateway dans cette minute, hors révocation et rotation
+d'ancre. La borne est par poste : elle ne limite pas le total d'un parc.
 
 **Limite connue :** un poste ne reçoit le successeur d'une ancre que s'il se
 connecte entre l'installation de la rotation sur la gateway et
-`activation_at`, Orion n'interrogeant qu'une fois par connexion. Un poste
-connecté sans interruption ou absent pendant toute cette période la manque, de
+`activation_at`, Orion n'interrogeant qu'une fois par connexion. Un poste resté
+connecté sans interruption pendant toute cette période n'interroge pas de
+nouveau et la manque ; un poste absent pendant toute cette période aussi, de
 même que tout le parc si la gateway ne l'installe qu'à `activation_at` ou
 après. Après `not_after`, aucune réparation n'existe : le poste se connecte
 encore, mais ne vérifie plus ce que signe la nouvelle ancre (pour `CA-PQ` :
 identité gateway, révocations, délégation et donc renouvellement).
+
+**Limite connue :** le lot est appliqué en entier ou pas du tout. Quand il porte
+une révocation de gateway dont l'époque saute, pour un poste qui n'a jamais vu
+l'époque précédente, Orion la refuse et rejette le lot ENTIER, successeur
+d'ancre compris. Cela se répète tant qu'Astra ressert cette révocation,
+c'est-à-dire jusqu'à l'expiration des feuilles qu'elle nomme. Si
+`activation_at` est atteint avant, ce poste manque la nouvelle ancre sans
+réparation possible.
 
 Une suite qui ne tient pas dans 64 Kio reste **une seule transaction logique**.
 Son `TrustUpdateTransactionManifest` contient un `transaction_id`, la cible,
