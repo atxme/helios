@@ -2779,3 +2779,41 @@ async fn an_earlier_success_does_not_cover_a_failed_last_relay() {
         ));
     }
 }
+
+/// A revoked record accepts no pins, which the refusal has to say.
+#[tokio::test]
+async fn a_revoked_record_is_told_apart_from_other_certificates() {
+    use helios_api::certificates::{PinsContradiction, TrustUpdateHandler as _};
+
+    let mut admitted = state();
+    admitted.peers.insert(key(2).to_base64(), peer());
+    let (service, _directory) = service(admitted);
+    let pins = aether::WgPeer {
+        name: "workstation".into(),
+        public_key: key(2).to_base64(),
+        address: "100.64.1.2/32".into(),
+        address_v6: None,
+        admin: false,
+        preshared_key: None,
+        key_negotiation_certificate_sha256: Some("cc".repeat(32)),
+        key_negotiation_pq_certificate_sha256: Some("dd".repeat(32)),
+        minimum_key_negotiation_mode: None,
+        admission_id: None,
+        persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
+    };
+
+    assert_eq!(
+        service.pins_contradiction(&pins).await,
+        Some(PinsContradiction::OtherCertificates)
+    );
+    service
+        .registry
+        .lock()
+        .await
+        .revoke(&key(2), 1, now_unix())
+        .expect("revocation");
+    assert_eq!(
+        service.pins_contradiction(&pins).await,
+        Some(PinsContradiction::Revoked)
+    );
+}

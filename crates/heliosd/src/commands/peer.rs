@@ -826,6 +826,54 @@ mod tests {
     }
 
     #[test]
+    fn peer_add_refuses_a_registry_it_cannot_read() {
+        if run_isolated_scenario("peer_add_refuses_a_registry_it_cannot_read") {
+            return;
+        }
+        let registry_path = helios_provisioning::certificates::CertificateRegistry::path();
+        std::fs::write(&registry_path, b"not a registry").expect("damaged registry");
+        let directory = registry_path.parent().expect("test registry directory");
+        let leaves = client_leaves(directory, &peer_key(36), |_| {});
+
+        let error = peer_command(add_with("alice", &peer_key(36), &leaves))
+            .expect_err("the registry cannot be read");
+
+        assert!(
+            format!("{error:#}").contains("certificate registry"),
+            "{error:#}"
+        );
+        assert!(!NetworkConfig::path().exists());
+        assert!(!directory.join("admissions").exists());
+    }
+
+    /// The daemon owns the registry: the console writes nothing in it, not even
+    /// the migration of an older document.
+    #[test]
+    fn peer_add_leaves_a_registry_to_migrate_as_it_was() {
+        if run_isolated_scenario("peer_add_leaves_a_registry_to_migrate_as_it_was") {
+            return;
+        }
+        let registry_path = helios_provisioning::certificates::CertificateRegistry::path();
+        trust_domain(&registry_path);
+        let mut document: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&registry_path).expect("registry"))
+                .expect("JSON");
+        document["astra"]
+            .as_object_mut()
+            .expect("astra object")
+            .remove("astra_policy_fingerprint")
+            .expect("a field the migration fills");
+        let older = serde_json::to_vec_pretty(&document).expect("JSON");
+        std::fs::write(&registry_path, &older).expect("older registry");
+        let directory = registry_path.parent().expect("test registry directory");
+        let leaves = client_leaves(directory, &peer_key(37), |_| {});
+
+        peer_command(add_with("alice", &peer_key(37), &leaves)).expect("admitted");
+
+        assert_eq!(std::fs::read(&registry_path).expect("registry"), older);
+    }
+
+    #[test]
     fn peer_add_persists_ipam_admission_and_the_certificate_inbox_entry() {
         use aether::certificates::encoding::Fingerprint;
         use base64::Engine as _;
