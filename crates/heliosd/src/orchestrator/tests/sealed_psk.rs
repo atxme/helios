@@ -183,8 +183,13 @@ fn sealed_psk() -> Option<String> {
 fn psk_after_restart() -> Option<String> {
     let mut network = NetworkConfig::load().expect("network.toml");
     network.wg_private_key = PRIVATE_KEY.into();
-    crate::static_psk::adopt_from_config(&mut network, &table_path(), PRIVATE_KEY)
-        .expect("startup adoption");
+    crate::static_psk::adopt_from_config(
+        &mut network,
+        &table_path(),
+        PRIVATE_KEY,
+        &Default::default(),
+    )
+    .expect("startup adoption");
     network.peers[0]
         .preshared_key
         .as_ref()
@@ -246,8 +251,13 @@ fn a_start_purges_nothing_from_the_sealed_table() {
         let mut network = NetworkConfig::load().expect("network.toml");
         assert!(network.peers.is_empty(), "{file:?}");
 
-        crate::static_psk::adopt_from_config(&mut network, &table_path(), PRIVATE_KEY)
-            .expect("startup adoption");
+        crate::static_psk::adopt_from_config(
+            &mut network,
+            &table_path(),
+            PRIVATE_KEY,
+            &Default::default(),
+        )
+        .expect("startup adoption");
 
         assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "{file:?}");
     }

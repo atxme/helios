@@ -250,14 +250,18 @@ pub(crate) async fn run(
     // poses every peer left without a PSK under a key nobody holds
     // (`static_psk::withhold_unkeyed`), since the ADR forbids both posing such
     // a peer without its PSK and falling back to classic mode.
+    // Filled by the adoption, served by the API.
+    let blocked_psks = helios_api::BlockedPsks::default();
     if !network.wg_private_key.is_empty() {
         let table = static_psk::default_path();
+        let blocked = blocked_psks.clone();
         // A copy, because `adopt_from_config` needs `&mut network` and the
         // identity at the same time. Named, and wiped when this block ends.
         let identity = network.wg_private_key.duplicate();
         // Off the runtime: it may wait for the table's lock.
         let (adopted_into, adoption) = tokio::task::spawn_blocking(move || {
-            let adoption = static_psk::adopt_from_config(&mut network, &table, identity.expose());
+            let adoption =
+                static_psk::adopt_from_config(&mut network, &table, identity.expose(), &blocked);
             (network, adoption)
         })
         .await
@@ -321,6 +325,7 @@ pub(crate) async fn run(
         .with_tpm(boot.kind(), boot.preserved_vaults())
         .with_daemon_version(env!("CARGO_PKG_VERSION"));
     state.feeds.set_identity_custody(identity_custody);
+    state.feeds.blocked_psks = blocked_psks;
     // Started here rather than earlier because the reclamation loop reads the
     // same data-plane snapshot the console does, and that snapshot is owned
     // by `AppState`. Polling the backend a second time would risk the two

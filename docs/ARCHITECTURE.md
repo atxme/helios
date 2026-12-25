@@ -47,7 +47,9 @@ judge the age against `handshake_stale_after_seconds` when it is not. A failed
 data-plane read withdraws these verdicts: clients then judge the age.
 
 When a sealed static-PSK table exists and was not read at the start, the same
-answer carries `static_psk_table_unread` and, per peer, `psk_blocked`; both are
+answer carries `static_psk_table_unread` and, per peer, `psk_blocked`. A table
+that was read can still hold a value that is no PSK: that peer alone then
+carries `psk_blocked: true`, until another PSK is posed for it. Both fields are
 absent otherwise. A blocked peer is posed under a key nobody holds.
 
 Step 2 comes as soon as the policy is known: the file is loaded and the uplinks

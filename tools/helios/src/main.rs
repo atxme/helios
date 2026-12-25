@@ -451,8 +451,8 @@ struct PeerSummary {
     /// for a peer the gateway did not judge.
     #[serde(default)]
     handshake_fresh: Option<bool>,
-    /// No PSK while the gateway's table is unread: the peer cannot connect.
-    /// Served only then.
+    /// Posed under a key nobody holds: the peer cannot connect. Served while
+    /// the gateway's table is unread, or for a sealed value that is no PSK.
     #[serde(default)]
     psk_blocked: bool,
     #[serde(default)]
