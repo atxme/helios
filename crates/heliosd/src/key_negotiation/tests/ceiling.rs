@@ -358,3 +358,17 @@ async fn the_reclaimer_names_the_blocked_peers_and_withdraws_the_name() {
     task.abort();
     assert!(task.await.is_err());
 }
+
+/// An interface re-created between two polls: the snapshot still carries the
+/// counters from before the reset.
+#[tokio::test]
+async fn a_stale_snapshot_and_one_failed_read_cut_nobody() {
+    let (handler, plane, _) = committed(88).await;
+    plane.start_failing().await;
+    plane.report_transfer(115 * GIB).await;
+    assert!(pass(&handler, 115 * GIB).await.is_empty());
+    plane.report_transfer(0).await;
+    assert!(pass(&handler, 0).await.is_empty());
+    plane.fail_observations().await;
+    assert!(handler.past_ceiling(&[status(125 * GIB)]).await.is_empty());
+}

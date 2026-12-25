@@ -1433,20 +1433,19 @@ impl GatewayHandler {
             .iter_mut()
             .filter_map(|(public_key, slot)| {
                 let installed = slot.state.in_service()?;
-                let last = snapshot.get(public_key).copied();
                 let (total, blind) = match live.get(public_key) {
                     Some(Some(total)) => {
                         installed.ceiling.failed_reads = 0;
                         (Some(*total), false)
                     }
-                    // One failed read cuts nobody. The snapshot still says
-                    // what the peer had carried by then.
+                    // One failed read cuts nobody. The snapshot is not asked
+                    // instead: it may predate a counter reset.
                     Some(None) => {
                         let failed = installed.ceiling.failed_reads.saturating_add(1);
                         installed.ceiling.failed_reads = failed;
-                        (last, failed >= BLIND_AFTER_FAILED_READS)
+                        (None, failed >= BLIND_AFTER_FAILED_READS)
                     }
-                    None => (last, false),
+                    None => (snapshot.get(public_key).copied(), false),
                 };
                 installed
                     .hold_ceiling(total, blind, now)
