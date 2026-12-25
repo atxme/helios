@@ -1,6 +1,6 @@
 [package]
 name = "helios-provisioning"
-version = "1.11.10"
+version = "1.11.11"
 publish = false
 edition.workspace = true
 authors.workspace = true
