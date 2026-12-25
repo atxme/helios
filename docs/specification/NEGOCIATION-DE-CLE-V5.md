@@ -2122,8 +2122,11 @@ Le verrou ordonne les écritures, non leur contenu. Une modification par l'API
 écrire, si, sous le verrou, la configuration courante n'est plus celle dont
 elle est partie, ou si `network.toml` porte un changement que la gateway n'a
 pas appliqué : elle ne peut pas annuler un retrait qu'elle n'a pas vu. Les
-secrets, les planchers relevés par un commit et les noms des interfaces
-montantes, que la gateway suit seule, ne comptent pas comme un changement.
+secrets et les planchers relevés par un commit ne comptent pas comme un
+changement. Les noms des interfaces montantes, que la gateway suit seule, ne
+comptent pas dans la comparaison avec `network.toml` ; ils comptent entre la
+configuration dont la requête est partie et la configuration courante, et la
+requête est alors refusée.
 Avant de se construire, la requête attend au plus trois secondes que le
 fichier soit appliqué.
 
