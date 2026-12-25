@@ -596,6 +596,16 @@ toutes les 5 secondes. Le code propre à Windows et à macOS de ce lot n’a ét
 essayé : à compiler et à essayer sur ces plateformes avant livraison. Relectures :
 [`corrections/reviews/B62-vague-21.md`](corrections/reviews/B62-vague-21.md).
 
+### D-93 (responsable, sur `main`)
+
+Corrigé par le responsable le 2026-12-24 (`acb20d14`, `main` `b11ca307`, Helios 6.9.5),
+hors de la campagne. Effets pour un déploiement, d’après son commit : `network.toml` porte
+désormais un identifiant par admission, et la table scellée des PSK statiques lie chaque
+entrée à son admission ; les tables de l’ancien format sont lues et liées au premier
+démarrage ; un PSK scellé pour une autre admission n’est plus rendu au pair, qui est posé
+sous une clé que personne ne détient. Format changé par décision du responsable. Relecture
+par un relecteur distinct de la campagne : à faire.
+
 ### D-66, D-78, D-81 (responsable, sur `main`)
 
 Corrections décidées et écrites par le responsable le 2026-12-24, reçues par la fusion de

@@ -2795,9 +2795,9 @@ fixes:
 - id: D-93
   source: corrections/reviews/B62-vague-3.md
   nature: écart
-  status: escalade
-  disposition: escalade
-  decided_by: Fable
+  status: fusionne
+  disposition: code+contrat
+  decided_by: responsable
   rationale: >-
     Points (1) et (3) : amender le §11.1 ou perdre un PSK sans retour, et changer le format de la table scellée (compatibilité) sont des décisions du responsable (questions 15 et 16 de PASSE.md). Le point (2), message interne sans effet sur le fil ni sur le disque, est corrigé avec D-91.
   weakens_guarantee: false
@@ -2821,6 +2821,14 @@ fixes:
   - §11.1
   adr: []
   batch: B62
+  branch: fix/formal-D-93
+  commits:
+  - acb20d14
+  tests:
+  - 'heliosd : static_psk.rs et orchestrator/tests/sealed_psk.rs ; helios-api : security_tests.rs (essais du responsable)'
+  version: 'Helios 6.9.5 / Orion 7.9.4'
+  merged_in: b11ca307
+  reexamen: 'Tranché et corrigé le 2026-12-24 par le responsable, hors de la campagne (`docs/engineering/FORMAL-MAPPING.md` §8, point 9 ; ECA-25) : chaque admission tire un identifiant, écrit dans `network.toml`, et chaque entrée de la table scellée porte l’empreinte de son admission ; une entrée d’une autre admission n’est jamais rendue au pair ; rien n’est détruit au démarrage ; les tables de l’ancien format sont lues et liées au premier démarrage. Changement de format décidé par le responsable (questions 15 et 16). La régression est consignée par le responsable (commit 94849062) ; Fable la rejoue avec la vague 22. Relecture par un relecteur distinct à faire. Les modèles qui prennent les deux épingles pour toute l’identité d’admission sont à reprendre.'
 - id: D-94
   source: corrections/reviews/B62-vague-3.md
   nature: écart
