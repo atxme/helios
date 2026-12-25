@@ -117,6 +117,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-142, D-144 | code + contrat | `342974f3`, `19eea079`, `01ca54cb`, `f7e32775`, `a5b55fa0`, `ec556a17`, `fb3790c6`, `2a744e15`, `ce25adf5`, `759b055c`, `d3cea4f3`, `4d78cf57` (`main` `89185feb`) | Orion 7.8.34 | B62, `DEC-22`. Orion interroge sa gateway sur la confiance toutes les 6 heures pendant une session ; magasin de confiance sérialisé ; avis d’installation tardive à l’écran ; ROTATION §8.1.1 complété. |
 | D-112, D-149 | code + contrat | `49f2cb70`, `5ed58dd4`, `18ff903e`, `c3fa1ba6`, `e01fa8b0`, `2fb36b44`, `2e178069`, `c096a74c`, `833537fc`, `fe52c7da`, `0e9ea077`, `1ab990ed` (`main` `45941063`) | Helios 6.9.0 | B62, `DEC-22`, décision du responsable du 2026-12-24 (ECA-39). Plafond strict du PSK `ml_kem` à 25 h et 120 Gio par le pare-feu ; restauration refusée reprise par la boucle ; §11.3 et §12.3 complétés. |
 | D-145 | code + contrat | `4994c678`, `39f1f478` (`main` `c14a0e47`) | Orion 7.9.1 | B62, `DEC-22`. Un `up` qui échoue avant toute écriture dans le pilote laisse retirer l’ancien PSK échu ; §12.2 précisé. |
+| D-150, D-151 | code + contrat | `2570a495`, `0174397c`, `c1e02fd9`, `5a77f7da`, `a3f03b36`, `de0dd806` (`main` `45fda8a3`) | Helios 6.9.2, Orion 7.9.2 | B62, `DEC-22`. Pendant une rotation de la feuille PQ de la gateway, le reçu de renouvellement nomme la feuille qui le signe et la suivante est acceptée à partir de `activation_at` ; ROTATION §3.2 et §7.3 précisés. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -563,6 +564,16 @@ Effets pour un déploiement : aucun format ne change ; Orion seul ; rien de visi
 l’utilisateur hors le retrait, à son échéance, d’un ancien PSK qui restait sans échéance
 quand la connexion suivante échouait avant de toucher au pilote. Relecture :
 [`corrections/reviews/B62-vague-18.md`](corrections/reviews/B62-vague-18.md).
+
+### D-150, D-151 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ne change ; Astra inchangé. Avertissement : avant
+la date `activation_at` d’une rotation de la feuille PQ d’une gateway, mettre à jour la
+gateway ET les clients ; un Orion antérieur ne renouvelle pas son certificat tant qu’une
+gateway redémarrée dans la fenêtre signe avec la feuille suivante. Après le `not_after` de
+l’ancienne feuille, redémarrer `heliosd` (D-158) : une gateway non redémarrée signe encore
+avec elle et ses reçus sont maintenant refusés. Relectures :
+[`corrections/reviews/B62-vague-19.md`](corrections/reviews/B62-vague-19.md).
 
 ### D-66, D-78, D-81 (responsable, sur `main`)
 

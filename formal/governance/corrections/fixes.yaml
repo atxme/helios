@@ -4655,7 +4655,7 @@ fixes:
 - id: D-150
   source: corrections/reviews/B62-vague-16.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -4675,10 +4675,22 @@ fixes:
   - ROTATION §8
   adr: []
   batch: B62
+  branch: fix/formal-D-150
+  commits:
+  - 2570a495
+  - 0174397c
+  - 5a77f7da
+  - de0dd806
+  tests:
+  - 'heliosd : renewal_chain.rs (9 essais) ; helios-provisioning : tests/staging.rs ; orion-core : récupération avec la feuille suivante'
+  - 'régression complète : main 45fda8a3 (32 étapes, code de retour 0)'
+  version: 'Helios 6.9.2, Orion 7.9.2'
+  merged_in: 45fda8a3
+  reexamen: 'Le reçu nomme la feuille qui le signe ; gateway et Orion acceptent l’active ou la suivante de la transition signée installée, à partir de activation_at ; Astra et formats inchangés. Avertissement de déploiement dans CORRECTIONS.md. Restes : D-156, D-157, D-158. Relecture : corrections/reviews/B62-vague-19.md.'
 - id: D-151
   source: corrections/reviews/B62-vague-16.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -4695,6 +4707,16 @@ fixes:
   - ROTATION §8
   adr: []
   batch: B62
+  branch: fix/formal-D-150
+  commits:
+  - c1e02fd9
+  - a3f03b36
+  tests:
+  - 'orion-engine : service/certificates/tests.rs ; orion-core : bail d’un commit envoyé'
+  - 'régression complète : main 45fda8a3 (32 étapes, code de retour 0)'
+  version: 'Helios 6.9.2, Orion 7.9.2'
+  merged_in: 45fda8a3
+  reexamen: 'Session de renouvellement retirée sur échec terminal seulement. Limitée par D-156. Relecture : corrections/reviews/B62-vague-19.md.'
 - id: D-152
   source: corrections/reviews/B62-classement-11.md
   nature: écart
@@ -4771,7 +4793,7 @@ fixes:
   adr: []
   batch: B62
 - id: D-156
-  source: gov-review/HEBDO-2026-12-23/PASSE.md
+  source: corrections/reviews/B62-vague-19.md
   nature: écart
   status: a_classer
   proposition: >-
@@ -4788,7 +4810,7 @@ fixes:
   adr: []
   batch: B62
 - id: D-157
-  source: gov-review/HEBDO-2026-12-23/PASSE.md
+  source: corrections/reviews/B62-vague-19.md
   nature: écart
   status: a_classer
   proposition: >-
@@ -4802,7 +4824,7 @@ fixes:
   adr: []
   batch: B62
 - id: D-158
-  source: gov-review/HEBDO-2026-12-23/PASSE.md
+  source: corrections/reviews/B62-vague-19.md
   nature: écart
   status: a_classer
   proposition: >-
