@@ -5153,7 +5153,7 @@ fixes:
 - id: D-165
   source: corrections/reviews/B62-vague-22.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -5167,6 +5167,16 @@ fixes:
   - ROTATION §7.3
   adr: []
   batch: B62
+  branch: fix/formal-D-167
+  commits:
+  - e091cd8a
+  - 225f7e77
+  tests:
+  - 'helios-provisioning (certificate-signing) : rejeu après promotion sans écriture ; refus pour autre étape, autre document, autre pair, génération ultérieure, autre feuille, pair révoqué'
+  - 'régression complète : main 6ba2eff1 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.2 / Orion 7.11.1'
+  merged_in: 6ba2eff1
+  reexamen: 'Un rejeu identique de la validation après promotion reçoit un succès sans effet ; tout autre cas reste refusé. Relecture : corrections/reviews/B62-vague-26.md.'
 - id: D-166
   source: corrections/reviews/B62-vague-23.md
   nature: écart
@@ -5199,7 +5209,7 @@ fixes:
 - id: D-167
   source: corrections/reviews/B62-classement-15.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5216,6 +5226,18 @@ fixes:
   - ROTATION §7.3
   adr: []
   batch: B62
+  branch: fix/formal-D-167
+  commits:
+  - 2ffd2c18
+  - 27d2b48f
+  - 225f7e77
+  - 51e30c49
+  tests:
+  - 'heliosd : relais répété confirmé, autorisation inventée refusée, autre client refusé, CA-PQ antérieure refusée'
+  - 'régression complète : main 6ba2eff1 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.2 / Orion 7.11.1'
+  merged_in: 6ba2eff1
+  reexamen: 'Le relais répété d’une récupération dont la réponse s’est perdue est confirmé sans écriture, sous preuve de l’autorisation. Rien de bout en bout avec Astra et une gateway réels. Relecture : corrections/reviews/B62-vague-26.md.'
 - id: D-168
   source: corrections/reviews/B62-vague-24.md
   nature: écart
