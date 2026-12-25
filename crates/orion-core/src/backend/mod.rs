@@ -93,6 +93,13 @@ pub enum HandshakeReading {
 pub(crate) struct NothingPosed(anyhow::Error);
 
 impl NothingPosed {
+    #[cfg_attr(
+        not(any(test, feature = "wireguard")),
+        allow(
+            dead_code,
+            reason = "only the real backend and the tests fail an `up` this way"
+        )
+    )]
     pub(crate) fn wrap(cause: anyhow::Error) -> anyhow::Error {
         anyhow::Error::new(Self(cause))
     }
