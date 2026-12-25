@@ -580,8 +580,22 @@ pub(super) async fn apply_revocation(
     let mut turn = s.revocations.lock().await;
     let running = s.network.read().await;
     let mut remaining = running.duplicate();
-    let peer =
-        helios_provisioning::revoke(&mut remaining, name).map_err(peers::admission_status)?;
+    let peer = match helios_provisioning::revoke(&mut remaining, name) {
+        Ok(peer) => peer,
+        // Admitted by the file and not run: not read yet, or refused.
+        Err(unknown) => {
+            let peer = aether::NetworkConfig::load_existing()
+                .ok()
+                .flatten()
+                .and_then(|mut declared| helios_provisioning::revoke(&mut declared, name).ok())
+                .ok_or_else(|| peers::admission_status(unknown))?;
+            // Run under another name, if at all.
+            remaining
+                .peers
+                .retain(|known| known.public_key != peer.public_key);
+            peer
+        }
+    };
     forget_applied(s, &running, &mut turn);
     // Those of earlier revocations too: the file may be written from this.
     remaining

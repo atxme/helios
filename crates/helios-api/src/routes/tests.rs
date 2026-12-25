@@ -1190,6 +1190,39 @@ async fn a_revocation_edits_a_file_that_cannot_be_applied() {
     assert_eq!(published(&mut commands), ["other"]);
 }
 
+/// A peer the file admits and the daemon does not run, not read yet or refused
+/// by it, is revoked like any other.
+#[tokio::test]
+async fn a_revocation_takes_out_a_peer_only_the_file_admits() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands, _) = two_peers_on_disk(&path).await;
+    state
+        .network
+        .write()
+        .await
+        .peers
+        .retain(|peer| peer.name != "other");
+
+    let answer = revoke(&state, "other").await.expect("revoked");
+
+    assert_eq!(answer["name"], "other");
+    assert_eq!(admitted_on_disk(), ["test-workstation"]);
+    assert_eq!(published(&mut commands), ["test-workstation"]);
+}
+
+/// A name neither the daemon nor the file knows stays unknown.
+#[tokio::test]
+async fn a_revocation_of_an_unknown_name_writes_nothing() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands, _) = two_peers_on_disk(&path).await;
+    let before = std::fs::read(&path).expect("network.toml");
+
+    assert_eq!(revoke(&state, "nobody").await, Err(StatusCode::NOT_FOUND));
+
+    assert_eq!(std::fs::read(&path).expect("network.toml"), before);
+    assert!(commands.try_recv().is_err());
+}
+
 /// A file that is not TOML cannot be edited: it is replaced, so that no
 /// restart brings the peer back.
 #[tokio::test]
