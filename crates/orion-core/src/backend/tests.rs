@@ -2346,6 +2346,7 @@ async fn a_narrow_renewal_waits_for_a_connection_still_negotiating() {
 mod activation;
 mod expired_certificate;
 mod expiry;
+mod failed_disconnect;
 mod failed_repair;
 mod future_handshake;
 mod lifecycle;
