@@ -702,14 +702,13 @@ impl PendingTrustTransaction {
 
 /// Offline trust update, carried by any untrusted channel (spec §8.4).
 ///
-/// # A deliberate divergence, and why it is stronger
+/// # Signed in binary, not as JSON
 ///
-/// The specification describes a `CA-PQ` signature over the JCS form of the
-/// document. This implementation signs the same fields in the canonical binary
-/// encoding used by every other object here, derived from the **parsed**
-/// document. That yields the properties JCS was asked for — one representation
-/// per document, unknown members refused, duplicate members refused — without
-/// a second canonicalization to get wrong: `deny_unknown_fields` rejects an
+/// `CA-PQ` signs the canonical binary encoding used by every other object here
+/// (ROTATION-CERTIFICATS §8.4), derived from the **parsed** document. That
+/// gives one representation per document, with unknown and duplicate members
+/// refused, without a JSON canonicalization to get wrong:
+/// `deny_unknown_fields` rejects an
 /// unknown member, serde rejects a duplicate one, and any re-encoding that
 /// parses to the same document verifies identically.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
