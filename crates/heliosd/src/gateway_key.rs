@@ -1365,6 +1365,17 @@ mod tests {
         // A vault that holds another identity holds no copy of this one.
         assert_eq!(custody(&boot, &other, false), IdentityCustody::Unknown);
         assert_eq!(custody(&boot, "", false), IdentityCustody::Unknown);
+
+        // A vault sealed for another identity is refused at the next start,
+        // whatever bytes it holds.
+        let context = identity_context(&other).expect("context");
+        keystore()
+            .store(&secret, &context, private_key.as_bytes())
+            .expect("foreign vault sealed");
+        assert_eq!(
+            custody(&boot, &private_key, false),
+            IdentityCustody::Unknown
+        );
     }
 
     /// A sealed identity wins over whatever the file carries, so a leftover
