@@ -563,55 +563,109 @@ fn a_later_deposit_keeps_the_guard_without_blocking_the_next_decision() {
 }
 
 /// Past the cancelled transition's `not_after` there is nothing left to guard.
+/// The highest consumed epoch is remembered for good: past the cancelled
+/// transition's `not_after`, no other decision takes it.
 #[test]
-fn an_abort_tombstone_leaves_with_the_transition_it_cancels() {
+fn the_highest_abort_tombstone_outlives_its_transition() {
     let mut anchored = anchored();
     let tls = Fingerprint::of(b"gateway tls in service");
     let pq = Fingerprint::of(b"gateway pq in service");
     cancelled_transition(&mut anchored, tls, pq);
 
-    assert_eq!(
-        anchored
-            .registry
-            .forget_expired_transitions(4_999)
-            .expect("sweep"),
-        0
-    );
-    assert_eq!(anchored.registry.state().transitions.len(), 2);
     assert_eq!(
         anchored
             .registry
             .forget_expired_transitions(5_000)
             .expect("sweep"),
-        2
+        1
     );
-    assert!(anchored.registry.state().transitions.is_empty());
+    let replacement = gateway_transition(&anchored, 5, tls, pq);
+    assert!(matches!(
+        anchored.registry.accept_transitions(
+            &gateway_campaign(4, tls, pq),
+            &[replacement],
+            None,
+            6_000,
+        ),
+        Err(RegistryError::Transition(_))
+    ));
+    // The deposit of the next decision prunes the store and keeps it too.
+    let next = gateway_transition(&anchored, 6, tls, pq);
+    anchored
+        .registry
+        .accept_transitions(&gateway_campaign(5, tls, pq), &[next], None, 2_300)
+        .expect("the next decision");
+    assert!(anchored
+        .registry
+        .state()
+        .transitions
+        .iter()
+        .any(|stored| matches!(stored.object, TrustUpdateObject::GatewayTransitionAbort(_))));
 }
 
-/// A retained tombstone is a stored object and counts against the ceiling.
+/// A later abort takes over that memory: the earlier tombstone then leaves with
+/// its transition.
 #[test]
-fn an_abort_tombstone_holds_a_place_in_the_store() {
+fn an_earlier_abort_tombstone_leaves_with_the_transition_it_cancels() {
     let mut anchored = anchored();
     let tls = Fingerprint::of(b"gateway tls in service");
     let pq = Fingerprint::of(b"gateway pq in service");
     cancelled_transition(&mut anchored, tls, pq);
+    let later = gateway_transition(&anchored, 6, tls, pq);
     anchored
         .registry
-        .forget_expired_transitions(2_202)
+        .accept_transitions(
+            &gateway_campaign(5, tls, pq),
+            std::slice::from_ref(&later),
+            None,
+            2_300,
+        )
+        .expect("staged");
+    let abort = gateway_abort(&anchored, &later, 2_400);
+    anchored
+        .registry
+        .accept_transitions(&gateway_campaign(6, tls, pq), &[abort], None, 2_400)
+        .expect("cancelled");
+
+    anchored
+        .registry
+        .forget_expired_transitions(5_000)
         .expect("sweep");
-    for index in 2..MAX_STORED_TRANSITIONS as u64 {
-        let object = gateway_transition(&anchored, index + 4, tls, pq);
+
+    let epochs: Vec<u64> = anchored
+        .registry
+        .state()
+        .transitions
+        .iter()
+        .filter_map(|stored| match &stored.object {
+            TrustUpdateObject::GatewayTransitionAbort(abort) => Some(abort.gateway_identity_epoch),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(epochs, [6]);
+}
+
+/// The remembered tombstone takes none of the store's places.
+#[test]
+fn the_remembered_tombstone_is_outside_the_store_ceiling() {
+    let mut anchored = anchored();
+    let tls = Fingerprint::of(b"gateway tls in service");
+    let pq = Fingerprint::of(b"gateway pq in service");
+    cancelled_transition(&mut anchored, tls, pq);
+    // The cancelled transition holds one place.
+    for index in 1..MAX_STORED_TRANSITIONS as u64 {
+        let object = gateway_transition(&anchored, index + 5, tls, pq);
         anchored
             .registry
             .accept_transitions(
-                &gateway_campaign(index + 3, tls, pq),
+                &gateway_campaign(index + 4, tls, pq),
                 &[object],
                 None,
                 2_300,
             )
             .expect("accepted");
     }
-    let overflow_epoch = MAX_STORED_TRANSITIONS as u64 + 4;
+    let overflow_epoch = MAX_STORED_TRANSITIONS as u64 + 5;
     let overflow = gateway_transition(&anchored, overflow_epoch, tls, pq);
     assert!(matches!(
         anchored.registry.accept_transitions(

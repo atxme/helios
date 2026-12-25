@@ -273,6 +273,13 @@ impl AstraRegistry {
         // Read from the store as it stands: what is dropped or counted below
         // includes abort tombstones, which borrow their window from these.
         let windows = gateway_windows(&self.state.transitions);
+        let consumed = consumed_epoch(
+            self.state
+                .transitions
+                .iter()
+                .map(|stored| &stored.object)
+                .chain(fresh.iter()),
+        );
         let held_revocations = self
             .state
             .transitions
@@ -298,12 +305,20 @@ impl AstraRegistry {
             .iter()
             .filter(|stored| {
                 !matches!(stored.object, TrustUpdateObject::CertificateRevocation(_))
+                    && !is_remembered(&stored.object, consumed)
                     && retained_until(&stored.object, &windows)
                         .is_some_and(|not_after| now_unix < not_after)
             })
             .count();
         // Revocations are counted from `fresh`, so they never exceed its length.
-        let fresh_transitions = fresh.len().saturating_sub(fresh_revocations);
+        let fresh_remembered = fresh
+            .iter()
+            .filter(|object| is_remembered(object, consumed))
+            .count();
+        let fresh_transitions = fresh
+            .len()
+            .saturating_sub(fresh_revocations)
+            .saturating_sub(fresh_remembered);
         if held_transitions.saturating_add(fresh_transitions) > MAX_STORED_TRANSITIONS {
             return Err(RegistryError::TransitionStoreFull {
                 held: held_transitions,
@@ -314,7 +329,9 @@ impl AstraRegistry {
         // objects and commit the fresh batch, so a refused deposit leaves the
         // in-memory state exactly as it was.
         self.state.transitions.retain(|stored| {
-            retained_until(&stored.object, &windows).is_some_and(|not_after| now_unix < not_after)
+            is_remembered(&stored.object, consumed)
+                || retained_until(&stored.object, &windows)
+                    .is_some_and(|not_after| now_unix < not_after)
         });
         self.state.ca_rotation = ca_rotation;
         self.state.ca_tls_rotation = ca_tls_rotation;
@@ -396,14 +413,17 @@ impl AstraRegistry {
                 })
         });
         let windows = gateway_windows(&self.state.transitions);
-        self.state
-            .transitions
-            .retain(|stored| match retained_until(&stored.object, &windows) {
-                Some(not_after) => now_unix < not_after,
-                // Something with no window is something this store does not
-                // hold; keeping it would be keeping an object nothing prunes.
-                None => false,
-            });
+        let consumed = consumed_epoch(self.state.transitions.iter().map(|stored| &stored.object));
+        self.state.transitions.retain(|stored| {
+            is_remembered(&stored.object, consumed)
+                || match retained_until(&stored.object, &windows) {
+                    Some(not_after) => now_unix < not_after,
+                    // Something with no window is something this store does
+                    // not hold; keeping it would be keeping an object nothing
+                    // prunes.
+                    None => false,
+                }
+        });
         // `retain` only removes entries, so the length cannot have grown.
         let dropped = before.saturating_sub(self.state.transitions.len());
         let due_ca_rotation = self
@@ -601,6 +621,34 @@ fn transition_window(
     }
 }
 
+/// The highest gateway decision epoch an abort consumed.
+fn consumed_epoch<'a>(
+    objects: impl Iterator<Item = &'a aether::certificates::transport::TrustUpdateObject>,
+) -> Option<u64> {
+    use aether::certificates::transport::TrustUpdateObject;
+
+    objects
+        .filter_map(|object| match object {
+            TrustUpdateObject::GatewayTransitionAbort(abort) => Some(abort.gateway_identity_epoch),
+            _ => None,
+        })
+        .max()
+}
+
+/// Whether `object` is the abort that remembers `consumed`. It is kept for
+/// good and takes no place in the store: without it that epoch could be signed
+/// again, and the fleet split between the two decisions (spec §6.3).
+fn is_remembered(
+    object: &aether::certificates::transport::TrustUpdateObject,
+    consumed: Option<u64>,
+) -> bool {
+    matches!(
+        object,
+        aether::certificates::transport::TrustUpdateObject::GatewayTransitionAbort(abort)
+            if Some(abort.gateway_identity_epoch) == consumed
+    )
+}
+
 /// The `not_after` of every stored gateway transition, by fingerprint.
 fn gateway_windows(stored: &[StoredTransition]) -> Vec<(Fingerprint, u64)> {
     use aether::certificates::transport::TrustUpdateObject;
@@ -619,7 +667,8 @@ fn gateway_windows(stored: &[StoredTransition]) -> Vec<(Fingerprint, u64)> {
 /// Last instant at which a stored object can still have an effect.
 ///
 /// An abort carries no window of its own. It is what forbids publishing the
-/// transition it names, so it lasts exactly as long as that one is stored.
+/// transition it names, so it lasts at least as long as that one is stored; see
+/// [`is_remembered`] for the one that outlasts it.
 fn retained_until(
     object: &aether::certificates::transport::TrustUpdateObject,
     windows: &[(Fingerprint, u64)],
