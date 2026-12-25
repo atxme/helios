@@ -2355,3 +2355,4 @@ mod promotion;
 mod renewal_window;
 mod test_gateway;
 mod unproven_receipt;
+mod vanished_adapter;

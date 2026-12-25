@@ -114,6 +114,8 @@ pub struct WireGuardBackend {
     api: Mutex<WgApiImpl>,
     /// Reflects whether the interface exists. Used to check the invariant.
     adapter_up: AtomicBool,
+    /// The adapter was just found gone: see `take_vanished_adapter`.
+    vanished: AtomicBool,
     /// Peer's public key, to find its stats in `read_interface_data`.
     peer_key: Mutex<Option<Key>>,
     /// The resolver proposal the gateway sent, with the name of the profile it
@@ -142,6 +144,7 @@ impl WireGuardBackend {
             ifname: ifname.to_string(),
             api: Mutex::new(api),
             adapter_up: AtomicBool::new(false),
+            vanished: AtomicBool::new(false),
             peer_key: Mutex::new(None),
             gateway_dns: Mutex::new(None),
             dns_applied: Mutex::new(None),
@@ -1283,6 +1286,7 @@ impl VpnBackend for WireGuardBackend {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         if path_is_gone(&self.presence_path()) {
             self.adapter_up.store(false, Ordering::SeqCst);
+            self.vanished.store(true, Ordering::SeqCst);
             *self.peer_key() = None;
             *self.pose_reference() = None;
             *self.gateway_dns() = None;
@@ -1422,6 +1426,10 @@ impl VpnBackend for WireGuardBackend {
             .unwrap_or(HandshakeReading::Unknown)
     }
 
+    fn take_vanished_adapter(&self) -> bool {
+        self.vanished.swap(false, Ordering::SeqCst)
+    }
+
     fn adapter_is_up(&self) -> bool {
         self.adapter_up.load(Ordering::SeqCst)
     }
@@ -1514,6 +1522,7 @@ mod tests {
         let mut orphan = crate::backend::OrphanedPsk::candidate(profile());
         orphan.due = true;
         *ctrl.orphaned.lock().await = Some(orphan);
+        *ctrl.state.write().unwrap() = TunnelState::Up;
 
         for _ in 0..3 {
             ctrl.poll_renewal(sink.clone()).await;
@@ -1521,6 +1530,7 @@ mod tests {
 
         assert!(!backend.adapter_is_up());
         assert!(ctrl.orphaned.lock().await.is_none());
+        assert_eq!(ctrl.state(), TunnelState::Connecting, "announced");
         let lines = lines.lock().unwrap();
         let said = lines.iter().filter(|line| line.contains("a disparu"));
         assert_eq!(said.count(), 1, "{lines:?}");

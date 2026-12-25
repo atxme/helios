@@ -576,6 +576,8 @@ pub struct VpnController {
     /// already condemned. Inferring the state from freshness alone left the
     /// UI showing a healthy connection the client knew was over.
     pub(super) link_lost: Arc<AtomicBool>,
+    /// An `Up` tunnel whose adapter vanished, not yet taken up by the poll.
+    adapter_lost: Arc<AtomicBool>,
     /// Name of the profile the current tunnel was mounted for.
     ///
     /// Separate from `installed`, which only exists once a negotiation has
@@ -730,6 +732,7 @@ impl VpnController {
             to_release: Arc::new(Mutex::new(Vec::new())),
             orphaned: OrphanSlot::default(),
             link_lost: Arc::new(AtomicBool::new(false)),
+            adapter_lost: Arc::default(),
             mounted_profile: Arc::new(Mutex::new(None)),
             stale_renegotiations: Arc::new(AtomicU32::new(0)),
             repair_pause: std::sync::Mutex::new(None),
@@ -800,8 +803,10 @@ impl VpnController {
     /// Builds a sink that synchronizes internal state **before** relaying
     /// the event to `user_sink`. Guarantees that `state()` always reflects
     /// the last transition seen by the UI.
-    fn wrap_sink(&self, user_sink: EventSink) -> EventSink {
+    pub(super) fn wrap_sink(&self, user_sink: EventSink) -> EventSink {
         let state = Arc::clone(&self.state);
+        let backend = Arc::clone(&self.backend);
+        let adapter_lost = Arc::clone(&self.adapter_lost);
         Arc::new(move |ev: ClientEvent| {
             if let ClientEvent::StateChanged { state: s } = &ev {
                 #[expect(
@@ -812,6 +817,23 @@ impl VpnController {
                 *guard = *s;
             }
             user_sink(ev);
+            // The screen reads the adapter again on a state event only. An
+            // adapter gone takes its routes with it: said at once. Never `Up`,
+            // which nothing proves any more; the poll remounts from there.
+            if backend.take_vanished_adapter() {
+                #[expect(
+                    clippy::expect_used,
+                    reason = "a poisoned state lock means a thread panicked while updating it; propagating that panic is intended"
+                )]
+                let mut guard = state.write().expect("tunnel state lock poisoned");
+                if *guard == TunnelState::Up {
+                    *guard = TunnelState::Connecting;
+                    adapter_lost.store(true, Ordering::SeqCst);
+                }
+                let current = *guard;
+                drop(guard);
+                user_sink(ClientEvent::state(current));
+            }
         })
     }
 
@@ -878,6 +900,7 @@ impl VpnController {
         }
         drop(installed);
         self.link_lost.store(false, Ordering::SeqCst);
+        self.adapter_lost.store(false, Ordering::SeqCst);
         *self.mounted_profile.lock().await = Some(profile.name.clone());
         let sink = self.wrap_sink(user_sink);
         // Says a connection has begun, before anything long happens.
@@ -1010,6 +1033,7 @@ impl VpnController {
         }
         drop(installed);
         self.link_lost.store(false, Ordering::SeqCst);
+        self.adapter_lost.store(false, Ordering::SeqCst);
         let sink = self.wrap_sink(user_sink);
         // Say it explicitly, before unmounting. This is the message that
         // replaces v4's closing link, and it is best-effort by construction:
@@ -1197,12 +1221,22 @@ impl VpnController {
             // A renewal drops the handshake while it poses its PSK: §12.5 waits
             // for its outcome. Every negotiation is bounded by its own
             // timeouts, and a restore by `RESTORE_PROOF_WINDOW`.
-            (TunnelState::Up, false) if !negotiating => {
+            (TunnelState::Up | TunnelState::Connecting, false)
+                if !negotiating
+                    && (current == TunnelState::Up || self.adapter_lost.load(Ordering::SeqCst)) =>
+            {
+                self.adapter_lost.store(false, Ordering::SeqCst);
+                let adapter = if self.backend.adapter_is_up() {
+                    "L'adaptateur reste monté et bloque les paquets."
+                } else {
+                    "L'adaptateur n'est plus monté : le trafic n'est plus bloqué et sort hors \
+                     du tunnel."
+                };
                 sink(ClientEvent::log(
                     "warn",
                     format!(
                         "aucun handshake WireGuard de moins de {} s : le tunnel ne transporte plus \
-                         de trafic. L'adaptateur reste monté et bloque les paquets.",
+                         de trafic. {adapter}",
                         HANDSHAKE_STALE_AFTER.as_secs()
                     ),
                 ));
