@@ -463,6 +463,12 @@ fn json_response<T: serde::Serialize>(body: &T) -> Vec<u8> {
     response
 }
 
+/// A bodiless answer. The commit route of the gateway says 204 once it has
+/// taken a commit, and the client adopts on that status alone.
+fn status(line: &str) -> Vec<u8> {
+    format!("HTTP/1.1 {line}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").into_bytes()
+}
+
 async fn renew(scenario: Scenario) -> Outcome {
     let now = scenario.now;
     let domain = Domain::new();
@@ -612,7 +618,7 @@ async fn renew(scenario: Scenario) -> Outcome {
     let peer = tokio::spawn(async move {
         serve_one(&listener, json_response(&operation)).await;
         serve_one(&listener, json_response(&granted)).await;
-        serve_one(&listener, json_response(&serde_json::json!({}))).await
+        serve_one(&listener, status("204 No Content")).await
     });
     session.open().await.unwrap();
     let advanced = session

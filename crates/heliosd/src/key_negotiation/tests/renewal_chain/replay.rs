@@ -220,10 +220,6 @@ impl World {
     }
 }
 
-fn status(line: &str) -> Vec<u8> {
-    format!("HTTP/1.1 {line}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").into_bytes()
-}
-
 /// The answer is lost after the gateway committed, then the client retries.
 async fn replay_after_a_lost_answer(retried_at: u64, operation_gone: bool) {
     let mut world = World::new();
