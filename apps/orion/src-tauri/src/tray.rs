@@ -76,6 +76,9 @@ pub fn profile_from_menu_id(id: &str) -> Option<&str> {
 pub struct TrayModel {
     /// State of the tunnel, as the connection view reports it.
     pub state: TunnelState,
+    /// Is the adapter mounted? Assumed so until the engine says otherwise: the
+    /// menu then offers to take it down.
+    pub adapter_up: bool,
     /// Profile names, in the order the vault holds them.
     pub profiles: Vec<String>,
     /// `nomade` profiles sealed in this session: listed, marked as locked, and
@@ -102,6 +105,7 @@ pub fn model_from_engine(state: Option<TunnelState>, config: Option<TrayConfig>)
     let (Some(state), Some((profiles, locked, selected))) = (state, config) else {
         return TrayModel {
             state: TunnelState::Failed,
+            adapter_up: true,
             profiles: Vec::new(),
             locked: Vec::new(),
             active: None,
@@ -112,6 +116,7 @@ pub fn model_from_engine(state: Option<TunnelState>, config: Option<TrayConfig>)
         .or_else(|| profiles.first().cloned());
     TrayModel {
         state,
+        adapter_up: true,
         profiles,
         locked,
         active,
@@ -146,6 +151,12 @@ fn state_color(state: TunnelState) -> [u8; 3] {
 }
 
 impl TrayModel {
+    /// The same menu, once the engine has said whether the adapter is mounted.
+    pub fn with_adapter(mut self, up: bool) -> Self {
+        self.adapter_up = up;
+        self
+    }
+
     /// First line of the menu, the one that cannot be clicked.
     pub fn status_label(&self) -> String {
         format!("État : {}", state_label(self.state))
@@ -166,16 +177,20 @@ impl TrayModel {
 
     /// Is this profile the one the current connection is about?
     ///
-    /// `Failed` counts: the adapter stays mounted on failure (ADR-001 §3 bis)
-    /// and the profile is still the one in force, so its item must offer to
-    /// take the tunnel down rather than to mount a second one.
+    /// `Failed` counts while the adapter is mounted: a lost tunnel keeps it
+    /// (ADR-001 §3 bis), and the item must then offer to take it down. A
+    /// connection that failed has removed it, and the item connects again.
     pub fn is_engaged(&self, name: &str) -> bool {
         self.carries_traffic() && self.active.as_deref() == Some(name)
     }
 
     /// Does a tunnel exist, in whatever condition?
     fn carries_traffic(&self) -> bool {
-        !matches!(self.state, TunnelState::Down)
+        match self.state {
+            TunnelState::Down => false,
+            TunnelState::Failed => self.adapter_up,
+            TunnelState::Up | TunnelState::Connecting | TunnelState::CaptivePortal => true,
+        }
     }
 }
 
@@ -323,7 +338,15 @@ mod windows {
                 None
             }
         };
-        model_from_engine(tunnel, config)
+        let adapter_up = match state.client.call(EngineCommand::AdapterIsUp).await {
+            Ok(EngineReply::Flag(up)) => up,
+            Ok(_) => true,
+            Err(error) => {
+                tracing::warn!(%error, "état de l'adaptateur illisible pour le menu");
+                true
+            }
+        };
+        model_from_engine(tunnel, config).with_adapter(adapter_up)
     }
 
     fn build_menu(app: &AppHandle, model: &TrayModel) -> anyhow::Result<Menu<tauri::Wry>> {
@@ -518,6 +541,7 @@ mod tests {
     fn model(state: TunnelState, profiles: &[&str], active: Option<&str>) -> TrayModel {
         TrayModel {
             state,
+            adapter_up: true,
             profiles: profiles.iter().map(|name| name.to_string()).collect(),
             locked: Vec::new(),
             active: active.map(|name| name.to_string()),
@@ -617,8 +641,9 @@ mod tests {
         );
     }
 
-    /// A failed tunnel keeps its adapter mounted (ADR-001 §3 bis): the profile
-    /// is still the one in force, and its item must offer to take it down.
+    /// A lost tunnel keeps its adapter mounted (ADR-001 §3 bis): the profile is
+    /// still the one in force, and its item must offer to take it down. A
+    /// connection that failed has removed it: its item connects again.
     #[test]
     fn a_profile_is_engaged_as_long_as_the_adapter_is_not_released() {
         for state in [
@@ -630,6 +655,12 @@ mod tests {
             assert!(model(state, &["bureau"], Some("bureau")).is_engaged("bureau"));
         }
         assert!(!model(TunnelState::Down, &["bureau"], Some("bureau")).is_engaged("bureau"));
+        assert!(!model(TunnelState::Failed, &["bureau"], Some("bureau"))
+            .with_adapter(false)
+            .is_engaged("bureau"));
+        assert!(model(TunnelState::Up, &["bureau"], Some("bureau"))
+            .with_adapter(false)
+            .is_engaged("bureau"));
         assert!(!model(TunnelState::Up, &["bureau", "labo"], Some("bureau")).is_engaged("labo"));
     }
 

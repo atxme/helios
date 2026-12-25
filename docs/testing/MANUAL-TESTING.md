@@ -434,7 +434,7 @@ Après installation sur une machine propre :
    si aucun profil local ne la détient, l'affichage du brouillon accompagné
    du message nommant cette clé ;
 6. connecter réellement le tunnel et contrôler handshake, routes et retrait
-   uniquement après déconnexion explicite ;
+   après déconnexion ;
 7. dans l'Explorateur, vérifier que les `.orion` portent l'icône de document —
    feuille à coin plié — et non celle de l'application, en thème clair comme en
    thème sombre, en affichage « Grandes icônes » comme en « Détails » ;
@@ -2095,6 +2095,33 @@ l'adaptateur (`defguard` le désactive puis le réactive pour appliquer la MTU).
 L'étape 1 est celle qui écarte un faux positif, l'étape 2 celle qui prouve la
 détection.
 
+### Trafic pendant et après une connexion qui échoue (VM Windows)
+
+**[cible]** Règles de l'ADR-001 §3 bis, essai VTP-SYS-12. Prérequis : un profil Helios en
+tunnel complet, un second en tunnel partiel, Wireshark sur l'interface physique, et une
+gateway dont on peut bloquer le port de négociation (UDP 51821) puis le port WireGuard
+(UDP 51820).
+
+1. **Port de négociation bloqué, tunnel complet.** Lancer `ping -t 1.1.1.1`, puis
+   **Connecter**. Attendu : `orion0` apparaît aussitôt, le ping s'arrête, et la capture ne
+   montre vers Internet que les paquets destinés à la gateway. Au bout des trois essais,
+   l'échec s'affiche, `orion0` a disparu et le ping reprend sans aucun geste.
+2. **Port WireGuard bloqué.** Débloquer 51821, bloquer 51820. Même attendu : l'échec vient
+   après la pose de la clé, et l'accès revient aussi.
+3. **Connexion normale.** Tout débloquer, garder le ping et la capture, **Connecter**.
+   Attendu : `up`. Chercher dans la capture un ping sorti par l'interface physique entre la
+   demande et `up`, surtout au moment où la vraie clé est posée : il ne doit y en avoir
+   aucun. S'il y en a, les compter et ouvrir un écart.
+4. **Tunnel perdu.** Tunnel `up`, bloquer les deux ports. Attendu : après la perte puis les
+   reprises automatiques, l'état passe à « Échec », `orion0` reste et le ping ne sort pas.
+   « Démonter l'adaptateur WireGuard » rend l'accès.
+5. **Tunnel partiel.** Refaire l'étape 1 avec le second profil. Attendu : Internet marche
+   tout du long ; seules les adresses du réseau distant sont bloquées pendant les essais.
+6. **Profil classique.** Avec un profil WireGuard ordinaire et 51820 bloqué. Attendu : échec
+   au bout de 30 secondes et accès rendu.
+7. **Zone de notification.** Après l'échec de l'étape 1, cliquer sur le profil dans le menu.
+   Attendu : une nouvelle connexion démarre.
+
 ### Endpoint en FQDN double pile : repli IPv4 visible (VM Windows)
 
 Ce contrôle exige une VM Windows disposant d'une route IPv6 par défaut et un
@@ -2143,7 +2170,7 @@ une seconde résolution.
    muette (`192.0.2.1`). Attendu : « négociation 1/3 : échec — no address of
    `<fqdn>:51821` answered — [2001:db8::dead]:51821 (IPv6): … ;
    192.0.2.1:51821 (IPv4): … », les trois tentatives habituelles, puis l'échec
-   final. L'adaptateur reste monté s'il l'était (ADR-001 §3 bis).
+   final. L'adaptateur, monté dès la demande, est retiré (ADR-001 §3 bis).
 6. **Profil classique.** Sans bloc de négociation, l'endpoint WireGuard est le
    premier candidat de l'ordre RFC 8305 : il n'y a pas de course possible,
    WireGuard n'acceptant qu'un endpoint par pair. Le journal affiche

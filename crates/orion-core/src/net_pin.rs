@@ -35,11 +35,9 @@
 //!
 //! # Limite connue
 //!
-//! Only Windows is pinned. Elsewhere the socket is returned bound as-is, which
-//! is correct for the dry-run backend and unverified for a Linux Orion — a
-//! configuration that is a development target, not a shipped one. Pinning
-//! there would go through `SO_BINDTODEVICE`, and would need a Linux client
-//! actually mounting a tunnel to be worth anything.
+//! Windows pins the socket to an interface. Linux marks it like WireGuard's own
+//! packets: `defguard` routes a full tunnel through policy rules that let that
+//! mark out by the main table. Elsewhere the socket is returned bound as-is.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 
@@ -108,7 +106,36 @@ fn matches_prefix(address: &[u8], prefix: &[u8], prefix_len: u8) -> bool {
     address_byte & mask == prefix_byte & mask
 }
 
-#[cfg(not(windows))]
+/// The mark that leaves the tunnel mounted on Linux, `0` when there is none.
+#[cfg(target_os = "linux")]
+static OFF_TUNNEL_MARK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Records the mark the mounted tunnel lets out, `None` once it is gone or
+/// when it routes no default route.
+#[cfg(all(target_os = "linux", feature = "wireguard"))]
+pub(crate) fn set_off_tunnel_mark(mark: Option<u32>) {
+    OFF_TUNNEL_MARK.store(
+        mark.unwrap_or_default(),
+        std::sync::atomic::Ordering::SeqCst,
+    );
+}
+
+#[cfg(target_os = "linux")]
+fn pin_to_off_tunnel_interface(
+    socket: &UdpSocket,
+    _remote: SocketAddr,
+    _tunnel_ifname: &str,
+) -> Result<()> {
+    let mark = OFF_TUNNEL_MARK.load(std::sync::atomic::Ordering::SeqCst);
+    if mark == 0 {
+        return Ok(());
+    }
+    socket2::SockRef::from(socket)
+        .set_mark(mark)
+        .context("marking the key-negotiation socket to leave the tunnel")
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 fn pin_to_off_tunnel_interface(
     _socket: &UdpSocket,
     _remote: SocketAddr,

@@ -2259,9 +2259,9 @@ réadmission ([§11.1](#111-états-gateway), priorité 1) et le redémarrage de
 ### 11.4 Désynchronisation client/gateway
 
 Un échec après la pose locale peut laisser le nouveau PSK côté Orion et le slot
-précédent côté gateway. Les handshakes WireGuard échouent alors. Orion conserve
-l'adaptateur monté ; les paquets sont rejetés par WireGuard ; il n'y a pas de
-fuite vers l'interface physique.
+précédent côté gateway. Les handshakes WireGuard échouent alors. Pendant les
+essais, l'adaptateur reste monté : les paquets sont rejetés par WireGuard ; il
+n'y a pas de fuite vers l'interface physique.
 
 Orion tente trois négociations complètes, avec onze secondes entre les
 tentatives : le repos de dix secondes armé après un rollback
@@ -2270,11 +2270,11 @@ reprise plus précoce, et l'écart est celui du
 [§12.5](#125-redémarrage-de-la-gateway). Une tentative complète pose un nouveau
 PSK des deux côtés.
 
-Après trois échecs, le tunnel reste en erreur. Si le reçu détenu ne prouve
-plus le PSK du pilote, Orion renégocie de lui-même
-([§12.5](#125-redémarrage-de-la-gateway)), dans la limite de son budget ;
-sinon, ou une fois ce budget épuisé, l'utilisateur doit se déconnecter puis
-se reconnecter.
+Après trois échecs, une connexion demandée par l'utilisateur est abandonnée :
+Orion retire l'adaptateur et rend l'accès (ADR-001 §3 bis). Un tunnel établi
+puis perdu garde le sien ; si son reçu ne prouve plus le PSK du pilote, Orion
+renégocie de lui-même ([§12.5](#125-redémarrage-de-la-gateway)), dans la limite
+de son budget ; ensuite, l'utilisateur doit se reconnecter.
 
 ### 11.5 Perte du commit : divergence tolérée
 
@@ -2494,14 +2494,14 @@ nouvelle connexion ou une déconnexion annule la tentative, elle la reprend
 avant de monter ou de démonter quoi que ce soit ; la gateway accepte sans effet
 un `release` répété.
 
-Si cette nouvelle connexion échoue avant d'avoir rien posé sur le plan de
-données, le pilote porte encore le PSK précédent, qu'aucun reçu ne vieillit
-plus. Orion le retire alors comme à l'échéance, sous une clé aléatoire que la
-gateway n'a pas, sans démonter l'adaptateur ni retirer ses routes, et
-recommence à chaque sondage tant que la réinscription n'est pas confirmée. Il
-ne le fait pas avant l'échec : sous Linux, l'ancien tunnel peut être le chemin
-de la nouvelle négociation. Dès qu'une pose a pu modifier le pilote, ou après
-une déconnexion réussie, l'ancien pair n'est plus jamais réinscrit.
+L'ancien PSK quitte le pilote avant la nouvelle négociation : Orion y pose
+d'abord un pair sous une clé aléatoire que la gateway n'a pas, qui retient le
+trafic du nouveau profil. Si la nouvelle connexion échoue, l'adaptateur est
+retiré, et l'ancien PSK avec lui. Si ce retrait est refusé alors que rien n'a
+été posé, Orion retire l'ancien PSK comme à l'échéance, sous une clé aléatoire,
+sans toucher aux routes, et recommence tant que la réinscription n'est pas
+confirmée. Dès qu'une pose a pu modifier le pilote, ou après une déconnexion
+réussie, l'ancien pair n'est plus jamais réinscrit.
 
 Une déconnexion dont le retrait de l'interface échoue n'en est pas une :
 l'adaptateur reste tenu pour monté, et le PSK qu'il porte, celui du reçu rendu
@@ -3601,7 +3601,7 @@ Trois règles complètent le tableau :
 | **tunnel mort après redémarrage gateway** | **renégociation Orion à 150 s d'âge de handshake** |
 | **retrait demandé par un autre pair** | **VIP source résolue vers la clé WireGuard admise, puis certificat et signature ML-DSA-87 du même pair** |
 | **ancien retrait rejoué contre un nouveau tunnel** | **`installed_transaction_id` propriétaire et génération courante obligatoires** |
-| fuite après échec Orion | adaptateur conservé, paquets rejetés |
+| fuite après la perte d'un tunnel établi | adaptateur conservé, paquets rejetés ; après l'échec affiché d'une connexion demandée, l'accès est rendu par choix (ADR-001 §3 bis) |
 | downgrade réseau | planchers persistants des deux côtés |
 | vol du fichier d'identité Windows | DPAPI lié au compte |
 | **fuite de clé privée à l'enrôlement** | **aucune clé privée dans le document** |

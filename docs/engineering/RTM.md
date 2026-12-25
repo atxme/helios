@@ -41,13 +41,13 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 9 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 322 |
+| à relire | 324 |
 | partielle | 31 |
 | non vérifiée | 21 |
-| non conforme | 5 |
+| non conforme | 3 |
 | **total** | **412** |
 
-La matrice cite 592 tests distincts, passés les 24 et 25 décembre 2026
+La matrice cite 599 tests distincts, passés les 24 et 25 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -273,7 +273,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PSK-063 | SEQ-05 | [`helios-api/src/key_negotiation.rs`](../../crates/helios-api/src/key_negotiation.rs) | `crates/helios-api/src/key_negotiation.rs::an_accepted_release_forwards_the_source_resolved_key`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::a_release_arriving_during_preparation_touches_nothing` | partielle | partielle |
 | SRS-PSK-064 | SEQ-11 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | `crates/orion-core/src/backend/tests/failed_repair.rs::repair_attempts_are_spaced_and_the_exhaustion_is_said` | non relue | à relire |
 | SRS-PSK-065 | SEQ-11 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | `crates/orion-core/src/backend/tests/lifecycle.rs::a_disconnection_cancels_the_repair_it_interrupts`<br>`crates/orion-core/src/backend/tests/lifecycle.rs::a_connection_to_another_profile_replaces_the_repair` | non relue | à relire |
-| SRS-PSK-066 | SEQ-05 | [`orion-core/src/backend/renewal.rs`](../../crates/orion-core/src/backend/renewal.rs) | `crates/orion-core/src/backend/tests/orphaned_psk.rs::a_candidate_without_a_receipt_is_withdrawn_at_its_deadline`<br>`crates/orion-core/src/backend/tests/orphaned_psk.rs::a_switch_that_fails_before_any_pose_withdraws_the_previous_psk`<br>`crates/orion-core/src/backend/tests/expired_certificate.rs::an_expired_receipt_is_withdrawn_past_its_certificate` | non relue | à relire |
+| SRS-PSK-066 | SEQ-05 | [`orion-core/src/backend/renewal.rs`](../../crates/orion-core/src/backend/renewal.rs) | `crates/orion-core/src/backend/tests/orphaned_psk.rs::a_candidate_without_a_receipt_is_withdrawn_at_its_deadline`<br>`crates/orion-core/src/backend/tests/orphaned_psk.rs::a_failed_switch_withdraws_the_previous_psk_from_an_adapter_that_stays`<br>`crates/orion-core/src/backend/tests/expired_certificate.rs::an_expired_receipt_is_withdrawn_past_its_certificate` | non relue | à relire |
 | SRS-PSK-067 | MEC-11 | [`heliosd/src/key_negotiation/transaction.rs`](../../crates/heliosd/src/key_negotiation/transaction.rs) | `crates/heliosd/src/key_negotiation/tests/reclaimer.rs::a_refused_restore_is_resumed_once_the_data_plane_accepts_writes` | non relue | à relire |
 | SRS-PSK-068 | MEC-11 | [`heliosd/src/orchestrator/data_plane.rs`](../../crates/heliosd/src/orchestrator/data_plane.rs) | `crates/heliosd/src/orchestrator/tests/keyless.rs::only_an_ml_kem_peer_without_a_psk_is_posed_under_a_blocking_key`<br>`crates/heliosd/src/orchestrator/tests/keyless.rs::a_blocking_key_is_drawn_again_at_each_write`<br>`crates/heliosd/src/orchestrator/tests/keyless.rs::an_ml_kem_peer_is_withheld_from_the_bring_up`<br>`crates/heliosd/src/orchestrator/tests/keyless.rs::a_withdrawn_psk_leaves_a_blocking_key_until_the_next_negotiation`<br>`crates/heliosd/src/orchestrator/tests/keyless.rs::a_rolled_back_first_candidate_leaves_a_blocking_key` | non relue | à relire |
 
@@ -493,7 +493,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 
 | Exigence | Conception | Code | Tests | Couverture | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| SRS-ORI-001 | SEQ-11 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::only_explicit_disconnection_unmounts` | non relue | à relire |
+| SRS-ORI-001 | SEQ-11 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::a_disconnection_unmounts`<br>`crates/orion-core/src/backend/tests/access.rs::a_lost_tunnel_keeps_the_adapter_after_its_repairs_failed` | non relue | à relire |
 | SRS-ORI-002 | SEQ-11 | [`orion-core/src/config.rs`](../../crates/orion-core/src/config.rs) | `crates/orion-core/src/config/tests.rs::the_default_full_tunnel_captures_both_families` | relue | à jouer sur cible |
 | SRS-ORI-003 | SEQ-11 | [`orion-core/src/backend/wireguard.rs`](../../crates/orion-core/src/backend/wireguard.rs) | `crates/orion-core/src/backend/wireguard.rs::a_route_the_kernel_refused_is_a_gap`<br>`crates/orion-core/src/backend/wireguard.rs::a_missing_address_reaches_the_screen_as_a_warning_naming_it` | non relue | à relire |
 | SRS-ORI-004 | MEC-02 | [`orion-core/src/backend/mod.rs`](../../crates/orion-core/src/backend/mod.rs) | **aucun** | aucune | non vérifiée |
@@ -516,9 +516,9 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ORI-021 | MEC-10 | [`orion-core/src/dns.rs`](../../crates/orion-core/src/dns.rs) | `crates/orion-core/src/dns.rs::an_empty_gateway_proposal_declines` | non relue | à relire |
 | SRS-ORI-022 | SEQ-11 | [`orion-engine/src/service/nomad.rs`](../../crates/orion-engine/src/service/nomad.rs) | `crates/orion-engine/src/service/nomad/tests.rs::each_event_closes_a_nomad_tunnel_and_locks` | relue | à jouer sur cible |
 | SRS-ORI-023 | MEC-19 | [`orion-engine/src/lifecycle.rs`](../../crates/orion-engine/src/lifecycle.rs) | sans objet | — | à jouer sur cible |
-| SRS-ORI-024 | MEC-19 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | **aucun** | aucune | **non conforme** (ECA-37) |
-| SRS-ORI-025 | MEC-19 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::only_explicit_disconnection_unmounts` | non relue | à relire |
-| SRS-ORI-026 | MEC-19 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | **aucun** | aucune | **non conforme** (ECA-43) |
+| SRS-ORI-024 | MEC-19 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | `crates/orion-core/src/backend/tests/access.rs::the_traffic_is_held_from_the_first_attempt_to_the_last`<br>`crates/orion-core/src/backend/tests/access.rs::nothing_is_negotiated_while_the_traffic_cannot_be_held`<br>`crates/orion-core/src/backend/tests/access.rs::a_profile_whose_prefixes_changed_is_held_again` | non relue | à relire |
+| SRS-ORI-025 | MEC-19 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::a_disconnection_unmounts` | non relue | à relire |
+| SRS-ORI-026 | MEC-19 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests/access.rs::a_failed_connection_gives_the_access_back`<br>`crates/orion-core/src/backend/tests/access.rs::a_classic_connection_nobody_answers_gives_the_access_back`<br>`crates/orion-core/src/backend/tests/access.rs::an_adapter_that_cannot_be_removed_is_said` | non relue | à relire |
 
 ### OPS — Exploitation et observabilité
 
@@ -558,8 +558,6 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-OPS-013 | Flux TCP bornés | ouvrir un flux TCP de plus que PAR-51 |
 | SRS-ORI-004 | Pas de repli simulé | démarrer un Orion livré sans backend réel |
 | SRS-ORI-019 | Validation avant enregistrement | importer, puis fermer l'aperçu sans valider |
-| SRS-ORI-024 | Protection dès la demande | bloquer le port de négociation, demander la connexion et capturer |
-| SRS-ORI-026 | Rétablissement après échec | faire échouer la connexion avant, puis après la pose du PSK, et constater l'accès réseau |
 | SRS-PKI-027 | Tunnel sans Astra | un tunnel monté avec Astra arrêtée |
 | SRS-PKI-048 | Durée à la vérification | présenter un certificat signé de plus de 825 jours ; aujourd'hui accepté |
 | SRS-PSK-020 | Libération dans le tunnel | envoyer une libération sur le port public |

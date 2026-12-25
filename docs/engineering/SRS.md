@@ -601,6 +601,7 @@ nomme la constante qui fait foi.
 | PAR-57 | négociations simultanées par IPv4 ou préfixe IPv6 `/64` | 32 | `MAX_ACTIVE_NEGOTIATIONS_PER_SOURCE` |
 | PAR-58 | période d'interrogation d'Orion pour la confiance | 6 h, moins 10 min au plus | `TrustSchedule` |
 | PAR-59 | relais vers Astra par poste et par minute | 3 | `AUTHORITY_CHECKS_PER_INTERVAL` |
+| PAR-60 | attente du premier handshake d'une connexion classique | 30 s | `PROVISION_HANDSHAKE_TIMEOUT` |
 
 ## 6. Glossaire
 

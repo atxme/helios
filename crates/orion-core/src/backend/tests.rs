@@ -142,6 +142,14 @@ impl VpnBackend for RefusingDownBackend {
         Ok(())
     }
 
+    async fn hold_traffic(
+        &self,
+        _profile: &ClientProfile,
+        _sink: &EventSink,
+    ) -> anyhow::Result<()> {
+        Ok(())
+    }
+
     async fn down(&self, _sink: &EventSink) -> anyhow::Result<()> {
         anyhow::bail!("adapter is still mounted")
     }
@@ -206,30 +214,6 @@ async fn connecting_is_announced_before_the_backend_is_reached() {
         ctrl.state(),
         TunnelState::Down,
         "a connection under way may not read as no connection at all"
-    );
-}
-
-/// Orion's security invariant (ADR-001 §3 bis). If this test breaks, the
-/// clear-text leak becomes exploitable by simply blocking UDP 51820.
-#[tokio::test]
-async fn adapter_stays_mounted_after_failure() {
-    let backend = Arc::new(DryRunBackend::failing());
-    let ctrl = VpnController::new(backend.clone());
-
-    ctrl.connect(profile(), sink()).await;
-    // Let the connection task fail.
-    tokio::time::sleep(Duration::from_millis(50)).await;
-
-    assert_eq!(
-        ctrl.state(),
-        TunnelState::Failed,
-        "the failure must be visible"
-    );
-    assert!(
-        ctrl.adapter_is_up(),
-        "INVARIANT VIOLATED: the adapter was unmounted on failure — \
-             the default route falls back to the physical interface and traffic \
-             exits in clear (ADR-001 §3 bis)"
     );
 }
 
@@ -310,7 +294,7 @@ async fn starting_a_same_profile_renegotiation_keeps_the_previous_receipt() {
 
     // No identity provider: the spawned negotiation fails, but only after
     // `connect` has made its receipt-retention decision.
-    ctrl.connect(helios, sink()).await;
+    ctrl.repair(helios, sink()).await;
     tokio::task::yield_now().await;
 
     assert_eq!(
@@ -367,6 +351,14 @@ struct OrderedBackend {
 impl VpnBackend for OrderedBackend {
     async fn up(&self, _profile: &ClientProfile, _sink: &EventSink) -> anyhow::Result<()> {
         self.events.lock().unwrap().push("up".into());
+        Ok(())
+    }
+
+    async fn hold_traffic(
+        &self,
+        _profile: &ClientProfile,
+        _sink: &EventSink,
+    ) -> anyhow::Result<()> {
         Ok(())
     }
 
@@ -756,9 +748,9 @@ async fn a_successful_handshake_restores_the_repair_budget() {
     assert_eq!(ctrl.stale_renegotiations.load(Ordering::SeqCst), 0);
 }
 
-/// Only explicit disconnection may remove the adapter.
+/// A disconnection the user asked for removes the adapter.
 #[tokio::test]
-async fn only_explicit_disconnection_unmounts() {
+async fn a_disconnection_unmounts() {
     let backend = Arc::new(DryRunBackend::default());
     let ctrl = VpnController::new(backend.clone());
 
@@ -999,6 +991,14 @@ impl VpnBackend for EndpointRecorder {
         Ok(())
     }
 
+    async fn hold_traffic(
+        &self,
+        _profile: &ClientProfile,
+        _sink: &EventSink,
+    ) -> anyhow::Result<()> {
+        Ok(())
+    }
+
     async fn down(&self, _sink: &EventSink) -> anyhow::Result<()> {
         Ok(())
     }
@@ -1016,7 +1016,7 @@ impl VpnBackend for EndpointRecorder {
     }
 
     async fn last_handshake(&self) -> anyhow::Result<Option<std::time::SystemTime>> {
-        Ok(None)
+        Ok(Some(std::time::SystemTime::now()))
     }
 
     fn adapter_is_up(&self) -> bool {
@@ -2343,6 +2343,7 @@ async fn a_narrow_renewal_waits_for_a_connection_still_negotiating() {
     assert!(receipt.next_attempt.is_none());
 }
 
+mod access;
 mod activation;
 mod expired_certificate;
 mod expiry;
