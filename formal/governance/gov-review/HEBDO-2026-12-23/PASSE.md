@@ -281,6 +281,17 @@ retrait jamais refusé) sont tranchées et corrigées par le responsable, comme
 D-70 (`main` `2e326001` : le texte ne promet plus de cadence côté Orion). Du même
 jour : ECA-37 et ECA-43 (fiche D-111), ECA-39 (fiche D-112).
 
+Réponses reçues le 2026-12-25 par `main` `05732613`
+(`docs/engineering/FORMAL-MAPPING.md`, « Réponses du responsable, 25 décembre
+2026 », et ECARTS), consignées en `DEC-25` : questions 2, 4, 6, 7, 11, 12,
+15 à 25. Toutes les questions de cette section ont une réponse. Sont faites
+à part par le responsable, depuis `main` : les questions 4 (ECA-54), 6
+(ECA-53), 17 (D-123), 18 (D-126, après D-131) et 19, 20 (D-130, D-138).
+Reviennent à la campagne : 21 et 22 (D-136, D-139, sur `fix/formal-D-136`),
+D-125, D-127 et D-131. Question 11 (D-65) : après l’inventaire des
+certificats en service, que la campagne ne peut pas faire. Question 24 :
+garder ce qui est livré, puis essai sur la gateway par le responsable.
+
 ## 4. Non exécuté
 
 Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de

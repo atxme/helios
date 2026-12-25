@@ -120,6 +120,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-150, D-151 | code + contrat | `2570a495`, `0174397c`, `c1e02fd9`, `5a77f7da`, `a3f03b36`, `de0dd806` (`main` `45fda8a3`) | Helios 6.9.2, Orion 7.9.2 | B62, `DEC-22`. Pendant une rotation de la feuille PQ de la gateway, le reçu de renouvellement nomme la feuille qui le signe et la suivante est acceptée à partir de `activation_at` ; ROTATION §3.2 et §7.3 précisés. |
 | D-147, D-148 | code + contrat | `4e1584db`, `b846e4a1`, `b368a82f`, `e5814545`, `637f8a01`, `496f8fba`, `f2f209a7` (`main` `4df0f0bf`) | Helios 6.9.3 | B62, `DEC-22`. Deux révocations concurrentes par l’API ne remettent plus un pair retiré ; message de démarrage sans identité corrigé ; §11.2 complété. |
 | D-154, D-155 | code + contrat | `62b23a61`, `59ecc40f`, `e7dd9c2c`, `df2ceb07`, `4901b5fe`, `69131f23`, `c55314d9`, `04bcca04`, `59ce3498`, `052dbf60` (`main` `b3cba032`) | Orion 7.9.3 | B62, `DEC-22`. Une déconnexion dont la suppression de l’interface échoue ne laisse plus le PSK sans suivi ; pas de réparation inutile après un `up` qui n’a rien posé ; §12.2 précisé. |
+| D-156, D-157 | code + contrat | `14c4be84`, `84317239`, `20b57820`, `93132c77`, `81c5ccdd`, `60e16fa4`, `e0ecec5c`, `a5ce7e5d`, `7c303f12`, `bf5b3903` (`main` `a8f2e585`) | Helios 6.9.6 / Orion 7.9.5 | B62, `DEC-22`. Un renouvellement de certificat n’est plus bloqué par un candidat dont le bail est échu ; une validation renvoyée après une réponse perdue l’est à l’identique ; ROTATION §7.3 précisé. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -585,6 +586,15 @@ l’API n’est toujours ni refusée ni retardée au-delà de 2 secondes. Effet 
 fichier est coupé dès la première révocation passée par l’API. Les écritures faites par la
 CLI, des scripts ou à la main restent hors de cette exclusion. Relectures :
 [`corrections/reviews/B62-vague-20.md`](corrections/reviews/B62-vague-20.md).
+
+### D-156, D-157 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ne change ; Orion seul. Un poste dont les
+renouvellements étaient bloqués par un candidat échu se débloque au renouvellement suivant,
+sans intervention. Un poste dont la gateway a confirmé une génération à son insu (réponse
+perdue puis redémarrage d’Orion) n’est pas réparé : fiche D-164. Rien n’a tourné de bout en
+bout avec un Astra et une gateway réels. Relectures :
+[`corrections/reviews/B62-vague-22.md`](corrections/reviews/B62-vague-22.md).
 
 ### D-154, D-155 (B62 sur `main`)
 

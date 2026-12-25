@@ -3872,7 +3872,7 @@ fixes:
   disposition: escalade
   decided_by: Fable
   rationale: >-
-    Reconnaître côté gateway le rejeu d’une révocation identique demande d’y garder l’empreinte de l’objet signé, donc un contenu persistant nouveau qui entre dans l’empreinte d’état et consomme la capacité des tombstones : décision du responsable (question 17 de PASSE.md). Classement proposé par l’implémenteur de D-115, qui s’est arrêté sur ce point comme sa consigne le demandait.
+    Reconnaître côté gateway le rejeu d’une révocation identique demande d’y garder l’empreinte de l’objet signé, donc un contenu persistant nouveau qui entre dans l’empreinte d’état et consomme la capacité des tombstones : décision du responsable (question 17 de PASSE.md). Classement proposé par l’implémenteur de D-115, qui s’est arrêté sur ce point comme sa consigne le demandait.  Décidé par le responsable le 2026-12-25 (`DEC-25`) : la gateway garde en mémoire l’empreinte de la dernière révocation appliquée et répond au même envoi par un succès sans effet ; rien sur disque. Correction faite à part par le responsable, depuis `main`.
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-6.md
   proposition: >-
@@ -3969,7 +3969,7 @@ fixes:
   disposition: escalade
   decided_by: Fable
   rationale: >-
-    Point (1) : un jeton de version rendu par `GET /api/network` et exigé par `POST` change la compatibilité de l’API : décision du responsable (question 18 de PASSE.md). Le point (2) est corrigeable sans lui : fiche D-131.
+    Point (1) : un jeton de version rendu par `GET /api/network` et exigé par `POST` change la compatibilité de l’API : décision du responsable (question 18 de PASSE.md). Le point (2) est corrigeable sans lui : fiche D-131.  Décidé par le responsable le 2026-12-25 (`DEC-25`) : `GET` rend un jeton de version et `POST /api/network` l’exige, interfaces montantes comprises. Correction faite à part par le responsable, après D-131.
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-7.md
   proposition: >-
@@ -4092,7 +4092,7 @@ fixes:
   disposition: escalade
   decided_by: Fable
   rationale: >-
-    Appliquer une révocation signée dont l’époque dépasse `current + 1` change la sémantique de ROTATION (un poste n’apprendrait jamais les empreintes intermédiaires) : décision du responsable (question 19 de PASSE.md).
+    Appliquer une révocation signée dont l’époque dépasse `current + 1` change la sémantique de ROTATION (un poste n’apprendrait jamais les empreintes intermédiaires) : décision du responsable (question 19 de PASSE.md).  Décidé par le responsable le 2026-12-25 (`DEC-25`) : une révocation bien signée d’époque supérieure est acceptée. Correction faite à part par le responsable.
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-7.md
   proposition: >-
@@ -4298,7 +4298,7 @@ fixes:
   disposition: code
   decided_by: Fable
   rationale: >-
-    Constat corrigé par la relecture : aucun poste ne garde d’ancre préparée ; le défaut réel du point (1) est que le balayage efface la garde qui interdit de publier la transition abandonnée. Lot Astra court. Le point (2) est une décision du responsable : fiche D-139. Correction écrite sur `fix/formal-D-136` (`734114a7`, `96e794b4`), relue, NON fusionnée : garder la garde rend impubliable, jusqu’au `not_after` de la transition abandonnée, une remplaçante de même époque (cas d’une gateway qui n’avait jamais installé la transition abandonnée) ; restreindre le refus à l’empreinte toucherait la règle « décision séquentielle de l’époque » de ROTATION §6.3 : question 22 de PASSE.md.
+    Constat corrigé par la relecture : aucun poste ne garde d’ancre préparée ; le défaut réel du point (1) est que le balayage efface la garde qui interdit de publier la transition abandonnée. Lot Astra court. Le point (2) est une décision du responsable : fiche D-139. Correction écrite sur `fix/formal-D-136` (`734114a7`, `96e794b4`), relue, NON fusionnée : garder la garde rend impubliable, jusqu’au `not_after` de la transition abandonnée, une remplaçante de même époque (cas d’une gateway qui n’avait jamais installé la transition abandonnée) ; restreindre le refus à l’empreinte toucherait la règle « décision séquentielle de l’époque » de ROTATION §6.3 : question 22 de PASSE.md.  Décidé par le responsable le 2026-12-25 (`DEC-25`) : question 22 réglée par le texte (l’époque de l’abandon est consommée) ; le lot peut reprendre avec D-139.
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-8.md
   proposition: >-
@@ -4356,7 +4356,7 @@ fixes:
   disposition: escalade
   decided_by: Fable
   rationale: >-
-    La correction proposée ne couvre pas la purge et change une règle normative de ROTATION §4.2 : décision du responsable (question 20 de PASSE.md, à lire avec D-130).
+    La correction proposée ne couvre pas la purge et change une règle normative de ROTATION §4.2 : décision du responsable (question 20 de PASSE.md, à lire avec D-130).  Décidé par le responsable le 2026-12-25 (`DEC-25`) : une révocation dont toutes les feuilles sont déjà révoquées est sans effet. Correction faite à part par le responsable, avec D-130.
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-8.md
   proposition: >-
@@ -4374,11 +4374,11 @@ fixes:
 - id: D-139
   source: corrections/reviews/B62-classement-8.md
   nature: écart
-  status: escalade
-  disposition: escalade
-  decided_by: Fable
+  status: classe
+  disposition: code
+  decided_by: responsable
   rationale: >-
-    Accepter un tombstone d’abandon sans détenir la transition annulée amende ROTATION §6.3 ; interdire l’abandon change ce que l’opérateur peut faire : décision du responsable (question 21 de PASSE.md).
+    Accepter un tombstone d’abandon sans détenir la transition annulée amende ROTATION §6.3 ; interdire l’abandon change ce que l’opérateur peut faire : décision du responsable (question 21 de PASSE.md).  Décidé par le responsable le 2026-12-25 (`DEC-25`) : appliquer ROTATION §4.2 et §6.3 et ADR-008 §8 : l’époque de l’abandon est consommée et le poste accepte l’abandon signé sans détenir la transition annulée. Correction par la campagne, sur `fix/formal-D-136`.
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-8.md
   proposition: >-
@@ -4495,11 +4495,11 @@ fixes:
 - id: D-143
   source: corrections/reviews/B62-vague-13.md
   nature: écart
-  status: escalade
-  disposition: escalade
-  decided_by: Fable
+  status: classe
+  disposition: contrat
+  decided_by: responsable
   rationale: >-
-    Fonction absente et non défaut ponctuel : ROTATION §12.1 déclare cette rotation obligatoire et §12.5 ne la reporte pas ; il manque l’opérateur, la distribution, l’installation et une livraison d’urgence à concevoir. Périmètre à décider par le responsable (question 23 de PASSE.md).
+    Fonction absente et non défaut ponctuel : ROTATION §12.1 déclare cette rotation obligatoire et §12.5 ne la reporte pas ; il manque l’opérateur, la distribution, l’installation et une livraison d’urgence à concevoir. Périmètre à décider par le responsable (question 23 de PASSE.md).  Décidé par le responsable le 2026-12-25 (`DEC-25`) : la rotation de la clé de service d’Astra est reportée et écrite dans ROTATION §12.5 ; d’ici là une clé compromise impose un réenrôlement. Texte seul ; lecture de Fable : la campagne écrit ce texte.
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-9.md
   proposition: >-
@@ -4852,7 +4852,7 @@ fixes:
 - id: D-156
   source: corrections/reviews/B62-vague-19.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -4872,10 +4872,26 @@ fixes:
   - ROTATION §7
   adr: []
   batch: B62
+  branch: fix/formal-D-156
+  commits:
+  - 20b57820
+  - 93132c77
+  - 81c5ccdd
+  - 60e16fa4
+  - e0ecec5c
+  - a5ce7e5d
+  - 7c303f12
+  - bf5b3903
+  tests:
+  - 'orion-core : the_slot_is_judged_on_what_the_file_holds, reprise de récupération après le bail, second grant validement signé refusé sans réécrire les clés candidates'
+  - 'régression complète : a0b3a6d9 (32 étapes, code de retour 0), même fusion que main a8f2e585 aux documents du responsable près'
+  version: 'Helios 6.9.6 / Orion 7.9.5'
+  merged_in: a8f2e585
+  reexamen: 'Un candidat dont le bail est échu est remplacé sur présentation d’un grant vérifié ; la reprise d’une récupération aboutit après le bail ; aucune promotion sans dépôt confirmé. Un poste déjà bloqué se débloque au renouvellement suivant. Restes : D-163 à D-165. Relecture : corrections/reviews/B62-vague-22.md.'
 - id: D-157
   source: corrections/reviews/B62-vague-19.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -4892,6 +4908,16 @@ fixes:
   - ROTATION §7
   adr: []
   batch: B62
+  branch: fix/formal-D-156
+  commits:
+  - 14c4be84
+  - 84317239
+  tests:
+  - 'orion-core, aether : validation renvoyée aux mêmes octets après une réponse perdue'
+  - 'régression complète : a0b3a6d9 (32 étapes, code de retour 0), même fusion que main a8f2e585 aux documents du responsable près'
+  version: 'Helios 6.9.6 / Orion 7.9.5'
+  merged_in: a8f2e585
+  reexamen: 'Une validation renvoyée après une réponse perdue est renvoyée à l’identique et reconnue par la gateway. Rien de bout en bout avec un Astra et une gateway réels. Relecture : corrections/reviews/B62-vague-22.md.'
 - id: D-158
   source: corrections/reviews/B62-vague-19.md
   nature: écart
@@ -4986,5 +5012,41 @@ fixes:
     Gravité proposée : moyenne si macOS est une plateforme livrée.
   clauses:
   - §12.2
+  adr: []
+  batch: B62
+- id: D-163
+  source: corrections/reviews/B62-vague-22.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Antérieur, par lecture du relecteur de D-156. Côté Orion, une récupération de certificat en
+    erreur n’est jamais retirée (retrait sur `Recovered` seulement) : après un refus définitif
+    ou l’expiration de l’opération Astra, aucune nouvelle récupération n’est possible avant le
+    redémarrage d’Orion. Pendant, côté récupération, de D-151. Gravité proposée : moyenne.
+  clauses:
+  - ROTATION §7.3
+  adr: []
+  batch: B62
+- id: D-164
+  source: corrections/reviews/B62-vague-22.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-157. Réponse de la gateway perdue puis redémarrage d’Orion : la génération
+    confirmée par la gateway n’est jamais adoptée par le poste. Le fermer demande de garder
+    sur disque de quoi renvoyer la validation (champ nouveau du magasin d’Orion).
+  clauses:
+  - ROTATION §7.3
+  adr: []
+  batch: B62
+- id: D-165
+  source: corrections/reviews/B62-vague-22.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-157. Un rejeu de la validation après la promotion de la génération par la
+    gateway reçoit `403` : le poste ne distingue pas ce refus d’un refus réel.
+  clauses:
+  - ROTATION §7.3
   adr: []
   batch: B62
