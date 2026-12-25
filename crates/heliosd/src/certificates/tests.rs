@@ -2656,3 +2656,54 @@ async fn an_older_relay_answering_late_does_not_replace_the_last_outcome() {
         Err(TrustUpdateRefusal::Unavailable)
     ));
 }
+
+/// The window opens at its first relay: neither a later relay nor a refused
+/// request pushes its end back.
+#[tokio::test(start_paused = true)]
+async fn the_window_runs_from_the_first_relay_and_does_not_slide() {
+    let (service, authority, _directory) = lagging_gateway(nothing_to_give());
+    for session in 1..=3 {
+        assert!(poll_lagging(&service, 2, session).await.is_err());
+        tokio::time::advance(std::time::Duration::from_secs(25)).await;
+    }
+
+    assert!(poll_lagging(&service, 2, 4).await.is_err());
+
+    assert_eq!(authority.asked(), 4);
+}
+
+/// Answers the first two relays and fails every later one.
+struct FailsOnTheThird(std::sync::atomic::AtomicUsize);
+
+#[async_trait::async_trait]
+impl ::astra_channel::TrustUpdatePreparer for FailsOnTheThird {
+    async fn prepare(
+        &self,
+        _relayed: &::astra_channel::RelayedTrustUpdatePreparation,
+    ) -> Result<::astra_channel::PreparedTrustUpdate, TrustUpdateRefusal> {
+        if self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 2 {
+            return Err(TrustUpdateRefusal::Internal);
+        }
+        nothing_to_give()
+    }
+}
+
+/// A success earlier in the window says nothing once the last relay failed.
+#[tokio::test(start_paused = true)]
+async fn an_earlier_success_does_not_cover_a_failed_last_relay() {
+    let mut state = state();
+    state.gateway.revocation_epoch = 1;
+    state.peers.insert(key(2).to_base64(), peer());
+    let (service, _directory) = service(state);
+    let service = service.with_authority(Arc::new(FailsOnTheThird(Default::default())));
+    for session in [1, 2] {
+        poll_current(&service, session).await.expect("answer");
+    }
+
+    for session in [3, 4] {
+        assert!(matches!(
+            poll_current(&service, session).await,
+            Err(TrustUpdateRefusal::Unavailable)
+        ));
+    }
+}
