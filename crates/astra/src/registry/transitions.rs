@@ -249,13 +249,17 @@ impl AstraRegistry {
         if fresh.is_empty() {
             return Ok(0);
         }
+        // Read from the store as it stands: what is dropped or counted below
+        // includes abort tombstones, which borrow their window from these.
+        let windows = gateway_windows(&self.state.transitions);
         let held_revocations = self
             .state
             .transitions
             .iter()
             .filter(|stored| {
                 matches!(stored.object, TrustUpdateObject::CertificateRevocation(_))
-                    && retained_until(&stored.object).is_some_and(|not_after| now_unix < not_after)
+                    && retained_until(&stored.object, &windows)
+                        .is_some_and(|not_after| now_unix < not_after)
             })
             .count();
         let fresh_revocations = fresh
@@ -273,7 +277,8 @@ impl AstraRegistry {
             .iter()
             .filter(|stored| {
                 !matches!(stored.object, TrustUpdateObject::CertificateRevocation(_))
-                    && retained_until(&stored.object).is_some_and(|not_after| now_unix < not_after)
+                    && retained_until(&stored.object, &windows)
+                        .is_some_and(|not_after| now_unix < not_after)
             })
             .count();
         // Revocations are counted from `fresh`, so they never exceed its length.
@@ -288,7 +293,7 @@ impl AstraRegistry {
         // objects and commit the fresh batch, so a refused deposit leaves the
         // in-memory state exactly as it was.
         self.state.transitions.retain(|stored| {
-            retained_until(&stored.object).is_some_and(|not_after| now_unix < not_after)
+            retained_until(&stored.object, &windows).is_some_and(|not_after| now_unix < not_after)
         });
         self.state.ca_rotation = ca_rotation;
         self.state.ca_tls_rotation = ca_tls_rotation;
@@ -369,9 +374,10 @@ impl AstraRegistry {
                     _ => None,
                 })
         });
+        let windows = gateway_windows(&self.state.transitions);
         self.state
             .transitions
-            .retain(|stored| match retained_until(&stored.object) {
+            .retain(|stored| match retained_until(&stored.object, &windows) {
                 Some(not_after) => now_unix < not_after,
                 // Something with no window is something this store does not
                 // hold; keeping it would be keeping an object nothing prunes.
@@ -574,8 +580,29 @@ fn transition_window(
     }
 }
 
-/// Last instant at which a stored object can still affect a recipient.
-fn retained_until(object: &aether::certificates::transport::TrustUpdateObject) -> Option<u64> {
+/// The `not_after` of every stored gateway transition, by fingerprint.
+fn gateway_windows(stored: &[StoredTransition]) -> Vec<(Fingerprint, u64)> {
+    use aether::certificates::transport::TrustUpdateObject;
+
+    stored
+        .iter()
+        .filter_map(|stored| match &stored.object {
+            TrustUpdateObject::GatewayIdentityTransition(transition) => {
+                Some((transition.fingerprint().ok()?, transition.window.not_after))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Last instant at which a stored object can still have an effect.
+///
+/// An abort carries no window of its own. It is what forbids publishing the
+/// transition it names, so it lasts exactly as long as that one is stored.
+fn retained_until(
+    object: &aether::certificates::transport::TrustUpdateObject,
+    windows: &[(Fingerprint, u64)],
+) -> Option<u64> {
     use aether::certificates::transport::TrustUpdateObject;
 
     if let TrustUpdateObject::CertificateRevocation(revocation) = object {
@@ -584,6 +611,12 @@ fn retained_until(object: &aether::certificates::transport::TrustUpdateObject) -
             .into_iter()
             .chain(revocation.revoked_pq_not_after)
             .max();
+    }
+    if let TrustUpdateObject::GatewayTransitionAbort(abort) = object {
+        return windows
+            .iter()
+            .find(|(cancelled, _)| cancelled.matches(&abort.gateway_transition_fingerprint))
+            .map(|(_, not_after)| *not_after);
     }
     transition_window(object).map(|window| window.not_after)
 }

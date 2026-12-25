@@ -468,3 +468,158 @@ fn the_store_refuses_rather_than_dropping_what_a_peer_still_needs() {
         MAX_STORED_TRANSITIONS
     );
 }
+
+/// One epoch-5 transition, deposited then cancelled before its activation.
+fn cancelled_transition(
+    anchored: &mut Anchored,
+    tls: Fingerprint,
+    pq: Fingerprint,
+) -> TrustUpdateObject {
+    let transition = gateway_transition(anchored, 5, tls, pq);
+    anchored
+        .registry
+        .accept_transitions(
+            &gateway_campaign(4, tls, pq),
+            std::slice::from_ref(&transition),
+            None,
+            2_000,
+        )
+        .expect("staged");
+    let abort = gateway_abort(anchored, &transition, 2_100);
+    anchored
+        .registry
+        .accept_transitions(&gateway_campaign(5, tls, pq), &[abort], None, 2_200)
+        .expect("cancelled");
+    transition
+}
+
+/// The sweep runs every few seconds: the tombstone is the guard against
+/// publishing what it cancelled, so it lasts as long as that transition.
+#[test]
+fn an_aborted_transition_stays_unpublishable_after_the_sweep() {
+    let mut anchored = anchored();
+    let tls = Fingerprint::of(b"gateway tls in service");
+    let pq = Fingerprint::of(b"gateway pq in service");
+    let transition = cancelled_transition(&mut anchored, tls, pq);
+    let fingerprint = transition.fingerprint().expect("fingerprint");
+
+    anchored
+        .registry
+        .forget_expired_transitions(2_202)
+        .expect("sweep");
+
+    assert_eq!(
+        anchored
+            .registry
+            .accept_transitions(&gateway_campaign(4, tls, pq), &[transition], None, 2_300)
+            .expect("identical re-deposit"),
+        0
+    );
+    assert!(matches!(
+        anchored
+            .registry
+            .publish_gateway_transition(5, &fingerprint, 2_300),
+        Err(RegistryError::Transition(_))
+    ));
+    anchored
+        .registry
+        .forget_expired_transitions(4_999)
+        .expect("sweep");
+    assert!(matches!(
+        anchored
+            .registry
+            .publish_gateway_transition(5, &fingerprint, 4_999),
+        Err(RegistryError::Transition(_))
+    ));
+}
+
+/// A later deposit prunes the store too. It keeps the guard, and the guard
+/// does not reach the next decision.
+#[test]
+fn a_later_deposit_keeps_the_guard_without_blocking_the_next_decision() {
+    let mut anchored = anchored();
+    let tls = Fingerprint::of(b"gateway tls in service");
+    let pq = Fingerprint::of(b"gateway pq in service");
+    let cancelled = cancelled_transition(&mut anchored, tls, pq);
+    let next = gateway_transition(&anchored, 6, tls, pq);
+    anchored
+        .registry
+        .accept_transitions(
+            &gateway_campaign(5, tls, pq),
+            std::slice::from_ref(&next),
+            None,
+            2_300,
+        )
+        .expect("next decision");
+
+    assert!(anchored
+        .registry
+        .publish_gateway_transition(5, &cancelled.fingerprint().expect("fingerprint"), 2_400)
+        .is_err());
+    anchored
+        .registry
+        .publish_gateway_transition(6, &next.fingerprint().expect("fingerprint"), 2_400)
+        .expect("the next decision is not cancelled");
+}
+
+/// Past the cancelled transition's `not_after` there is nothing left to guard.
+#[test]
+fn an_abort_tombstone_leaves_with_the_transition_it_cancels() {
+    let mut anchored = anchored();
+    let tls = Fingerprint::of(b"gateway tls in service");
+    let pq = Fingerprint::of(b"gateway pq in service");
+    cancelled_transition(&mut anchored, tls, pq);
+
+    assert_eq!(
+        anchored
+            .registry
+            .forget_expired_transitions(4_999)
+            .expect("sweep"),
+        0
+    );
+    assert_eq!(anchored.registry.state().transitions.len(), 2);
+    assert_eq!(
+        anchored
+            .registry
+            .forget_expired_transitions(5_000)
+            .expect("sweep"),
+        2
+    );
+    assert!(anchored.registry.state().transitions.is_empty());
+}
+
+/// A retained tombstone is a stored object and counts against the ceiling.
+#[test]
+fn an_abort_tombstone_holds_a_place_in_the_store() {
+    let mut anchored = anchored();
+    let tls = Fingerprint::of(b"gateway tls in service");
+    let pq = Fingerprint::of(b"gateway pq in service");
+    cancelled_transition(&mut anchored, tls, pq);
+    anchored
+        .registry
+        .forget_expired_transitions(2_202)
+        .expect("sweep");
+    for index in 2..MAX_STORED_TRANSITIONS as u64 {
+        let object = gateway_transition(&anchored, index + 4, tls, pq);
+        anchored
+            .registry
+            .accept_transitions(
+                &gateway_campaign(index + 3, tls, pq),
+                &[object],
+                None,
+                2_300,
+            )
+            .expect("accepted");
+    }
+    let overflow_epoch = MAX_STORED_TRANSITIONS as u64 + 4;
+    let overflow = gateway_transition(&anchored, overflow_epoch, tls, pq);
+    assert!(matches!(
+        anchored.registry.accept_transitions(
+            &gateway_campaign(overflow_epoch - 1, tls, pq),
+            &[overflow],
+            None,
+            2_300,
+        ),
+        Err(RegistryError::TransitionStoreFull { .. })
+    ));
+}
