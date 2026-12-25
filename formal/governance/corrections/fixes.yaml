@@ -4366,7 +4366,7 @@ fixes:
 - id: D-140
   source: corrections/reviews/B62-vague-12.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -4384,10 +4384,23 @@ fixes:
   - §11.2
   adr: []
   batch: B62
+  branch: fix/formal-D-140
+  commits:
+  - 2ddce229
+  - cc31c510
+  - 797a4848
+  - 76cc8627
+  - e426e17c
+  tests:
+  - 'helios-api et heliosd : essais des trois routes d’écriture, custody_follows_what_the_vault_gives_back, bascule après rotation (orchestrator/tests/sealed_psk.rs)'
+  - 'régression complète : main 803d82e2 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.39'
+  merged_in: 803d82e2
+  reexamen: 'Une identité non scellée reste dans le fichier telle qu’écrite après chaque mutation de l’API ; une identité scellée reste expurgée ; aucune clé n’apparaît où elle n’était pas. Avertissement de déploiement dans CORRECTIONS.md. Restes : D-146, D-147. Relecture : corrections/reviews/B62-vague-15.md.'
 - id: D-141
   source: corrections/reviews/B62-vague-12.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -4403,6 +4416,17 @@ fixes:
   - §11.1
   adr: []
   batch: B62
+  branch: fix/formal-D-140
+  commits:
+  - 8dbf2fee
+  - a79d1f24
+  - bc0c735e
+  tests:
+  - 'helios-api : status_publishes_a_peer_blocked_by_its_sealed_value_until_a_psk_replaces_it'
+  - 'régression complète : main 803d82e2 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.39'
+  merged_in: 803d82e2
+  reexamen: 'Pair bloqué par un PSK scellé hors forme visible par `psk_blocked`, non servi `post_quantum`. Relecture : corrections/reviews/B62-vague-15.md.'
 - id: D-142
   source: corrections/reviews/B62-vague-13.md
   nature: écart
@@ -4476,5 +4500,30 @@ fixes:
     PSK ; le reste concerne surtout un changement de profil). Limite écrite au §12.2.
   clauses:
   - §12.2
+  adr: []
+  batch: B62
+- id: D-146
+  source: corrections/reviews/B62-vague-15.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat antérieur, par lecture du relecteur de D-140, non reproduit. En mode réel, une
+    première identité fournie par `POST /api/network` à une gateway qui n’en a pas est acceptée
+    mais ni écrite dans le fichier ni scellée : elle est perdue au redémarrage. À classer près
+    de D-140.
+  clauses:
+  - §11.2
+  adr: []
+  batch: B62
+- id: D-147
+  source: corrections/reviews/B62-vague-15.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat antérieur, par lecture. Une révocation par l’API qui n’obtient pas le verrou de
+    `network.toml` (verrou tenu trop longtemps par un autre) passe sans lui : la lecture puis
+    l’écriture du fichier ne sont alors pas atomiques. Gravité proposée : faible à moyenne.
+  clauses:
+  - §11.2
   adr: []
   batch: B62

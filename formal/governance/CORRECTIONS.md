@@ -113,6 +113,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-122, D-129 | code + contrat | `e72ea4b5`, `ef061aa3`, `923234c0`, `a45a74f0` (`main` `513f58f6`) | Helios 6.8.35 / Orion 7.8.30 | B62, `DEC-22`. Le journal netlink de la bibliothèque WireGuard, qui cite les clés à `trace`, est plafonné à `debug` ; essai et limite de démarrage pour le PSK statique. |
 | D-135, D-137 | code + contrat | `2b54727c`, `054c344e`, `ba443b1d`, `894814f8`, `64fb8725`, `9292366f`, `df368d3b`, `28a0afd8`, `d6869ca2`, `9c901794`, `291008a2`, `34f149a1`, `318f8f1b` (`main` `01ce5f1f`) | Helios 6.8.37 / Orion 7.8.31 | B62, `DEC-22`. Une rotation d’autorité en préparation parvient aux postes à jour ; le relais vers Astra est borné à trois par poste et par minute ; ROTATION §8.1.1, §9.2, §9.4 complétés. |
 | D-134, D-133, D-132 | code + contrat | `b54223d4`, `42e7603b`, `95073ac9`, `27c3450c`, `ca4eb845`, `63c61ae2`, `e6e856a5`, `f18c02b7`, `908537dc`, `88de48d1`, `0940905a`, `a2a3fed4`, `6be2a598`, `31081c45`, `a745bf6d` (`main` `5815a2ae`) | Orion 7.8.32 | B62, `DEC-22`. Un geste de l’utilisateur l’emporte sur la réparation automatique ; essais de réparation espacés ; PSK sans reçu retiré à échéance, y compris avec un certificat expiré ; §12.2 et §12.5 complétés. |
+| D-140, D-141 | code + contrat | `2ddce229`, `cc31c510`, `8dbf2fee`, `a79d1f24`, `797a4848`, `76cc8627`, `e426e17c`, `bc0c735e` (`main` `803d82e2`) | Helios 6.8.39 | B62, `DEC-22`. Les mutations de l’API n’effacent plus du fichier une identité non scellée ; un pair bloqué par un PSK scellé hors forme est visible par l’API. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -514,6 +515,18 @@ PSK arrivé à échéance est retiré du pilote même si le certificat épinglé
 expiré ; se connecter et renouveler exigent toujours un certificat valide. À recaler :
 ancres Rust des lots EXP et les lots qui citent §12.2 ou §12.5. Relectures :
 [`corrections/reviews/B62-vague-14.md`](corrections/reviews/B62-vague-14.md).
+
+### D-140, D-141 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ne change ; gateway seule. Avertissement : une
+gateway sans coffre dont `network.toml` porte déjà `wg_private_key = ""` (mutation de l’API
+faite avec une version antérieure) perdra son identité au prochain redémarrage, **y compris
+celui de la mise à jour** ; cette version ne réécrit pas la clé. Avant de redémarrer,
+vérifier que le journal de démarrage indique un chargement ou un scellement de l’identité
+dans le coffre, ou que `network.toml` porte la clé ; sinon la remettre depuis une
+sauvegarde. Un pair dont le PSK scellé n’a pas la forme d’un PSK apparaît `psk_blocked` et
+n’est plus compté `post_quantum`. Relectures :
+[`corrections/reviews/B62-vague-15.md`](corrections/reviews/B62-vague-15.md).
 
 ### D-66, D-78, D-81 (responsable, sur `main`)
 
