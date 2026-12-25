@@ -2868,6 +2868,16 @@ Orion renégocie alors de lui-même, comme le prévoit
 vérifié. Ces essais sont comptés dans le même budget de trois. Le reçu sert
 encore à la libération et à l'échéance.
 
+Depuis l'erreur, les essais sont espacés, pour qu'une coupure de quelques
+minutes n'épuise pas le budget en quelques secondes. Le premier part aussitôt.
+Le suivant attend une minute s'il est le deuxième, deux minutes s'il est le
+troisième, à compter du premier sondage qui constate l'échec du précédent. Le
+journal annonce le dernier essai ; son échec est suivi d'un message qui invite
+à se reconnecter. Une connexion demandée par l'utilisateur efface l'attente.
+
+Une réparation ne s'exécute jamais en même temps qu'une connexion ou une
+déconnexion demandée par l'utilisateur : le geste l'emporte et l'annule.
+
 Restent à la main, par une reconnexion : une erreur après que le budget est
 épuisé ; un échec qui n'a rien posé avec un reçu vérifié, si son handshake ne
 revient pas ; une erreur sans reçu, dont la première connexion ; un reçu échu ;
