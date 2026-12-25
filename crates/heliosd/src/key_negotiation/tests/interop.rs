@@ -345,6 +345,7 @@ async fn end_to_end_negotiation(leaf: GatewayLeaf, family: ClientFamily, scenari
         transactions: Arc::new(Mutex::new(TransactionState::default())),
         slot_projection: std::sync::Mutex::new(Vec::new()),
         rotations: RotationLog::default(),
+        ceiling: helios_api::CeilingBlocks::default(),
         started: std::time::Instant::now(),
     });
 

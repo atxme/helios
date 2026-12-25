@@ -782,6 +782,7 @@ impl NegotiationHandler for GatewayHandler {
                     installed_boot: transaction.posed_boot,
                     installed_wall: transaction.posed_wall,
                     bytes_baseline: observed.transfer_bytes,
+                    ceiling: Default::default(),
                     handshake_seen: HandshakeSighting {
                         value: observed.last_handshake,
                         at: std::time::Instant::now(),

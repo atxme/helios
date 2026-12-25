@@ -660,9 +660,9 @@ pub(super) async fn handle_external_cmd(
             // the configuration is published until the data plane agrees.
             let state = *shared_state.read().await;
             let mut candidate_policy = policy.clone();
-            if let Err(error) =
-                commit_policy(fw, &mut candidate_policy, new_cfg.firewall_policy(), state).await
-            {
+            let mut next_policy = new_cfg.firewall_policy();
+            next_policy.blocked_peers = carried_blocks(policy, &feeds.ceiling, &new_cfg);
+            if let Err(error) = commit_policy(fw, &mut candidate_policy, next_policy, state).await {
                 emit_log(
                     event_tx,
                     "error",

@@ -28,6 +28,7 @@ pub async fn start(
     registry: Option<crate::certificates::SharedRegistry>,
     boot: &BootDecision,
     dry_run: bool,
+    ceiling: helios_api::CeilingBlocks,
 ) -> Result<Option<Arc<GatewayHandler>>> {
     let (port, gateway_private_key, static_psks) = {
         let network = network.read().await;
@@ -145,6 +146,7 @@ pub async fn start(
         transactions: Arc::new(Mutex::new(TransactionState::default())),
         slot_projection: std::sync::Mutex::new(Vec::new()),
         rotations: RotationLog::default(),
+        ceiling,
         started: std::time::Instant::now(),
     });
     match &families {
@@ -215,6 +217,7 @@ pub(super) fn spawn_psk_reclaimer(
                 // generation covers one between the decision and this clear.
                 handler.reclaim(&public_key, generation, reason).await;
             }
+            handler.ceiling.want(handler.past_ceiling(&observed).await);
         }
     })
 }
