@@ -100,6 +100,32 @@ async fn a_poll_while_the_adapter_is_unmounting_does_nothing() {
     assert_eq!(ctrl.state(), TunnelState::Down);
 }
 
+/// A caller cancelled while waiting for one aborted task leaves none running.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cancelled_disconnection_leaves_no_task_running() {
+    let ctrl = VpnController::new(Arc::new(DryRunBackend::default()));
+    let (started, running) = tokio::sync::oneshot::channel();
+    *ctrl.renewal_task.lock().await = Some(tokio::spawn(async move {
+        started.send(()).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+    }));
+    let (alive, ended) = tokio::sync::oneshot::channel::<()>();
+    *ctrl.task.lock().await = Some(tokio::spawn(async move {
+        let _alive = alive;
+        std::future::pending::<()>().await;
+    }));
+    running.await.unwrap();
+
+    tokio::time::timeout(Duration::from_millis(50), ctrl.disconnect(sink()))
+        .await
+        .expect_err("still waiting for the first task");
+
+    tokio::time::timeout(Duration::from_secs(2), ended)
+        .await
+        .expect("the second task was aborted")
+        .expect_err("it never completes");
+}
+
 /// An aborted task runs on until its next suspension point: the data plane is
 /// the caller's only once it has ended.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

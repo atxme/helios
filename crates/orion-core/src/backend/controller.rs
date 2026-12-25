@@ -583,7 +583,7 @@ pub struct VpnController {
     /// What a negotiation would present now, read at most once a minute.
     presented_identity: std::sync::Mutex<PresentedIdentityCache>,
     /// The renewal in flight, so a connection or a disconnection can stop it.
-    renewal_task: Mutex<Option<JoinHandle<()>>>,
+    pub(super) renewal_task: Mutex<Option<JoinHandle<()>>>,
     /// Bumped by every connection and disconnection: see [`DataPlaneOwner`].
     data_plane_epoch: Arc<AtomicU64>,
     key_negotiation_identities: Option<Arc<dyn crate::key_negotiation::IdentityProvider>>,
@@ -1687,8 +1687,13 @@ impl VpnController {
     async fn abort_task(&self, task: &mut Option<JoinHandle<()>>) {
         self.data_plane_epoch.fetch_add(1, Ordering::SeqCst);
         let renewal = self.renewal_task.lock().await.take();
-        for handle in renewal.into_iter().chain(task.take()) {
+        let handles: Vec<_> = renewal.into_iter().chain(task.take()).collect();
+        // All aborted before the first wait: a caller cancelled while waiting
+        // leaves none of them running detached.
+        for handle in &handles {
             handle.abort();
+        }
+        for handle in handles {
             // Cancelled is the expected outcome.
             let _ = handle.await;
         }
