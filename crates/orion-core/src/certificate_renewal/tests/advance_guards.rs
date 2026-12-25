@@ -332,7 +332,7 @@ async fn a_verified_grant_persists_candidate_before_commit_and_commits_state_aft
     server.await.expect("ordered commit peer");
 }
 
-/// A renewal stays open across an activation of the gateway identity: its
+/// A renewal stays open across a rotation of the gateway identity: its
 /// store is the copy read when it was opened, and the grant now comes under the
 /// identity that took over.
 #[tokio::test]
@@ -354,7 +354,8 @@ async fn an_open_renewal_verifies_its_grant_against_what_the_file_holds_now() {
     let mut session = RenewalSession::prepare(&store, SUBJECT, &base, NOW).expect("prepare");
     session.sign(&active_identity(&domain)).expect("sign");
 
-    // Meanwhile another writer installed the next gateway identity, due now.
+    // Meanwhile another writer installed the next gateway identity, whose
+    // overlap has just ended.
     let (private, public) = generate_ml_dsa_87_keypair().expect("next gateway key");
     let mut leaf = domain.gateway_leaf.clone();
     leaf.serial = [9; 16];
@@ -366,8 +367,8 @@ async fn an_open_renewal_verifies_its_grant_against_what_the_file_holds_now() {
     state.gateway.next_gateway_tls_certificate =
         Some(DerCertificate::new(vec![9; 64]).expect("der"));
     state.gateway.next_gateway_identity_epoch = Some(2);
-    state.gateway.activation_at = Some(NOW - 1);
-    state.gateway.retire_active_at = Some(NOW + 86_400);
+    state.gateway.activation_at = Some(NOW - 100);
+    state.gateway.retire_active_at = Some(NOW - 1);
     crate::certificates::TrustStore::new(directory.path().join("trust.json"), state)
         .save()
         .expect("the other writer");
@@ -398,7 +399,7 @@ async fn an_open_renewal_verifies_its_grant_against_what_the_file_holds_now() {
             NOW,
         )
         .await
-        .expect("the grant of the active gateway identity");
+        .expect("the grant of the gateway identity now active");
 
     assert_eq!(
         step,
