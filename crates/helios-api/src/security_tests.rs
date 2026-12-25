@@ -2076,7 +2076,9 @@ async fn a_revocation_over_an_inapplicable_file_publishes_no_revoked_peer() {
         )
         .unwrap();
         let declared = NetworkConfig::load().expect("the file loads");
-        assert!(declared.check_hot_reload(&*state.network.read().await).is_err());
+        assert!(declared
+            .check_hot_reload(&*state.network.read().await)
+            .is_err());
 
         for name in names {
             revoke(state.clone(), name).await;
