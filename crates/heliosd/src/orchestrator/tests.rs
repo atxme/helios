@@ -4159,3 +4159,63 @@ fn the_stamp_is_taken_before_the_load() {
         assert_ne!(stamp, config_stamp());
     });
 }
+
+/// A removal, or the retirement of an identity, does not wait for the
+/// firewall: what else the publication changes stays unapplied.
+#[tokio::test]
+async fn a_removal_is_applied_when_the_firewall_refuses_the_publication() {
+    for identity_change in [false, true] {
+        let shared = Arc::new(RwLock::new(configured_network()));
+        let epochs = AdmissionEpochs::default();
+        let wireguard = RecordingWireguard::default();
+        let (iface, peers) =
+            wg_config(&*shared.read().await, &Ipv6TunnelStatus::NotConfigured).expect("projection");
+        wireguard
+            .up(&iface, &peers)
+            .await
+            .expect("dry-run bring-up");
+        let mut published = shared.read().await.duplicate();
+        let key = published.peers[0].public_key.clone();
+        let basis = epochs.publication_basis(&published, None);
+        if identity_change {
+            published.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+        } else {
+            published.peers.clear();
+        }
+        let internet = published.allow_client_internet;
+        published.allow_client_internet = !internet;
+        let mut policy = shared.read().await.firewall_policy();
+        let shared_policy = Arc::new(RwLock::new(policy.clone()));
+        let (events, _) = broadcast::channel(8);
+        let (internal_tx, _internal_rx) = mpsc::channel(1);
+
+        handle_external_cmd(
+            OrchestratorCmd::LoadNetworkConfig(Box::new(published), basis),
+            &shared,
+            true,
+            &wireguard,
+            &Arc::new(RwLock::new(TunnelState::Connecting)),
+            &events,
+            &RefusingFirewall,
+            &mut policy,
+            &internal_tx,
+            &shared_policy,
+            &helios_tpm::BootDecision::Disabled,
+            &helios_tpm::TpmSettings::default(),
+            &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+            &ConsoleFeeds::default(),
+            &epochs,
+            None,
+            &mut Default::default(),
+        )
+        .await
+        .expect("publication");
+
+        let synced = wireguard.synced.lock().expect("recorded syncs").clone();
+        assert_eq!(synced.last().map(Vec::len), Some(0), "{identity_change}");
+        let running = shared.read().await;
+        assert!(running.peers.is_empty(), "{identity_change}");
+        assert_eq!(running.allow_client_internet, internet);
+        assert_eq!(epochs.current(&key), 1, "{identity_change}");
+    }
+}

@@ -83,6 +83,24 @@ fn keep_running_pins(
     }
 }
 
+/// `running` less the peers `published` drops or admits again (`reidentified`),
+/// or `None` when it does neither.
+fn without_retired(
+    running: &NetworkConfig,
+    published: &NetworkConfig,
+    reidentified: &[String],
+) -> Option<NetworkConfig> {
+    let mut retired = dropped_peers(running, published);
+    retired.extend(reidentified.iter().cloned());
+    if retired.is_empty() {
+        return None;
+    }
+    let mut kept = running.duplicate();
+    kept.peers
+        .retain(|peer| !retired.contains(&peer.public_key));
+    Some(kept)
+}
+
 /// The peers `published` admits that `running` does not hold.
 fn added_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec<String> {
     published
@@ -757,6 +775,8 @@ pub(super) async fn handle_external_cmd(
             let mut candidate_policy = policy.clone();
             let mut next_policy = new_cfg.firewall_policy();
             next_policy.blocked_peers = carried_blocks(policy, &feeds.ceiling, &new_cfg);
+            let mut accepted_psks = accepted_psks;
+            let mut removals_only = false;
             if let Err(error) = commit_policy(fw, &mut candidate_policy, next_policy, state).await {
                 emit_log(
                     event_tx,
@@ -766,7 +786,18 @@ pub(super) async fn handle_external_cmd(
                          {error:#}"
                     ),
                 );
-                return Ok(());
+                // A removal does not wait for the firewall: without its
+                // WireGuard peer, the rules naming its address match nothing.
+                let Some(kept) =
+                    without_retired(&*shared_network.read().await, &new_cfg, &reidentified)
+                else {
+                    return Ok(());
+                };
+                *new_cfg = kept;
+                reidentified.clear();
+                accepted_psks.clear();
+                candidate_policy = policy.clone();
+                removals_only = true;
             }
 
             // Aligns the data plane with the new peer list (client
@@ -898,7 +929,16 @@ pub(super) async fn handle_external_cmd(
                 )
                 .await;
             }
-            emit_log(event_tx, "info", "Network configuration applied");
+            if removals_only {
+                emit_log(
+                    event_tx,
+                    "warn",
+                    "Peers removed or admitted again were taken off the data plane; nothing \
+                     else of that configuration is applied",
+                );
+            } else {
+                emit_log(event_tx, "info", "Network configuration applied");
+            }
         }
         // Emitted by the handshake poller on the **internal** channel, never
         // by the API: no route builds it. If it arrived through the
