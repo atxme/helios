@@ -1292,6 +1292,11 @@ pas le lot. Elle est vérifiée comme à la première réception tant que son
 l'empreinte de l'objet signé entier, déjà vérifié, l'identifie. Tout autre
 objet d'époque inférieure reste un rollback.
 
+La gateway reconnaît de même, sur le canal privé d'Astra, la **dernière**
+révocation qu'elle a appliquée : elle répond par un succès, sans rien changer.
+Elle n'en garde l'empreinte qu'en mémoire. Après un redémarrage, ou si une autre
+révocation a été appliquée entre-temps, la répétition est refusée.
+
 **Limite connue :** le registre garde une décision par feuille révoquée. Il ne
 reconnaît plus une révocation dont toutes les feuilles sont renommées par une
 révocation postérieure, ou ont expiré et dont les entrées sont purgées : son

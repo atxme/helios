@@ -54,3 +54,4 @@ effet sur le logiciel, restent dans [REPRISE §4](REPRISE.md#4-contradictions-en
 | ECA-40 | V5 §11.2 : les deux épingles du fichier sont comparées avant d'élever le plancher | 24 décembre 2026 |
 | ECA-38 | ROTATION §4.2 : une révocation déjà appliquée est sans effet. Le code de la gateway reste à aligner | 24 décembre 2026 |
 | ECA-53 | V5 §11.1, §12.2 et §12.5 : un pair `ml_kem` sans PSK est posé sous une clé aléatoire, jamais sous la clé nulle | 25 décembre 2026 |
+| ECA-38 | ROTATION §4.2 : une révocation déjà appliquée est sans effet. Côté gateway, la dernière appliquée depuis le démarrage | 24 décembre 2026 |

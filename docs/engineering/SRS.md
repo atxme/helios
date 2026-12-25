@@ -355,7 +355,7 @@ certificat PQ.
 | SRS-PKI-029 | **Registre illisible.** Un registre de certificats présent mais illisible doit empêcher le démarrage de la gateway. | L'erreur nomme le fichier ; les épingles de `network.toml` ne sont pas utilisées. | ROT §10.2 | T |
 | SRS-PKI-030 | **Publiée avant l'envoi.** Une transition de gateway doit être enregistrée comme publiée avant l'envoi de son premier octet. | Si l'enregistrement échoue, rien n'est envoyé. | ROT §6.3 | T |
 | SRS-PKI-031 | **Service de la nouvelle identité.** La gateway ne doit servir sa nouvelle identité qu'une fois la transition publiée et sa date d'activation passée. | Une seule des deux conditions laisse l'ancienne identité servie. | ROT §6.3 | T C |
-| SRS-PKI-032 | **Transition répétée.** Une transition ou une validation déjà appliquée doit être sans effet si ses octets sont identiques. | La réponse est un succès et l'état ne change pas. Le même compteur avec d'autres octets est refusé. Les révocations suivent une autre règle (ECA-38). | ROT §4.2 | T |
+| SRS-PKI-032 | **Transition répétée.** Une transition ou une validation déjà appliquée doit être sans effet si ses octets sont identiques. | La réponse est un succès et l'état ne change pas. Le même compteur avec d'autres octets est refusé. Les révocations suivent SRS-PKI-061 et SRS-PKI-064. | ROT §4.2 | T |
 | SRS-PKI-033 | **Deux ancres au plus.** Une même autorité ne doit jamais avoir plus de deux ancres acceptées à la fois. | Trois changements successifs n'en laissent jamais trois. | ROT §9.2, §9.4 | T |
 | SRS-PKI-034 | **Mise à jour de confiance entière.** Une mise à jour de confiance doit s'appliquer en entier ou pas du tout. | Un objet refusé laisse tout l'état antérieur en place. | ROT §8.1.1 | T |
 | SRS-PKI-035 | **Révocation mémorisée.** Une empreinte révoquée doit rester mémorisée jusqu'à la fin de sa validité signée. | Elle est refusée pendant tout ce temps, rotations comprises. | ROT §10.2 | T |
@@ -387,6 +387,7 @@ certificat PQ.
 | SRS-PKI-061 | **Révocation déjà appliquée.** Une révocation identique à une révocation déjà appliquée par Orion doit être sans effet. | Le reste de la mise à jour s'applique. Un objet différent au même compteur est refusé. | ROT §4.2 | T |
 | SRS-PKI-062 | **Révocation de poste.** Astra ne doit offrir la révocation d'un poste qu'à ce poste. | Celle d'une gateway est offerte à tous. | ROT §10.2 | T |
 | SRS-PKI-063 | **Registre supprimé.** La gateway ne doit pas démarrer sans son registre de certificats si elle en a déjà utilisé un. | L'erreur nomme le registre et son témoin. Une gateway qui n'en a jamais eu démarre. `peer add` et `init-trust-domain` refusent de même. | ROT §10.2 | T |
+| SRS-PKI-064 | **Révocation répétée par Astra.** La gateway doit répondre par un succès sans effet à une révocation identique à la dernière qu'elle a appliquée. | L'état du registre est inchangé. D'autres octets au même compteur sont refusés, et une révocation refusée l'est encore à la répétition. Après un redémarrage, la répétition est refusée. | ROT §4.2 | T |
 
 ### 4.8 SEC — Secrets au repos et en mémoire
 

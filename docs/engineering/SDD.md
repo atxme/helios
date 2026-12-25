@@ -656,9 +656,9 @@ Répétition d'une décision au compteur courant :
 | registre des clés matérielles | succès sans effet | refus : conflit |
 | tout objet déposé une seconde fois chez Astra, révocation comprise | succès sans effet | refus |
 | révocation reçue par Orion, compteur antérieur compris | succès sans effet | refus : conflit |
-| révocation reçue par la gateway | **refus** : l'identité est déjà révoquée, l'état ne change pas (ECA-38) | refus : conflit |
+| révocation reçue par la gateway | succès sans effet si c'est la dernière appliquée depuis le démarrage ; refus sinon, sans changer l'état | refus : conflit |
 
-Le refus d'une révocation répétée ne bloque pas Astra : avant de renvoyer une
+Ce refus restant ne bloque pas le rattrapage d'Astra : avant de renvoyer une
 révocation, elle lit l'état de la gateway et n'envoie que celle qui manque.
 
 Une époque annulée reste consommée. Un retour de service choisit l'identité à
