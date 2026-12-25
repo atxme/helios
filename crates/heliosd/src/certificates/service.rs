@@ -203,9 +203,9 @@ impl CertificateService {
     /// and state of [`Undeclared`], whatever the peer declares.
     ///
     /// A peer signs the values it declares, so it can ask, as current or as
-    /// lagging, as often as it likes. Past the bound the last outcome stands: `Ok` if the authority answered, so that the caller reads the
-    /// queue and nothing else, [`TrustUpdateRefusal::Unavailable`] if it did
-    /// not.
+    /// lagging, as often as it likes. Past the bound the last outcome stands:
+    /// `Ok` if the authority answered, so that the caller reads the queue and
+    /// nothing else, [`TrustUpdateRefusal::Unavailable`] if it did not.
     pub(super) async fn ask_authority(
         &self,
         caller: &WireGuardKey,
