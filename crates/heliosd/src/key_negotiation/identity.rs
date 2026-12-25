@@ -2,7 +2,10 @@
 //! selection of what a restart loads.
 
 use super::*;
-use aether::certificates::{encoding::Fingerprint, gateway::pq_certificate_fingerprint};
+use aether::certificates::{
+    encoding::{DerCertificate, Fingerprint},
+    gateway::pq_certificate_fingerprint,
+};
 
 pub struct InitializedIdentity {
     pub certificate_path: std::path::PathBuf,
@@ -249,22 +252,33 @@ impl ServedLeaves {
         gateway: &aether::certificates::state::GatewayCertificateState,
         slot: ServedIdentitySlot,
     ) -> Result<Self> {
-        let candidate = matches!(slot, ServedIdentitySlot::Candidate { .. });
-        let tls = gateway
-            .next_gateway_tls_certificate
-            .as_ref()
-            .filter(|_| candidate)
-            .unwrap_or(&gateway.active_gateway_tls_certificate);
-        let pq = gateway
-            .next_gateway_certificate
-            .as_ref()
-            .filter(|_| candidate)
-            .unwrap_or(&gateway.active_gateway_certificate);
+        let (tls, pq) = certificates_of(gateway, slot);
         Ok(Self {
             tls: tls.fingerprint(),
             pq: pq_certificate_fingerprint(pq)?,
         })
     }
+}
+
+/// The public leaves a start on `slot` serves. A transition that does not
+/// replace one of them leaves the active one in service.
+pub(super) fn certificates_of(
+    gateway: &aether::certificates::state::GatewayCertificateState,
+    slot: ServedIdentitySlot,
+) -> (&DerCertificate, &PqCertificate) {
+    let candidate = matches!(slot, ServedIdentitySlot::Candidate { .. });
+    (
+        gateway
+            .next_gateway_tls_certificate
+            .as_ref()
+            .filter(|_| candidate)
+            .unwrap_or(&gateway.active_gateway_tls_certificate),
+        gateway
+            .next_gateway_certificate
+            .as_ref()
+            .filter(|_| candidate)
+            .unwrap_or(&gateway.active_gateway_certificate),
+    )
 }
 
 /// The leaves this process loaded at start-up.
@@ -485,17 +499,8 @@ pub(super) fn load_served_identity(
                 gateway.next_gateway_tls_certificate.is_some(),
                 gateway.next_gateway_certificate.is_some(),
             )?;
-            let tls_certificate = gateway
-                .next_gateway_tls_certificate
-                .as_ref()
-                .unwrap_or(&gateway.active_gateway_tls_certificate)
-                .as_bytes()
-                .to_vec();
-            let pq_certificate = gateway
-                .next_gateway_certificate
-                .as_ref()
-                .unwrap_or(&gateway.active_gateway_certificate)
-                .clone();
+            let (tls, pq) = certificates_of(gateway, ServedIdentitySlot::Candidate { epoch });
+            let (tls_certificate, pq_certificate) = (tls.as_bytes().to_vec(), pq.clone());
             decode_loaded_identity(stored, tls_certificate, pq_certificate, false)
         }
     }
@@ -509,11 +514,10 @@ fn load_active_identity(
 ) -> Result<LoadedIdentity> {
     let stored = load_active_private_identity(secret, dry_run, gateway_wg_public_key)?;
     let (tls_certificate, pq_certificate, verify_self_signed) = match gateway {
-        Some(gateway) => (
-            gateway.active_gateway_tls_certificate.as_bytes().to_vec(),
-            gateway.active_gateway_certificate.clone(),
-            false,
-        ),
+        Some(gateway) => {
+            let (tls, pq) = certificates_of(gateway, ServedIdentitySlot::Active);
+            (tls.as_bytes().to_vec(), pq.clone(), false)
+        }
         None => (
             std::fs::read(CERTIFICATE_PATH).context("reading key-negotiation certificate")?,
             serde_json::from_slice(

@@ -260,21 +260,47 @@ fn a_refused_start_is_said_rather_than_a_restart() {
 /// the same leaves: otherwise every sweep would ask for a restart.
 #[test]
 fn the_leaves_a_start_records_are_those_the_registry_names() {
-    let gateway = gateway_state();
-    let stored = StoredPrivateIdentity {
-        tls_private_key: "dGxz".into(),
-        pq_private_key: "cHE=".into(),
-    };
-    let identity = decode_loaded_identity(
-        stored,
-        gateway.active_gateway_tls_certificate.as_bytes().to_vec(),
-        gateway.active_gateway_certificate.clone(),
-        false,
-    )
-    .expect("an identity");
+    for (tls, pq) in [(true, true), (false, true), (true, false)] {
+        let gateway = rotating(tls, pq);
+        let next_tls = gateway
+            .next_gateway_tls_certificate
+            .as_ref()
+            .unwrap_or(&gateway.active_gateway_tls_certificate);
+        let next_pq = gateway
+            .next_gateway_certificate
+            .as_ref()
+            .unwrap_or(&gateway.active_gateway_certificate);
+        for (slot, expected_tls, expected_pq) in [
+            (
+                ServedIdentitySlot::Active,
+                &gateway.active_gateway_tls_certificate,
+                &gateway.active_gateway_certificate,
+            ),
+            (
+                ServedIdentitySlot::Candidate { epoch: 2 },
+                next_tls,
+                next_pq,
+            ),
+        ] {
+            let (tls_leaf, pq_leaf) = certificates_of(&gateway, slot);
+            assert_eq!((tls_leaf, pq_leaf), (expected_tls, expected_pq), "{slot:?}");
+            let stored = StoredPrivateIdentity {
+                tls_private_key: "dGxz".into(),
+                pq_private_key: "cHE=".into(),
+            };
+            let identity = decode_loaded_identity(
+                stored,
+                tls_leaf.as_bytes().to_vec(),
+                pq_leaf.clone(),
+                false,
+            )
+            .expect("an identity");
 
-    assert_eq!(
-        ServedLeaves::loaded(&identity).expect("served leaves"),
-        ServedLeaves::of_slot(&gateway, ServedIdentitySlot::Active).expect("registry leaves")
-    );
+            assert_eq!(
+                ServedLeaves::loaded(&identity).expect("served leaves"),
+                ServedLeaves::of_slot(&gateway, slot).expect("registry leaves"),
+                "{slot:?}"
+            );
+        }
+    }
 }
