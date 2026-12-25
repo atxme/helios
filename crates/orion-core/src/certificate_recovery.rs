@@ -1565,6 +1565,237 @@ mod tests {
             &[1, 2, 3]
         );
     }
+
+    /// A recovery whose staging the gateway receipted with the successor of a
+    /// PQ rotation, over the real sealed store. In its own child process: the
+    /// configuration and identity directories are process-wide variables, and
+    /// the test sealing is installed once per process.
+    #[cfg(any(windows, feature = "headless"))]
+    mod successor_receipt {
+        use super::*;
+        use crate::certificate_renewal::trust_store_path;
+        use crate::certificates::TrustStore;
+        use crate::test_domain::{
+            bundle, client_key, domain_id, gateway_key, seconds_since_epoch, settings,
+        };
+        use aether::certificates::client::GatewayCertificateStageReceipt;
+        use base64::engine::general_purpose::STANDARD;
+        use rcgen::{CertificateSigningRequestParams, Issuer};
+
+        const CHILD: &str = "ORION_RECOVERY_RECEIPT_CHILD";
+        const NAME: &str = "certificate_recovery::tests::successor_receipt::\
+                            a_receipt_of_the_successor_leaf_passes_the_recovery_verification";
+
+        #[tokio::test]
+        async fn a_receipt_of_the_successor_leaf_passes_the_recovery_verification() {
+            let Some(directory) = std::env::var_os(CHILD) else {
+                let directory = tempfile::tempdir().expect("machine directory");
+                let output = std::process::Command::new(std::env::current_exe().expect("binary"))
+                    .args(["--exact", NAME, "--nocapture"])
+                    .env(CHILD, directory.path())
+                    .env("ORION_CONFIG", directory.path().join("profiles.toml"))
+                    .env("ORION_IDENTITY_DIR", directory.path().join("identities"))
+                    .output()
+                    .expect("run the isolated test");
+                assert!(
+                    output.status.success(),
+                    "{}{}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                assert!(directory.path().join("ran").exists(), "the filter ran");
+                return;
+            };
+            let directory = std::path::PathBuf::from(directory);
+            #[cfg(not(windows))]
+            crate::identity_store::install_test_sealing(Zeroizing::new([7; 32]))
+                .expect("first installation in this process");
+            assert_eq!(
+                crate::config::ClientConfig::path().expect("config path"),
+                directory.join("profiles.toml")
+            );
+
+            let domain = domain();
+            let (expired, expired_private) = expired_leaf(&domain);
+            let mut sealed = bundle(&domain);
+            sealed.pq_certificate =
+                STANDARD.encode(serde_json::to_vec(&expired).expect("expired leaf"));
+            sealed.pq_private_key = STANDARD.encode(expired_private.as_slice()).into();
+            ProtectedIdentityStore::for_current_user()
+                .expect("identity store")
+                .store(&sealed)
+                .expect("seal the expired identity");
+
+            let (successor_private, successor_public) =
+                aether::certificates::encoding::generate_ml_dsa_87_keypair().expect("keygen");
+            let mut successor = domain.gateway_leaf.clone();
+            successor.serial = [9; 16];
+            successor.ml_dsa_87_public_key = STANDARD.encode(successor_public.as_bytes());
+            successor.not_after_unix = LATER + 86_400;
+            successor.ml_dsa_87_signature.clear();
+            let successor =
+                issue_pq_certificate(successor, &domain.ca_pq_private).expect("successor leaf");
+            let successor_fingerprint =
+                aether::certificates::gateway::pq_certificate_fingerprint(&successor)
+                    .expect("fingerprint");
+
+            let mut state = state_with(
+                &directory,
+                &domain,
+                vec![binding(CredentialState::Active)],
+                &expired,
+            );
+            state.gateway.gateway_decision_epoch = 2;
+            state.gateway.next_gateway_identity_epoch = Some(2);
+            state.gateway.next_gateway_certificate = Some(successor);
+            state.gateway.activation_at = Some(LATER - 60);
+            state.gateway.retire_active_at = Some(LATER + 3_600);
+            let (request, keys) = build_request(
+                &state,
+                expired,
+                domain.active_client_tls.clone(),
+                &expired_private,
+                [0x37; 32],
+                LATER,
+            )
+            .expect("recovery request");
+            // The request names a credential; the sealed store on disk does not
+            // need the fixture's placeholder one, which does not parse.
+            let mut stored = state.clone();
+            stored.astra.credential_bindings.clear();
+            TrustStore::new(
+                trust_store_path(&domain_id(), &client_key()).expect("trust store path"),
+                stored,
+            )
+            .save()
+            .expect("trust state");
+
+            let window = aether::certificates::window::TransitionWindow {
+                not_before: LATER - 60,
+                activation_at: LATER,
+                not_after: LATER + 30 * 86_400,
+            };
+            let csr = CertificateSigningRequestParams::from_der(
+                &request.tls_csr.as_bytes().to_vec().into(),
+            )
+            .expect("csr");
+            let mut params = csr.params.clone();
+            params.is_ca = rcgen::IsCa::NoCa;
+            params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
+            params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ClientAuth];
+            params.not_before = seconds_since_epoch(window.not_before);
+            params.not_after = seconds_since_epoch(window.not_after + 86_400);
+            let tls_leaf = CertificateSigningRequestParams {
+                params,
+                public_key: csr.public_key,
+            }
+            .signed_by(
+                &Issuer::from_ca_cert_der(domain.tls_ca.der(), &domain.tls_ca_key)
+                    .expect("CA-TLS issuer"),
+            )
+            .expect("client TLS leaf");
+            let tls_leaf = DerCertificate::new(tls_leaf.der().to_vec()).expect("der");
+            let pq_leaf = issue_pq_certificate(
+                PqCertificate {
+                    version: PQ_CERTIFICATE_VERSION,
+                    serial: [3; 16],
+                    subject: SUBJECT.into(),
+                    issuer: "CA-PQ".into(),
+                    role: PqCertificateRole::Client,
+                    wireguard_public_key: client_key().to_base64(),
+                    ml_dsa_87_public_key: request.new_ml_dsa_87_public_key.to_base64(),
+                    not_before_unix: window.not_before,
+                    not_after_unix: window.not_after + 86_400,
+                    ml_dsa_87_signature: String::new(),
+                },
+                &domain.ca_pq_private,
+            )
+            .expect("client PQ leaf");
+
+            let approval = Fingerprint::of(b"operator approval");
+            let receipt = GatewayCertificateStageReceipt {
+                format_version: CERTIFICATE_FORMAT_VERSION,
+                protocol_version: aether::certificates::CERTIFICATE_PROTOCOL_VERSION,
+                trust_domain_id: domain_id(),
+                stage_id: Id16::new([5; 16]).expect("stage id"),
+                stage_authorization_fingerprint: Fingerprint::of(b"authorization"),
+                request_fingerprint: request.fingerprint(),
+                renewal_authorization_fingerprint: approval,
+                gateway_wg_public_key: gateway_key(),
+                client_wg_public_key: client_key(),
+                active_generation: request.expired_generation,
+                staged_generation: request.requested_generation,
+                staged_tls_certificate_fingerprint: tls_leaf.fingerprint(),
+                staged_pq_certificate_fingerprint:
+                    aether::certificates::gateway::pq_certificate_fingerprint(&pq_leaf)
+                        .expect("fingerprint"),
+                persisted_at: LATER,
+                stage_expires_at: LATER + 900,
+                active_gateway_identity_epoch: 1,
+                gateway_decision_epoch: 2,
+                gateway_certificate_fingerprint: successor_fingerprint,
+                gateway_signature: MlDsa87Signature::placeholder(),
+            }
+            .sign(&successor_private)
+            .expect("receipt");
+            let grant = ClientCertificateRotationGrant {
+                format_version: CERTIFICATE_FORMAT_VERSION,
+                protocol_version: aether::certificates::CERTIFICATE_PROTOCOL_VERSION,
+                trust_domain_id: domain_id(),
+                ca_epoch: 1,
+                ca_tls_epoch: 1,
+                issuer_kind: aether::certificates::client::IssuerKind::Master,
+                issuer_epoch: 0,
+                issuer_authorization_fingerprint: Fingerprint::from_bytes([0; 32]),
+                issuer_authorization: None,
+                request_fingerprint: request.fingerprint(),
+                renewal_authorization_fingerprint: approval,
+                renewal_approval: None,
+                campaign_approval: None,
+                stage_receipt_fingerprint: receipt.fingerprint(),
+                stage_receipt: receipt,
+                gateway_wg_public_key: gateway_key(),
+                server_name: SERVER_NAME.into(),
+                client_wg_public_key: client_key(),
+                active_generation: request.expired_generation,
+                next_generation: request.requested_generation,
+                active_tls_certificate_fingerprint: request.expired_tls_certificate.fingerprint(),
+                active_pq_certificate_fingerprint: state
+                    .certificates
+                    .active
+                    .pq_certificate_fingerprint,
+                next_tls_ca_certificate_fingerprint: domain.tls_ca_der.fingerprint(),
+                next_tls_certificate: tls_leaf,
+                next_pq_certificate: pq_leaf,
+                stage_expires_at: LATER + 900,
+                window,
+                reason: aether::certificates::authority::RotationReason::ExpiredRecovery,
+                signature: MlDsa87Signature::placeholder(),
+            }
+            .sign(&domain.ca_pq_private)
+            .expect("grant");
+
+            let session = RecoverySession {
+                base: "http://127.0.0.1:1".into(),
+                http: reqwest::Client::builder()
+                    .no_proxy()
+                    .build()
+                    .expect("HTTP client"),
+                operation_id: Id16::new([0x42; 16]).expect("operation id"),
+                request: Box::new(request),
+                keys,
+                pending_commit: tokio::sync::Mutex::new(None),
+            };
+            // Nothing listens: reaching the deposit means the grant and its
+            // receipt were accepted and the candidate was persisted.
+            let outcome = install(&session, &settings(&domain), grant, LATER).await;
+            assert!(
+                matches!(outcome, Err(RecoveryError::Transport(_))),
+                "{outcome:?}"
+            );
+            std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+        }
+    }
 }
 
 #[cfg(test)]
