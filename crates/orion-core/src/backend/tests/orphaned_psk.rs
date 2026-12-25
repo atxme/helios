@@ -189,3 +189,108 @@ async fn a_new_connection_suspends_a_withdrawal_still_due() {
 
     assert!(dry.rekeyed_psks().is_empty());
 }
+
+/// An `ml_kem` candidate as the data plane receives it, its pinned gateway
+/// certificate valid.
+fn candidate() -> ClientProfile {
+    ClientProfile {
+        preshared_key: secret(NEW_PSK),
+        preshared_key_is_negotiated: true,
+        ..test_gateway::serve_a_gateway().0
+    }
+}
+
+/// A candidate posed by a connection, which no handshake ever proves.
+async fn pose_an_unproven_candidate(
+    dry: &Arc<DryRunBackend>,
+    ctrl: &VpnController,
+    profile: ClientProfile,
+) {
+    let backend: Arc<dyn VpnBackend> = dry.clone();
+    let data_plane = ClientProfile {
+        endpoint: "127.0.0.1:51820".into(),
+        ..profile
+    };
+    dry.hold_handshakes();
+    let failure = pose_and_await_proof(
+        &backend,
+        &data_plane,
+        &sink(),
+        &NegotiationProgress::over(Arc::clone(&ctrl.orphaned)),
+        Duration::from_millis(10),
+    )
+    .await
+    .expect_err("no handshake proves it");
+    assert!(
+        failure.to_string().contains("no WireGuard handshake"),
+        "the candidate reached the data plane: {failure:#}"
+    );
+}
+
+/// Makes the tracked candidate as old as a PSK may get.
+async fn age_out_the_candidate(ctrl: &VpnController) {
+    let mut pose = Pose::now();
+    pose.wall -= Duration::from_secs(aether::key_negotiation::NEGOTIATED_PSK_LIFETIME_SECS.into());
+    ctrl.orphaned
+        .lock()
+        .await
+        .as_mut()
+        .expect("the candidate is tracked")
+        .ageing = Some(renewal::RenewalClock::start(pose, None));
+}
+
+/// D-132: a candidate no receipt holds gets its own deadline, from its pose.
+/// Not withdrawn at once: the gateway may have committed it.
+#[tokio::test(start_paused = true)]
+async fn a_candidate_without_a_receipt_is_withdrawn_at_its_deadline() {
+    let (dry, _backend, _receipt) = mounted().await;
+    let ctrl = VpnController::new(dry.clone());
+    pose_an_unproven_candidate(&dry, &ctrl, candidate()).await;
+
+    ctrl.poll_renewal(sink()).await;
+    assert!(dry.rekeyed_psks().is_empty(), "not before its deadline");
+
+    age_out_the_candidate(&ctrl).await;
+    ctrl.poll_renewal(sink()).await;
+    ctrl.poll_renewal(sink()).await;
+
+    let rekeyed = dry.rekeyed_psks();
+    assert_eq!(rekeyed.len(), 1, "one re-registration");
+    assert!(rekeyed[0].is_some(), "never without a PSK");
+    assert!(rekeyed[0] != secret(NEW_PSK));
+    assert!(dry.adapter_is_up());
+}
+
+/// A later connection failing before any pose neither hurries that deadline
+/// nor replaces the candidate by the peer of an older receipt.
+#[tokio::test(start_paused = true)]
+async fn a_failed_switch_leaves_the_candidate_to_its_deadline() {
+    let (dry, ctrl) = holding_a_previous_psk().await;
+    pose_an_unproven_candidate(&dry, &ctrl, candidate()).await;
+
+    ctrl.connect(another_negotiated_profile(), sink()).await;
+    await_connection(&ctrl).await;
+    ctrl.poll_renewal(sink()).await;
+
+    assert!(dry.rekeyed_psks().is_empty());
+    let orphaned = ctrl.orphaned.lock().await;
+    assert!(orphaned
+        .as_ref()
+        .is_some_and(|orphan| orphan.ageing.is_some()));
+}
+
+/// A `static_psk` candidate is the operator's configured key: nothing ages it.
+#[tokio::test(start_paused = true)]
+async fn a_static_candidate_is_not_aged() {
+    let (dry, ctrl) = holding_a_previous_psk().await;
+    let mut fixed = candidate();
+    fixed.preshared_key_is_negotiated = false;
+    if let Some(settings) = fixed.key_negotiation.as_mut() {
+        settings.mode = aether::key_negotiation::ProtectionMode::StaticPsk;
+        settings.minimum_mode = aether::key_negotiation::ProtectionMode::StaticPsk;
+    }
+
+    pose_an_unproven_candidate(&dry, &ctrl, fixed).await;
+
+    assert!(ctrl.orphaned.lock().await.is_none());
+}

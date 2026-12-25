@@ -66,6 +66,11 @@ pub(super) type SharedPskFate = Arc<Mutex<PskFate>>;
 /// Takes an expired PSK off the data plane by posing the peer under a key of
 /// its own that nobody else holds. Clearing the slot would let the tunnel go
 /// on without any PSK; the adapter and its routes stay.
+///
+/// The copy posed from serves this withdrawal alone and is dropped with it. It
+/// carries no negotiation block: a withdrawal negotiates nothing, and must not
+/// be refused because the pinned gateway certificate has expired, which the
+/// lifetime of a PSK may well outlast.
 pub(super) async fn pose_unshared_key(
     backend: &Arc<dyn VpnBackend>,
     data_plane: &ClientProfile,
@@ -75,6 +80,8 @@ pub(super) async fn pose_unshared_key(
 
     let key = aether::random::secret_bytes::<32>().context("drawing a random PresharedKey")?;
     let mut withdrawn = data_plane.duplicate();
+    withdrawn.key_negotiation = None;
+    withdrawn.profile_type = None;
     withdrawn.preshared_key = Some(aether::SecretString::new(
         base64::engine::general_purpose::STANDARD.encode(key.as_slice()),
     ));
@@ -102,7 +109,9 @@ pub(super) async fn pose_unshared_key(
 /// restores only when a candidate reached the data plane and its confirmation
 /// never left (nothing to put back before; possibly committed after).
 ///
-/// Never once the previous PSK has expired (§12.2): the candidate stays.
+/// Once the previous PSK has expired (§12.2) it is never put back. The
+/// candidate, which the gateway rolls back since no confirmation left, is then
+/// taken off the driver under an unshared key: nothing else would age it.
 pub(super) struct RestorePrevious {
     backend: Arc<dyn VpnBackend>,
     previous: Option<ClientProfile>,
@@ -192,11 +201,24 @@ impl Drop for RestorePrevious {
                         None => None,
                     };
                     if fate.as_ref().is_some_and(|fate| fate.expired) {
+                        let posed = pose_unshared_key(&backend, &previous, &sink).await;
+                        // Refused: the expiry retries it at every tick.
+                        if let Some(fate) = fate.as_mut() {
+                            fate.replaced = posed.is_ok();
+                        }
+                        let candidate = match posed {
+                            Ok(()) => "le candidat est retiré du pilote".to_string(),
+                            Err(error) => format!(
+                                "le retrait du candidat est non confirmé ({error:#}), nouvel essai \
+                                 à chaque sondage"
+                            ),
+                        };
                         sink(ClientEvent::log(
                             "warn",
-                            "renouvellement non abouti : l'ancienne clé post-quantique est arrivée \
-                             à échéance, elle n'est pas remise en place"
-                                .to_string(),
+                            format!(
+                                "renouvellement non abouti : l'ancienne clé post-quantique est \
+                                 arrivée à échéance, elle n'est pas remise en place ; {candidate}."
+                            ),
                         ));
                         return;
                     }

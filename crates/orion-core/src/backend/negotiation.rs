@@ -120,7 +120,7 @@ pub(super) struct NegotiationProgress {
     confirmed: std::sync::Mutex<Option<ConfirmedAttempt>>,
     /// The PSK this run's candidate is put over, if a receipt holds one.
     replaced: std::sync::Mutex<Option<SharedPskFate>>,
-    /// The PSK of a receipt given up by this connection: emptied by a pose.
+    /// The PSK no receipt ages: replaced by a pose, emptied by a commit.
     orphaned: Option<OrphanSlot>,
 }
 
@@ -362,8 +362,14 @@ pub(super) async fn negotiate_and_mount(
                 // round trip that announces the disconnection and changes
                 // nothing (spec §12.2).
                 let bytes = backend.transfer_bytes().await;
-                *installed.lock().await = (mode == aether::key_negotiation::ProtectionMode::MlKem)
-                    .then(|| {
+                {
+                    // Both under the receipt lock: the receipt, or the
+                    // operator's configuration, now answers for the PSK.
+                    let mut held = installed.lock().await;
+                    if let Some(orphaned) = &progress.orphaned {
+                        orphaned.lock().await.take();
+                    }
+                    *held = (mode == aether::key_negotiation::ProtectionMode::MlKem).then(|| {
                         InstalledNegotiation::posed(
                             transaction_id,
                             profile.duplicate(),
@@ -373,6 +379,7 @@ pub(super) async fn negotiate_and_mount(
                             Some(presented_client_pq),
                         )
                     });
+                }
                 link_lost.store(false, Ordering::SeqCst);
                 let protection = match mode {
                     aether::key_negotiation::ProtectionMode::StaticPsk => PskKind::Static,
@@ -650,7 +657,16 @@ pub(super) async fn pose_and_await_proof(
     // Raised before the call: a failing `up` may have applied it in part.
     progress.candidate_going_up();
     if let Some(orphaned) = &progress.orphaned {
-        orphaned.lock().await.take();
+        // Tracked before the call, which may fail or be cancelled with the
+        // candidate posed. A static PSK is the operator's: nothing ages it.
+        let ages = negotiated_profile
+            .key_negotiation
+            .as_ref()
+            .is_some_and(|settings| {
+                settings.mode == aether::key_negotiation::ProtectionMode::MlKem
+            });
+        *orphaned.lock().await =
+            ages.then(|| OrphanedPsk::candidate(negotiated_profile.duplicate()));
     }
     {
         let replaced = progress.replaced_fate();
