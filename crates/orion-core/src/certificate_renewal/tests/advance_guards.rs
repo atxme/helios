@@ -449,15 +449,24 @@ async fn an_open_renewal_leaves_a_due_client_generation_to_promote_due() {
     let (_requests, server) = scripted_peer(listener, vec![json_response("200 OK", &view)]).await;
     let writer = FakeIdentityWriter::default();
 
-    // Whatever becomes of the grant, the generation stays where it was.
-    let _ = session
+    // The grant passes verification and the slot refuses it, before any key
+    // is written; the generation stays where it was.
+    let refused = session
         .advance_with_identity_writer(&mut store, &writer, SUBJECT, &active_identity(&domain), NOW)
         .await;
 
     assert!(
-        !writer.identities.lock().expect("writer lock").is_empty(),
-        "the grant was judged"
+        matches!(
+            refused,
+            Err(crate::certificate_renewal::RenewalError::Trust(
+                crate::certificates::TrustError::Certificate(
+                    aether::certificates::CertificateError::StageAlreadyPresent
+                )
+            ))
+        ),
+        "{refused:?}"
     );
+    assert!(writer.identities.lock().expect("writer lock").is_empty());
     let held = crate::certificates::TrustStore::load(&path)
         .expect("load")
         .expect("persisted");

@@ -33,6 +33,9 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use crate::certificates::StageReceiptSigner as _;
 
+/// Lost answers to a commit, and the stagings that follow them.
+mod replay;
+
 /// `activation_at` of the gateway transition.
 const ACTIVATION: u64 = 1_700_000_000;
 /// Its `not_after`.
@@ -417,6 +420,13 @@ impl Domain {
 /// The body of one request, its connection answered with `response`.
 async fn serve_one(listener: &tokio::net::TcpListener, response: Vec<u8>) -> Vec<u8> {
     let (mut stream, _) = listener.accept().await.unwrap();
+    let (_, body) = read_request(&mut stream).await;
+    stream.write_all(&response).await.unwrap();
+    body
+}
+
+/// The head and the body of one complete request.
+async fn read_request(stream: &mut tokio::net::TcpStream) -> (String, Vec<u8>) {
     let mut bytes = Vec::new();
     loop {
         let mut chunk = [0; 4_096];
@@ -426,7 +436,8 @@ async fn serve_one(listener: &tokio::net::TcpListener, response: Vec<u8>) -> Vec
         let Some(end) = bytes.windows(4).position(|part| part == b"\r\n\r\n") else {
             continue;
         };
-        let length = String::from_utf8_lossy(&bytes[..end])
+        let head = String::from_utf8_lossy(&bytes[..end]).into_owned();
+        let length = head
             .lines()
             .find_map(|line| {
                 let (name, value) = line.split_once(':')?;
@@ -435,8 +446,7 @@ async fn serve_one(listener: &tokio::net::TcpListener, response: Vec<u8>) -> Vec
             })
             .unwrap_or_default();
         if bytes.len() >= end + 4 + length {
-            stream.write_all(&response).await.unwrap();
-            return bytes.split_off(end + 4);
+            return (head, bytes.split_off(end + 4));
         }
     }
 }
