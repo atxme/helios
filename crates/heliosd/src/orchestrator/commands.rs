@@ -475,27 +475,6 @@ pub(super) async fn handle_external_cmd(
             }
         }
 
-        OrchestratorCmd::ApplyFirewallRules(rules) => {
-            if dry_run {
-                info!(
-                    "[dry-run] custom nftables rules received ({} bytes) — not applied",
-                    rules.len()
-                );
-                emit_log(
-                    event_tx,
-                    "info",
-                    "[dry-run] Nftables rules received — application skipped (simulation mode)",
-                );
-            } else {
-                info!("applying custom nftables rules ({} bytes)", rules.len());
-                emit_log(
-                    event_tx,
-                    "warn",
-                    "Custom nftables rules applied — check consistency",
-                );
-            }
-        }
-
         OrchestratorCmd::Disconnect => {
             info!("disconnection requested via the web interface");
             emit_log(

@@ -75,8 +75,8 @@ class EngineeringDocsTest(unittest.TestCase):
         self.assertIn("VTP-SYS-12: verifies SYS-13", found)
 
     def test_an_open_discrepancy_must_show_in_the_verdict(self):
-        found = self.after("RTM.md", r"^(\| SRS-SEC-012 .*)\*\*non conforme\*\* \(ECA-09\)", r"\1à inspecter")
-        self.assertIn("SRS-SEC-012: open discrepancies ['ECA-09'], verdict «à inspecter»", found)
+        found = self.after("RTM.md", r"^(\| SRS-PKI-048 .*)\*\*non conforme\*\* \(ECA-04\)", r"\1à inspecter")
+        self.assertIn("SRS-PKI-048: open discrepancies ['ECA-04'], verdict «à inspecter»", found)
 
     def test_a_verdict_may_not_exceed_its_coverage(self):
         found = self.after("RTM.md", r"^(\| SRS-TUN-002 .*) à relire \|$", r"\1 vérifiée |")

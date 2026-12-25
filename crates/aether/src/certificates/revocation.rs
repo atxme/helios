@@ -149,6 +149,52 @@ impl EmergencyCertificateRevocation {
         ca_epoch: u64,
         current_revocation_epoch: u64,
     ) -> Result<(), CertificateError> {
+        self.verify_content(trust_domain_id, ca_epoch)?;
+        require_next_generation(current_revocation_epoch, self.revocation_epoch)?;
+        self.verify_signature(ca_pq)
+    }
+
+    /// [`Self::verify`] for a holder that may have missed earlier revocations
+    /// (spec §4.2): any epoch above the persisted one is accepted.
+    ///
+    /// Only the holder of a trust store uses it. Astra and the gateway see
+    /// every revocation of their domain, so a skip there is still an anomaly.
+    pub fn verify_after_missed(
+        &self,
+        ca_pq: &MlDsa87PublicKey,
+        trust_domain_id: &TrustDomainId,
+        ca_epoch: u64,
+        current_revocation_epoch: u64,
+    ) -> Result<(), CertificateError> {
+        self.verify_content(trust_domain_id, ca_epoch)?;
+        if self.revocation_epoch <= current_revocation_epoch {
+            // Not above: the ordinary rule names the refusal.
+            require_next_generation(current_revocation_epoch, self.revocation_epoch)?;
+        }
+        self.verify_signature(ca_pq)
+    }
+
+    /// Everything [`Self::verify`] checks except the counter. For an object
+    /// that is about to be ignored, never for one about to be applied.
+    pub fn verify_without_counter(
+        &self,
+        ca_pq: &MlDsa87PublicKey,
+        trust_domain_id: &TrustDomainId,
+        ca_epoch: u64,
+    ) -> Result<(), CertificateError> {
+        self.verify_content(trust_domain_id, ca_epoch)?;
+        self.verify_signature(ca_pq)
+    }
+
+    fn verify_signature(&self, ca_pq: &MlDsa87PublicKey) -> Result<(), CertificateError> {
+        verify_ml_dsa_87(ca_pq, &self.signing_bytes(), &self.ca_signature)
+    }
+
+    fn verify_content(
+        &self,
+        trust_domain_id: &TrustDomainId,
+        ca_epoch: u64,
+    ) -> Result<(), CertificateError> {
         if self.format_version != CERTIFICATE_FORMAT_VERSION {
             return Err(CertificateError::UnsupportedFormatVersion {
                 received: self.format_version,
@@ -187,8 +233,7 @@ impl EmergencyCertificateRevocation {
         {
             return Err(CertificateError::InvalidValidityPeriod);
         }
-        require_next_generation(current_revocation_epoch, self.revocation_epoch)?;
-        verify_ml_dsa_87(ca_pq, &self.signing_bytes(), &self.ca_signature)
+        Ok(())
     }
 
     /// Whether this revocation withdraws the given fingerprint at `now_unix`.

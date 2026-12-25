@@ -1,4 +1,4 @@
-name: Bundle de release
+name: Build Helios
 
 # Le bundle gateway est construit ici et signé hors ligne.
 # La station Orion utilise le workflow du miroir privé.

@@ -41,3 +41,17 @@ cargo xtask orion-msi
 
 Les commandes de bundling et de signature sont décrites dans les guides de
 sécurité et de déploiement existants ; la CI ne signe pas les artefacts.
+
+## Builds manuels sur GitHub Actions
+
+Dans **Actions**, ouvrir le workflow du produit, cliquer sur **Run workflow** et
+choisir la branche à construire. Les deux workflows utilisent la variable de
+dépôt `HELIOS_PUBLISHER_KEYRING`, qui contient uniquement le trousseau public
+de l'éditeur.
+
+- **Build Orion** produit un MSI Windows x64 non signé pour les essais. Le MSI
+  est disponible dans l'artefact `orion-windows-x64-non-signe`.
+- **Build Helios** assemble le bundle de la passerelle. Le bundle non signé et
+  ses empreintes sont disponibles dans l'artefact `bundle-gateway`.
+
+Pour la distribution, suivre la [procédure de release](git-workflow.md).

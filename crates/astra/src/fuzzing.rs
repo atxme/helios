@@ -197,10 +197,13 @@ fn build_service(dir: &Path, now: u64) -> AstraService {
             .admit(peer(now, name, seed), now - 80)
             .expect("admit");
     }
+    let issuer_seal_key = dir.join("issuer-seal.key");
+    std::fs::write(&issuer_seal_key, [7_u8; 32]).expect("issuer seal key");
     AstraService {
         state_dir: dir.to_path_buf(),
         registry: Mutex::new(registry),
         issuer: RwLock::new(None),
+        issuer_seal: crate::issuer::seal::IssuerSeal::new(issuer_seal_key),
         challenges: Mutex::new(ChallengeStore::with_capacity(MAX_LIVE_CHALLENGES)),
         budgets: Mutex::new(SourceBudget::default()),
         service_private_key: keys.service_private_key.clone(),

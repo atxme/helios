@@ -46,6 +46,25 @@ impl TrustLedger {
                 .any(|held| held.scope == revocation.scope && is_it(&held.revocation_fingerprint))
     }
 
+    /// Whether every leaf this revocation names is already withdrawn here, by
+    /// this decision or by another one. A decision still waiting for its
+    /// instant withdraws nothing yet and does not count.
+    pub fn has_withdrawn_every_leaf_of(&self, revocation: &EmergencyCertificateRevocation) -> bool {
+        let withdrawn = |family: RevokedFamily, leaf: &Option<Fingerprint>| {
+            leaf.as_ref().is_none_or(|leaf| {
+                self.revoked.iter().any(|held| {
+                    held.scope == revocation.scope
+                        && held.family == family
+                        && held.fingerprint.matches(leaf)
+                })
+            })
+        };
+        (revocation.revoked_tls_fingerprint.is_some()
+            || revocation.revoked_pq_fingerprint.is_some())
+            && withdrawn(RevokedFamily::Tls, &revocation.revoked_tls_fingerprint)
+            && withdrawn(RevokedFamily::Pq, &revocation.revoked_pq_fingerprint)
+    }
+
     /// Records a revocation whose object has already been verified.
     ///
     /// A revocation dated in the future is **kept**: its epoch is consumed the

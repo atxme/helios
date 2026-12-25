@@ -18,7 +18,9 @@ use tracing::{error, info, warn};
 
 use crate::commands::wan::resolve_uplink;
 use crate::process_guards::forbid_core_dumps;
-use crate::{astra_channel, certificates, gateway_key, gateway_rotation, key_negotiation};
+use crate::{
+    astra_channel, astra_seal, certificates, gateway_key, gateway_rotation, key_negotiation,
+};
 use crate::{orchestrator, static_psk};
 
 /// Number of API listen attempts before giving up.
@@ -151,9 +153,9 @@ async fn serve_raw_speedtest_with_retry<F, Fut>(
 
 /// Opens the certificate registry, or stops the start.
 ///
-/// A registry that is there but cannot be loaded may hold revocations: going
-/// on without it would leave every peer of `network.toml` admitted (spec
-/// §10.2).
+/// A registry that is there but cannot be loaded, or that was there and is
+/// gone, may hold revocations: going on without it would leave every peer of
+/// `network.toml` admitted (spec §10.2).
 pub(crate) fn open_startup_registry(
     path: &std::path::Path,
 ) -> anyhow::Result<Option<certificates::SharedRegistry>> {
@@ -206,6 +208,19 @@ pub(crate) async fn run(
             "update window consumed: the PCRs moved (OS upgrade) and the same secret \
              was resealed on the new state — vaults intact"
         ),
+    }
+    // Astra is not critical to the data plane (ADR-008): without this key it
+    // refuses to issue, and the gateway goes on.
+    if !dry_run {
+        if let Err(error) = astra_seal::hand_over(
+            boot.secret().map(|secret| secret.as_bytes()),
+            std::path::Path::new(aether::config::ASTRA_ISSUER_SEAL_KEY),
+        ) {
+            error!(
+                error = %format!("{error:#}"),
+                "the key Astra encrypts its issuer under was not handed over"
+            );
+        }
     }
     // The WireGuard private key comes from the sealed TPM vault, not from
     // network.toml. See `gateway_key`: in the clear on disk, it would be

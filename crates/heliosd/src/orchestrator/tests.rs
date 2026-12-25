@@ -2620,51 +2620,6 @@ async fn connect_command_applies_connecting_firewall_state_while_wireguard_start
 }
 
 #[tokio::test]
-async fn custom_firewall_command_reports_dry_run_modes_without_mutating_policy() {
-    let network = Arc::new(RwLock::new(configured_network()));
-    let mut policy = network.read().await.firewall_policy();
-    let running = policy.clone();
-    let shared_policy = Arc::new(RwLock::new(running.clone()));
-    let firewall = TrackingFirewall::accepting();
-
-    for (dry_run, expected_level, expected_message) in [
-        (
-            true,
-            "info",
-            "[dry-run] Nftables rules received — application skipped (simulation mode)",
-        ),
-        (
-            false,
-            "warn",
-            "Custom nftables rules applied — check consistency",
-        ),
-    ] {
-        let (result, events) = run_command_with_mode(
-            OrchestratorCmd::ApplyFirewallRules("add rule".into()),
-            dry_run,
-            &firewall,
-            TunnelState::Down,
-            &network,
-            &mut policy,
-            &shared_policy,
-        )
-        .await;
-        result.expect("rules command is accepted");
-        assert!(matches!(
-            events.as_slice(),
-            [HeliosEvent::Log { level, message }]
-                if level == expected_level && message == expected_message
-        ));
-    }
-    assert_eq!(policy, running);
-    assert_eq!(*shared_policy.read().await, running);
-    assert!(
-        firewall.applied_states().is_empty(),
-        "the command does not transition the firewall policy state"
-    );
-}
-
-#[tokio::test]
 async fn captive_portal_acknowledgement_is_noop_unless_the_portal_is_active() {
     let network = Arc::new(RwLock::new(configured_network()));
     let mut policy = network.read().await.firewall_policy();

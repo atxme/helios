@@ -90,6 +90,17 @@ pub(crate) fn admin_request(uri: &str, body: &str) -> Request<Body> {
     request
 }
 
+/// [`admin_request`] prepared from the configuration in use, whose version
+/// `POST /api/network` requires. The other routes ignore it.
+pub(crate) async fn current_request(state: &AppState, uri: &str, body: &str) -> Request<Body> {
+    let version = crate::routes::version_of(&*state.network.read().await).unwrap();
+    let mut request = admin_request(uri, body);
+    request
+        .headers_mut()
+        .insert(header::IF_MATCH, version.parse().unwrap());
+    request
+}
+
 /// Simulated orchestrator that acknowledges every PSK installation.
 ///
 /// These tests exercise the router and the redaction of secrets, not the
@@ -684,7 +695,7 @@ async fn every_admin_mutation_requires_an_admin_peer_a_known_source_and_a_matchi
     const ORIGINS: [Origin; 3] = [Origin::Absent, Origin::Same, Origin::Other];
     // (uri, valid JSON body, the only command an authorized call may emit)
     type Expected = fn(&OrchestratorCmd) -> bool;
-    let actions: [(&str, &str, Expected); 5] = [
+    let actions: [(&str, &str, Expected); 4] = [
         ("/api/tunnel/start", "{}", |c| {
             matches!(c, OrchestratorCmd::Connect)
         }),
@@ -698,11 +709,6 @@ async fn every_admin_mutation_requires_an_admin_peer_a_known_source_and_a_matchi
             "/api/split-tunnel",
             r#"{"cidrs":["192.0.2.0/24","2001:db8::/32"]}"#,
             |c| matches!(c, OrchestratorCmd::SetSplitTunnel(_)),
-        ),
-        (
-            "/api/firewall/rules",
-            r##"{"rules":"# synthetic matrix rule"}"##,
-            |c| matches!(c, OrchestratorCmd::ApplyFirewallRules(_)),
         ),
     ];
 
@@ -873,20 +879,16 @@ async fn a_config_reload_with_pins_the_registry_contradicts_is_refused() {
         running.peers[0].key_negotiation_pq_certificate_sha256 = Some("a".repeat(64));
     }
 
-    let changed = router(state.clone())
-        .oneshot(admin_request("/api/network", &pins("b")))
-        .await
-        .unwrap();
+    let request = current_request(&state, "/api/network", &pins("b")).await;
+    let changed = router(state.clone()).oneshot(request).await.unwrap();
     assert_eq!(changed.status(), StatusCode::CONFLICT);
     let body = to_bytes(changed.into_body(), usize::MAX).await.unwrap();
     assert!(String::from_utf8_lossy(&body).contains("renew its certificate"));
     assert!(!path.exists(), "nothing is written");
     assert!(cmd_rx.try_recv().is_err(), "nothing is published");
+    let request = current_request(&state, "/api/network", &pins("a")).await;
 
-    let unchanged = router(state)
-        .oneshot(admin_request("/api/network", &pins("a")))
-        .await
-        .unwrap();
+    let unchanged = router(state).oneshot(request).await.unwrap();
     assert_eq!(unchanged.status(), StatusCode::OK);
     let _ = std::fs::remove_file(&path);
 }
@@ -1236,16 +1238,16 @@ async fn admission_requires_the_admin_role() {
 async fn a_config_reload_loses_neither_identity_nor_psk() {
     let (_lock, _path) = isolated_config().await;
     let (state, mut cmd_rx) = state();
-
-    let response = router(state)
-        .oneshot(admin_request(
-            "/api/network",
-            r#"{"wan_iface":"eth1","peers":[{"name":"workstation",
+    let request = current_request(
+        &state,
+        "/api/network",
+        r#"{"wan_iface":"eth1","peers":[{"name":"workstation",
                     "public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
                     "address":"100.64.1.2/32","admin":true}]}"#,
-        ))
-        .await
-        .unwrap();
+    )
+    .await;
+
+    let response = router(state).oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
 
     match cmd_rx.recv().await {
@@ -1290,13 +1292,13 @@ async fn a_config_reload_cannot_change_the_tunnel_prefix() {
         network.wg_address_v6 = Some("fd3c:91a2:7e04::1/64".parse().unwrap());
         network.peers[0].address_v6 = Some("fd3c:91a2:7e04::2".parse().unwrap());
     }
-    let response = router(state.clone())
-        .oneshot(admin_request(
-            "/api/network",
-            &format!(r#"{{"wan_iface":"eth1","peers":[{PEER}]}}"#),
-        ))
-        .await
-        .unwrap();
+    let request = current_request(
+        &state,
+        "/api/network",
+        &format!(r#"{{"wan_iface":"eth1","peers":[{PEER}]}}"#),
+    )
+    .await;
+    let response = router(state.clone()).oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::CONFLICT);
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let message = String::from_utf8(body.to_vec()).unwrap();
@@ -1309,16 +1311,12 @@ async fn a_config_reload_cannot_change_the_tunnel_prefix() {
 
     // The same body with the running prefix is an ordinary reload, and the
     // peer's IPv6 VIP goes through it.
-    let response = router(state)
-        .oneshot(admin_request(
-            "/api/network",
-            &format!(
-                r#"{{"wan_iface":"eth1","wg_address_v6":"fd3c:91a2:7e04::1/64",
-                    "peers":[{PEER}]}}"#
-            ),
-        ))
-        .await
-        .unwrap();
+    let body = format!(
+        r#"{{"wan_iface":"eth1","wg_address_v6":"fd3c:91a2:7e04::1/64",
+            "peers":[{PEER}]}}"#
+    );
+    let request = current_request(&state, "/api/network", &body).await;
+    let response = router(state).oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     match cmd_rx.recv().await {
         Some(OrchestratorCmd::LoadNetworkConfig(config, _)) => assert_eq!(
@@ -1333,6 +1331,76 @@ async fn a_config_reload_cannot_change_the_tunnel_prefix() {
         "{written}"
     );
     assert!(!written.contains(PEER_PSK));
+    let _ = std::fs::remove_file(&path);
+}
+
+/// ECA-47: a body prepared before a removal would admit the peer again, and
+/// one prepared before a change of uplink would undo it. `POST` therefore
+/// requires the version `GET` gave when the body was prepared (V5 §11.2).
+#[tokio::test]
+async fn a_network_body_prepared_from_an_older_configuration_is_refused() {
+    const BODY: &str = r#"{"wan_iface":"eth0","peers":[
+        {"name":"workstation","public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+         "address":"100.64.1.2/32","admin":true},
+        {"name":"laptop","public_key":"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+         "address":"100.64.1.3/32"}]}"#;
+    let (_lock, path) = isolated_config().await;
+    let (state, mut cmd_rx) = state();
+    let laptop = serde_json::from_str::<NetworkConfig>(BODY).unwrap().peers;
+    state
+        .network
+        .write()
+        .await
+        .peers
+        .extend(laptop.into_iter().skip(1));
+    async fn read(state: &AppState) -> axum::http::HeaderValue {
+        let request = Request::builder().uri("/api/network").body(Body::empty());
+        let response = router(state.clone()).oneshot(request.unwrap()).await;
+        response.unwrap().headers()[header::ETAG].clone()
+    }
+    async fn post(
+        state: &AppState,
+        version: Option<axum::http::HeaderValue>,
+    ) -> (StatusCode, String) {
+        let mut request = admin_request("/api/network", BODY);
+        if let Some(version) = version {
+            request.headers_mut().insert(header::IF_MATCH, version);
+        }
+        let response = router(state.clone()).oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    let (status, message) = post(&state, None).await;
+    assert_eq!(status, StatusCode::PRECONDITION_REQUIRED, "{message}");
+    assert!(message.contains("ETag"), "{message}");
+    // `*` matches any version: it would lift the check.
+    let (status, _) = post(&state, Some("*".parse().unwrap())).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // A negotiated PSK is the gateway's own business: same version.
+    let first = read(&state).await;
+    state.network.write().await.peers[0].preshared_key = None;
+    assert_eq!(read(&state).await, first);
+
+    // An uplink, then a removal: each alone makes the version read before it
+    // too old.
+    state.network.write().await.wan_ifaces = vec!["eth9".into()];
+    let (status, message) = post(&state, Some(first)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{message}");
+    assert!(message.contains("has changed"), "{message}");
+    let second = read(&state).await;
+    state.network.write().await.peers.truncate(1);
+    let (status, message) = post(&state, Some(second)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{message}");
+    assert!(message.contains("has changed"), "{message}");
+    assert!(!path.exists(), "nothing is written");
+    assert!(cmd_rx.try_recv().is_err(), "nothing is published");
+
+    let current = read(&state).await;
+    let (status, message) = post(&state, Some(current)).await;
+    assert_eq!(status, StatusCode::OK, "{message}");
     let _ = std::fs::remove_file(&path);
 }
 
@@ -1351,13 +1419,13 @@ async fn a_config_reload_with_an_invalid_firewall_address_is_refused() {
         ),
         (r#""allow_ssh_from":["fd00::/129"]"#, "allow_ssh_from[0]"),
     ] {
-        let response = router(state.clone())
-            .oneshot(admin_request(
-                "/api/network",
-                &format!(r#"{{"wan_iface":"eth1",{field}}}"#),
-            ))
-            .await
-            .unwrap();
+        let request = current_request(
+            &state,
+            "/api/network",
+            &format!(r#"{{"wan_iface":"eth1",{field}}}"#),
+        )
+        .await;
+        let response = router(state.clone()).oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{field}");
         let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         let message = String::from_utf8(body.to_vec()).unwrap();
@@ -1562,11 +1630,9 @@ async fn every_publishing_route_carries_the_admission_epochs() {
             .advance(&["removed-earlier".to_string()]);
         let expected = state.admission_epochs.snapshot();
         state.admission_epochs.record_psk_write("written-earlier");
+        let request = current_request(&state, uri, body).await;
 
-        let response = router(state)
-            .oneshot(admin_request(uri, body))
-            .await
-            .unwrap();
+        let response = router(state).oneshot(request).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::OK, "{uri}");
         match tokio::time::timeout(std::time::Duration::from_secs(10), cmd_rx.recv()).await {
@@ -1601,11 +1667,9 @@ async fn a_config_reload_names_the_psks_the_request_supplies() {
                 "public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
                 "address":"100.64.1.2/32","admin":true{psk}}}]}}"#
         );
+        let request = current_request(&state, "/api/network", &body).await;
 
-        let response = router(state)
-            .oneshot(admin_request("/api/network", &body))
-            .await
-            .unwrap();
+        let response = router(state).oneshot(request).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
         match cmd_rx.recv().await {
@@ -1636,11 +1700,9 @@ async fn a_config_reload_never_chooses_an_admission_identifier() {
                 {{"name":"new","public_key":"{NEW_KEY}",
                 "address":"100.64.1.9/32"{field}}}]}}"#
         );
+        let request = current_request(&state, "/api/network", &body).await;
 
-        let response = router(state)
-            .oneshot(admin_request("/api/network", &body))
-            .await
-            .unwrap();
+        let response = router(state).oneshot(request).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
         let Some(OrchestratorCmd::LoadNetworkConfig(published, _)) = cmd_rx.recv().await else {
@@ -1715,11 +1777,9 @@ async fn a_config_reload_with_a_psk_held_before_is_refused() {
             r#"{{"wan_iface":"eth1","peers":[{{"name":"workstation",
                 "public_key":"{admin}","address":"100.64.1.2/32","admin":true{psk}}}{removed}]}}"#
         );
+        let request = current_request(&state, "/api/network", &body).await;
 
-        let response = router(state)
-            .oneshot(admin_request("/api/network", &body))
-            .await
-            .unwrap();
+        let response = router(state).oneshot(request).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::CONFLICT, "{readmitted}");
         let answer = to_bytes(response.into_body(), usize::MAX).await.unwrap();
@@ -1758,11 +1818,9 @@ async fn a_config_reload_repeating_the_static_psk_is_accepted() {
             "preshared_key":"{PEER_PSK}"}},
             {{"name":"laptop","public_key":"{NEW_KEY}","address":"100.64.1.3/32"}}]}}"#
     );
+    let request = current_request(&state, "/api/network", &body).await;
 
-    let response = router(state)
-        .oneshot(admin_request("/api/network", &body))
-        .await
-        .unwrap();
+    let response = router(state).oneshot(request).await.unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
     let written = std::fs::read_to_string(&path).unwrap();
@@ -1799,11 +1857,9 @@ async fn a_config_reload_repeating_the_static_psk_under_new_pins_is_refused() {
             "minimum_key_negotiation_mode":"ml_kem",
             "preshared_key":"{PEER_PSK}"}}]}}"#
     );
+    let request = current_request(&state, "/api/network", &body).await;
 
-    let response = router(state)
-        .oneshot(admin_request("/api/network", &body))
-        .await
-        .unwrap();
+    let response = router(state).oneshot(request).await.unwrap();
 
     assert_eq!(response.status(), StatusCode::CONFLICT);
     assert!(!path.exists(), "nothing is written");
@@ -1845,11 +1901,9 @@ async fn a_supplied_psk_marks_the_value_the_file_holds_as_already_held() {
         *state.network.write().await = aether::NetworkConfig::load()
             .expect("network.toml")
             .without_secrets();
+        let request = current_request(&state, "/api/network", &body(supplied)).await;
 
-        let response = router(state)
-            .oneshot(admin_request("/api/network", &body(supplied)))
-            .await
-            .unwrap();
+        let response = router(state).oneshot(request).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
         assert!(commands.try_recv().is_ok(), "published");
@@ -1913,10 +1967,8 @@ async fn identity_after(
     (route, body): (&str, &str),
 ) -> String {
     std::fs::write(path, declared_file(identity)).expect("seed network.toml");
-    let response = router(state)
-        .oneshot(admin_request(route, body))
-        .await
-        .unwrap();
+    let request = current_request(&state, route, body).await;
+    let response = router(state).oneshot(request).await.unwrap();
     let status = response.status();
     let answer = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     assert_eq!(status, StatusCode::OK, "{route}: {answer:?}");
@@ -2296,4 +2348,26 @@ async fn a_delayed_publication_is_sent_in_a_turn() {
     );
     bounded(revocation).await.unwrap();
     let _ = std::fs::remove_file(&path);
+}
+
+/// The ruleset is computed from the configuration. Posting rules used to
+/// answer success and apply none: the route is gone, for an administrator too.
+#[tokio::test]
+async fn posting_firewall_rules_is_refused_rather_than_ignored() {
+    let (app_state, mut commands) = state();
+    app_state.network.write().await.peers[0].admin = true;
+    let mut request = Request::builder()
+        .method(Method::POST)
+        .uri("/api/firewall/rules")
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"rules":"add rule"}"#))
+        .unwrap();
+    request.extensions_mut().insert(ConnectInfo(
+        "100.64.1.2:50000".parse::<SocketAddr>().unwrap(),
+    ));
+
+    let response = router(app_state).oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert!(commands.try_recv().is_err());
 }

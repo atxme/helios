@@ -67,9 +67,10 @@ binaire).
 | CRY-KEY-07 | PSK statique | exploitant | coffre des deux côtés | jusqu'à remplacement |
 | CRY-KEY-08 | X25519 d'invitation | poste opérateur | fichier privé | détruite à l'usage, à la révocation ou à l'échéance |
 | CRY-KEY-09 | `CA-PQ`, `CA-TLS` | poste opérateur | coffre d'autorité | jusqu'à rotation |
-| CRY-KEY-10 | émetteur délégué et clé de service d'Astra | Astra | état d'Astra (ECA-09 pour l'émetteur) | bornée par la délégation |
+| CRY-KEY-10 | émetteur délégué et clé de service d'Astra | Astra | état d'Astra : émetteur chiffré sous CRY-KEY-13, clé de service en fichier `0600` | bornée par la délégation |
 | CRY-KEY-11 | éditeur, Ed25519 et ML-DSA-65 | poste éditeur | hors ligne | une époque |
 | CRY-KEY-12 | séquestre X25519 | poste opérateur | jamais sur la gateway | jusqu'à remplacement |
+| CRY-KEY-13 | chiffrement de l'émetteur délégué | `heliosd`, par dérivation | `/run`, en mémoire | celle du secret TPM |
 
 ### 3.1 Effacement en mémoire
 
@@ -671,6 +672,15 @@ context = suite de len(label):u8 || label || len(value):u32 || value
 
 Le sel et le nonce sont neufs à chaque écriture. Un conteneur authentifie et
 nomme son objet ; il ne prouve pas qu'il est récent.
+
+**Émetteur délégué d'Astra.** `heliosd` dérive la clé, Astra chiffre chaque clé
+privée dans un conteneur HVLT :
+
+```text
+clé      = HKDF-SHA-256(secret TPM, sel vide, "helios/astra-issuer-seal/v1")
+domaine  = "helios.astra.issuer-key", kdf = 0
+contexte = kind ("ml-dsa-87" ou "tls") || issuer-epoch:u64 grand-boutiste
+```
 
 ### 9.2 Hiérarchie d'Orion
 

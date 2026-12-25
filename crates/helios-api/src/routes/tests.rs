@@ -418,7 +418,7 @@ async fn supervision_reports_rotations_or_null() {
 async fn read_configuration_never_serializes_secrets() {
     let (app, _cmd_rx) = app_state(TunnelState::Up);
 
-    let response = network_get(State(app)).await.0;
+    let response = network_get(State(app)).await.unwrap().1 .0;
     let payload = serde_json::to_string(&response).unwrap();
 
     assert!(response.wg_private_key_configured);
@@ -434,7 +434,7 @@ async fn read_configuration_never_serializes_secrets() {
 #[tokio::test]
 async fn read_configuration_exposes_the_ipv6_addresses() {
     let (app, _cmd_rx) = app_state(TunnelState::Up);
-    let response = network_get(State(app.clone())).await.0;
+    let response = network_get(State(app.clone())).await.unwrap().1 .0;
     assert_eq!(response.wg_address_v6, None);
     assert_eq!(response.peers[0].address_v6, None);
     let payload = serde_json::to_value(&response).unwrap();
@@ -446,7 +446,7 @@ async fn read_configuration_exposes_the_ipv6_addresses() {
         network.wg_address_v6 = Some("FD3C:91A2:7E04::1/64".parse().unwrap());
         network.peers[0].address_v6 = Some("fd3c:91a2:7e04:0:8a1f:3b2c:9d40:e517".parse().unwrap());
     }
-    let response = network_get(State(app)).await.0;
+    let response = network_get(State(app)).await.unwrap().1 .0;
     assert_eq!(
         response.wg_address_v6.as_deref(),
         Some("fd3c:91a2:7e04::1/64")
@@ -1087,8 +1087,9 @@ async fn two_peers_on_disk(
 async fn post(state: AppState, uri: &str, body: &str) -> Result<serde_json::Value, StatusCode> {
     use tower::ServiceExt as _;
 
+    let request = crate::security_tests::current_request(&state, uri, body).await;
     let response = crate::router(state)
-        .oneshot(crate::security_tests::admin_request(uri, body))
+        .oneshot(request)
         .await
         .expect("response");
     if response.status() != StatusCode::OK {
@@ -1265,7 +1266,10 @@ async fn post_network(
     identity: Option<&str>,
 ) -> Result<(), (StatusCode, String)> {
     let body = posted_network(state, identity).await;
-    network::network_set(State(state.clone()), SafeJson(body))
+    let mut headers = axum::http::HeaderMap::new();
+    let version = network::version_of(&*state.network.read().await)?;
+    headers.insert(axum::http::header::IF_MATCH, version.parse().unwrap());
+    network::network_set(State(state.clone()), headers, SafeJson(body))
         .await
         .map(|_| ())
 }

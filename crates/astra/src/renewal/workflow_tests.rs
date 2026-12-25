@@ -521,6 +521,7 @@ async fn fixture() -> Fixture {
             issuer_private,
             intermediate_private.clone(),
         )))),
+        issuer_seal: crate::issuer::seal::IssuerSeal::for_tests(directory.path()),
         challenges: Mutex::new(crate::registry::ChallengeStore::with_capacity(4)),
         budgets: Mutex::new(crate::service::SourceBudget::default()),
         service_private_key: service_private,
@@ -591,6 +592,7 @@ async fn record_delegation(fixture: &Fixture, epoch: u64) {
     crate::issuer::adopt(
         &mut *fixture.service.registry.lock().await,
         authorization,
+        &fixture.service.issuer_seal,
         &crate::issuer::pq_key_path(dir, epoch),
         &crate::issuer::tls_key_path(dir, epoch),
         NOW,

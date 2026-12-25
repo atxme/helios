@@ -859,3 +859,34 @@ fn init_trust_domain_refuses_a_dangling_registry_link() {
         },
     );
 }
+
+/// A second domain over a deleted one would start again at epoch 1, against
+/// clients that hold higher ones (ECA-54).
+#[test]
+fn init_trust_domain_refuses_to_replace_a_deleted_registry() {
+    isolated(
+        "init_trust_domain_refuses_to_replace_a_deleted_registry",
+        |root| {
+            let path = CertificateRegistry::path();
+            let mut witness = path.clone().into_os_string();
+            witness.push(".witness");
+            std::fs::write(&witness, b"").expect("witness");
+            let (_, public_key) = generate_ml_dsa_87_keypair().expect("authority key");
+
+            let error = init_trust_domain(
+                &"01".repeat(16),
+                &public_key.to_base64(),
+                &root.join("missing-gateway.json"),
+                &public_key.to_base64(),
+                "https://astra.example",
+                "astra.example",
+                None,
+            )
+            .expect_err("a deleted registry is not an absent one");
+
+            let message = format!("{error:#}");
+            assert!(message.contains("it is gone"), "{message}");
+            assert!(!path.exists());
+        },
+    );
+}
