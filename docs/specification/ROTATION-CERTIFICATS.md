@@ -1841,14 +1841,24 @@ peut pas antidater un commit arrivé trop tard. Il transforme atomiquement le
 candidat en `next_committed`, synchronise, puis répond de façon idempotente.
 Orion ne transforme son propre candidat en `next` activable qu'après ce succès.
 
-Si la réponse se perd, Orion redépose les octets exacts du commit signé, gardés
-en mémoire : il n'en signe pas un second, que Helios refuserait. Ce rejeu ne
-dépend plus de l'opération Astra et ne rejuge ni le grant ni le bail : un
-commit déjà pris est confirmé, même après `stage_expires_at`, tant que Helios
-n'a pas promu la génération, et Orion l'applique à la date `committed_at`. Seul
-un refus de Helios (`400` ou `403`) met fin au rejeu, sans rien promouvoir.
-Limite : le commit gardé ne survit pas au redémarrage d'Orion ; une génération
-que Helios avait prise n'est alors pas adoptée par ce poste.
+Orion écrit le corps exact du dépôt avant de l'envoyer, dans un fichier à part
+de son magasin de confiance, atomiquement et avec les mêmes droits ; si
+l'écriture échoue, rien n'est envoyé. Le fichier contient le commit signé, le
+grant pour un renouvellement, et pour une récupération les identifiants de
+l'opération Astra : des objets signés publics, ni clé privée ni jeton. Si la
+réponse se perd, Orion redépose ces octets, même après un redémarrage et avant
+d'ouvrir une nouvelle demande ; il n'en signe pas un second commit, que Helios
+refuserait. Ce rejeu ne rejuge ni le grant ni le bail : un commit déjà pris est
+confirmé, même après `stage_expires_at`, tant que Helios n'a pas promu la
+génération, et Orion l'applique à la date `committed_at`. Seule une
+confirmation fait adopter la candidate. Un refus (`400` ou `403`) met fin au
+rejeu, sans rien promouvoir.
+
+Orion efface le fichier à la réponse, confirmation ou refus. Il l'efface aussi,
+sans rien envoyer, quand il le relit illisible, échu ou nommant un autre
+candidat que celui qu'il garde : l'échéance est `not_after` de la candidate
+pour un renouvellement, `expires_at` de la demande pour une récupération. Une
+version d'Orion qui ne connaît pas ce fichier l'ignore.
 
 À `stage_expires_at`, Helios purge automatiquement un `pending_grant` non
 committé : retrait du candidat puis persistance de l'état vide sous le verrou,
@@ -1957,7 +1967,8 @@ commit signé strictement identique, identifié par son empreinte canonique
 incluant les deux signatures, retourne de nouveau l’état `Committed`, sans
 nouvel envoi au gateway. Un contenu différent ou une opération expirée reste
 refusé. Orion conserve lui aussi le commit signé exact en mémoire pendant la
-session et sérialise ses tentatives, afin de le redéposer sans le resigner.
+session et sérialise ses tentatives, afin de le redéposer sans le resigner ;
+il l'écrit aussi avant l'envoi, comme en §7.3.
 Pour le grant même que ce commit nomme (même `stage_id`, même empreinte), la
 reprise ne rejuge ni le grant ni le bail et applique le commit à la date
 `committed_at` ; tout autre grant passe tous les contrôles. Orion lit d'abord
@@ -1965,12 +1976,15 @@ l'opération Astra pour obtenir ce grant : une fois l'opération expirée, le
 commit gardé n'est plus redéposé.
 Cette reprise reste bornée par l’expiration de l’opération Astra : une réponse
 perdue suivie d’une tentative après échéance ne peut pas être confirmée par ce
-rejeu et nécessite la réconciliation de la génération installée. Elle ne
-survit pas non plus au redémarrage d’Orion : elle exigerait de conserver
-durablement le commit signé avant son envoi. Le souvenir d’Astra n’est pas
-persistant non plus et ne garantit pas le rejeu après son redémarrage ;
-l’intent de réconciliation durable couvre séparément l’adoption de la
-génération déjà installée par Helios.
+rejeu et nécessite la réconciliation de la génération installée. Orion relance
+le rejeu d'après un redémarrage quand l'utilisateur relance la récupération.
+Le souvenir d’Astra n’est pas persistant et ne garantit pas le rejeu après son
+redémarrage ; l’intent de réconciliation durable couvre séparément l’adoption
+de la génération déjà installée par Helios.
+
+Orion abandonne une récupération, et peut en ouvrir une autre à la demande
+suivante, quand Astra la refuse (`403`) ou quand sa demande échoit. Une panne
+de transport, un `429`, un `500` ou un échec local la conservent.
 
 Une seule YubiKey suffit ici parce qu'elle ne constitue pas l'unique preuve :
 la clé PQ privée de la dernière génération admise signe aussi le challenge, la
