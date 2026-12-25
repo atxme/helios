@@ -1820,8 +1820,10 @@ active et candidate, les deux nouvelles empreintes, `stage_expires_at` et
 active et une de la clé PQ candidate. En renouvellement ordinaire, le commit
 voyage dans WireGuard et Helios exige la source exacte du pair. En récupération
 expirée, Orion le remet à Astra avec l'opération YubiKey encore valide ; Astra
-le relaie par le veth et Helios exige en plus l'autorisation de récupération
-signée. Ce repli précis n'est accepté pour aucun stage ordinaire.
+le relaie par le veth et Helios exige en plus une autorisation de récupération :
+celle qui a ouvert le candidat en attente, ou, une fois le commit pris, les
+contrôles du §7.5. Aucun candidat ordinaire en attente n'est validé par ce
+repli.
 
 ```text
 "helios-client-certificate-stage-commit-v5"
@@ -1846,9 +1848,17 @@ Orion ne transforme son propre candidat en `next` activable qu'après ce succès
 Si la réponse se perd, Orion redépose les octets exacts du commit signé, gardés
 en mémoire : il n'en signe pas un second, que Helios refuserait. Ce rejeu ne
 dépend plus de l'opération Astra et ne rejuge ni le grant ni le bail : un
-commit déjà pris est confirmé, même après `stage_expires_at`, tant que Helios
-n'a pas promu la génération, et Orion l'applique à la date `committed_at`. Seul
-un refus de Helios (`400` ou `403`) met fin au rejeu, sans rien promouvoir.
+commit déjà pris est confirmé, même après `stage_expires_at`, et Orion
+l'applique à la date `committed_at`. Seul un refus de Helios (`400` ou `403`)
+met fin au rejeu, sans rien promouvoir.
+
+Après la promotion de la génération par Helios, le même commit reste confirmé,
+sans aucune écriture, si toutes ces conditions tiennent : pair non révoqué,
+aucune génération `next`, `stage_id` et empreinte du commit égaux à ceux du
+dernier commit pris, génération active et ses deux empreintes de certificat
+égales à celles que le commit nomme. Tout autre cas est refusé. En
+renouvellement, ce rejeu voyage dans le tunnel : il ne sert que tant que
+celui-ci le porte encore.
 Limite : le commit gardé ne survit pas au redémarrage d'Orion ; une génération
 que Helios avait prise n'est alors pas adoptée par ce poste.
 
@@ -1954,6 +1964,19 @@ attend le reçu §7.3 avant de remettre le grant. La fenêtre porte
 paire scellée sans attendre l'expiration de la demande. Si l'ancienne clé
 privée a disparu avec le stockage DPAPI/TPM, cette procédure ne s'applique pas :
 il faut une réadmission opérateur à deux YubiKeys.
+
+Si la réponse de Helios à Astra se perd, l'opération reste ouverte et Astra
+relaie de nouveau le commit. Helios ne tient alors plus de candidat ni
+l'empreinte de l'autorisation. Il exige l'émetteur et le motif de récupération,
+la signature de la `CA-PQ` courante, la clé WireGuard du pair et le `stage_id`
+du commit, puis confirme sans écriture ce seul commit, aux conditions de §7.3,
+promotion faite ou non. Les générations, le domaine, le bail et les leaves que
+l'autorisation décrit ne sont pas rejugés. Le registre ne garde pas si le commit
+pris était une récupération : une autorisation de récupération réellement signée
+pour ce pair et ce `stage_id` suffit. Après une rotation de `CA-PQ`,
+l'autorisation de l'ancienne ancre est refusée, et ce volontairement. La réconciliation
+d'Astra à son démarrage aligne son registre sur la gateway mais ne rend rien au
+poste : après un redémarrage d'Astra, celui-ci ne peut plus conclure.
 
 Pendant la durée de vie en mémoire de l’opération Astra, un commit déjà
 confirmé par Helios peut être redemandé après une réponse perdue : seul le

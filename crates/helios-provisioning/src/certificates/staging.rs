@@ -278,15 +278,32 @@ impl CertificateRegistry {
         // has to be the exact bytes that were verified the first time.
         let commit_fingerprint = commit.fingerprint();
         if let Some(committed) = &peer.state.last_committed_stage {
-            if committed.stage_id == commit.stage_id && peer.state.next.is_some() {
-                if committed.commit_fingerprint.matches(&commit_fingerprint) {
+            if committed.stage_id == commit.stage_id {
+                let same_document = committed.commit_fingerprint.matches(&commit_fingerprint);
+                if let Some(next) = &peer.state.next {
+                    if same_document {
+                        return Ok(InstallOutcome::AlreadyPresent);
+                    }
+                    return Err(RegistryError::Certificate(
+                        CertificateError::GenerationConflict {
+                            generation: next.generation,
+                        },
+                    ));
+                }
+                // Promoted since: confirmed, without a write, for as long as
+                // what this commit installed is what is active (§7.3).
+                let active = &peer.state.active;
+                if same_document
+                    && active.generation == commit.staged_generation
+                    && active
+                        .tls_certificate_fingerprint
+                        .matches(&commit.staged_tls_certificate_fingerprint)
+                    && active
+                        .pq_certificate_fingerprint
+                        .matches(&commit.staged_pq_certificate_fingerprint)
+                {
                     return Ok(InstallOutcome::AlreadyPresent);
                 }
-                return Err(RegistryError::Certificate(
-                    CertificateError::GenerationConflict {
-                        generation: peer.state.next.as_ref().map_or(0, |next| next.generation),
-                    },
-                ));
             }
         }
         let pending = peer

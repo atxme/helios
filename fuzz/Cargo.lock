@@ -15,7 +15,7 @@ dependencies = [
 
 [[package]]
 name = "aether"
-version = "5.8.0"
+version = "5.8.1"
 dependencies = [
  "aws-lc-rs",
  "aws-lc-sys",
@@ -986,7 +986,7 @@ dependencies = [
 
 [[package]]
 name = "helios-provisioning"
-version = "1.11.13"
+version = "1.11.14"
 dependencies = [
  "aether",
  "base64 0.23.1",

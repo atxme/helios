@@ -95,6 +95,18 @@ impl ClientCertificateStageAuthorization {
         Ok(Fingerprint::of(&bytes.finish()))
     }
 
+    /// Verifies the `CA-PQ` signature and nothing else.
+    ///
+    /// For a staging that was already committed: [`Self::verify`] judges the
+    /// authorization against the generation then active and its lease, which
+    /// a promotion or the clock has since moved. It admits nothing by itself.
+    pub fn verify_authority_signature(
+        &self,
+        ca_pq: &MlDsa87PublicKey,
+    ) -> Result<(), CertificateError> {
+        verify_ml_dsa_87(ca_pq, &self.signing_bytes()?, &self.signature)
+    }
+
     /// The candidate generation this authorization describes.
     pub fn candidate(&self) -> Result<ClientCertificateGeneration, CertificateError> {
         Ok(ClientCertificateGeneration {
