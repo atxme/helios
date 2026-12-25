@@ -81,6 +81,16 @@ pub(crate) fn peer_command(command: PeerCommand) -> anyhow::Result<()> {
             )
             .map_err(|e| anyhow::anyhow!("admission refused: {e}"))?;
             let peer = &admission.peer;
+            // Under the spelling the peer table holds, which the daemon looks
+            // the queue up by. Checked as the daemon will, before anything is
+            // announced or written.
+            let queued = queued.map(|mut queued| {
+                queued.client_wg_public_key.clone_from(&peer.public_key);
+                queued
+            });
+            if let Some(queued) = &queued {
+                certificates::check_queued_leaves(queued, peer).context("nothing was changed")?;
+            }
             if admission.changed_config() {
                 refuse_file_psks(&network)?;
             }
@@ -92,10 +102,7 @@ pub(crate) fn peer_command(command: PeerCommand) -> anyhow::Result<()> {
             // peer it is about to admit with the record of its key, and the
             // queued admission is what says the record is being replaced.
             if admission.outcome == helios_provisioning::AdmissionOutcome::Admitted {
-                if let Some(mut queued) = queued {
-                    // The spelling the peer table holds, which the daemon
-                    // looks the queue up by.
-                    queued.client_wg_public_key.clone_from(&peer.public_key);
+                if let Some(queued) = queued {
                     certificates::queue_admission(
                         &helios_provisioning::certificates::CertificateRegistry::path(),
                         &queued,
@@ -705,6 +712,48 @@ mod tests {
         }
     }
 
+    /// A client's two leaves on disk, and their pins.
+    struct Leaves {
+        tls: std::path::PathBuf,
+        pq: std::path::PathBuf,
+        tls_pin: String,
+        pq_pin: String,
+    }
+
+    /// Leaves of the client holding `public_key`, the PQ one changed by `alter`.
+    fn client_leaves(
+        directory: &Path,
+        public_key: &str,
+        alter: impl FnOnce(&mut aether::key_negotiation::PqCertificate),
+    ) -> Leaves {
+        let tls = aether::certificates::test_x509::client_material("orion").leaf;
+        let mut pq = crate::key_negotiation::tests::client_pq_certificate();
+        pq.wireguard_public_key = public_key.into();
+        alter(&mut pq);
+        let leaves = Leaves {
+            tls: directory.join("client.der"),
+            pq: directory.join("client-pq.json"),
+            tls_pin: tls.fingerprint().to_hex(),
+            pq_pin: pq.fingerprint().expect("pin"),
+        };
+        std::fs::write(&leaves.tls, tls.as_bytes()).expect("TLS leaf");
+        std::fs::write(&leaves.pq, serde_json::to_vec(&pq).expect("json")).expect("PQ leaf");
+        leaves
+    }
+
+    fn add_with(name: &str, public_key: &str, leaves: &Leaves) -> PeerCommand {
+        PeerCommand::Add {
+            name: name.into(),
+            public_key: public_key.into(),
+            admin: false,
+            key_negotiation_certificate_sha256: Some(leaves.tls_pin.clone()),
+            key_negotiation_pq_certificate_sha256: Some(leaves.pq_pin.clone()),
+            certificate: Some(leaves.tls.clone()),
+            pq_certificate: Some(leaves.pq.clone()),
+            minimum_mode: None,
+        }
+    }
+
     fn admitted_peer(name: &str, public_key: &str) -> aether::WgPeer {
         aether::WgPeer {
             name: name.into(),
@@ -734,30 +783,14 @@ mod tests {
         let registry_path = helios_provisioning::certificates::CertificateRegistry::path();
         std::fs::write(&registry_path, b"registry marker").expect("trust domain marker");
         let directory = registry_path.parent().expect("test registry directory");
-        let tls_path = directory.join("client.der");
-        let pq_path = directory.join("client-pq.json");
-        std::fs::write(&tls_path, [0x30, 0x01, 0xff]).expect("TLS certificate fixture");
-        std::fs::write(&pq_path, br#"{"leaf":"pq"}"#).expect("PQ certificate fixture");
         let public_key = base64::engine::general_purpose::STANDARD.encode([9u8; 32]);
+        let leaves = client_leaves(directory, &public_key, |_| {});
 
-        peer_command(add_command(
-            "alice",
-            &public_key,
-            Some(tls_path.clone()),
-            Some(pq_path.clone()),
-        ))
-        .expect("new peer is admitted");
+        peer_command(add_with("alice", &public_key, &leaves)).expect("new peer is admitted");
 
         let initial_config = std::fs::read(&config_path).expect("first admission persists");
-        std::fs::write(&tls_path, b"replacement TLS leaf").expect("replacement TLS fixture");
-        std::fs::write(&pq_path, b"replacement PQ leaf").expect("replacement PQ fixture");
-        peer_command(add_command(
-            "alice",
-            &public_key,
-            Some(tls_path),
-            Some(pq_path),
-        ))
-        .expect("unchanged readmission succeeds");
+        peer_command(add_with("alice", &public_key, &leaves))
+            .expect("unchanged readmission succeeds");
         assert_eq!(
             std::fs::read(&config_path).expect("config after readmission"),
             initial_config,
@@ -795,13 +828,13 @@ mod tests {
             base64::engine::general_purpose::STANDARD
                 .decode(queued.tls_certificate)
                 .unwrap(),
-            [0x30, 0x01, 0xff]
+            std::fs::read(&leaves.tls).expect("TLS leaf")
         );
         assert_eq!(
             base64::engine::general_purpose::STANDARD
                 .decode(queued.pq_certificate)
                 .unwrap(),
-            br#"{"leaf":"pq"}"#
+            std::fs::read(&leaves.pq).expect("PQ leaf")
         );
         assert_eq!(
             Fingerprint::of(public_key.as_bytes()).to_hex(),
@@ -824,18 +857,44 @@ mod tests {
         let directory = registry_path.parent().expect("test registry directory");
         // Where the inbox would be: nothing can be queued.
         std::fs::write(directory.join("admissions"), b"not a directory").expect("blocker");
-        let leaf = directory.join("leaf");
-        std::fs::write(&leaf, br#"{"leaf":"pq"}"#).expect("certificate fixture");
+        let leaves = client_leaves(directory, &peer_key(31), |_| {});
 
-        peer_command(add_command(
-            "alice",
-            &peer_key(31),
-            Some(leaf.clone()),
-            Some(leaf),
-        ))
-        .expect_err("the admission cannot be queued");
+        let error = peer_command(add_with("alice", &peer_key(31), &leaves))
+            .expect_err("the admission cannot be queued");
+        assert!(format!("{error:#}").contains("queueing"), "{error:#}");
 
         assert!(!NetworkConfig::path().exists());
+    }
+
+    /// The pins of the arguments are what the gateway accepts and the leaves are
+    /// what its registry records: an admission where they differ is refused
+    /// before anything is announced, written or queued.
+    #[test]
+    fn peer_add_refuses_leaves_that_do_not_match_the_admission() {
+        if run_isolated_scenario("peer_add_refuses_leaves_that_do_not_match_the_admission") {
+            return;
+        }
+        let registry_path = helios_provisioning::certificates::CertificateRegistry::path();
+        std::fs::write(&registry_path, b"registry marker").expect("trust domain marker");
+        let directory = registry_path.parent().expect("test registry directory");
+        for case in ["TLS pin", "PQ pin", "another key", "empty window"] {
+            let public_key = peer_key(32);
+            let mut leaves = client_leaves(directory, &public_key, |pq| match case {
+                "another key" => pq.wireguard_public_key = peer_key(33),
+                "empty window" => pq.not_after_unix = pq.not_before_unix,
+                _ => {}
+            });
+            match case {
+                "TLS pin" => leaves.tls_pin = test_fingerprint(0x11),
+                "PQ pin" => leaves.pq_pin = test_fingerprint(0x22),
+                _ => {}
+            }
+
+            peer_command(add_with("alice", &public_key, &leaves)).expect_err(case);
+
+            assert!(!NetworkConfig::path().exists(), "{case}");
+            assert!(!directory.join("admissions").exists(), "{case}");
+        }
     }
 
     fn heliosd_admission_path(registry_path: &Path, public_key: &str) -> std::path::PathBuf {
