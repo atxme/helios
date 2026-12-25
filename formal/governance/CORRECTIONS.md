@@ -111,6 +111,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-124, D-128 | code + contrat | `fcecaef0`, `7d3db744`, `3474fdf2`, `f3eee021`, `b8a07bf1`, `328d00cf`, `7019a52d`, `d6e52f4f`, `7e6bd9d6` (`main` `66072580`) | Helios 6.8.33 / Orion 7.8.28 | B62, `DEC-22`. Une révocation déjà appliquée et resservie ne rejette plus le lot ; Astra n’offre plus une révocation invérifiable ; la gateway relaie une révocation de gateway aux postes à jour ; ROTATION §4.2, §8.1.1, §10.2 complétés. |
 | D-117, D-118 | code + contrat | `cf8d607a`, `76d099c7`, `ef4cc855`, `d4a81836`, `40f09ba2`, `5f773a8a`, `c1b5bb51`, `14fbc3d2`, `3a027250`, `0f538a06`, `10432936`, `530aed13` (`main` `513f58f6`) | Helios 6.8.36 | B62, `DEC-22`. Les clés WireGuard sont comparées par leurs octets ; `POST /api/network` refuse une autre identité que celle en service ; §11.1 complété. |
 | D-122, D-129 | code + contrat | `e72ea4b5`, `ef061aa3`, `923234c0`, `a45a74f0` (`main` `513f58f6`) | Helios 6.8.35 / Orion 7.8.30 | B62, `DEC-22`. Le journal netlink de la bibliothèque WireGuard, qui cite les clés à `trace`, est plafonné à `debug` ; essai et limite de démarrage pour le PSK statique. |
+| D-135, D-137 | code + contrat | `2b54727c`, `054c344e`, `ba443b1d`, `894814f8`, `64fb8725`, `9292366f`, `df368d3b`, `28a0afd8`, `d6869ca2`, `9c901794`, `291008a2`, `34f149a1`, `318f8f1b` (`main` `01ce5f1f`) | Helios 6.8.37 / Orion 7.8.31 | B62, `DEC-22`. Une rotation d’autorité en préparation parvient aux postes à jour ; le relais vers Astra est borné à trois par poste et par minute ; ROTATION §8.1.1, §9.2, §9.4 complétés. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -489,6 +490,18 @@ Relectures : [`corrections/reviews/B62-vague-12.md`](corrections/reviews/B62-vag
 Effets pour un déploiement : aucun format ne change ; gateway et Orion. `RUST_LOG=trace`
 ne montre plus les lignes `trace` du seul module netlink de la bibliothèque WireGuard.
 Relectures : [`corrections/reviews/B62-vague-12.md`](corrections/reviews/B62-vague-12.md).
+
+### D-135, D-137 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ne change ; gateway seule pour le code. Pendant
+la préparation d’une rotation d’autorité, chaque connexion d’un poste provoque un relais
+vers Astra, au plus trois par poste et par minute ; au-delà, le poste reçoit la dernière
+issue (`503` si Astra n’a pas répondu). Restent hors d’atteinte de la rotation : un poste
+resté connecté pendant toute la préparation (D-142), un poste absent pendant toute la
+préparation, le parc entier si la gateway installe la candidate à `activation_at` ou après,
+et un poste dont le lot est rejeté par un saut d’époque de révocation (D-130). À recaler :
+ancres Rust des lots EXP et les lots qui citent ROTATION §8.1.1, §9.2 ou §9.4. Relectures :
+[`corrections/reviews/B62-vague-13.md`](corrections/reviews/B62-vague-13.md).
 
 ### D-66, D-78, D-81 (responsable, sur `main`)
 

@@ -4157,7 +4157,7 @@ fixes:
 - id: D-135
   source: corrections/reviews/B62-vague-11.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -4175,6 +4175,27 @@ fixes:
   - ROTATION-CERTIFICATS §8.1.1
   adr: []
   batch: B62
+  branch: fix/formal-D-135
+  commits:
+  - 2b54727c
+  - 054c344e
+  - ba443b1d
+  - 894814f8
+  - 64fb8725
+  - 9292366f
+  - df368d3b
+  - 28a0afd8
+  - d6869ca2
+  - 9c901794
+  - 291008a2
+  - 34f149a1
+  - 318f8f1b
+  tests:
+  - 'heliosd : a_current_peer_is_given_a_ca_rotation_in_preparation, a_current_peer_is_given_a_client_tls_ca_rotation_in_preparation, a_newly_installed_rotation_is_asked_about_at_once, an_activated_rotation_sends_no_current_peer_to_the_authority'
+  - 'régression complète : main 01ce5f1f (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.37 / Orion 7.8.31'
+  merged_in: 01ce5f1f
+  reexamen: 'La gateway relaie pour un poste à jour pendant une rotation en préparation (les deux autorités) ; chaîne Astra puis Orion jouée par un essai temporaire du relecteur. Restes : D-142 (poste resté connecté), D-130 (un saut d’époque rejette le lot entier, rotation comprise), installation tardive par la gateway. Relecture : corrections/reviews/B62-vague-13.md.'
 - id: D-136
   source: corrections/reviews/B62-vague-11.md
   nature: écart
@@ -4197,7 +4218,7 @@ fixes:
 - id: D-137
   source: corrections/reviews/B62-vague-11.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -4212,6 +4233,27 @@ fixes:
   - ROTATION-CERTIFICATS §8.1.1
   adr: []
   batch: B62
+  branch: fix/formal-D-135
+  commits:
+  - 2b54727c
+  - 054c344e
+  - ba443b1d
+  - 894814f8
+  - 64fb8725
+  - 9292366f
+  - df368d3b
+  - 28a0afd8
+  - d6869ca2
+  - 9c901794
+  - 291008a2
+  - 34f149a1
+  - 318f8f1b
+  tests:
+  - 'heliosd : a_lagging_peer_reaches_the_authority_once_per_interval (devenu « au plus trois »), each_lagging_peer_has_its_own_bound, a_lost_transaction_is_prepared_again_within_the_interval, a_peer_that_caught_up_is_asked_about_again_within_the_interval, the_window_runs_from_the_first_relay_and_does_not_slide, an_earlier_success_does_not_cover_a_failed_last_relay'
+  - 'régression complète : main 01ce5f1f (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.37 / Orion 7.8.31'
+  merged_in: 01ce5f1f
+  reexamen: 'Trois relais par poste et par fenêtre fixe d’une minute, quel que soit l’état déclaré ; seul le dernier relais engagé décide. Limite écrite : deux sessions du même poste sur des bases différentes. Relecture : corrections/reviews/B62-vague-13.md.'
 - id: D-138
   source: corrections/reviews/B62-vague-11.md
   nature: écart
@@ -4278,5 +4320,47 @@ fixes:
     bloqués du démon à l’API et de les retirer au remplacement du PSK. Gravité proposée : faible.
   clauses:
   - §11.1
+  adr: []
+  batch: B62
+- id: D-142
+  source: corrections/reviews/B62-vague-13.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-135, antérieur, par lecture du relecteur. Orion n’interroge sa gateway sur la
+    confiance qu’une fois par connexion (`orion-engine/src/service/connection.rs`, vers 119 et
+    188) ; ni la renégociation ni le renouvellement ne réinterrogent ; un `503` n’est pas
+    réessayé. Une préparation dure 7 jours par défaut : un poste resté connecté manque la
+    rotation. Piste : interrogation périodique (par exemple toutes les 12 h), sans changement
+    sur le fil. Gravité proposée : moyenne à élevée.
+  clauses:
+  - ROTATION-CERTIFICATS §8.1.1
+  adr: []
+  batch: B62
+- id: D-143
+  source: corrections/reviews/B62-vague-13.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat antérieur, par lecture, non reproduit. La rotation de la clé de service d’Astra
+    n’est pas livrée : `select_objects` (`astra/src/distribution.rs`) n’a aucune branche
+    `AstraServiceKeyTransition` ni remplacement d’urgence, `astra-operator` n’en construit pas,
+    aucune route d’installation côté gateway, et sans fenêtre dans `transition_window` le
+    balayage l’effacerait. La spécification l’annonce. Gravité proposée : faible aujourd’hui,
+    moyenne si cette clé était compromise.
+  clauses:
+  - ROTATION-CERTIFICATS §9.4
+  adr: []
+  batch: B62
+- id: D-144
+  source: corrections/reviews/B62-vague-13.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-135. Si la gateway installe une candidate à `activation_at` ou après, le parc
+    entier manque la rotation (limite écrite au contrat) ; rien n’alerte l’exploitant.
+    Piste : alerte de la console à l’installation tardive. Gravité proposée : faible.
+  clauses:
+  - ROTATION-CERTIFICATS §9.2
   adr: []
   batch: B62
