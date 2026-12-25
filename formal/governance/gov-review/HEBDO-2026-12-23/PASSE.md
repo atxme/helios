@@ -310,6 +310,25 @@ le responsable (D-123, D-126, D-130, D-138 fusionnées), la question 23 aussi
 (texte) ; question 26 : oui, par la campagne (D-164), avec un fichier à part
 à côté du coffre d’Orion, effacé à la réponse ou à l’échéance.
 
+Question nouvelle, du 2026-12-25, née de la relecture du lot D-131, D-127,
+D-125 (non fusionné) :
+
+27. **D-125 et D-127, trois points.** (a) Quand le pare-feu échoue pendant
+    une publication qui change l’identité d’un pair, le lot coupe ce pair
+    comme un pair retiré, jusqu’à une réécriture de `network.toml` ou un
+    redémarrage ; d’ici là l’API refuse toute modification sauf la
+    révocation. C’est le plus sûr, mais une panne passagère du pare-feu coupe
+    un pair sain : accepte-t-on ? (le relecteur recommande oui). (b) Un pair
+    dont le certificat a été renouvelé, retiré puis rétabli avec son ancienne
+    ligne, est désormais refusé ; il faut le réadmettre par `peer add` :
+    lecture de Fable, c’est l’effet voulu par ECA-48. (c) La correction de
+    D-127 est contournée au redémarrage : `heliosd` recharge les épingles du
+    fichier, accepte l’ancien certificat et refuse le nouveau. Comparer au
+    démarrage couperait tout pair déjà renouvelé, car rien ne met à jour les
+    épingles de `network.toml`. Le fermer demande une marque persistée au
+    registre (« fiche contredite »), donc un format : accepte-t-on cette
+    marque ? D’ici là D-127 et ECA-48 ne sont pas clos.
+
 ## 4. Non exécuté
 
 Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de
