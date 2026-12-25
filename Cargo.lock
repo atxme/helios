@@ -4080,6 +4080,7 @@ version = "1.16.6"
 dependencies = [
  "aether",
  "async-trait",
+ "base64 0.23.1",
  "orion-core",
  "serde",
  "serde_json",

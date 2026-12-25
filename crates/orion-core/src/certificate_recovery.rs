@@ -146,6 +146,16 @@ impl RecoverySession {
         self.operation_id
     }
 
+    /// Whether this recovery can be abandoned for a new one to be opened.
+    ///
+    /// Only the authority's refusal of the operation, or the end of the
+    /// signed request. A transport failure, a throttled or failing authority
+    /// and a local failure pass: the same operation may still conclude.
+    pub fn is_over(&self, failure: Option<&RecoveryError>, now_unix: u64) -> bool {
+        matches!(failure, Some(RecoveryError::Status { status: 403 }))
+            || now_unix >= self.request.expires_at
+    }
+
     /// The public origin this recovery is waiting on.
     ///
     /// Read by the interface to render the line the operator has to run: the
@@ -277,7 +287,8 @@ pub async fn begin(
     begin_with_material(&bundle, store.state(), now_unix).await
 }
 
-async fn begin_with_material(
+/// [`begin`], with the sealed material already read.
+pub async fn begin_with_material(
     bundle: &ClientIdentityBundle,
     state: &crate::certificates::TrustState,
     now_unix: u64,

@@ -367,6 +367,44 @@ async fn run_automatic_certificate_renewal(
     }
 }
 
+/// Takes one more step on the open recovery of `name`, and retires it once it
+/// has succeeded or is over.
+async fn resume_recovery(
+    recoveries: &mut std::collections::HashMap<String, InFlightRecovery>,
+    name: &str,
+) -> Result<RenewalProgress, String> {
+    let in_flight = recoveries
+        .get(name)
+        .ok_or_else(|| "aucune récupération ouverte pour ce profil".to_string())?;
+    let outcome = orion_core::certificate_recovery::resume(
+        &in_flight.session,
+        &in_flight.settings,
+        now_unix(),
+    )
+    .await;
+    let finished = match &outcome {
+        Ok(step) => {
+            tracing::info!(
+                profile = %name,
+                operation = %in_flight.session.operation_id().to_hex(),
+                ?step,
+                "récupération §7.5 reprise"
+            );
+            matches!(
+                step,
+                orion_core::certificate_recovery::RecoveryStep::Recovered { .. }
+            )
+        }
+        Err(error) => in_flight.session.is_over(Some(error), now_unix()),
+    };
+    if finished {
+        recoveries.remove(name);
+    }
+    outcome
+        .map(|step| RenewalProgress::of_recovery(&step))
+        .map_err(|error| error.to_string())
+}
+
 /// Advances the renewal of `name` by one step, opening it if none is in flight.
 ///
 /// The renewal map is the one the user's actions also drive, so a
@@ -699,28 +737,14 @@ impl EngineService {
         let settings = settings.ok_or_else(|| "ce profil ne négocie pas de clé".to_string())?;
 
         let mut recoveries = self.recoveries.lock().await;
-        if let Some(in_flight) = recoveries.get(name) {
-            let step = orion_core::certificate_recovery::resume(
-                &in_flight.session,
-                &in_flight.settings,
-                now_unix(),
-            )
-            .await
-            .map_err(|error| error.to_string())?;
-            let progress = RenewalProgress::of_recovery(&step);
-            tracing::info!(
-                profile = %name,
-                operation = %in_flight.session.operation_id().to_hex(),
-                ?step,
-                "récupération §7.5 reprise"
-            );
-            if matches!(
-                step,
-                orion_core::certificate_recovery::RecoveryStep::Recovered { .. }
-            ) {
-                recoveries.remove(name);
-            }
-            return Ok(progress);
+        if recoveries
+            .get(name)
+            .is_some_and(|in_flight| in_flight.session.is_over(None, now_unix()))
+        {
+            recoveries.remove(name);
+        }
+        if recoveries.contains_key(name) {
+            return resume_recovery(&mut recoveries, name).await;
         }
 
         let (session, step) = orion_core::certificate_recovery::begin(&settings, now_unix())
@@ -746,27 +770,35 @@ impl EngineService {
     /// Resumes the recovery whose operator ceremony has just released its grant.
     ///
     /// The operation id is only a selector over sessions this Orion process
-    /// already owns. The WebView cannot name a profile, settings or authority,
-    /// and the lock is released before the network call so the ordinary recovery
-    /// driver remains the sole mutator of the session.
+    /// already owns. The WebView cannot name a profile, settings or authority.
     pub async fn resume_certificate_recovery(
         &self,
         operation_id: String,
     ) -> Result<ActionOutcome, String> {
         let operation = aether::certificates::encoding::Id16::parse_hex(&operation_id)
             .map_err(|_| "identifiant de récupération illisible".to_string())?;
-        let found = {
-            let recoveries = self.recoveries.lock().await;
-            recoveries
-                .iter()
-                .find(|(_, recovery)| recovery.session.operation_id() == operation)
-                .map(|(name, recovery)| (name.clone(), recovery.settings.clone()))
+        let mut recoveries = self.recoveries.lock().await;
+        let (name, over) = recoveries
+            .iter()
+            .find(|(_, recovery)| recovery.session.operation_id() == operation)
+            .map(|(name, recovery)| {
+                (name.clone(), recovery.session.is_over(None, now_unix()))
+            })
+            .ok_or_else(|| {
+                "aucune récupération ouverte dans Orion ne correspond à cette opération"
+                    .to_string()
+            })?;
+        // Never `drive_recovery`: a ceremony answers one operation, and an
+        // expired one must not be replaced by another behind its back.
+        let outcome = if over {
+            recoveries.remove(&name);
+            Err("cette récupération a échu : la relancer".to_string())
+        } else {
+            resume_recovery(&mut recoveries, &name).await
         };
-        let (name, settings) = found.ok_or_else(|| {
-            "aucune récupération ouverte dans Orion ne correspond à cette opération".to_string()
-        })?;
+        drop(recoveries);
 
-        match self.drive_recovery(&name, Some(settings)).await {
+        match outcome {
             Ok(progress) => {
                 self.last_certificate_error.lock().await.remove(&name);
                 Ok(ActionOutcome::of(&name, progress))
