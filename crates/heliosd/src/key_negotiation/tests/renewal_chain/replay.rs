@@ -37,7 +37,6 @@ struct World {
 struct Opened {
     session: RenewalSession,
     listener: tokio::net::TcpListener,
-    authorization: ClientCertificateStageAuthorization,
     granted: ClientRenewalOperationView,
 }
 
@@ -152,7 +151,6 @@ impl World {
         Ok(Opened {
             session,
             listener,
-            authorization,
             granted,
         })
     }
