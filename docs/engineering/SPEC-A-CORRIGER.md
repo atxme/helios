@@ -54,4 +54,4 @@ effet sur le logiciel, restent dans [REPRISE §4](REPRISE.md#4-contradictions-en
 | ECA-39 | V5 §12.3 : plafond strict de 25 h ou 120 Gio, tenu par le pare-feu | 25 décembre 2026 |
 | ECA-32, ECA-41 | V5 §12.4 : limite du double saut d'horloge ; 150 secondes de tolérance d'Orion | 24 décembre 2026 |
 | ECA-40 | V5 §11.2 : les deux épingles du fichier sont comparées avant d'élever le plancher | 24 décembre 2026 |
-| ECA-38 | ROTATION §4.2 : une révocation déjà appliquée est sans effet. Le code de la gateway reste à aligner | 24 décembre 2026 |
+| ECA-38 | ROTATION §4.2 : une révocation déjà appliquée est sans effet. Côté gateway, la dernière appliquée depuis le démarrage | 24 décembre 2026 |
