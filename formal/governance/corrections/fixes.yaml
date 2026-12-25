@@ -5116,7 +5116,7 @@ fixes:
 - id: D-163
   source: corrections/reviews/B62-vague-22.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5132,10 +5132,21 @@ fixes:
   - ROTATION §7.3
   adr: []
   batch: B62
+  branch: fix/formal-D-163
+  commits:
+  - fc0c4646
+  - 829a6979
+  - 5b42adc5
+  tests:
+  - 'orion-engine : récupération retirée sur 403 ou échéance, gardée sur échec passager ; astra : réconciliation en erreur interne'
+  - 'régression complète : main 167316bf (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.3 / Orion 7.11.2'
+  merged_in: 167316bf
+  reexamen: 'Une récupération en échec définitif est retirée ; une nouvelle peut s’ouvrir sans redémarrer Orion. Reste : D-176. Relecture : corrections/reviews/B62-vague-27.md.'
 - id: D-164
   source: corrections/reviews/B62-vague-22.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: responsable
   rationale: >-
@@ -5150,6 +5161,27 @@ fixes:
   - ROTATION §7.3
   adr: []
   batch: B62
+  branch: fix/formal-D-163
+  commits:
+  - 733a2d87
+  - c4a30163
+  - 84a5d4ec
+  - 2ec81af2
+  - 0291df41
+  - 1841ae2d
+  - d08ecec6
+  - ef18dc29
+  - 66ab7e8a
+  - be31bb72
+  - 16924177
+  - 1c3f0d15
+  - ab39accb
+  tests:
+  - 'orion-core : certificate_renewal/tests/kept_commit.rs, commit_outbox ; orion-engine : rejeu à l’ouverture de la session ; heliosd : renewal_chain'
+  - 'régression complète : main 167316bf (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.3 / Orion 7.11.2'
+  merged_in: 167316bf
+  reexamen: 'Décision du responsable (question 26) appliquée : la validation signée est écrite avant l’envoi dans un fichier à part et renvoyée à l’identique après un redémarrage, sans action de l’utilisateur. Windows non compilé. Restes : D-174, D-175. Relecture : corrections/reviews/B62-vague-27.md.'
 - id: D-165
   source: corrections/reviews/B62-vague-22.md
   nature: écart
@@ -5349,5 +5381,46 @@ fixes:
     proposée : faible.
   clauses:
   - §17.1
+  adr: []
+  batch: B62
+- id: D-174
+  source: corrections/reviews/B62-vague-27.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-164 et D-165. Renouvellement dont la réponse s’est perdue, Orion redémarré
+    APRÈS la promotion par la gateway : la génération n’est pas adoptée. La gateway promeut à
+    `not_after` de la fenêtre ; Orion efface au même instant son fichier gardé sans l’envoyer,
+    et le tunnel ne porte que l’ancienne identité, refusée après promotion. Le succès sans
+    écriture de D-165 n’est atteint que si l’horloge du poste retarde. Le fermer demande de
+    garder le fichier au-delà de l’échéance et un transport : décision de conception.
+  clauses:
+  - ROTATION §7.3
+  adr: []
+  batch: B62
+- id: D-175
+  source: corrections/reviews/B62-vague-27.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Restes de D-164, côté Orion. Tant que le rejeu d’un renouvellement échoue sans refus
+    (transport, `500`, `503`, `404`), aucune nouvelle demande ne s’ouvre, au pire jusqu’à
+    l’échéance de la fenêtre (30 jours au plus) ; le rejeu n’est tenté qu’une fois par
+    connexion ; dès qu’un fichier gardé existe, la reprise ouvre le magasin de confiance de
+    tous les profils et non du seul concerné. Gravité proposée : faible.
+  clauses:
+  - ROTATION §7.3
+  adr: []
+  batch: B62
+- id: D-176
+  source: corrections/reviews/B62-vague-27.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par lecture du relecteur de D-163. Côté Astra, `RecoveryError::Registry` sort encore en
+    `403` : une erreur locale de registre à la reprise ferait abandonner la récupération par
+    Orion (qui retire session et fichier sur `403` depuis D-163). Gravité proposée : faible.
+  clauses:
+  - ROTATION §7.5
   adr: []
   batch: B62

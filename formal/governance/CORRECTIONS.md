@@ -126,6 +126,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-136, D-139 | code + contrat | `734114a7`, `96e794b4`, `29fe8b15`, `6e3f16fb`, `d71ba0c3`, `b3a7658f`, `15cbdedb`, `13750640`, `d2945d1b`, `0051943e`, `44160905`, `665bd523`, `79ac4327` (`main` `9d92bcc0`) | Helios 6.10.2 / Orion 7.10.2 | B62, `DEC-22`, `DEC-25`. L’abandon d’une rotation de gateway consomme son époque, est gardé par Astra, servi aux postes et accepté par Orion sans la transition annulée ; ROTATION §6.3 précisé. |
 | D-166, D-171 | code (essais pour D-171) | `a57535d5`, `af539f5e` (`main` `91e01a86`) | Helios 6.11.1 / Orion 7.11.0 | B62, `DEC-22`. La passe d’entretien de la gateway tente toutes ses étapes et remonte la première erreur ; essai instable de `xtask` stabilisé. Aucun effet pour un déploiement. |
 | D-165, D-167 | code + contrat | `2ffd2c18`, `e091cd8a`, `225f7e77`, `27d2b48f`, `51e30c49` (`main` `6ba2eff1`) | Helios 6.11.2 / Orion 7.11.1 | B62, `DEC-22`. La gateway répond par un succès sans effet au rejeu identique d’un commit de certificat déjà pris (validation du poste après promotion ; relais de récupération dont la réponse s’est perdue) ; ROTATION §7.3 et §7.5 précisés. Aucun format ne change. |
+| D-163, D-164 | code + contrat | `fc0c4646`, `829a6979`, `733a2d87`, `c4a30163`, `84a5d4ec`, `5b42adc5`, `2ec81af2`, `0291df41`, `1841ae2d`, `d08ecec6`, `ef18dc29`, `66ab7e8a`, `be31bb72`, `16924177`, `1c3f0d15`, `ab39accb` (`main` `167316bf`) | Helios 6.11.3 / Orion 7.11.2 | B62, `DEC-22`, `DEC-25`. Une récupération en échec définitif est retirée ; Orion garde sur disque la validation signée et la renvoie à l’identique après un redémarrage ; ROTATION §7.3 et §7.5 précisés. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -591,6 +592,20 @@ l’API n’est toujours ni refusée ni retardée au-delà de 2 secondes. Effet 
 fichier est coupé dès la première révocation passée par l’API. Les écritures faites par la
 CLI, des scripts ou à la main restent hors de cette exclusion. Relectures :
 [`corrections/reviews/B62-vague-20.md`](corrections/reviews/B62-vague-20.md).
+
+### D-163, D-164 (B62 sur `main`)
+
+Effets pour un déploiement : Orion écrit un fichier nouveau,
+`trust-<domaine>-<empreinte>.commit.json`, à côté de `profiles.toml`
+(`%ProgramData%\helios\orion\<SID>\` sous Windows, `~/.config/orion/` sous Linux), le temps
+d’un renouvellement ou d’une récupération ; un Orion antérieur l’ignore. Orion n’adopte plus
+un renouvellement que sur la réponse `204` de la gateway. Après une coupure pendant le
+dépannage d’un certificat expiré, la reprise est automatique si Orion est rouvert dans les
+5 minutes suivant la demande ; passé ce délai le poste peut rester à réinscrire. Le code
+propre à Windows n’a été ni compilé ni essayé. Lignes de `docs/engineering/` à mettre à jour
+par le responsable : `ECARTS.md` 33 et 73 (ECA-44), `FORMAL-MAPPING.md` 243 et 307,
+`RTM.md` 343 (SRS-PKI-012). Relectures :
+[`corrections/reviews/B62-vague-27.md`](corrections/reviews/B62-vague-27.md).
 
 ### D-136, D-139 (B62 sur `main`)
 
