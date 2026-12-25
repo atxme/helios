@@ -5170,7 +5170,7 @@ fixes:
 - id: D-166
   source: corrections/reviews/B62-vague-23.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5187,6 +5187,15 @@ fixes:
   - ROTATION §6.3
   adr: []
   batch: B62
+  branch: fix/formal-D-166
+  commits:
+  - a57535d5
+  tests:
+  - 'heliosd : étape antérieure en échec, erreur de promotion remontée avec l’alerte au journal, transition illisible'
+  - 'régression complète : main 91e01a86 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.1 / Orion 7.11.0'
+  merged_in: 91e01a86
+  reexamen: 'La passe tente ses trois étapes et remonte la première erreur ; la promotion et l’alerte ne sont plus sautées. Reste : D-172. Relecture : corrections/reviews/B62-vague-25.md.'
 - id: D-167
   source: corrections/reviews/B62-classement-15.md
   nature: écart
@@ -5269,7 +5278,7 @@ fixes:
 - id: D-171
   source: corrections/reviews/B62-vague-24.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5281,6 +5290,41 @@ fixes:
     `process_helpers_use_the_requested_directory_and_report_failures`, échoue parfois par
     « Text file busy » (le script écrit est exécuté alors qu’un descripteur en écriture est
     encore ouvert dans un autre fil). Vu une fois en régression, trois passes seules réussies.
+  clauses:
+  - §17.1
+  adr: []
+  batch: B62
+  branch: fix/formal-D-166
+  commits:
+  - af539f5e
+  tests:
+  - 'xtask : process_helpers_use_the_requested_directory_and_report_failures, 100 et 200 passes à huit fils sans échec'
+  - 'régression complète : main 91e01a86 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.1 / Orion 7.11.0'
+  merged_in: 91e01a86
+  reexamen: 'Essai rendu stable ; code livré inchangé. Reste : D-173. Relecture : corrections/reviews/B62-vague-25.md.'
+- id: D-172
+  source: corrections/reviews/B62-vague-25.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-158 et D-166. Aucun essai ne rougit si le chargement de l’identité candidate
+    de la gateway charge les certificats actifs (`identity.rs`) : il faudrait un double d’essai
+    d’un secret scellé, que `helios-tpm` ne permet pas de construire hors de lui. Gravité
+    proposée : faible ; correction : un constructeur d’essai sous `cfg(test)` ou une feature
+    de test, sans effet sur le binaire livré.
+  clauses:
+  - ROTATION §6.3
+  adr: []
+  batch: B62
+- id: D-173
+  source: corrections/reviews/B62-vague-25.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-171. Deux autres scripts écrits puis exécutés dans `tools/xtask` (`main.rs`,
+    `verify.rs`) gardent le risque « Text file busy ». Essais ou outillage seulement ; gravité
+    proposée : faible.
   clauses:
   - §17.1
   adr: []
