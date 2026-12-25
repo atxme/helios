@@ -14,6 +14,8 @@ const PROVISION_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Handshake polling period during the wait above.
 const PROVISION_POLL_INTERVAL: Duration = Duration::from_secs(1);
+/// How often a PSK left by a failed disconnection is asked off the driver again.
+const WITHDRAWAL_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Waits for a handshake recent enough to prove the classic tunnel carries
 /// traffic.
@@ -367,9 +369,22 @@ pub(super) struct OrphanedPsk {
     /// The deadline of an `ml_kem` candidate no receipt holds yet, counted
     /// from its pose (D-132). `None` for the PSK of a receipt given up.
     pub(super) ageing: Option<renewal::RenewalClock>,
+    /// Left on an interface whose removal failed: says why it is withdrawn.
+    pub(super) left_by_disconnection: bool,
 }
 
 impl OrphanedPsk {
+    /// The PSK of a receipt given up, not due yet.
+    fn previous(receipt: &InstalledNegotiation) -> Self {
+        Self {
+            data_plane: receipt.data_plane.duplicate(),
+            due: false,
+            reported: false,
+            ageing: None,
+            left_by_disconnection: false,
+        }
+    }
+
     /// The candidate about to be posed from `data_plane`.
     pub(super) fn candidate(data_plane: ClientProfile) -> Self {
         Self {
@@ -377,6 +392,7 @@ impl OrphanedPsk {
             due: false,
             reported: false,
             ageing: Some(renewal::RenewalClock::start(Pose::now(), None)),
+            left_by_disconnection: false,
         }
     }
 }
@@ -411,7 +427,9 @@ async fn withdraw_orphaned_psk(
     }
     match pose_unshared_key(backend, &orphan.data_plane, sink).await {
         Ok(()) => {
-            let cause = if orphan.ageing.is_some() {
+            let cause = if orphan.left_by_disconnection {
+                "La déconnexion a échoué : le PSK resté sur l'interface est retiré"
+            } else if orphan.ageing.is_some() {
                 "Une clé négociée sans commit vérifié arrive à échéance : elle est retirée"
             } else {
                 "La connexion a échoué sans rien poser : le PSK de la connexion précédente \
@@ -845,6 +863,7 @@ impl VpnController {
         // connection's own outcome.
         if let Some(orphan) = self.orphaned.lock().await.as_mut() {
             orphan.due = false;
+            orphan.left_by_disconnection = false;
         }
         if !keep_previous_receipt && installed.is_some() {
             // Lock and queue first, take second: see `disconnect`.
@@ -853,12 +872,7 @@ impl VpnController {
             // A candidate tracked there was posed over that receipt's PSK:
             // it is what the driver carries, and it stays.
             if orphaned.is_none() {
-                *orphaned = installed.as_ref().map(|receipt| OrphanedPsk {
-                    data_plane: receipt.data_plane.duplicate(),
-                    due: false,
-                    reported: false,
-                    ageing: None,
-                });
+                *orphaned = installed.as_ref().map(OrphanedPsk::previous);
             }
             pending.extend(installed.take());
         }
@@ -981,10 +995,17 @@ impl VpnController {
         self.abort_task(&mut task).await;
         // The queue is locked before the receipt is taken: a cancellation while
         // waiting for it leaves the receipt in `installed`. Lock order, here and
-        // in `connect`: `installed`, then `to_release`.
+        // in `connect`: `installed`, `orphaned`, then `to_release`.
         let mut installed = self.installed.lock().await;
+        // Its PSK stays tracked until the adapter is known to be gone: a
+        // failed or cancelled removal leaves it on the interface. A candidate
+        // already tracked is what the driver carries, and stays.
         if installed.is_some() {
+            let mut orphaned = self.orphaned.lock().await;
             let mut pending = self.to_release.lock().await;
+            if orphaned.is_none() {
+                *orphaned = installed.as_ref().map(OrphanedPsk::previous);
+            }
             pending.extend(installed.take());
         }
         drop(installed);
@@ -1011,6 +1032,8 @@ impl VpnController {
             sink(ClientEvent::Error {
                 message: format!("échec de déconnexion: {error}"),
             });
+            self.withdraw_after_failed_disconnection(&mut task, &sink)
+                .await;
             return Err(error);
         }
         self.mounted_profile.lock().await.take();
@@ -1021,6 +1044,34 @@ impl VpnController {
             sink(ClientEvent::state(TunnelState::Down));
         }
         Ok(())
+    }
+
+    /// The interface stayed, with whatever PSK it carries: it is taken off
+    /// under a key of its own, never posed again. Nothing may poll after a
+    /// disconnection, so the retries run here, until the next connection or
+    /// disconnection ends them.
+    async fn withdraw_after_failed_disconnection(
+        &self,
+        task: &mut Option<JoinHandle<()>>,
+        sink: &EventSink,
+    ) {
+        if let Some(orphan) = self.orphaned.lock().await.as_mut() {
+            orphan.due = true;
+            orphan.left_by_disconnection = true;
+        }
+        withdraw_orphaned_psk(&self.backend, &self.orphaned, sink).await;
+        if self.orphaned.lock().await.is_none() {
+            return;
+        }
+        let backend = Arc::clone(&self.backend);
+        let orphaned = Arc::clone(&self.orphaned);
+        let sink = Arc::clone(sink);
+        *task = Some(tokio::spawn(async move {
+            while orphaned.lock().await.is_some() {
+                tokio::time::sleep(WITHDRAWAL_RETRY_INTERVAL).await;
+                withdraw_orphaned_psk(&backend, &orphaned, &sink).await;
+            }
+        }));
     }
 
     /// Re-evaluates state from the age of the last handshake (WireGuard is

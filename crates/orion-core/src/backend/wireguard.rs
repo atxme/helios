@@ -1201,20 +1201,27 @@ impl VpnBackend for WireGuardBackend {
         let result = api.remove_interface().map_err(|e| e.to_string());
         #[cfg(target_os = "linux")]
         let result = linux_link::finish_removal(&self.ifname, result, dns_was_set, sink);
-        self.adapter_up.store(false, Ordering::SeqCst);
-        *self.peer_key() = None;
+        // The interface counts as gone only once its removal succeeded; on
+        // Linux, `finish_removal` also succeeds when the link is known absent.
+        // Otherwise it stays known, with its peer, so that the PSK it carries
+        // can still be taken off. DNS and protection may be partly withdrawn:
+        // the next connection poses them again.
+        if result.is_ok() {
+            self.adapter_up.store(false, Ordering::SeqCst);
+            *self.peer_key() = None;
+        }
         *self.pose_reference() = None;
         *self.gateway_dns() = None;
         *self.dns_applied() = None;
         drop(api);
+        result.map_err(|e| anyhow::anyhow!("suppression de l'interface : {e}"))?;
 
         sink(ClientEvent::log(
             "info",
             format!("interface {} démontée", self.ifname),
         ));
         sink(ClientEvent::state(TunnelState::Down));
-
-        result.map_err(|e| anyhow::anyhow!("suppression de l'interface : {e}"))
+        Ok(())
     }
 
     async fn rekey_peer(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()> {
@@ -1398,6 +1405,36 @@ mod tests {
             let error = backend.up(&refused, &sink).await.expect_err("refused");
             assert!(crate::backend::NothingPosed::marks(&error), "{error:#}");
         }
+        assert!(!backend.adapter_is_up());
+    }
+
+    /// The kernel refuses to delete the loopback link: a removal that fails
+    /// with the link still there, on the real backend and harmless.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_refused_removal_keeps_the_adapter_known() {
+        let backend = WireGuardBackend::with_ifname("lo").expect("backend");
+        let sink: EventSink = std::sync::Arc::new(|_| {});
+        backend.adapter_up.store(true, Ordering::SeqCst);
+        *backend.pose_reference() = Some(HandshakeReading::Never);
+
+        backend.down(&sink).await.expect_err("refused");
+
+        assert!(backend.adapter_is_up());
+        assert!(backend.pose_reference().is_none());
+        assert!(backend.dns_applied().is_none());
+    }
+
+    /// An adapter believed mounted and already gone must not stay believed.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn removing_an_absent_adapter_succeeds() {
+        let backend = WireGuardBackend::with_ifname("orion-absent0").expect("backend");
+        let sink: EventSink = std::sync::Arc::new(|_| {});
+        backend.adapter_up.store(true, Ordering::SeqCst);
+
+        backend.down(&sink).await.expect("gone");
+
         assert!(!backend.adapter_is_up());
     }
 
