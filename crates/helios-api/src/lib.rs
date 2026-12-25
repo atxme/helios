@@ -91,6 +91,44 @@ pub struct MtuObservation {
     pub mss: u16,
 }
 
+/// Where the gateway identity in use is held, which decides whether a write of
+/// `network.toml` may drop the `wg_private_key` the file carries (D-140).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IdentityCustody {
+    /// The sealed vault holds it, and was read back: the file needs no copy.
+    Vault,
+    /// No vault holds it, and the start took it from `network.toml`.
+    File,
+    /// No vault is known to hold it. The file is left as it is.
+    #[default]
+    Unknown,
+}
+
+/// The peers the start posed under a key nobody holds because their sealed
+/// static PSK is no PSK, with that key. A peer is blocked for as long as it
+/// runs under it: whatever PSK is posed for it next retires the entry. The keys
+/// stay in this process and are never served.
+#[derive(Clone, Default)]
+pub struct BlockedPsks(Arc<std::sync::Mutex<HashMap<String, aether::SecretString>>>);
+
+impl BlockedPsks {
+    pub fn record(&self, public_key: &str, blocking: &aether::SecretString) {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(public_key.to_string(), blocking.duplicate());
+    }
+
+    /// Whether `running`, the PSK of `public_key`, is its blocking key.
+    pub fn blocks(&self, public_key: &str, running: Option<&aether::SecretString>) -> bool {
+        let blocked = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        running.is_some_and(|running| blocked.get(public_key) == Some(running))
+    }
+}
+
 /// Console-facing measurements, written by the orchestrator and read by the
 /// API. Kept apart from [`AppState`] so each feed is one snapshot a daemon
 /// task publishes; the API never computes them.
@@ -114,6 +152,27 @@ pub struct ConsoleFeeds {
     /// not read at the start: peers without a PSK are then posed under a key
     /// nobody holds. Never cleared: a restart is what reads a repaired table.
     pub static_psk_table_unread: Arc<std::sync::atomic::AtomicBool>,
+    /// Set by the daemon at the start and by a rotation, from what the vault
+    /// gives back. std Mutex: never held across an await, only copied.
+    pub identity_custody: Arc<std::sync::Mutex<IdentityCustody>>,
+    /// Filled by the daemon as it adopts the static PSKs.
+    pub blocked_psks: BlockedPsks,
+}
+
+impl ConsoleFeeds {
+    pub fn identity_custody(&self) -> IdentityCustody {
+        *self
+            .identity_custody
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub fn set_identity_custody(&self, custody: IdentityCustody) {
+        *self
+            .identity_custody
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = custody;
+    }
 }
 
 /// Admission epoch of each peer key: how many published configurations have

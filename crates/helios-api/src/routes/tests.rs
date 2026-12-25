@@ -1414,3 +1414,35 @@ async fn an_overtaken_request_holds_no_psk_of_the_file() {
         }
     }
 }
+
+/// D-141: a peer posed under a blocking key is told apart from a keyed one,
+/// although the static-PSK table was read, until another PSK is posed for it.
+#[tokio::test]
+async fn status_publishes_a_peer_blocked_by_its_sealed_value_until_a_psk_replaces_it() {
+    const BLOCKING: &str = "Hx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8=";
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    let blocking = aether::SecretString::new(BLOCKING);
+    app.feeds.blocked_psks.record(PEER_KEY, &blocking);
+    app.network.write().await.peers[0].preshared_key = Some(blocking);
+
+    let response = serde_json::to_value(status(State(app.clone())).await.0).unwrap();
+
+    assert_eq!(response["peers"][0]["psk_blocked"], true, "{response}");
+    // Nobody holds that key: the peer is protected by nothing it can use.
+    assert_eq!(response["peers"][0]["post_quantum"], false, "{response}");
+    assert!(
+        response.get("static_psk_table_unread").is_none(),
+        "{response}"
+    );
+    assert!(!response.to_string().contains("Hx8fHx8f"), "{response}");
+
+    app.network.write().await.peers[0].preshared_key =
+        Some("AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=".into());
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    assert!(
+        response["peers"][0].get("psk_blocked").is_none(),
+        "{response}"
+    );
+}
