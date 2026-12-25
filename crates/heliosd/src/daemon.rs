@@ -151,9 +151,9 @@ async fn serve_raw_speedtest_with_retry<F, Fut>(
 
 /// Opens the certificate registry, or stops the start.
 ///
-/// A registry that is there but cannot be loaded may hold revocations: going
-/// on without it would leave every peer of `network.toml` admitted (spec
-/// §10.2).
+/// A registry that is there but cannot be loaded, or that was there and is
+/// gone, may hold revocations: going on without it would leave every peer of
+/// `network.toml` admitted (spec §10.2).
 pub(crate) fn open_startup_registry(
     path: &std::path::Path,
 ) -> anyhow::Result<Option<certificates::SharedRegistry>> {
