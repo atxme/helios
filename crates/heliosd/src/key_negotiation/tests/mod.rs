@@ -442,6 +442,7 @@ fn a_floor_raise_is_refused_while_another_writer_keeps_the_file() {
             key_negotiation_certificate_sha256: Some("a".repeat(64)),
             key_negotiation_pq_certificate_sha256: Some("b".repeat(64)),
             minimum_key_negotiation_mode: Some(fixtures::ProtectionMode::StaticPsk),
+            admission_id: None,
             persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
         });
         network.save_redacted().expect("network.toml");

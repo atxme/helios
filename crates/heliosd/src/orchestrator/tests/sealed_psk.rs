@@ -4,7 +4,7 @@ use super::*;
 use aether::key_negotiation::ProtectionMode;
 use std::path::{Path, PathBuf};
 
-const OLD_PSK: &str = "psk-of-the-old-admission";
+const OLD_PSK: &str = "cHNrLW9mLXRoZS1vbGQtYWRtaXNzaW9uLi4uLi4uLi4=";
 const SCENARIO: &str = "HELIOSD_SEALED_PSK_SCENARIO";
 
 /// The network file and the identity directory are process-wide environment
@@ -386,6 +386,106 @@ async fn a_failed_purge_is_reported_and_retried_after_the_readmission() {
 
     assert_eq!(sealed_psk(), None);
     assert_eq!(psk_after_restart(), None);
+}
+
+/// The file as `peer remove` then `peer add` leave it: the same key, name and
+/// certificates, admitted again.
+fn readmitted_in(network: &NetworkConfig) -> NetworkConfig {
+    let mut network = network.duplicate();
+    let peer = network.peers[0].duplicate();
+    helios_provisioning::revoke(&mut network, &peer.name).expect("revocation");
+    helios_provisioning::admit_with_key_negotiation(
+        &mut network,
+        &[],
+        &peer.name,
+        &peer.public_key,
+        peer.admin,
+        peer.key_negotiation_certificate_sha256.as_deref(),
+        peer.key_negotiation_pq_certificate_sha256.as_deref(),
+        ProtectionMode::MlKem,
+    )
+    .expect("admission");
+    network
+}
+
+/// ECA-25: nothing purged the table while heliosd was stopped, and the peer is
+/// back under the same certificates. Its old PSK is not.
+#[test]
+fn a_readmission_while_the_daemon_was_stopped_does_not_give_the_old_psk_back() {
+    if run_isolated("a_readmission_while_the_daemon_was_stopped_does_not_give_the_old_psk_back") {
+        return;
+    }
+    let gateway = Gateway::new(pinned());
+    drop(gateway);
+    assert_eq!(psk_after_restart().as_deref(), Some(OLD_PSK), "bound");
+    let network = NetworkConfig::load().expect("network.toml");
+    readmitted_in(&network)
+        .save_redacted()
+        .expect("network.toml");
+
+    let psk = psk_after_restart().expect("not posed without a PSK");
+
+    assert_ne!(psk, OLD_PSK);
+    assert_eq!(
+        sealed_psk().as_deref(),
+        Some(OLD_PSK),
+        "nothing is destroyed"
+    );
+}
+
+/// The removal and the readmission seen by one look of the watcher: the
+/// identifier tells them from a file that did not change.
+#[tokio::test]
+async fn a_removal_and_readmission_read_at_once_drop_the_old_psk() {
+    if run_isolated("a_removal_and_readmission_read_at_once_drop_the_old_psk") {
+        return;
+    }
+    let mut gateway = Gateway::new(pinned());
+    let network = NetworkConfig::load().expect("network.toml");
+    readmitted_in(&network)
+        .save_redacted()
+        .expect("network.toml");
+
+    let merged = gateway.merged_from_file().await;
+    assert!(gateway.publish(merged).await.is_empty());
+
+    assert!(gateway.running.read().await.peers[0]
+        .preshared_key
+        .is_none());
+    assert_eq!(gateway.epochs.current(PEER_KEY), 1, "a new admission");
+    assert_eq!(sealed_psk(), None);
+    assert_eq!(psk_after_restart(), None);
+}
+
+/// A file that omits the identifier says nothing about it, like one that omits
+/// a pin: redeploying an older copy retires no peer.
+#[tokio::test]
+async fn a_file_without_the_identifier_changes_no_admission() {
+    if run_isolated("a_file_without_the_identifier_changes_no_admission") {
+        return;
+    }
+    let mut network = pinned();
+    network.peers[0].admission_id = Some("0123456789abcdef".repeat(2));
+    let mut gateway = Gateway::new(network);
+    let mut file = NetworkConfig::load().expect("network.toml");
+    assert!(file.peers[0].admission_id.is_some(), "persisted");
+    file.peers[0].admission_id = None;
+    file.save_redacted().expect("network.toml");
+
+    let merged = gateway.merged_from_file().await;
+    assert!(gateway.publish(merged).await.is_empty());
+
+    let running = gateway.copy().await;
+    assert!(running.peers[0].admission_id.is_some());
+    assert_eq!(
+        running.peers[0]
+            .preshared_key
+            .as_ref()
+            .map(|psk| psk.expose()),
+        Some(OLD_PSK)
+    );
+    assert_eq!(gateway.epochs.current(PEER_KEY), 0);
+    assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK));
 }
 
 /// D-140: a rotation seals the new identity, and the API must then take the

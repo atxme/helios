@@ -871,6 +871,25 @@ pub struct WgPeer {
     /// signal.
     #[serde(default = "default_persistent_keepalive_secs")]
     pub persistent_keepalive_secs: u16,
+    /// Which admission of this key the entry is ([`new_admission_id`]), drawn
+    /// when the peer is admitted. Public metadata.
+    ///
+    /// Removing a peer and admitting it again under the same certificates
+    /// changes nothing else in the file. `None`: written by hand, or admitted
+    /// before this field existed.
+    #[serde(default)]
+    pub admission_id: Option<String>,
+}
+
+/// Length of [`WgPeer::admission_id`]: 128 random bits, in hexadecimal.
+const ADMISSION_ID_CHARS: usize = 32;
+
+/// A fresh [`WgPeer::admission_id`].
+pub fn new_admission_id() -> Result<String> {
+    let id = crate::random::public_bytes::<16>().map_err(|error| {
+        HeliosError::Config(format!("drawing an admission identifier: {error}"))
+    })?;
+    Ok(hex::encode(id))
 }
 
 /// Allow-listed projection of [`NetworkConfig`] for `network.toml`.
@@ -944,6 +963,9 @@ struct PersistedWgPeer<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     minimum_key_negotiation_mode: Option<crate::key_negotiation::ProtectionMode>,
     persistent_keepalive_secs: u16,
+    /// Written only when present: an older file comes back as it was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    admission_id: Option<&'a str>,
 }
 
 impl<'a> PersistedNetworkConfig<'a> {
@@ -1002,6 +1024,7 @@ impl<'a> PersistedNetworkConfig<'a> {
                         .key_negotiation_pq_certificate_sha256,
                     minimum_key_negotiation_mode: peer.minimum_key_negotiation_mode,
                     persistent_keepalive_secs: peer.persistent_keepalive_secs,
+                    admission_id: peer.admission_id.as_deref(),
                 })
                 .collect(),
             static_peer_addrs: &config.static_peer_addrs,
@@ -1053,17 +1076,26 @@ fn legacy_classic_peer_names(document: &toml::Value) -> Vec<String> {
 pub const DEFAULT_PERSISTENT_KEEPALIVE_SECS: u16 = 25;
 
 impl WgPeer {
-    /// Whether both carry the admission identity of `known`: the same two
-    /// pins (V5 spec §11.1).
+    /// Whether both carry the admission identity of `known`: the same
+    /// admission of the same two pins (V5 spec §11.1).
     pub fn same_admission_identity(&self, known: &Self) -> bool {
+        self.admission_id == known.admission_id && self.same_pins(known)
+    }
+
+    /// Whether both carry the same two admission pins.
+    pub fn same_pins(&self, known: &Self) -> bool {
         self.key_negotiation_certificate_sha256 == known.key_negotiation_certificate_sha256
             && self.key_negotiation_pq_certificate_sha256
                 == known.key_negotiation_pq_certificate_sha256
     }
 
     /// Takes from `known`, the same peer in a running configuration, the
-    /// admission pins this one omits and the mode floor it lacks or lowers.
+    /// admission identifier and pins this one omits and the mode floor it lacks
+    /// or lowers.
     fn adopt_negotiation_trust_from(&mut self, known: &Self) {
+        if self.admission_id.is_none() {
+            self.admission_id.clone_from(&known.admission_id);
+        }
         if self.key_negotiation_certificate_sha256.is_none() {
             self.key_negotiation_certificate_sha256
                 .clone_from(&known.key_negotiation_certificate_sha256);
@@ -1117,6 +1149,7 @@ impl WgPeer {
                 .clone(),
             minimum_key_negotiation_mode: self.minimum_key_negotiation_mode,
             persistent_keepalive_secs: self.persistent_keepalive_secs,
+            admission_id: self.admission_id.clone(),
         }
     }
 }
@@ -1773,6 +1806,15 @@ impl NetworkConfig {
             if !public_keys.insert(peer.public_key.as_str()) {
                 return Err(HeliosError::Config(format!(
                     "{entry}: duplicate WireGuard public key"
+                )));
+            }
+            if peer.admission_id.as_deref().is_some_and(|id| {
+                id.len() != ADMISSION_ID_CHARS
+                    || !id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            }) {
+                return Err(HeliosError::Config(format!(
+                    "{entry}: invalid admission_id, {ADMISSION_ID_CHARS} lowercase hexadecimal \
+                     characters are required"
                 )));
             }
             let tls_identity = peer.key_negotiation_certificate_sha256.as_deref();

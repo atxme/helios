@@ -382,6 +382,7 @@ pub(super) fn admission_status(error: helios_provisioning::AdmissionError) -> (S
         // The peer table holds an address the gateway cannot read: its
         // configuration is at fault, not the request.
         E::UndeclaredAddress { .. } => StatusCode::INTERNAL_SERVER_ERROR,
+        E::AdmissionId(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
     (code, error.to_string())
 }

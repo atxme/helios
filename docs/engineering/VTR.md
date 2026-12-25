@@ -68,15 +68,17 @@ la campagne précédente.
 | VTR-22 | Orion et Astra sous Windows | CI « Régression », job `orion-windows`, commit `e099cbbb` | conforme au second passage. Au premier, un test de débit a échoué : port UDP refusé par Windows. Les neuf tests `sealed_store` sont passés |
 | VTR-23 | corrections de D-66, D-78 et D-81 (ECA-27, ECA-26, ECA-24), commit `a8d8eabc` | `clippy` avec et sans features, `cargo test --workspace --all-features`, `cargo test -p heliosd`, interfaces, campagne de provisioning simulée | 5509 tests Rust réussis toutes features, 0 échec ; interfaces : 252 et 680 tests, 0 échec ; campagne simulée conforme. Les nouveaux tests d'ECA-24, d'ECA-26 et d'ECA-27 échouent sans la correction. Relecture par un relecteur distinct à faire |
 | VTR-24 | limites par adresse, 32 par minute et 32 à la fois, et texte de V5 §13 (D-70, ECA-28), commit `6fe8c246` | `clippy` toutes features, `cargo test --workspace --all-features`, `cargo test -p heliosd`, tests des scripts, campagne de provisioning simulée | 5520 tests Rust réussis toutes features, tests de documentation compris, 0 échec, 2 ignorés ; `heliosd` : 0 échec ; scripts : 0 échec ; campagne simulée conforme. Les nouveaux tests échouent avec l'ancienne limite, sans la limite de places, et si une place n'est pas rendue. Essai de charge et relecture par un relecteur distinct à faire |
+| VTR-25 | PSK scellé lié à son admission (D-93, ECA-25), sur Helios 6.9.3, commit `862acf3d` : corrections de la campagne jusqu'à D-148 comprises | `clippy` avec et sans features, `cargo test --workspace --all-features`, tests des scripts, campagne de provisioning simulée | 5739 tests Rust réussis, 2 ignorés. Quatre tests de l'installateur ont échoué pendant que la campagne tournait en même temps, et réussi seuls ; `a_refused_certificate_body_is_journalled_without_its_values` a échoué une fois sur huit. Scripts : 0 échec ; campagne conforme. Les tests nommés en ECA-25 échouent si l'admission n'est pas comparée. Essai sur la gateway, avec sa vraie table, et relecture par un relecteur distinct à faire |
+| VTR-26 | `main` à Helios 6.9.3 et Orion 7.9.2, commit `4df0f0bf` | CI « Régression » | réussie. Les relectures de la campagne sont dans ses vagues 8 à 20 |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
-tous été exécutés et sont passés. La RTM en nomme 516 depuis sa révision du même
-jour : 504 pris dans ces suites, neuf ajoutés par les corrections de VTR-23, trois par
-celle de VTR-24.
+tous été exécutés et sont passés. La RTM en nomme 569 au 25
+décembre : 504 pris dans ces suites, neuf ajoutés par les corrections de VTR-23, trois par
+celle de VTR-24, cinq par celle de VTR-25 et 48 par les corrections de la campagne.
 
 N'ont pas été joués : les contrôles de construction en `release`, l'audit des
 dépendances et `cargo deny`. La campagne de provisioning simulée ne l'a été que
-pour VTR-23 et VTR-24, le verrou de `fuzz/` que pour VTR-23.
+pour VTR-23 à VTR-25, le verrou de `fuzz/` que pour VTR-23.
 
 ## 4. Essais sur cible
 
@@ -108,13 +110,13 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 | vérifiée | 8 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 290 |
+| à relire | 313 |
 | partielle | 29 |
 | non vérifiée | 21 |
-| non conforme | 21 |
-| **total** | **393** |
+| non conforme | 12 |
+| **total** | **407** |
 
-- **Non conformes** : SRS-ADM-006, SRS-ADM-020, SRS-API-009, SRS-NEG-046, SRS-NEG-048, SRS-NEG-050, SRS-OPS-002, SRS-ORI-024, SRS-ORI-026, SRS-PKI-044, SRS-PKI-048, SRS-PSK-022, SRS-PSK-053, SRS-PSK-057, SRS-PSK-058, SRS-PSK-059, SRS-SEC-008, SRS-SEC-009, SRS-SEC-012, SRS-SEC-014, SRS-TUN-015. Causes et priorités : [ECARTS](ECARTS.md).
+- **Non conformes** : SRS-ADM-006, SRS-NEG-046, SRS-NEG-048, SRS-OPS-008, SRS-ORI-024, SRS-ORI-026, SRS-PKI-012, SRS-PKI-042, SRS-PKI-044, SRS-PKI-048, SRS-PSK-053, SRS-SEC-012. Causes et priorités : [ECARTS](ECARTS.md).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
   remplace VTR-05 et VTR-06. Tests verts ne veut pas dire exigence vérifiée : le
   corps de la plupart des tests reste à comparer au critère d'acceptation.
@@ -124,5 +126,6 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 
 Aucune n'est vérifiée : aucun essai du [VTP §5](VTP.md#5-vérification-des-exigences-système)
 n'est consigné. SYS-12 (ECA-37, ECA-43) et SYS-20 (ECA-09) ne sont pas
-tenues. SYS-04 ne l'est pas quand le noyau refuse un retrait (ECA-39). SYS-15 ne l'est pas dans les cas
-d'ECA-29.
+tenues. SYS-15 ne l'est pas dans les cas
+d'ECA-46, ni SYS-16 et SYS-18 dans ceux d'ECA-44 et d'ECA-45. SYS-04 l'est par des tests
+seulement : la coupure au plafond n'a jamais été vue sur un vrai noyau.

@@ -1023,6 +1023,7 @@ mod trust_domain_seeding_tests {
             key_negotiation_certificate_sha256: None,
             key_negotiation_pq_certificate_sha256: None,
             minimum_key_negotiation_mode: None,
+            admission_id: None,
             persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
         });
         network.key_negotiation_port = Some(4443);

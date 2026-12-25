@@ -409,6 +409,7 @@ async fn a_disk_reload_updates_the_live_peer_list_and_keeps_runtime_credentials(
         minimum_key_negotiation_mode: None,
         key_negotiation_certificate_sha256: None,
         key_negotiation_pq_certificate_sha256: None,
+        admission_id: None,
         persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
     });
     updated
