@@ -123,6 +123,10 @@ pub struct WireGuardBackend {
     gateway_dns: Mutex<Option<(String, ClientDnsProposal)>>,
     /// The decision last applied to the adapter's resolvers, until `down`.
     dns_applied: Mutex<Option<DnsDecision>>,
+    /// Resolvers applied earlier may still be on the machine: raised when
+    /// `dns_applied` is forgotten without their removal, lowered by a removal
+    /// or a pose that succeeds.
+    dns_left: AtomicBool,
     /// The MTU the last `up` passed to the interface, `None` when the link's
     /// MTU could not be read. Kept for the renewal path choice.
     tunnel_mtu: Mutex<Option<u32>>,
@@ -148,9 +152,33 @@ impl WireGuardBackend {
             peer_key: Mutex::new(None),
             gateway_dns: Mutex::new(None),
             dns_applied: Mutex::new(None),
+            dns_left: AtomicBool::new(false),
             tunnel_mtu: Mutex::new(None),
             pose_reference: Mutex::new(None),
         })
+    }
+
+    /// Were resolvers applied that no removal has taken off since?
+    fn dns_may_remain(&self) -> bool {
+        matches!(*self.dns_applied(), Some(DnsDecision::Apply { .. }))
+            || self.dns_left.load(Ordering::SeqCst)
+    }
+
+    /// The next pose applies the resolvers again; what they may have left
+    /// behind is remembered.
+    fn forget_applied_dns(&self) {
+        if self.dns_may_remain() {
+            self.dns_left.store(true, Ordering::SeqCst);
+        }
+        *self.dns_applied() = None;
+    }
+
+    /// What a pose left applied: new resolvers replace any left behind.
+    fn record_dns(&self, applied: Option<DnsDecision>) {
+        if matches!(applied, Some(DnsDecision::Apply { .. })) {
+            self.dns_left.store(false, Ordering::SeqCst);
+        }
+        *self.dns_applied() = applied;
     }
 
     /// The file that exists as long as the interface does.
@@ -1216,7 +1244,7 @@ impl VpnBackend for WireGuardBackend {
         let decision = decide(profile, self.retained_for(profile).as_ref());
         let previous = self.dns_applied().clone();
         let applied = apply_dns(&api, &decision, previous.as_ref(), sink);
-        *self.dns_applied() = applied;
+        self.record_dns(applied);
         drop(api);
         for event in capture_events(&capture) {
             sink(event);
@@ -1240,8 +1268,7 @@ impl VpnBackend for WireGuardBackend {
             reason = "`mut` is required on Windows only (`remove_interface` takes `&mut self` there)"
         )]
         let mut api = self.api()?;
-        #[cfg(target_os = "linux")]
-        let dns_was_set = matches!(*self.dns_applied(), Some(DnsDecision::Apply { .. }));
+        let dns_was_set = self.dns_may_remain();
         let result = api.remove_interface().map_err(|e| e.to_string());
         #[cfg(target_os = "linux")]
         let result = linux_link::finish_removal(&self.ifname, result, dns_was_set, sink);
@@ -1251,16 +1278,25 @@ impl VpnBackend for WireGuardBackend {
         // and macOS, that includes a failure which left it known absent.
         // Otherwise it stays known, with its peer, so that the PSK it carries
         // can still be taken off. DNS and protection may be partly withdrawn:
-        // the next connection poses them again.
+        // the next connection poses them again, and the error says so.
         if result.is_ok() {
             self.adapter_up.store(false, Ordering::SeqCst);
             *self.peer_key() = None;
+            self.dns_left.store(false, Ordering::SeqCst);
+            *self.dns_applied() = None;
+        } else {
+            self.forget_applied_dns();
         }
         *self.pose_reference() = None;
         *self.gateway_dns() = None;
-        *self.dns_applied() = None;
         drop(api);
-        result.map_err(|e| anyhow::anyhow!("suppression de l'interface : {e}"))?;
+        let doubt = if dns_was_set {
+            " ; la protection DNS du tunnel peut avoir été retirée, et un réglage DNS peut être \
+             resté"
+        } else {
+            ""
+        };
+        result.map_err(|e| anyhow::anyhow!("suppression de l'interface : {e}{doubt}"))?;
 
         sink(ClientEvent::log(
             "info",
@@ -1290,7 +1326,7 @@ impl VpnBackend for WireGuardBackend {
             *self.peer_key() = None;
             *self.pose_reference() = None;
             *self.gateway_dns() = None;
-            *self.dns_applied() = None;
+            self.forget_applied_dns();
             sink(ClientEvent::log(
                 "warn",
                 format!(
@@ -1379,7 +1415,7 @@ impl VpnBackend for WireGuardBackend {
             return Ok(());
         }
         let applied = apply_dns(&api, &decision, previous.as_ref(), sink);
-        *self.dns_applied() = applied;
+        self.record_dns(applied);
         Ok(())
     }
 
@@ -1534,6 +1570,67 @@ mod tests {
         let lines = lines.lock().unwrap();
         let said = lines.iter().filter(|line| line.contains("a disparu"));
         assert_eq!(said.count(), 1, "{lines:?}");
+    }
+
+    /// What a failed removal leaves of the resolvers is still said by the next
+    /// one, until a removal succeeds.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_failed_removal_remembers_that_dns_may_remain() {
+        let mut backend = WireGuardBackend::with_ifname("lo").expect("backend");
+        let lines: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+        let recorder = std::sync::Arc::clone(&lines);
+        let sink: EventSink = std::sync::Arc::new(move |event| {
+            if let ClientEvent::Log { message, .. } = event {
+                recorder.lock().unwrap().push(message);
+            }
+        });
+        backend.adapter_up.store(true, Ordering::SeqCst);
+        *backend.dns_applied() = Some(DnsDecision::Apply {
+            servers: vec![Ipv4Addr::new(86, 54, 11, 100)],
+            origin: crate::dns::DnsOrigin::Default,
+        });
+
+        for _ in 0..2 {
+            let error = backend.down(&sink).await.expect_err("refused");
+            assert!(
+                error.to_string().contains("peut avoir été retirée"),
+                "{error}"
+            );
+            assert!(backend.dns_applied().is_none(), "the next pose applies it");
+        }
+
+        // The link is now absent: the removal goes through by netlink.
+        backend.ifname = "orion-absent0".into();
+        let doubts = || {
+            let lines = lines.lock().unwrap();
+            lines
+                .iter()
+                .filter(|line| line.contains("n'a peut-être pas été retiré"))
+                .count()
+        };
+        backend.down(&sink).await.expect("gone");
+        assert_eq!(doubts(), 1);
+        backend.down(&sink).await.expect("gone");
+        assert_eq!(doubts(), 1, "dropped by the successful removal");
+    }
+
+    #[test]
+    fn a_successful_pose_replaces_what_was_left_behind() {
+        let backend = WireGuardBackend::with_ifname("orion-absent0").expect("backend");
+        let applied = DnsDecision::Apply {
+            servers: vec![Ipv4Addr::new(86, 54, 11, 100)],
+            origin: crate::dns::DnsOrigin::Default,
+        };
+        backend.record_dns(Some(applied.clone()));
+        backend.forget_applied_dns();
+        assert!(backend.dns_may_remain());
+
+        backend.record_dns(None);
+        assert!(backend.dns_may_remain(), "a refused pose removes nothing");
+
+        backend.record_dns(Some(applied));
+        assert!(!backend.dns_left.load(Ordering::SeqCst));
     }
 
     /// The kernel refuses to delete the loopback link: a removal that fails
