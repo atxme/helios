@@ -891,6 +891,49 @@ async fn a_config_reload_with_pins_the_registry_contradicts_is_refused() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// The record of a key outlives the removal of its peer: a peer the request
+/// adds is compared with it too (V5 spec §11.1).
+#[tokio::test]
+async fn a_config_reload_adding_a_peer_the_registry_contradicts_is_refused() {
+    let (_lock, path) = isolated_config().await;
+    let (mut state, mut cmd_rx) = state();
+    state.trust_update = Some(Arc::new(RecordingTrustHandler {
+        admitted: Default::default(),
+    }));
+    let pins = |digit: &str| {
+        let pin = digit.repeat(64);
+        format!(
+            r#""key_negotiation_certificate_sha256":"{pin}",
+               "key_negotiation_pq_certificate_sha256":"{pin}",
+               "minimum_key_negotiation_mode":"ml_kem""#
+        )
+    };
+    {
+        let mut running = state.network.write().await;
+        running.peers[0].key_negotiation_certificate_sha256 = Some("a".repeat(64));
+        running.peers[0].key_negotiation_pq_certificate_sha256 = Some("a".repeat(64));
+    }
+    let (kept, new) = (pins("a"), pins("b"));
+    let body = format!(
+        r#"{{"wan_iface":"eth1","peers":[
+            {{"name":"workstation","public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+              "address":"100.64.1.2/32","admin":true,{kept}}},
+            {{"name":"returning","public_key":"{NEW_KEY}","address":"100.64.1.9/32",{new}}}]}}"#
+    );
+
+    let added = router(state)
+        .oneshot(admin_request("/api/network", &body))
+        .await
+        .unwrap();
+
+    assert_eq!(added.status(), StatusCode::CONFLICT);
+    let message = to_bytes(added.into_body(), usize::MAX).await.unwrap();
+    let message = String::from_utf8_lossy(&message);
+    assert!(message.contains("returning"), "{message}");
+    assert!(!path.exists(), "nothing is written");
+    assert!(cmd_rx.try_recv().is_err(), "nothing is published");
+}
+
 /// The peer table pins digests and the registry records objects. If the
 /// two disagree, the gateway would hold two answers about which
 /// certificate belongs to this peer — so the admission is refused rather

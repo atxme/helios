@@ -221,7 +221,7 @@ pub async fn network_set(
         .check_private_key_shape()
         .and_then(|()| new_config.check_static_psk_shape());
     settle(&s).await?;
-    let (basis, repinned) = {
+    let (basis, checked) = {
         let running = s.network.read().await;
         // Before the adoption, after which the body always names one.
         if names_another_identity(&new_config, &running) {
@@ -280,16 +280,17 @@ pub async fn network_set(
             .map_err(|refusal| (StatusCode::CONFLICT, refusal.to_string()))?;
         (
             EditBasis::new(&running, basis),
-            repinned_peers(&running, &new_config),
+            pins_to_check(&running, &new_config),
         )
     };
     if let Some(registry) = &s.trust_update {
         for (index, peer) in new_config.peers.iter().enumerate() {
-            if repinned.contains(&peer.public_key) && registry.contradicts_pins(peer).await {
+            if checked.contains(&peer.public_key) && registry.contradicts_pins(peer).await {
                 return Err((
                     StatusCode::CONFLICT,
                     format!(
-                        "new certificate pins of {} refused: {}",
+                        "new certificate pins of {} refused: {}. To keep this record, send the \
+                         pins the peer had",
                         aether::error::entry_label("peers", index, &peer.name),
                         crate::certificates::PINS_HELD_BY_REGISTRY
                     ),
@@ -330,14 +331,16 @@ fn names_another_identity(body: &aether::NetworkConfig, running: &aether::Networ
         && bytes(body).is_some_and(|supplied| bytes(running) != Some(supplied))
 }
 
-/// The peers `updated` keeps under other admission pins.
-fn repinned_peers(running: &aether::NetworkConfig, updated: &aether::NetworkConfig) -> Vec<String> {
+/// The peers whose pins `updated` is to be compared with the registry on: those
+/// it keeps under other admission pins, and those it adds, since the record of
+/// a key outlives its removal.
+fn pins_to_check(running: &aether::NetworkConfig, updated: &aether::NetworkConfig) -> Vec<String> {
     updated
         .peers
         .iter()
         .filter(|peer| {
-            running.peers.iter().any(|known| {
-                known.public_key == peer.public_key && !peer.same_admission_identity(known)
+            !running.peers.iter().any(|known| {
+                known.public_key == peer.public_key && peer.same_admission_identity(known)
             })
         })
         .map(|peer| peer.public_key.clone())

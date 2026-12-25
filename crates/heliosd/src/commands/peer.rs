@@ -82,14 +82,20 @@ pub(crate) fn peer_command(command: PeerCommand) -> anyhow::Result<()> {
             .map_err(|e| anyhow::anyhow!("admission refused: {e}"))?;
             let peer = &admission.peer;
             if admission.changed_config() {
-                persist_peer_table(&file, &network)?;
+                refuse_file_psks(&network)?;
             }
-            drop(file);
             // Only a first admission queues a certificate generation: a
             // readmitted peer already has one, and queueing it again would
             // replace the registry's renewal state for that peer.
+            //
+            // Queued before `network.toml` is written: the daemon compares a
+            // peer it is about to admit with the record of its key, and the
+            // queued admission is what says the record is being replaced.
             if admission.outcome == helios_provisioning::AdmissionOutcome::Admitted {
-                if let Some(queued) = queued {
+                if let Some(mut queued) = queued {
+                    // The spelling the peer table holds, which the daemon
+                    // looks the queue up by.
+                    queued.client_wg_public_key.clone_from(&peer.public_key);
                     certificates::queue_admission(
                         &helios_provisioning::certificates::CertificateRegistry::path(),
                         &queued,
@@ -97,6 +103,10 @@ pub(crate) fn peer_command(command: PeerCommand) -> anyhow::Result<()> {
                     .context("queueing the peer's first certificate generation")?;
                 }
             }
+            if admission.changed_config() {
+                persist_peer_table(&file, &network)?;
+            }
+            drop(file);
             match peer.address_v6 {
                 Some(v6) => println!("{}\t{}\t{v6}", peer.name, peer.address),
                 None => println!("{}\t{}", peer.name, peer.address),
@@ -413,6 +423,17 @@ fn warn_plaintext_identity() {
 /// `preshared_key`, so a file still holding one is refused before any effect:
 /// heliosd is what moves it into the sealed table.
 fn persist_peer_table(file: &NetworkConfigLock, network: &NetworkConfig) -> anyhow::Result<()> {
+    refuse_file_psks(network)?;
+    file.save_preserving_legacy_identity(network)
+        .context("writing the network configuration")?;
+    if !network.wg_private_key.is_empty() {
+        warn_plaintext_identity();
+    }
+    Ok(())
+}
+
+/// Refuses a rewrite that would erase a `preshared_key` of the file.
+fn refuse_file_psks(network: &NetworkConfig) -> anyhow::Result<()> {
     let holders: Vec<&str> = network
         .peers
         .iter()
@@ -433,11 +454,6 @@ fn persist_peer_table(file: &NetworkConfigLock, network: &NetworkConfig) -> anyh
              still works.",
             holders.join(", ")
         );
-    }
-    file.save_preserving_legacy_identity(network)
-        .context("writing the network configuration")?;
-    if !network.wg_private_key.is_empty() {
-        warn_plaintext_identity();
     }
     Ok(())
 }
@@ -791,6 +807,35 @@ mod tests {
             Fingerprint::of(public_key.as_bytes()).to_hex(),
             admission_path.file_stem().unwrap().to_string_lossy()
         );
+    }
+
+    /// The daemon applies `network.toml` as soon as it sees it: the admission
+    /// is queued first, or a peer admitted again would be refused under the
+    /// record it is about to replace (V5 spec §11.1).
+    #[test]
+    fn an_admission_that_cannot_be_queued_leaves_the_peer_table_unwritten() {
+        if run_isolated_scenario(
+            "an_admission_that_cannot_be_queued_leaves_the_peer_table_unwritten",
+        ) {
+            return;
+        }
+        let registry_path = helios_provisioning::certificates::CertificateRegistry::path();
+        std::fs::write(&registry_path, b"registry marker").expect("trust domain marker");
+        let directory = registry_path.parent().expect("test registry directory");
+        // Where the inbox would be: nothing can be queued.
+        std::fs::write(directory.join("admissions"), b"not a directory").expect("blocker");
+        let leaf = directory.join("leaf");
+        std::fs::write(&leaf, br#"{"leaf":"pq"}"#).expect("certificate fixture");
+
+        peer_command(add_command(
+            "alice",
+            &peer_key(31),
+            Some(leaf.clone()),
+            Some(leaf),
+        ))
+        .expect_err("the admission cannot be queued");
+
+        assert!(!NetworkConfig::path().exists());
     }
 
     fn heliosd_admission_path(registry_path: &Path, public_key: &str) -> std::path::PathBuf {

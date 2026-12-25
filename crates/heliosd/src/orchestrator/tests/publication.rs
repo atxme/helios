@@ -2182,3 +2182,118 @@ async fn a_reload_warns_of_a_key_it_does_not_apply() {
         assert!(!journal.text().contains(key.trim_end_matches('=')));
     }
 }
+
+const SECOND_PEER_KEY: &str = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=";
+
+/// Removes the only peer by one publication, then publishes `peer` again.
+async fn removed_then_published(
+    gateway: &crate::key_negotiation::tests::CommittedGateway,
+    wireguard: &RecordingWireguard,
+    shared: &Arc<RwLock<NetworkConfig>>,
+    change: impl FnOnce(&mut aether::WgPeer),
+) {
+    let mut peer = shared.read().await.peers[0].duplicate();
+    peer.preshared_key = None;
+    change(&mut peer);
+    let (mut published, seen) = built_from(shared, gateway.epochs()).await;
+    published.peers.clear();
+    apply(
+        wireguard,
+        (published, seen),
+        shared,
+        gateway.epochs(),
+        Some(gateway.handler()),
+    )
+    .await;
+    let (mut published, seen) = built_from(shared, gateway.epochs()).await;
+    published.peers.push(peer);
+    apply(
+        wireguard,
+        (published, seen),
+        shared,
+        gateway.epochs(),
+        Some(gateway.handler()),
+    )
+    .await;
+}
+
+/// V5 spec §11.1: the record outlives the removal of its peer. Admitted again
+/// under pins it contradicts, the peer would be cut and its former certificate
+/// still accepted: it is not admitted.
+#[tokio::test]
+async fn a_readmission_under_pins_the_registry_contradicts_is_not_admitted() {
+    let gateway = within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+    let shared = gateway.network();
+    let wireguard = brought_up(&shared).await;
+
+    removed_then_published(&gateway, &wireguard, &shared, |peer| {
+        peer.key_negotiation_certificate_sha256 = Some("c".repeat(64));
+        peer.key_negotiation_pq_certificate_sha256 = Some("d".repeat(64));
+    })
+    .await;
+
+    assert!(shared.read().await.peers.is_empty());
+    assert_eq!(synced(&wireguard).last().map(Vec::len), Some(0));
+}
+
+/// The same pair the record holds, and a console readmission queued or
+/// recorded, are admitted again.
+#[tokio::test]
+async fn a_readmission_the_registry_does_not_contradict_is_admitted() {
+    for case in ["same pins", "queued", "recorded"] {
+        let gateway =
+            within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+        let shared = gateway.network();
+        let wireguard = brought_up(&shared).await;
+        let pins = match case {
+            "same pins" => None,
+            _ => Some(within(gateway.readmit_on_the_console(case == "recorded")).await),
+        };
+
+        removed_then_published(&gateway, &wireguard, &shared, |peer| {
+            if let Some((tls, pq)) = pins {
+                peer.key_negotiation_certificate_sha256 = Some(tls);
+                peer.key_negotiation_pq_certificate_sha256 = Some(pq);
+            }
+        })
+        .await;
+
+        assert_eq!(shared.read().await.peers.len(), 1, "{case}");
+    }
+}
+
+/// A peer added under the pins another one keeps, its own new ones refused, is
+/// left out: two peers cannot share a certificate. The rest is applied.
+#[tokio::test]
+async fn a_peer_added_under_pins_another_keeps_is_not_admitted() {
+    let gateway = within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+    let shared = gateway.network();
+    let wireguard = brought_up(&shared).await;
+    let (mut published, seen) = built_from(&shared, gateway.epochs()).await;
+    let kept = published.peers[0].duplicate();
+    let mut added = kept.duplicate();
+    added.name = "second".into();
+    added.public_key = SECOND_PEER_KEY.into();
+    added.address = "100.64.1.9/32".into();
+    added.preshared_key = None;
+    published.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+    published.peers[0].key_negotiation_pq_certificate_sha256 = Some("d".repeat(64));
+    published.peers.push(added);
+    published.allow_client_internet = !published.allow_client_internet;
+    let internet = published.allow_client_internet;
+
+    apply(
+        &wireguard,
+        (published, seen),
+        &shared,
+        gateway.epochs(),
+        Some(gateway.handler()),
+    )
+    .await;
+
+    let running = shared.read().await;
+    assert_eq!(running.peers.len(), 1);
+    assert!(running.peers[0].same_pins(&kept));
+    assert_eq!(running.allow_client_internet, internet);
+    running.validate_peer_identities().expect("no shared pin");
+}
