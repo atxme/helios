@@ -1547,18 +1547,18 @@ fi"#,
     #[cfg(unix)]
     #[test]
     fn process_helpers_use_the_requested_directory_and_report_failures() {
+        // The scripts are read by the shell, never executed: a child forked by
+        // another test thread may still hold the descriptor they were written
+        // through, and executing them then fails with `ETXTBSY`.
+        const SHELL: &str = "/bin/sh";
         let directory = TestDirectory::new("process-helpers");
         let success = executable_script(
             directory.path(),
             "success",
             "printf '%s\\n' \"$@\" > args.txt",
         );
-        run(
-            directory.path(),
-            success.to_str().expect("script path"),
-            &["one", "two"],
-        )
-        .expect("successful subprocess");
+        let success = success.to_str().expect("script path");
+        run(directory.path(), SHELL, &[success, "one", "two"]).expect("successful subprocess");
         assert_eq!(
             std::fs::read_to_string(directory.path().join("args.txt")).expect("captured args"),
             "one\ntwo\n"
@@ -1566,21 +1566,21 @@ fi"#,
 
         let output = executable_script(directory.path(), "output", "printf 'controlled output\\n'");
         assert_eq!(
-            output_of(output.to_str().expect("script path"), &[]).expect("captured output"),
+            output_of(SHELL, &[output.to_str().expect("script path")]).expect("captured output"),
             "controlled output\n"
         );
 
         let failure = executable_script(directory.path(), "failure", "exit 7");
         let error = run(
             directory.path(),
-            failure.to_str().expect("script path"),
-            &[],
+            SHELL,
+            &[failure.to_str().expect("script path")],
         )
         .expect_err("non-zero subprocess is an error");
         assert!(format!("{error:#}").contains("failed (exit status: 7)"));
 
         let output_failure = executable_script(directory.path(), "output-failure", "exit 9");
-        let error = output_of(output_failure.to_str().expect("script path"), &[])
+        let error = output_of(SHELL, &[output_failure.to_str().expect("script path")])
             .expect_err("non-zero output command is an error");
         assert!(format!("{error:#}").contains("failed (exit status: 9)"));
 

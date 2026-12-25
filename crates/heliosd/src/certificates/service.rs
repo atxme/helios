@@ -425,18 +425,43 @@ impl CertificateService {
         promote_gateway: impl FnOnce(&mut CertificateRegistry) -> Result<bool>,
     ) -> Result<()> {
         let mut registry = self.registry.lock().await;
-        let purged = registry.purge_expired(now_unix)?;
-        for peer in &purged {
-            tracing::info!(peer = %peer, "staged certificate purged: its lease ran out");
+        // The three steps are tried whatever the others did: each writes on its
+        // own, a failed write leaving the registry as it was. Their failures
+        // are returned after the notice.
+        let mut failures = Vec::new();
+        match registry.purge_expired(now_unix) {
+            Ok(purged) => {
+                for peer in &purged {
+                    tracing::info!(peer = %peer, "staged certificate purged: its lease ran out");
+                }
+            }
+            Err(error) => failures
+                .push(anyhow::Error::new(error).context("purging expired staged certificates")),
         }
-        let promoted = registry.promote_due(now_unix)?;
-        for peer in &promoted {
-            tracing::info!(peer = %peer, "certificate generation promoted at the end of its overlap");
+        match registry.promote_due(now_unix) {
+            Ok(promoted) => {
+                for peer in &promoted {
+                    tracing::info!(
+                        peer = %peer,
+                        "certificate generation promoted at the end of its overlap"
+                    );
+                }
+            }
+            Err(error) => failures
+                .push(anyhow::Error::new(error).context("promoting due certificate generations")),
         }
         // Promoted first, as a start does (spec §11.1): compared before, a
         // healthy gateway was told at every rotation that a restart would
-        // refuse. A failed promotion is returned after the notice.
-        let promoted = promote_gateway(&mut registry);
+        // refuse.
+        match promote_gateway(&mut registry) {
+            Ok(true) => tracing::info!(
+                "gateway certificate identity promoted; the outgoing sealed key was destroyed"
+            ),
+            Ok(false) => {}
+            Err(error) => {
+                failures.push(error.context("maintaining the gateway certificate identity"));
+            }
+        }
         if let Some(reason) =
             crate::key_negotiation::restart_due(Some(&registry.state().gateway), now_unix)
         {
@@ -446,12 +471,15 @@ impl CertificateService {
             // gateway that quietly kept serving the outgoing identity.
             tracing::warn!(%reason, "the key-negotiation identity in service is out of date");
         }
-        if promoted.context("maintaining the gateway certificate identity")? {
-            tracing::info!(
-                "gateway certificate identity promoted; the outgoing sealed key was destroyed"
+        let mut failures = failures.into_iter();
+        let first = failures.next();
+        for other in failures {
+            tracing::error!(
+                error = %format!("{other:#}"),
+                "certificate lifecycle maintenance failed"
             );
         }
-        Ok(())
+        first.map_or(Ok(()), Err)
     }
 }
 
@@ -475,7 +503,10 @@ pub fn spawn_maintenance(service: Arc<CertificateService>) {
                 // down, and the next sweep tries again. It is loud because a
                 // lease that never expires is a candidate that never frees
                 // `active + 1`.
-                tracing::error!(%error, "certificate lifecycle maintenance failed");
+                tracing::error!(
+                    error = %format!("{error:#}"),
+                    "certificate lifecycle maintenance failed"
+                );
             }
         }
     });
