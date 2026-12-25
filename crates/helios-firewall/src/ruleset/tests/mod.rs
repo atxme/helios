@@ -8,6 +8,7 @@ mod ipv6_relay;
 mod link_ipv6;
 mod local_service;
 mod meshnet_ipv6;
+mod peer_block;
 mod support;
 mod transport;
 mod uplinks;

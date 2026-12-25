@@ -66,6 +66,7 @@ mod link_ipv6;
 mod local_service;
 mod meshnet;
 mod nftables;
+mod peer_block;
 mod transport;
 mod tunnel_interface;
 
@@ -139,6 +140,7 @@ pub fn render(policy: &FirewallPolicy, state: TunnelState) -> Result<Ruleset> {
         );
     }
 
+    peer_block::blocked_peers(&mut rules, policy);
     administration::admin_api(&mut rules, policy);
 
     // ── Always allowed ───────────────────────────────────────────────────────

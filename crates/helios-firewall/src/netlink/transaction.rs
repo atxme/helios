@@ -317,9 +317,30 @@ mod tests {
         value.parse().expect("valid test network")
     }
 
+    #[test]
+    fn the_block_of_a_peer_translates_in_both_families() {
+        let backend = NetlinkBackend::new();
+        let batch = |policy: &FirewallPolicy| {
+            let ruleset = crate::ruleset::render(policy, TunnelState::Up).expect("render");
+            backend
+                .build_batch(&ruleset)
+                .expect("translate")
+                .finalize()
+                .len()
+        };
+        let open = client_internet_policy();
+        let mut blocked = client_internet_policy();
+        blocked.blocked_peers = vec![
+            "100.64.1.2".parse().expect("IPv4"),
+            "fd00:4845:4c49::2".parse().expect("IPv6"),
+        ];
+        assert!(batch(&blocked) > batch(&open));
+    }
+
     /// Road-warrior egress open on two uplinks.
     fn client_internet_policy() -> FirewallPolicy {
         FirewallPolicy {
+            blocked_peers: Vec::new(),
             wan_ifaces: vec!["enp3s0".into(), "wlo1".into()],
             lan_ifaces: vec!["eth1".into()],
             wg_peers: vec![],
