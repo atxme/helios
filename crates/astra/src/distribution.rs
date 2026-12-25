@@ -214,11 +214,17 @@ pub async fn prepare(
                 .map_err(PrepareError::Request)?;
         }
 
+        let mut objects = select_objects(state, &relayed.request, now_unix);
+        if let Some(abort) = unheld_abort(state, &relayed.request) {
+            let mut alone = service.aborts_offered_alone.lock().await;
+            objects = take_turns(abort, objects, &mut alone, caller.to_base64());
+        }
+
         (
             state.trust_domain_id,
             state.gateway_wg_public_key,
             state.astra_service_key_epoch,
-            select_objects(state, &relayed.request, now_unix),
+            objects,
         )
     };
 
@@ -274,6 +280,43 @@ pub async fn prepare(
         "preparation: transaction built and bound to the caller's base state"
     );
     Ok(Some(built))
+}
+
+/// The abort of the very next decision of a peer that was never sent the
+/// transition it cancels: an aborted transition is never published.
+fn unheld_abort(
+    state: &crate::registry::AstraState,
+    request: &AuthenticatedTrustUpdateRequest,
+) -> Option<TrustUpdateObject> {
+    let next = request.request.gateway_decision_epoch.checked_add(1)?;
+    state
+        .transitions
+        .iter()
+        .find(|stored| {
+            matches!(&stored.object, TrustUpdateObject::GatewayTransitionAbort(abort)
+                if abort.gateway_identity_epoch == next
+                    && abort.ca_epoch == request.request.ca_epoch)
+        })
+        .map(|stored| stored.object.clone())
+}
+
+/// Sends that abort alone, and every other time the rest without it.
+///
+/// A client older than this rule refuses an abort of a transition it does not
+/// hold, and the whole transaction with it: batched with a revocation or an
+/// anchor, the abort would keep those from it. A request names no client
+/// version, so the two take turns and neither waits for long.
+fn take_turns(
+    abort: TrustUpdateObject,
+    others: Vec<TrustUpdateObject>,
+    alone_last: &mut std::collections::BTreeSet<String>,
+    peer: String,
+) -> Vec<TrustUpdateObject> {
+    if !others.is_empty() && alone_last.remove(&peer) {
+        return others;
+    }
+    alone_last.insert(peer);
+    vec![abort]
 }
 
 /// Which stored objects this peer's own epochs say it lacks.
@@ -343,7 +386,10 @@ fn select_objects(
     // another state would be handed a transition its own `install_transition`
     // refuses, costing it a full poll cycle to discover.
     for stored in &state.transitions {
-        if !stored.published {
+        // An abort is never «published»: that marks a transition that may
+        // have left, which an abort forbids.
+        let abort = matches!(stored.object, TrustUpdateObject::GatewayTransitionAbort(_));
+        if !stored.published && !abort {
             continue;
         }
         match &stored.object {
@@ -364,15 +410,8 @@ fn select_objects(
                     objects.push(stored.object.clone());
                 }
             }
-            // The tombstone goes to the clients that hold the transition it
-            // cancels — they are the ones whose decision epoch already *is*
-            // that epoch, and the only ones whose `apply_abort` can act on it.
-            //
-            // Limite connue : un client qui n'a jamais reçu la transition
-            // reste à l'époque précédente et refusera correctement le saut
-            // vers la suivante (§6.3), sans pouvoir récupérer ce tombstone
-            // ici. Lui servir un avortement qu'il ne peut pas appliquer ferait
-            // échouer toute la transaction plutôt qu'une partie.
+            // To the clients already at its epoch, holding the transition it
+            // cancels. Those one decision behind get it from `unheld_abort`.
             TrustUpdateObject::GatewayTransitionAbort(abort)
                 if request.request.gateway_decision_epoch == abort.gateway_identity_epoch =>
             {
@@ -424,6 +463,26 @@ fn activation_of(object: &TrustUpdateObject) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// With something else owed, the abort and the rest alternate: a client
+    /// that refuses the abort still gets the rest.
+    #[test]
+    fn an_unheld_abort_and_the_rest_take_turns() {
+        let state = state_with_revocation();
+        let other = state.transitions[0].object.clone();
+        let abort = state_with_transition(1).transitions[0].object.clone();
+        let mut alone = Default::default();
+        let mut offer = |others: Vec<TrustUpdateObject>| {
+            take_turns(abort.clone(), others, &mut alone, "peer".into())
+        };
+
+        assert_eq!(offer(vec![other.clone()]), vec![abort.clone()]);
+        assert_eq!(offer(vec![other.clone()]), vec![other.clone()]);
+        assert_eq!(offer(vec![other.clone()]), vec![abort.clone()]);
+        // Nothing else owed: nothing to hold back for.
+        assert_eq!(offer(Vec::new()), vec![abort.clone()]);
+        assert_eq!(offer(Vec::new()), vec![abort.clone()]);
+    }
     use aether::certificates::authority::CaTransition;
     use aether::certificates::encoding::{
         generate_ml_dsa_87_keypair, Fingerprint, Id16, MlDsa87Signature, TrustDomainId,
@@ -942,8 +1001,9 @@ mod tests {
     }
 
     #[test]
-    fn a_synthetic_published_gateway_abort_is_selected_for_its_decision_epoch() {
-        let state = state_with_gateway_abort(true);
+    fn a_stored_gateway_abort_is_selected_for_its_decision_and_the_one_before() {
+        // As the registry stores it: an abort is never marked published.
+        let state = state_with_gateway_abort(false);
         let mut matching = request(1);
         matching.request.gateway_decision_epoch = 2;
         assert!(select_objects(&state, &matching, 2_000)
@@ -962,8 +1022,11 @@ mod tests {
             .iter()
             .any(|object| matches!(object, TrustUpdateObject::GatewayTransitionAbort(_))));
 
-        let unpublished = state_with_gateway_abort(false);
-        assert!(select_objects(&unpublished, &matching, 2_000).is_empty());
+        assert!(unheld_abort(&state, &behind).is_some());
+        assert!(unheld_abort(&state, &matching).is_none());
+        let mut another_anchor = behind.clone();
+        another_anchor.request.ca_epoch += 1;
+        assert!(unheld_abort(&state, &another_anchor).is_none());
     }
 
     #[test]

@@ -79,7 +79,7 @@ pub(super) fn gateway_transition(
     TrustUpdateObject::GatewayIdentityTransition(Box::new(object))
 }
 
-fn gateway_abort(
+pub(super) fn gateway_abort(
     anchored: &Anchored,
     transition: &TrustUpdateObject,
     aborted_at: u64,

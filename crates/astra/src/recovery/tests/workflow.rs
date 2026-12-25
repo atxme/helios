@@ -304,6 +304,7 @@ fn service() -> (
         signing: Mutex::new(crate::signing::SigningOperationStore::new()),
         recoveries: Mutex::new(RecoveryStore::new()),
         reconciliation: Mutex::new(()),
+        aborts_offered_alone: Default::default(),
         encrypted_vault: RwLock::new(None),
         state_dir,
         gateway: None,

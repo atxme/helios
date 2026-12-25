@@ -224,6 +224,7 @@ fn build_service(dir: &Path, now: u64) -> AstraService {
         signing: Mutex::new(crate::signing::SigningOperationStore::new()),
         recoveries: Mutex::new(crate::recovery::RecoveryStore::new()),
         reconciliation: Mutex::new(()),
+        aborts_offered_alone: Default::default(),
         encrypted_vault: RwLock::new(Some(Arc::new(b"placeholder encrypted vault".to_vec()))),
         gateway: None,
         volume_writes: VolumeWrites::new(),
