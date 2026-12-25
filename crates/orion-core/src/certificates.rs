@@ -967,7 +967,7 @@ pub fn renewal_is_due(
 }
 
 /// Aborted gateway transitions, held or not (spec §6.3).
-#[cfg(test)]
+#[cfg(all(test, feature = "certificate-signing"))]
 mod abort_tests;
 #[cfg(test)]
 mod tests;
