@@ -367,10 +367,12 @@ impl GatewayCertificateState {
         Ok(InstallOutcome::Installed)
     }
 
-    /// Records the abort of a transition this client never held (spec §6.3).
+    /// Records the abort of a transition this client does not hold (spec §6.3).
     ///
-    /// Only the very next decision: the epoch it cancels is consumed, so the
-    /// transition after it is no longer a skip. Nothing staged or served moves.
+    /// The very next decision is consumed, so the transition after it is no
+    /// longer a skip. A decision this client has already reached changes
+    /// nothing: one enrolled or reseeded after an abort holds no record of it.
+    /// Nothing staged or served moves, on a revoked identity either.
     pub fn apply_unheld_abort(
         &mut self,
         abort: &GatewayTransitionAbort,
@@ -380,10 +382,10 @@ impl GatewayCertificateState {
                 return Ok(InstallOutcome::AlreadyPresent);
             }
         }
-        if self.revoked {
-            return Err(CertificateError::Revoked);
-        }
-        if self.gateway_decision_epoch.checked_add(1) != Some(abort.gateway_identity_epoch) {
+        let taken = abort.gateway_identity_epoch <= self.gateway_decision_epoch;
+        if !taken
+            && self.gateway_decision_epoch.checked_add(1) != Some(abort.gateway_identity_epoch)
+        {
             return Err(CertificateError::GenerationConflict {
                 generation: abort.gateway_identity_epoch,
             });
@@ -395,6 +397,9 @@ impl GatewayCertificateState {
             &self.gateway_wg_public_key,
             &self.server_name,
         )?;
+        if taken {
+            return Ok(InstallOutcome::AlreadyPresent);
+        }
         self.gateway_decision_epoch = abort.gateway_identity_epoch;
         self.last_aborted_transition = Some(abort.tombstone());
         Ok(InstallOutcome::Installed)
