@@ -1,6 +1,6 @@
 [package]
 name = "astra"
-version = "1.10.0"
+version = "1.10.1"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
@@ -67,6 +67,8 @@ tokio-rustls.workspace = true
 # opérateur, et fabriquent le matériel d'entrée (clé publique `CA-PQ`) avec les
 # mêmes types que la production.
 aether = { workspace = true, features = ["key-negotiation-signing"] }
+# The abort of a gateway transition is proven with the client that reads it.
+orion-core = { workspace = true, features = ["headless"] }
 # Conteneur AEAD unique du dépôt (ADR-006) : le coffre d'autorité en empile
 # trois — un par key-slot, plus le corps — au lieu d'inventer un format.
 
