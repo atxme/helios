@@ -1108,6 +1108,14 @@ de calendrier : il vaut obligatoirement le `not_after` de la transition exacte
 qui a créé ce slot. Il est absent avec le slot suivant et est effacé avec lui à
 l'avortement, la révocation ou la promotion.
 
+Un reçu de staging (§7.3) se vérifie sous la clé et l'empreinte d'une seule
+leaf PQ, celle qu'il nomme : Helios au commit, Orion au grant d'un
+renouvellement ou d'une récupération. Cette leaf est l'active, ou la suivante
+posée par la transition signée installée, à partir de `activation_at` et jamais
+après sa révocation ni celle de l'identité. À partir de `not_after`, une
+suivante qui remplace la leaf PQ est la seule admise, que la promotion soit
+déjà écrite ou non.
+
 ### 3.3 État client dans l'admission
 
 TLS et PQ forment une **génération indivisible** :
@@ -1712,8 +1720,10 @@ Le préfixe `Gateway` nomme ici **l'émetteur et le signataire du reçu**. L'obj
 atteste toujours le staging d'un certificat client ; ce n'est ni une demande,
 ni un reçu de rotation du certificat gateway.
 
-La signature ML-DSA-87 de la leaf gateway active couvre tous les champs sous le
-domaine `helios-gateway-certificate-stage-receipt-v5`. Un reçu n'est émis
+La signature ML-DSA-87 de la leaf gateway servie couvre tous les champs sous le
+domaine `helios-gateway-certificate-stage-receipt-v5`, et
+`gateway_certificate_fingerprint` nomme cette leaf : l'active, ou la suivante
+quand la gateway la sert en chevauchement (§3.2). Un reçu n'est émis
 qu'après écriture atomique, `fsync` du fichier et de son répertoire compris. Un
 rejeu strictement identique est idempotent ; le même `stage_id` avec d'autres
 octets est un conflit.

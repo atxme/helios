@@ -787,3 +787,152 @@ fn commit_without_a_pending_stage_is_refused_without_creating_a_generation() {
     assert!(peer.state.pending.is_none());
     assert!(peer.state.next.is_none());
 }
+
+/// `activation_at` and `not_after` of the gateway rotation below.
+const SUCCESSOR_FROM: u64 = 2_000;
+const OUTGOING_UNTIL: u64 = 4_000;
+
+/// Which gateway leaf a receipt is signed by and which it names.
+#[derive(Clone, Copy)]
+struct Receipt {
+    signed_by_successor: bool,
+    names_successor: bool,
+}
+
+const BY_SUCCESSOR: Receipt = Receipt {
+    signed_by_successor: true,
+    names_successor: true,
+};
+
+/// Commits a renewal at `now` while a successor PQ leaf is installed.
+fn commit_during_rotation(
+    receipt_leaf: Receipt,
+    now: u64,
+    after_staging: impl FnOnce(&mut RegistryState, Fingerprint),
+) -> Result<InstallOutcome, RegistryError> {
+    let mut fixture = fixture();
+    let successor = keys();
+    let successor_leaf = leaf(
+        &fixture.ca,
+        &successor,
+        PqCertificateRole::Gateway,
+        &gateway_key(),
+        7,
+    );
+    let successor_fingerprint =
+        aether::certificates::gateway::pq_certificate_fingerprint(&successor_leaf)
+            .expect("fingerprint");
+    let gateway = &mut fixture.registry.state.gateway;
+    let outgoing_fingerprint = gateway.active_pq_fingerprint().expect("fingerprint");
+    gateway.next_gateway_identity_epoch = Some(2);
+    gateway.next_gateway_certificate = Some(successor_leaf);
+    gateway.activation_at = Some(SUCCESSOR_FROM);
+    gateway.retire_active_at = Some(OUTGOING_UNTIL);
+
+    let candidate = keys();
+    let candidate_leaf = leaf(
+        &fixture.ca,
+        &candidate,
+        PqCertificateRole::Client,
+        &client_key(2),
+        3,
+    );
+    let authorization = authorization(&fixture, &candidate_leaf, 5, 5_000);
+    let mut receipt = fixture
+        .registry
+        .stage(&client_key(2), &authorization, 1_100)
+        .expect("staging");
+    receipt.gateway_certificate_fingerprint = if receipt_leaf.names_successor {
+        successor_fingerprint
+    } else {
+        outgoing_fingerprint
+    };
+    let signer = if receipt_leaf.signed_by_successor {
+        &successor.private
+    } else {
+        &fixture.gateway_leaf_key.private
+    };
+    let receipt = receipt.sign(signer).expect("sign receipt");
+    let grant = grant_for(&fixture, &authorization, receipt);
+    let commit = commit_for(
+        &authorization,
+        &grant,
+        &fixture.active_client.private,
+        &candidate.private,
+        1_200,
+    );
+    after_staging(&mut fixture.registry.state, successor_fingerprint);
+    fixture
+        .registry
+        .commit(&client_key(2), &commit, &grant, now)
+}
+
+#[test]
+fn a_commit_accepts_the_successor_leaf_from_activation_until_after_retirement() {
+    for now in [SUCCESSOR_FROM, OUTGOING_UNTIL - 1, OUTGOING_UNTIL] {
+        assert!(matches!(
+            commit_during_rotation(BY_SUCCESSOR, now, |_, _| {}),
+            Ok(InstallOutcome::Installed)
+        ));
+    }
+}
+
+#[test]
+fn a_commit_refuses_the_successor_leaf_before_activation() {
+    assert!(commit_during_rotation(BY_SUCCESSOR, SUCCESSOR_FROM - 1, |_, _| {}).is_err());
+}
+
+#[test]
+fn a_commit_refuses_a_key_and_a_fingerprint_of_different_leaves() {
+    for (signed_by_successor, names_successor) in [(true, false), (false, true)] {
+        let mixed = Receipt {
+            signed_by_successor,
+            names_successor,
+        };
+        assert!(commit_during_rotation(mixed, SUCCESSOR_FROM, |_, _| {}).is_err());
+    }
+}
+
+#[test]
+fn a_commit_refuses_a_revoked_successor_leaf() {
+    let refused = commit_during_rotation(BY_SUCCESSOR, SUCCESSOR_FROM, |state, successor| {
+        state
+            .gateway
+            .apply_revocation(None, Some(&successor), 1, None)
+            .expect("revocation");
+    });
+    assert!(refused.is_err());
+}
+
+#[test]
+fn a_commit_refuses_any_receipt_of_a_revoked_gateway() {
+    // The outgoing leaf too: its own receipt is what only the identity's
+    // revocation refuses, the successor being gone with it.
+    let outgoing_receipt = Receipt {
+        signed_by_successor: false,
+        names_successor: false,
+    };
+    for receipt_leaf in [BY_SUCCESSOR, outgoing_receipt] {
+        let refused = commit_during_rotation(receipt_leaf, SUCCESSOR_FROM, |state, _| {
+            let outgoing = state.gateway.active_pq_fingerprint().expect("fingerprint");
+            state
+                .gateway
+                .apply_revocation(None, Some(&outgoing), 1, None)
+                .expect("revocation");
+        });
+        assert!(refused.is_err());
+    }
+}
+
+#[test]
+fn a_commit_refuses_the_outgoing_leaf_once_it_is_retired() {
+    let outgoing = Receipt {
+        signed_by_successor: false,
+        names_successor: false,
+    };
+    assert!(matches!(
+        commit_during_rotation(outgoing, OUTGOING_UNTIL - 1, |_, _| {}),
+        Ok(InstallOutcome::Installed)
+    ));
+    assert!(commit_during_rotation(outgoing, OUTGOING_UNTIL, |_, _| {}).is_err());
+}
