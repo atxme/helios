@@ -2144,11 +2144,19 @@ fichier soit appliqué.
 pair du fichier tel qu'il est, sans rien y changer d'autre, puis publie ce
 fichier s'il est applicable à chaud, la configuration courante sans le pair
 sinon. Un fichier absent ou qui n'est pas du TOML est réécrit depuis la
-configuration courante.
+configuration courante. Un pair que `network.toml` admet et que la
+gateway n'applique pas encore est retiré de même.
+
+Quand le firewall refuse une publication, rien n'en est appliqué, sauf les
+retraits : les pairs retirés ou admis de nouveau quittent le plan de données et
+la configuration courante, et le journal le dit.
 
 L'API publie dans l'ordre où elle écrit, et le veilleur lit et publie sous le
-même verrou : la lecture d'un fichier ancien ne suit pas un retrait plus
-récent. Il n'attend un détenteur qu'une période.
+même verrou. Il n'attend un détenteur qu'une période : passé ce délai, il lit
+sans le verrou. Il ne publie pas un fichier remplacé depuis qu'il l'a lu, et le
+relit au passage suivant ; seul un retrait écrit et publié entre ce dernier
+contrôle et l'envoi peut encore être suivi du fichier ancien, que le passage
+suivant corrige.
 
 Limites connues :
 
