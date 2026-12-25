@@ -65,7 +65,8 @@ export const INSTALL_DEADLINE_TO_CHECK = 'Délai d’installation passé : à v�
 /**
  * The install wording once `activation_at` has passed on this clock (`now >= activationAt`;
  * callers keep their own « avant le » wording before it). Until `not_after` (exclusive) an
- * Accepted or Applied install is late, not refused, and may still go through. A Signed
+ * Accepted or Applied install is late, not refused, and may still go through: the gateway
+ * takes it, the workstations refuse the transition from `activation_at` on. A Signed
  * journal only asks to be checked, and from `not_after` on the gateway refuses the install.
  */
 export function installLine(
@@ -73,7 +74,7 @@ export function installLine(
   now: number,
 ): string {
   if (journal.stage === 'signed' || now >= journal.notAfter) return INSTALL_DEADLINE_TO_CHECK
-  return `Installation en retard : possible jusqu’au ${formatDateTime(journal.notAfter)}`
+  return `Installation en retard : possible jusqu’au ${formatDateTime(journal.notAfter)}. Les postes qui n’ont pas déjà la nouvelle ancre la refusent.`
 }
 
 const TITLES: Record<RotationAction, string> = {

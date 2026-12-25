@@ -540,7 +540,7 @@ describe('the follow-up', () => {
     shown(finished({ gesture: 'idle', remote: 'deposited' }), {
       journal: journal({ stage: 'applied', activationAt: NOW - 86_400, notAfter }),
     })
-    expect(screen.getByText(`Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}`)).toBeTruthy()
+    expect(screen.getByText(`Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}. Les postes qui n’ont pas déjà la nouvelle ancre la refusent.`)).toBeTruthy()
     expect(screen.queryByText(/^À installer avant le /)).toBeNull()
     expect(screen.queryByText(/Intervention manuelle requise/)).toBeNull()
   })
@@ -563,7 +563,7 @@ describe('the follow-up', () => {
       }),
       { journal: null },
     )
-    expect(screen.getByText(`Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}`)).toBeTruthy()
+    expect(screen.getByText(`Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}. Les postes qui n’ont pas déjà la nouvelle ancre la refusent.`)).toBeTruthy()
   })
 
   it('without_a_journal_nor_a_deposit_a_late_rotation_is_only_to_check', () => {
@@ -595,7 +595,7 @@ describe('the follow-up', () => {
       }),
       { journal: null },
     )
-    expect(screen.getByText(`Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}`)).toBeTruthy()
+    expect(screen.getByText(`Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}. Les postes qui n’ont pas déjà la nouvelle ancre la refusent.`)).toBeTruthy()
     expect(screen.queryByText('Déposée')).toBeNull()
   })
 
