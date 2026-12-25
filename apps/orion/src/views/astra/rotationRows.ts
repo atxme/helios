@@ -74,7 +74,7 @@ export function installLine(
   now: number,
 ): string {
   if (journal.stage === 'signed' || now >= journal.notAfter) return INSTALL_DEADLINE_TO_CHECK
-  return `Installation en retard : possible jusqu’au ${formatDateTime(journal.notAfter)}. Les postes qui n’ont pas déjà la nouvelle ancre la refusent.`
+  return `Installation en retard : possible jusqu’au ${formatDateTime(journal.notAfter)}. Les postes qui n’ont pas déjà la nouvelle ancre refuseront la transition.`
 }
 
 const TITLES: Record<RotationAction, string> = {

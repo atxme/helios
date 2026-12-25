@@ -309,6 +309,9 @@ function FollowUp({
   // said by the ceremony.
   const late = dates !== null && now >= dates.activationAt
   const lateWarning = late && !installed && status.refusal?.refusal !== 'install_deadline_passed'
+  // Once installed nothing read here says when: what was late on screen is remembered.
+  const [seenLate, setSeenLate] = useState(false)
+  if (lateWarning && !seenLate) setSeenLate(true)
 
   return (
     <Box sx={{ mt: 1.25, pt: 1.25, borderTop: `1px solid ${RULE}` }}>
@@ -344,6 +347,11 @@ function FollowUp({
             { stage, activationAt: dates.activationAt, notAfter: dates.notAfter },
             now,
           )}
+        </Alert>
+      )}
+      {seenLate && installed && (
+        <Alert severity="warning" variant="outlined" sx={{ mt: 1, fontSize: 11.5 }}>
+          Installée en retard : les postes qui n’avaient pas déjà la nouvelle ancre l’ont refusée.
         </Alert>
       )}
     </Box>
