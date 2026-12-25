@@ -1845,12 +1845,19 @@ peut pas antidater un commit arrivé trop tard. Il transforme atomiquement le
 candidat en `next_committed`, synchronise, puis répond de façon idempotente.
 Orion ne transforme son propre candidat en `next` activable qu'après ce succès.
 
-Si la réponse se perd, Orion redépose les octets exacts du commit signé, gardés
-en mémoire : il n'en signe pas un second, que Helios refuserait. Ce rejeu ne
-dépend plus de l'opération Astra et ne rejuge ni le grant ni le bail : un
-commit déjà pris est confirmé, même après `stage_expires_at`, et Orion
-l'applique à la date `committed_at`. Seul un refus de Helios (`400` ou `403`)
-met fin au rejeu, sans rien promouvoir.
+Orion écrit le corps exact du dépôt avant de l'envoyer, dans un fichier à part
+de son magasin de confiance, atomiquement et avec les mêmes droits ; si
+l'écriture échoue, rien n'est envoyé. Le fichier contient le commit signé, le
+grant pour un renouvellement, et pour une récupération les identifiants de
+l'opération Astra : des objets signés publics, ni clé privée ni jeton. Si la
+réponse se perd, Orion redépose ces octets, même après un redémarrage et avant
+d'ouvrir une nouvelle demande ; il n'en signe pas un second commit, que Helios
+refuserait. En renouvellement, ce rejeu ne dépend plus de l'opération Astra. Il
+ne rejuge ni le grant ni le bail : un commit déjà pris est confirmé, même après
+`stage_expires_at`, et Orion l'applique à la date `committed_at`. Seule une
+confirmation fait adopter la candidate : sur la route du tunnel, la réponse
+`204` et aucun autre succès. Un refus (`400` ou `403`) met fin au rejeu, sans
+rien promouvoir.
 
 Après la promotion de la génération par Helios, le même commit reste confirmé,
 sans aucune écriture, si toutes ces conditions tiennent : pair non révoqué,
@@ -1859,8 +1866,20 @@ dernier commit pris, génération active et ses deux empreintes de certificat
 égales à celles que le commit nomme. Tout autre cas est refusé. En
 renouvellement, ce rejeu voyage dans le tunnel : il ne sert que tant que
 celui-ci le porte encore.
-Limite : le commit gardé ne survit pas au redémarrage d'Orion ; une génération
-que Helios avait prise n'est alors pas adoptée par ce poste.
+
+Orion efface le fichier à la réponse, confirmation ou refus. Il l'efface aussi,
+sans rien envoyer, quand il le relit illisible, échu ou nommant un autre
+candidat que celui qu'il garde : l'échéance est le `not_after` du grant, fin du
+recouvrement, pour un renouvellement, et `expires_at` de la demande pour une
+récupération. Un fichier d'une version de format inconnue n'est ni envoyé ni
+effacé : il reste pour la version d'Orion qui l'a écrit. Une version d'Orion
+qui ne connaît pas ce fichier l'ignore.
+
+Limite : en renouvellement, le fichier gardé échoit à l'instant même où Helios
+promeut la génération. Après un redémarrage, Orion ne redépose donc un commit
+déjà promu que si son horloge retarde sur celle de Helios, et si le tunnel le
+porte encore. Sinon, une génération promue dont le poste n'a pas reçu la
+confirmation n'est pas adoptée par lui.
 
 À `stage_expires_at`, Helios purge automatiquement un `pending_grant` non
 committé : retrait du candidat puis persistance de l'état vide sous le verrou,
@@ -1984,7 +2003,8 @@ commit signé strictement identique, identifié par son empreinte canonique
 incluant les deux signatures, retourne de nouveau l’état `Committed`, sans
 nouvel envoi au gateway. Un contenu différent ou une opération expirée reste
 refusé. Orion conserve lui aussi le commit signé exact en mémoire pendant la
-session et sérialise ses tentatives, afin de le redéposer sans le resigner.
+session et sérialise ses tentatives, afin de le redéposer sans le resigner ;
+il l'écrit aussi avant l'envoi, comme en §7.3.
 Pour le grant même que ce commit nomme (même `stage_id`, même empreinte), la
 reprise ne rejuge ni le grant ni le bail et applique le commit à la date
 `committed_at` ; tout autre grant passe tous les contrôles. Orion lit d'abord
@@ -1992,12 +2012,20 @@ l'opération Astra pour obtenir ce grant : une fois l'opération expirée, le
 commit gardé n'est plus redéposé.
 Cette reprise reste bornée par l’expiration de l’opération Astra : une réponse
 perdue suivie d’une tentative après échéance ne peut pas être confirmée par ce
-rejeu et nécessite la réconciliation de la génération installée. Elle ne
-survit pas non plus au redémarrage d’Orion : elle exigerait de conserver
-durablement le commit signé avant son envoi. Le souvenir d’Astra n’est pas
-persistant non plus et ne garantit pas le rejeu après son redémarrage ;
-l’intent de réconciliation durable couvre séparément l’adoption de la
-génération déjà installée par Helios.
+rejeu et nécessite la réconciliation de la génération installée. Cette fenêtre
+vaut cinq minutes à compter de la création de la demande, cérémonie comprise.
+Après un redémarrage, Orion rejoue le commit gardé de lui-même, dès que son
+moteur sert l'interface, sans rien demander à l'utilisateur ; il réessaie toutes
+les dix secondes après une panne passagère, jusqu'à l'échéance, où il efface le
+fichier. Un profil `nomade` encore verrouillé à ce moment est rejoué dès son
+déverrouillage.
+Le souvenir d’Astra n’est pas persistant et ne garantit pas le rejeu après son
+redémarrage ; l’intent de réconciliation durable couvre séparément l’adoption
+de la génération déjà installée par Helios.
+
+Orion abandonne une récupération, et peut en ouvrir une autre à la demande
+suivante, quand Astra la refuse (`403`) ou quand sa demande échoit. Une panne
+de transport, un `429`, un `500` ou un échec local la conservent.
 
 Une seule YubiKey suffit ici parce qu'elle ne constitue pas l'unique preuve :
 la clé PQ privée de la dernière génération admise signe aussi le challenge, la

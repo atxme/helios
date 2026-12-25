@@ -308,18 +308,7 @@ impl RenewalSession {
 
         Ok(Self {
             routes: RenewalRoutes::new(heliosd_url),
-            http: reqwest::Client::builder()
-                .timeout(CALL_TIMEOUT)
-                // Every renewal route is inside WireGuard. A system proxy
-                // would send signed requests and capability tokens away from
-                // the gateway named by the profile.
-                .no_proxy()
-                // A renewal route never redirects. Following one would send a
-                // signed request, and the tokens in the answer, to whatever
-                // host a compromised gateway named.
-                .redirect(reqwest::redirect::Policy::none())
-                .build()
-                .map_err(|error| RenewalError::Transport(error.to_string()))?,
+            http: route_client()?,
             keys,
             request,
             operation_id: None,
@@ -563,9 +552,7 @@ impl RenewalSession {
             .persist_candidate(&bundle)
             .map_err(|error| RenewalError::Identity(error.to_string()))?;
 
-        // Persisted before the commit travels, in state `pending_commit`. The
-        // signed commit is kept in memory to be replayed as it is: a restart
-        // of the client loses it.
+        // Persisted before the commit travels, in state `pending_commit`.
         store.stage_verified_grant(&grant, now_unix)?;
 
         let receipt = &grant.stage_receipt;
@@ -597,7 +584,10 @@ impl RenewalSession {
             grant: grant.clone(),
         })
         .map_err(|error| RenewalError::Malformed(error.to_string()))?;
-        // Kept before the call: a lost answer does not mean a lost commit.
+        // Kept before the call, on disk and then in memory: a lost answer
+        // does not mean a lost commit.
+        crate::commit_outbox::keep(store, grant.window.not_after, &body, None)
+            .map_err(crate::certificates::TrustError::Io)?;
         self.sent_commit = Some(SentCommit {
             body,
             stage_id: receipt.stage_id,
@@ -620,9 +610,12 @@ impl RenewalSession {
             .sent_commit
             .as_ref()
             .ok_or_else(|| RenewalError::Malformed("no commit to send".into()))?;
-        self.post_ignoring_body(&self.routes.stage_commit(), sent.body.clone())
-            .await?;
+        let answer =
+            post_ignoring_body(&self.http, &self.routes.stage_commit(), sent.body.clone()).await;
+        forget_if_refused(store, &answer);
+        answer?;
         store.commit_staged_candidate(&sent.stage_id, &sent.fingerprint, sent.committed_at)?;
+        crate::commit_outbox::forget(store);
         Ok(RenewalStep::Committed {
             generation: sent.generation,
         })
@@ -763,19 +756,6 @@ impl RenewalSession {
             .await
             .map_err(|error| RenewalError::Transport(error.to_string()))?;
         Self::decode(response).await
-    }
-
-    async fn post_ignoring_body(&self, url: &str, body: Vec<u8>) -> Result<(), RenewalError> {
-        let response = self
-            .http
-            .post(url)
-            .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .body(body)
-            .send()
-            .await
-            .map_err(|error| RenewalError::Transport(error.to_string()))?;
-        Self::refuse_status(&response)?;
-        Ok(())
     }
 
     /// A read that carries a capability token, for a typed answer.
@@ -980,6 +960,113 @@ pub(super) fn assert_active_can_prove_continuity(
         return Err(RenewalError::ActiveExpired { not_after });
     }
     Ok(())
+}
+
+/// The HTTP client of the in-tunnel routes.
+fn route_client() -> Result<reqwest::Client, RenewalError> {
+    reqwest::Client::builder()
+        .timeout(CALL_TIMEOUT)
+        // Every renewal route is inside WireGuard. A system proxy would send
+        // signed requests and capability tokens away from the gateway named
+        // by the profile.
+        .no_proxy()
+        // A renewal route never redirects. Following one would send a signed
+        // request, and the tokens in the answer, to whatever host a
+        // compromised gateway named.
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|error| RenewalError::Transport(error.to_string()))
+}
+
+async fn post_ignoring_body(
+    http: &reqwest::Client,
+    url: &str,
+    body: Vec<u8>,
+) -> Result<(), RenewalError> {
+    let response = http
+        .post(url)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .body(body)
+        .send()
+        .await
+        .map_err(|error| RenewalError::Transport(error.to_string()))?;
+    RenewalSession::refuse_status(&response)?;
+    // The route answers `204` and nothing else: any other success is not the
+    // gateway saying it committed.
+    if response.status() != reqwest::StatusCode::NO_CONTENT {
+        return Err(RenewalError::Malformed(format!(
+            "the commit route answered {}",
+            response.status().as_u16()
+        )));
+    }
+    Ok(())
+}
+
+/// A refusal of the commit itself is final: sending it again changes nothing.
+fn forget_if_refused(store: &TrustStore, answer: &Result<(), RenewalError>) {
+    if matches!(answer, Err(RenewalError::Refused { status: 400 | 403 })) {
+        crate::commit_outbox::forget(store);
+    }
+}
+
+/// Sends again, byte for byte, the commit an earlier process kept for the
+/// candidate the store holds, and adopts that candidate once the gateway
+/// confirms. `None` when there is nothing to send.
+pub(super) async fn replay_over(
+    store: &mut TrustStore,
+    heliosd_url: &str,
+    now_unix: u64,
+) -> Result<Option<u64>, RenewalError> {
+    store.reload()?;
+    let Some(kept) = crate::commit_outbox::load(store, now_unix) else {
+        return Ok(None);
+    };
+    // A recovery commit goes to the authority: see `certificate_recovery`.
+    if kept.recovery.is_some() {
+        return Ok(None);
+    }
+    let answer = post_ignoring_body(
+        &route_client()?,
+        &RenewalRoutes::new(heliosd_url).stage_commit(),
+        kept.body,
+    )
+    .await;
+    forget_if_refused(store, &answer);
+    answer?;
+    store.commit_staged_candidate(
+        &kept.commit.stage_id,
+        &kept.commit.fingerprint(),
+        kept.commit.committed_at,
+    )?;
+    crate::commit_outbox::forget(store);
+    Ok(Some(kept.commit.staged_generation))
+}
+
+/// [`replay_over`] on the profile's own store. To run before a renewal is
+/// opened: the gateway refuses a new one while it holds that candidate.
+pub async fn replay_kept_commit(
+    settings: &KeyNegotiationSettings,
+    heliosd_url: &str,
+    now_unix: u64,
+) -> Result<Option<u64>, RenewalError> {
+    let identity = settings.identity.trim();
+    if identity.is_empty() || settings.trust.is_none() {
+        return Ok(None);
+    }
+    let config = crate::config::ClientConfig::path()
+        .map_err(|error| RenewalError::Identity(error.to_string()))?;
+    let directory = config.parent().unwrap_or_else(|| Path::new("."));
+    if !crate::commit_outbox::any_kept(directory) {
+        return Ok(None);
+    }
+    let identities = ProtectedIdentityStore::for_current_user()
+        .map_err(|error| RenewalError::Identity(error.to_string()))?;
+    // `begin` reports an unreadable identity itself.
+    let Ok(bundle) = identities.load(identity) else {
+        return Ok(None);
+    };
+    let mut store = open_identity_store(directory, settings, &bundle)?;
+    replay_over(&mut store, heliosd_url, now_unix).await
 }
 
 /// Takes one more step on a renewal already opened.

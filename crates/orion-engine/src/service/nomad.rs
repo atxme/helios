@@ -94,7 +94,11 @@ impl EngineService {
         // and the store only sees locks that land during its own derivation.
         let generation = self.generation();
         self.check_passphrase(name, purpose, generation).await?;
-        self.reload_config().await
+        self.reload_config().await?;
+        // Its profile was not listed when the engine started: a recovery
+        // commit kept for it has not been looked at yet (§7.5).
+        self.start_recovery_replay();
+        Ok(())
     }
 
     /// Whether `name` is sealed as a `nomade` profile. An unknown name is not.

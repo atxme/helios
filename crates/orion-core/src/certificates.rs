@@ -240,6 +240,11 @@ impl TrustStore {
         &self.state
     }
 
+    /// The file this store is kept in.
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// Overwrites the file with this copy. For a fixture: production changes go
     /// through the methods that read the file again first.
     pub fn save(&self) -> Result<(), TrustError> {

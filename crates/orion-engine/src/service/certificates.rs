@@ -367,6 +367,44 @@ async fn run_automatic_certificate_renewal(
     }
 }
 
+/// Takes one more step on the open recovery of `name`, and retires it once it
+/// has succeeded or is over.
+async fn resume_recovery(
+    recoveries: &mut std::collections::HashMap<String, InFlightRecovery>,
+    name: &str,
+) -> Result<RenewalProgress, String> {
+    let in_flight = recoveries
+        .get(name)
+        .ok_or_else(|| "aucune récupération ouverte pour ce profil".to_string())?;
+    let outcome = orion_core::certificate_recovery::resume(
+        &in_flight.session,
+        &in_flight.settings,
+        now_unix(),
+    )
+    .await;
+    let finished = match &outcome {
+        Ok(step) => {
+            tracing::info!(
+                profile = %name,
+                operation = %in_flight.session.operation_id().to_hex(),
+                ?step,
+                "récupération §7.5 reprise"
+            );
+            matches!(
+                step,
+                orion_core::certificate_recovery::RecoveryStep::Recovered { .. }
+            )
+        }
+        Err(error) => in_flight.session.is_over(Some(error), now_unix()),
+    };
+    if finished {
+        recoveries.remove(name);
+    }
+    outcome
+        .map(|step| RenewalProgress::of_recovery(&step))
+        .map_err(|error| error.to_string())
+}
+
 /// Advances the renewal of `name` by one step, opening it if none is in flight.
 ///
 /// The renewal map is the one the user's actions also drive, so a
@@ -395,6 +433,17 @@ async fn drive_renewal_in_map(
         return settle_renewal(&mut renewals, name, outcome, now_unix());
     }
 
+    // A commit an earlier process sent, or was about to: the gateway refuses
+    // a new renewal while it holds that candidate.
+    if let Some(generation) =
+        orion_core::certificate_renewal::replay_kept_commit(&settings, &url, now_unix())
+            .await
+            .map_err(|error| error.to_string())?
+    {
+        tracing::info!(profile = %name, generation, "renouvellement : validation gardée confirmée");
+        return Ok(RenewalProgress::Committed { generation });
+    }
+
     let (session, store, outcome) =
         orion_core::certificate_renewal::begin(&settings, &url, now_unix())
             .await
@@ -409,6 +458,58 @@ async fn drive_renewal_in_map(
         },
     );
     settle_renewal(&mut renewals, name, outcome, now_unix())
+}
+
+/// Between two attempts at a kept recovery commit that got no decision.
+const RECOVERY_REPLAY_RETRY: Duration = Duration::from_secs(10);
+
+/// Sends again the recovery commits an earlier process kept, without waiting
+/// for the user: the operation they belong to lives five minutes at most.
+///
+/// A passing failure is tried again every `retry` until that time has gone by,
+/// so the last attempt finds an expired file and removes it.
+async fn replay_kept_recoveries(
+    config: Arc<Mutex<orion_core::ClientConfig>>,
+    recoveries: Arc<Mutex<std::collections::HashMap<String, InFlightRecovery>>>,
+    retry: Duration,
+) {
+    let mut pending: Vec<(String, orion_core::KeyNegotiationSettings)> = config
+        .lock()
+        .await
+        .profiles
+        .iter()
+        .filter_map(|profile| Some((profile.name.clone(), profile.key_negotiation.clone()?)))
+        .collect();
+    let started = tokio::time::Instant::now();
+    let window = Duration::from_secs(aether::certificates::approval::MAX_APPROVAL_LIFETIME_SECS)
+        .saturating_add(retry);
+
+    loop {
+        let mut failed = Vec::new();
+        for (name, settings) in pending {
+            // Held across the call, as `drive_recovery` does: one sender.
+            let recoveries = recoveries.lock().await;
+            if recoveries.contains_key(&name) {
+                continue;
+            }
+            match orion_core::certificate_recovery::replay_kept_commit(&settings, now_unix()).await
+            {
+                Ok(Some(step)) => {
+                    tracing::info!(profile = %name, ?step, "récupération §7.5 : validation gardée confirmée");
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    tracing::warn!(profile = %name, %error, "récupération §7.5 : validation gardée non confirmée");
+                    failed.push((name, settings));
+                }
+            }
+        }
+        if failed.is_empty() || started.elapsed() >= window {
+            return;
+        }
+        pending = failed;
+        tokio::time::sleep(retry).await;
+    }
 }
 
 /// Records what one step of the renewal of `name` answered, and retires the
@@ -440,6 +541,32 @@ fn settle_renewal(
 }
 
 impl EngineService {
+    /// Starts sending the kept recovery commits, in place of any earlier task.
+    pub(super) fn start_recovery_replay(&self) {
+        let task = tokio::spawn(replay_kept_recoveries(
+            Arc::clone(&self.config),
+            Arc::clone(&self.recoveries),
+            RECOVERY_REPLAY_RETRY,
+        ));
+        let mut slot = self
+            .recovery_replay_task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(previous) = slot.replace(task) {
+            previous.abort();
+        }
+    }
+
+    pub(super) fn stop_recovery_replay(&self) {
+        let mut slot = self
+            .recovery_replay_task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(task) = slot.take() {
+            task.abort();
+        }
+    }
+
     /// The four certificates a connection depends on, with their dates.
     ///
     /// # Why the engine reads them rather than the screen
@@ -699,28 +826,24 @@ impl EngineService {
         let settings = settings.ok_or_else(|| "ce profil ne négocie pas de clé".to_string())?;
 
         let mut recoveries = self.recoveries.lock().await;
-        if let Some(in_flight) = recoveries.get(name) {
-            let step = orion_core::certificate_recovery::resume(
-                &in_flight.session,
-                &in_flight.settings,
-                now_unix(),
-            )
-            .await
-            .map_err(|error| error.to_string())?;
-            let progress = RenewalProgress::of_recovery(&step);
-            tracing::info!(
-                profile = %name,
-                operation = %in_flight.session.operation_id().to_hex(),
-                ?step,
-                "récupération §7.5 reprise"
-            );
-            if matches!(
-                step,
-                orion_core::certificate_recovery::RecoveryStep::Recovered { .. }
-            ) {
-                recoveries.remove(name);
-            }
-            return Ok(progress);
+        if recoveries
+            .get(name)
+            .is_some_and(|in_flight| in_flight.session.is_over(None, now_unix()))
+        {
+            recoveries.remove(name);
+        }
+        if recoveries.contains_key(name) {
+            return resume_recovery(&mut recoveries, name).await;
+        }
+
+        // The same for a recovery, whose session did not survive either.
+        if let Some(step) =
+            orion_core::certificate_recovery::replay_kept_commit(&settings, now_unix())
+                .await
+                .map_err(|error| error.to_string())?
+        {
+            tracing::info!(profile = %name, ?step, "récupération §7.5 : validation gardée confirmée");
+            return Ok(RenewalProgress::of_recovery(&step));
         }
 
         let (session, step) = orion_core::certificate_recovery::begin(&settings, now_unix())
@@ -746,27 +869,32 @@ impl EngineService {
     /// Resumes the recovery whose operator ceremony has just released its grant.
     ///
     /// The operation id is only a selector over sessions this Orion process
-    /// already owns. The WebView cannot name a profile, settings or authority,
-    /// and the lock is released before the network call so the ordinary recovery
-    /// driver remains the sole mutator of the session.
+    /// already owns. The WebView cannot name a profile, settings or authority.
     pub async fn resume_certificate_recovery(
         &self,
         operation_id: String,
     ) -> Result<ActionOutcome, String> {
         let operation = aether::certificates::encoding::Id16::parse_hex(&operation_id)
             .map_err(|_| "identifiant de récupération illisible".to_string())?;
-        let found = {
-            let recoveries = self.recoveries.lock().await;
-            recoveries
-                .iter()
-                .find(|(_, recovery)| recovery.session.operation_id() == operation)
-                .map(|(name, recovery)| (name.clone(), recovery.settings.clone()))
+        let mut recoveries = self.recoveries.lock().await;
+        let (name, over) = recoveries
+            .iter()
+            .find(|(_, recovery)| recovery.session.operation_id() == operation)
+            .map(|(name, recovery)| (name.clone(), recovery.session.is_over(None, now_unix())))
+            .ok_or_else(|| {
+                "aucune récupération ouverte dans Orion ne correspond à cette opération".to_string()
+            })?;
+        // Never `drive_recovery`: a ceremony answers one operation, and an
+        // expired one must not be replaced by another behind its back.
+        let outcome = if over {
+            recoveries.remove(&name);
+            Err("cette récupération a échu : la relancer".to_string())
+        } else {
+            resume_recovery(&mut recoveries, &name).await
         };
-        let (name, settings) = found.ok_or_else(|| {
-            "aucune récupération ouverte dans Orion ne correspond à cette opération".to_string()
-        })?;
+        drop(recoveries);
 
-        match self.drive_recovery(&name, Some(settings)).await {
+        match outcome {
             Ok(progress) => {
                 self.last_certificate_error.lock().await.remove(&name);
                 Ok(ActionOutcome::of(&name, progress))

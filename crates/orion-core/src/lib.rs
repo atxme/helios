@@ -46,6 +46,7 @@ pub mod certificate_inventory;
 pub mod certificate_recovery;
 pub mod certificate_renewal;
 pub mod certificates;
+mod commit_outbox;
 pub mod config;
 mod deadline;
 pub mod dns;

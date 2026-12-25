@@ -741,7 +741,9 @@ pub fn refusal(error: &RecoveryError) -> crate::service::ServiceError {
     use crate::service::ServiceError;
     match error {
         RecoveryError::Full => ServiceError::Throttled,
-        RecoveryError::NoGatewayChannel | RecoveryError::Gateway(_) => ServiceError::Internal,
+        RecoveryError::NoGatewayChannel
+        | RecoveryError::Gateway(_)
+        | RecoveryError::Reconciliation(_) => ServiceError::Internal,
         _ => ServiceError::Refused,
     }
 }
@@ -755,6 +757,16 @@ mod tests {
     use aether::key_negotiation::{PqCertificate, PqCertificateRole, PQ_CERTIFICATE_VERSION};
 
     mod workflow;
+
+    /// Orion gives a recovery up on `403`: a disk that could not take the
+    /// intent says nothing about the operation.
+    #[test]
+    fn a_local_reconciliation_failure_is_not_a_refusal_of_the_operation() {
+        assert_eq!(
+            refusal(&RecoveryError::Reconciliation("disk full".into())),
+            crate::service::ServiceError::Internal
+        );
+    }
 
     /// A request whose contents the store never reads.
     ///
