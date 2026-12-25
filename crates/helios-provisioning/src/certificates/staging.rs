@@ -16,6 +16,16 @@ use super::{
 };
 
 impl CertificateRegistry {
+    /// Refuses a certificate a peer other than `owner` holds, as
+    /// [`Self::admit`] would.
+    pub fn fingerprints_free(
+        &self,
+        owner: &WireGuardKey,
+        fingerprints: &[Fingerprint],
+    ) -> Result<(), RegistryError> {
+        assert_fingerprints_free(&self.state, owner, fingerprints)
+    }
+
     /// Registers a peer's first generation, at admission (spec §13.1).
     pub fn admit(
         &mut self,

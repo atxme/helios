@@ -3,6 +3,11 @@
 mod admission_generation;
 mod ceiling;
 mod fixtures;
+
+/// A client's PQ leaf, for the tests of the console.
+pub(crate) fn client_pq_certificate() -> aether::key_negotiation::PqCertificate {
+    fixtures::pq_fixture().client_certificate
+}
 mod generation_limits;
 mod identity;
 mod interop;
@@ -104,9 +109,9 @@ impl CommittedGateway {
     /// Readmits the peer under another certificate pair, as `peer add` does:
     /// queued for the registry, or already `recorded` there. Returns the pins.
     pub(crate) async fn readmit_on_the_console(&self, recorded: bool) -> (String, String) {
-        use base64::Engine as _;
-
-        let encoder = base64::engine::general_purpose::STANDARD;
+        if !recorded {
+            return self.queue_on_the_console(|_| {}).await;
+        }
         let tls = aether::certificates::test_x509::client_material("orion").leaf;
         let mut pq = self.fixture.client_certificate.clone();
         pq.serial[0] ^= 1;
@@ -118,30 +123,77 @@ impl CommittedGateway {
             .expect("a registered gateway")
             .lock()
             .await;
-        if recorded {
-            let mut record = registry::record(&self.fixture, &pins.0);
-            record.state.active.pq_certificate_fingerprint =
-                aether::certificates::encoding::Fingerprint::parse_hex(&pins.1).expect("pin");
-            let mut state = crate::certificates::tests::state();
-            state.peers.insert(fixtures::CLIENT_KEY.into(), record);
-            *registry = helios_provisioning::certificates::CertificateRegistry::bootstrap(
-                self.registry_directory.path().join("readmitted.json"),
-                state,
-            )
-            .expect("readmitted registry");
-        } else {
-            crate::certificates::queue_admission(
-                registry.file(),
-                &crate::certificates::QueuedAdmission {
-                    name: "orion".into(),
-                    client_wg_public_key: fixtures::CLIENT_KEY.into(),
-                    tls_certificate: encoder.encode(tls.as_bytes()),
-                    pq_certificate: encoder.encode(serde_json::to_vec(&pq).expect("json")),
-                },
-            )
-            .expect("queued");
-        }
+        let mut record = registry::record(&self.fixture, &pins.0);
+        record.state.active.pq_certificate_fingerprint =
+            aether::certificates::encoding::Fingerprint::parse_hex(&pins.1).expect("pin");
+        let mut state = crate::certificates::tests::state();
+        state.peers.insert(fixtures::CLIENT_KEY.into(), record);
+        *registry = helios_provisioning::certificates::CertificateRegistry::bootstrap(
+            self.registry_directory.path().join("readmitted.json"),
+            state,
+        )
+        .expect("readmitted registry");
         pins
+    }
+
+    /// Queues an admission as [`Self::readmit_on_the_console`] does, its PQ
+    /// leaf changed by `alter`. Returns the pins.
+    pub(crate) async fn queue_on_the_console(
+        &self,
+        alter: impl FnOnce(&mut aether::key_negotiation::PqCertificate),
+    ) -> (String, String) {
+        use base64::Engine as _;
+
+        let encoder = base64::engine::general_purpose::STANDARD;
+        let tls = aether::certificates::test_x509::client_material("orion").leaf;
+        let mut pq = self.fixture.client_certificate.clone();
+        pq.serial[0] ^= 1;
+        alter(&mut pq);
+        let pins = (tls.fingerprint().to_hex(), pq.fingerprint().expect("pin"));
+        let registry = self
+            .handler
+            .registry
+            .as_ref()
+            .expect("a registered gateway")
+            .lock()
+            .await;
+        crate::certificates::queue_admission(
+            registry.file(),
+            &crate::certificates::QueuedAdmission {
+                name: "orion".into(),
+                client_wg_public_key: fixtures::CLIENT_KEY.into(),
+                tls_certificate: encoder.encode(tls.as_bytes()),
+                pq_certificate: encoder.encode(serde_json::to_vec(&pq).expect("json")),
+            },
+        )
+        .expect("queued");
+        pins
+    }
+
+    /// Records another peer holding the TLS leaf `tls`.
+    pub(crate) async fn give_to_another_peer(&self, tls: &str) {
+        let mut other = registry::record(&self.fixture, tls);
+        other.state.active.pq_certificate_fingerprint =
+            aether::certificates::encoding::Fingerprint::of(b"the other PQ leaf");
+        let mut state = crate::certificates::tests::state();
+        state.peers.insert(
+            fixtures::CLIENT_KEY.into(),
+            registry::record(&self.fixture, fixtures::CERTIFICATE_FINGERPRINT),
+        );
+        state
+            .peers
+            .insert("BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=".into(), other);
+        *self
+            .handler
+            .registry
+            .as_ref()
+            .expect("a registered gateway")
+            .lock()
+            .await = helios_provisioning::certificates::CertificateRegistry::bootstrap(
+            self.registry_directory.path().join("shared.json"),
+            state,
+        )
+        .expect("registry");
     }
 
     /// Negotiates and commits again with the next generation's certificate.

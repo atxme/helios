@@ -478,6 +478,42 @@ async fn new_pins_of_a_console_readmission_are_applied() {
     }
 }
 
+/// A queued admission the daemon will refuse replaces no record: the pins it
+/// carries stay contradicted.
+#[tokio::test]
+async fn a_queued_admission_the_daemon_will_refuse_replaces_nothing() {
+    for case in ["another key", "empty window", "leaf of another peer"] {
+        let gateway =
+            within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+        let shared = gateway.network();
+        let wireguard = brought_up(&shared).await;
+        let (tls, pq) = within(gateway.queue_on_the_console(|pq| match case {
+            "another key" => pq.wireguard_public_key = SECOND_PEER_KEY.into(),
+            "empty window" => pq.not_after_unix = pq.not_before_unix,
+            _ => {}
+        }))
+        .await;
+        if case == "leaf of another peer" {
+            within(gateway.give_to_another_peer(&tls)).await;
+        }
+        let former = shared.read().await.peers[0].duplicate();
+
+        let (mut published, seen) = built_from(&shared, gateway.epochs()).await;
+        published.peers[0].key_negotiation_certificate_sha256 = Some(tls);
+        published.peers[0].key_negotiation_pq_certificate_sha256 = Some(pq);
+        apply(
+            &wireguard,
+            (published, seen),
+            &shared,
+            gateway.epochs(),
+            Some(gateway.handler()),
+        )
+        .await;
+
+        assert!(shared.read().await.peers[0].same_pins(&former), "{case}");
+    }
+}
+
 /// A renewal through the certificate registry writes no pin: a publication
 /// that follows it retires nothing, and the peer keeps its PSK and its slot.
 #[tokio::test]

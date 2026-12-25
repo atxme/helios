@@ -602,7 +602,7 @@ fn registry_refuses_pins(
     peer: &aether::WgPeer,
 ) -> bool {
     registry.state().contradicts_pins(peer)
-        && !crate::certificates::admission_is_queued(registry.file(), peer)
+        && !crate::certificates::admission_is_queued(registry, peer)
 }
 
 pub(super) fn elevate_security_floor(

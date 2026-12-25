@@ -91,21 +91,89 @@ fn admission_file(registry_path: &Path, wg_public_key: &str) -> PathBuf {
     admission_inbox(registry_path).join(format!("{key}.json"))
 }
 
-/// Whether the console queued an admission of `peer` under its present pins,
-/// still to be recorded: `peer add` queues it before it writes
-/// `network.toml`, and the two are read by different loops.
-pub fn admission_is_queued(registry_path: &Path, peer: &aether::WgPeer) -> bool {
-    let read = || -> Result<bool> {
-        let encoded = std::fs::read(admission_file(registry_path, peer.public_key.trim()))?;
-        let (tls, pq) = serde_json::from_slice::<QueuedAdmission>(&encoded)?.certificates()?;
-        let tls = tls.fingerprint().to_hex();
-        let pq = pq.fingerprint()?;
-        Ok(
-            peer.key_negotiation_certificate_sha256.as_deref() == Some(tls.as_str())
-                && peer.key_negotiation_pq_certificate_sha256.as_deref() == Some(pq.as_str()),
+/// The window in which the two leaves can be presented together, refused
+/// unless they can be recorded for `peer_key`. The daemon records, the console
+/// announces and the watcher exempts an admission on this one answer.
+pub(super) fn leaves_window(
+    peer_key: &WireGuardKey,
+    tls_certificate: &aether::certificates::encoding::DerCertificate,
+    pq_certificate: &aether::key_negotiation::PqCertificate,
+) -> Result<(u64, u64), TrustUpdateRefusal> {
+    // The leaf must name the key it is being recorded against. Two halves of
+    // two identities, assembled here, would be a pair the domain never issued
+    // — §3.3 refuses exactly that at the other end.
+    if pq_certificate.wireguard_public_key.trim() != peer_key.to_base64() {
+        return Err(TrustUpdateRefusal::Rejected);
+    }
+    let facts = aether::certificates::x509::inspect(tls_certificate)
+        .map_err(|_| TrustUpdateRefusal::Protocol)?;
+    // The narrower of the two windows, because the generation is only
+    // presentable while **both** halves are. Taking the PQ window alone would
+    // date a generation by a certificate the TLS layer has already stopped
+    // accepting.
+    let not_before = facts.not_before.max(pq_certificate.not_before_unix);
+    let not_after = facts.not_after.min(pq_certificate.not_after_unix);
+    if not_after <= not_before {
+        return Err(TrustUpdateRefusal::Rejected);
+    }
+    Ok((not_before, not_after))
+}
+
+/// Refuses a queued admission the daemon could not record for `peer`, or whose
+/// leaves are not the ones its pins name. Returns its key and the two
+/// fingerprints.
+pub fn check_queued_leaves(
+    queued: &QueuedAdmission,
+    peer: &aether::WgPeer,
+) -> Result<(
+    WireGuardKey,
+    [aether::certificates::encoding::Fingerprint; 2],
+)> {
+    let (tls, pq) = queued.certificates()?;
+    let key = WireGuardKey::parse(&queued.client_wg_public_key)
+        .map_err(|_| anyhow::anyhow!("the peer's WireGuard key is not a key"))?;
+    if key.to_base64() != peer.public_key.trim() {
+        anyhow::bail!("the queued admission is for another peer");
+    }
+    leaves_window(&key, &tls, &pq).map_err(|_| {
+        anyhow::anyhow!(
+            "the registry cannot record these certificates for this peer: the PQ certificate \
+             names another WireGuard key, the TLS certificate cannot be read, or the two are \
+             never valid at the same time"
         )
+    })?;
+    let fingerprints = [
+        tls.fingerprint(),
+        aether::certificates::gateway::pq_certificate_fingerprint(&pq)
+            .map_err(|_| anyhow::anyhow!("the PQ certificate has no fingerprint"))?,
+    ];
+    let named = [
+        &peer.key_negotiation_certificate_sha256,
+        &peer.key_negotiation_pq_certificate_sha256,
+    ];
+    for ((pin, fingerprint), which) in named.into_iter().zip(&fingerprints).zip(["TLS", "PQ"]) {
+        if pin.as_deref() != Some(fingerprint.to_hex().as_str()) {
+            anyhow::bail!(
+                "the {which} certificate is not the one the admission pins: give the fingerprint \
+                 of the certificate supplied"
+            );
+        }
+    }
+    Ok((key, fingerprints))
+}
+
+/// Whether the console queued an admission of `peer` under its present pins
+/// that the daemon will record: `peer add` queues it before it writes
+/// `network.toml`, and the two are read by different loops.
+pub fn admission_is_queued(registry: &CertificateRegistry, peer: &aether::WgPeer) -> bool {
+    let read = || -> Result<()> {
+        let path = admission_file(registry.file(), peer.public_key.trim());
+        let queued = serde_json::from_slice::<QueuedAdmission>(&std::fs::read(path)?)?;
+        let (key, fingerprints) = check_queued_leaves(&queued, peer)?;
+        registry.fingerprints_free(&key, &fingerprints)?;
+        Ok(())
     };
-    read().unwrap_or(false)
+    read().is_ok()
 }
 
 /// How often the daemon looks for admissions left by the console.
