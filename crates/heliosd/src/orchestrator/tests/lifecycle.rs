@@ -36,6 +36,10 @@ struct Running {
 
 impl Running {
     fn start(config: NetworkConfig, ready: bool) -> Self {
+        Self::start_with(config, ready, ConsoleFeeds::default())
+    }
+
+    fn start_with(config: NetworkConfig, ready: bool, feeds: ConsoleFeeds) -> Self {
         let policy = Arc::new(RwLock::new(NetworkConfig::default().firewall_policy()));
         let network = Arc::new(RwLock::new(config));
         let state = Arc::new(RwLock::new(TunnelState::Down));
@@ -59,7 +63,7 @@ impl Running {
             Arc::clone(&peers),
             helios_api::PeerFreshness::default(),
             Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
-            ConsoleFeeds::default(),
+            feeds,
             None,
             helios_tpm::BootDecision::Disabled,
             helios_tpm::TpmSettings::default(),
@@ -185,6 +189,38 @@ async fn startup_waits_for_a_handshake_and_closing_commands_takes_the_tunnel_dow
             state: TunnelState::Down
         })
     ));
+}
+
+#[tokio::test]
+async fn the_running_loop_blocks_the_peer_the_reclaimer_names_and_restores_it() {
+    let Some(_path) = isolated_ready_path() else {
+        return;
+    };
+    let feeds = ConsoleFeeds::default();
+    let mut running = Running::start_with(network(), true, feeds.clone());
+    running.state_change(TunnelState::Down).await;
+    running.state_change(TunnelState::Connecting).await;
+
+    let blocked = |expected: usize| {
+        let policy = Arc::clone(&running.policy);
+        let ceiling = feeds.ceiling.clone();
+        async move {
+            time::timeout(DEADLINE, async {
+                while policy.read().await.blocked_peers.len() != expected
+                    || ceiling.applied().len() != expected
+                {
+                    time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .expect("the loop applies what the reclaimer asks");
+        }
+    };
+    feeds.ceiling.want([PEER_KEY.to_string()].into());
+    blocked(1).await;
+    feeds.ceiling.want(Default::default());
+    blocked(0).await;
+    running.finish().await;
 }
 
 #[tokio::test]

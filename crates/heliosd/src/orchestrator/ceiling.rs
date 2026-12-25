@@ -35,14 +35,28 @@ fn blocked_addresses(
 }
 
 /// The blocks a policy rebuilt from `incoming` must keep: those in force, and
-/// the same peers at the addresses the reload is about to give them.
+/// the same peers at the addresses the reload is about to give them. An
+/// address the reload gives to a peer not blocked is freed.
 pub(super) fn carried_blocks(
     running: &FirewallPolicy,
     blocks: &helios_api::CeilingBlocks,
     incoming: &NetworkConfig,
 ) -> Vec<IpAddr> {
-    let (_, mut addresses) = blocked_addresses(&blocks.applied(), incoming);
-    addresses.extend(&running.blocked_peers);
+    let applied = blocks.applied();
+    let (_, mut addresses) = blocked_addresses(&applied, incoming);
+    let others = incoming
+        .peers
+        .iter()
+        .map(|peer| peer.public_key.clone())
+        .filter(|key| !applied.contains(key))
+        .collect();
+    let (_, given_away) = blocked_addresses(&others, incoming);
+    addresses.extend(
+        running
+            .blocked_peers
+            .iter()
+            .filter(|address| !given_away.contains(address)),
+    );
     addresses.into_iter().collect()
 }
 
@@ -63,11 +77,13 @@ pub(super) async fn apply_ceiling_blocks(
 ) {
     let wanted = blocks.wanted();
     if !enforced {
-        if !wanted.is_empty() {
-            let message = "A peer's PSK is past its ceiling and cannot be cut: the Helios \
-                           firewall is disabled for maintenance";
-            tracing::error!(peers = ?wanted, "{message}");
-            emit_log(event_tx, "error", message);
+        for peer in &wanted {
+            let message = format!(
+                "Peer {peer} is past its PSK ceiling and cannot be cut: the Helios \
+                 firewall is disabled for maintenance"
+            );
+            tracing::error!(%peer, "{message}");
+            emit_log(event_tx, "error", &message);
         }
         blocks.set_applied(BTreeSet::new());
         return;
@@ -81,29 +97,24 @@ pub(super) async fn apply_ceiling_blocks(
     let mut candidate = policy.clone();
     candidate.blocked_peers = addresses;
     if let Err(error) = fw.apply(&candidate, state).await {
-        tracing::error!(peers = ?wanted, %error, "could not change the peers the firewall cuts");
-        emit_log(
-            event_tx,
-            "error",
-            &format!("Could not change the peers cut at their PSK ceiling: {error}"),
+        let named: Vec<&str> = peers.union(&applied).map(String::as_str).collect();
+        let message = format!(
+            "Could not change the peers cut at their PSK ceiling ({}): {error}",
+            named.join(", ")
         );
+        tracing::error!("{message}");
+        emit_log(event_tx, "error", &message);
         return;
     }
     for peer in peers.difference(&applied) {
         tracing::warn!(%peer, "peer traffic blocked: PSK past its ceiling and not withdrawn");
-        emit_log(
-            event_tx,
-            "warn",
-            "A peer is cut: its PSK is past its ceiling",
-        );
+        let message = format!("Peer {peer} is cut: its PSK is past its ceiling");
+        emit_log(event_tx, "warn", &message);
     }
     for peer in applied.difference(&peers) {
         tracing::info!(%peer, "peer traffic unblocked");
-        emit_log(
-            event_tx,
-            "info",
-            "A peer cut at its PSK ceiling is restored",
-        );
+        let message = format!("Peer {peer}, cut at its PSK ceiling, is restored");
+        emit_log(event_tx, "info", &message);
     }
     *policy = candidate;
     sync_policy(shared_policy, policy).await;

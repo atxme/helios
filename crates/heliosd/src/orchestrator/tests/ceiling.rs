@@ -281,3 +281,54 @@ async fn a_removed_peer_leaves_the_block() {
     assert_eq!(bench.fw.last(), Some((TunnelState::Up, Vec::new())));
     assert!(bench.feeds.ceiling.applied().is_empty());
 }
+
+#[tokio::test]
+async fn a_reload_frees_an_address_given_to_another_peer() {
+    let mut bench = Bench::new();
+    bench.want_first_peer();
+    bench.apply(true).await;
+    let old = bench.peer_addresses().await;
+
+    let mut incoming = bench.network.read().await.duplicate();
+    let mut newcomer = dual_stack_network().peers.remove(0);
+    newcomer.name = "newcomer".into();
+    newcomer.public_key = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into();
+    incoming.peers[0].address = "100.64.1.77/32".into();
+    incoming.peers[0].address_v6 = Some("fd3c:91a2:7e04::77".parse().expect("v6"));
+    incoming.peers.push(newcomer);
+    bench.reload(incoming).await;
+
+    let (_, applied) = bench.fw.last().expect("the reload applied");
+    assert_eq!(applied, bench.peer_addresses().await);
+    for address in &old {
+        assert!(
+            !applied.contains(address),
+            "{address} is another peer's now"
+        );
+    }
+}
+
+#[tokio::test]
+async fn every_console_message_names_the_peer() {
+    let mut bench = Bench::new();
+    let key = bench.key();
+    bench.want_first_peer();
+    bench.apply(false).await;
+    bench.fw.refusing.store(true, Ordering::SeqCst);
+    bench.apply(true).await;
+    bench.fw.refusing.store(false, Ordering::SeqCst);
+    bench.apply(true).await;
+    bench.feeds.ceiling.want(Default::default());
+    bench.apply(true).await;
+
+    let mut messages = Vec::new();
+    while let Ok(event) = bench.received.try_recv() {
+        if let HeliosEvent::Log { message, .. } = event {
+            messages.push(message);
+        }
+    }
+    assert_eq!(messages.len(), 4, "{messages:?}");
+    for message in messages {
+        assert!(message.contains(&key), "{message}");
+    }
+}
