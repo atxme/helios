@@ -1753,10 +1753,15 @@ Les priorités sont normatives :
    laissé hors de la publication, comme un pair ajouté qui porte une épingle
    qu'un autre garde, et le reste est appliqué. Tant que `network.toml` le
    déclare autrement que la configuration courante, l'API refuse toute autre
-   modification : y remettre les épingles d'avant, ou le retirer et l'admettre
-   de nouveau par `peer add`. Le journal le dit.
+   modification, sauf la révocation : y remettre les épingles d'avant, ou le
+   retirer et l'admettre de nouveau par `peer add`. Le journal le dit.
+   Après un renouvellement, les épingles d'avant sont celles d'une génération
+   que la fiche n'a plus : un pair retiré puis rétabli avec sa ligne est
+   refusé, et se réadmet par `peer add`.
    Au démarrage, rien n'est comparé : les épingles d'un pair qui a une fiche
-   sont ignorées, et un pair laissé hors d'une publication est alors admis.
+   sont ignorées, et un pair laissé hors d'une publication est alors admis. Si
+   la fiche qui contredisait ses épingles n'est pas révoquée, son ancien
+   certificat est alors accepté et le nouveau refusé.
    Une préparation dont l'identité a été résolue avant la publication qui
    retire le pair, ou change son identité, ne réserve rien après elle.
    La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits
@@ -2157,7 +2162,10 @@ gateway n'applique pas encore est retiré de même.
 
 Quand le firewall refuse une publication, rien n'en est appliqué, sauf les
 retraits : les pairs retirés ou admis de nouveau quittent le plan de données et
-la configuration courante, et le journal le dit.
+la configuration courante, et le journal le dit. Un pair ainsi retiré pour un
+changement d'identité n'est rétabli qu'à la prochaine écriture de
+`network.toml`, une révocation comprise, ou au redémarrage ; d'ici là, l'API
+refuse toute modification, sauf la révocation.
 
 L'API publie dans l'ordre où elle écrit, et le veilleur lit et publie sous le
 même verrou. Il n'attend un détenteur qu'une période : passé ce délai, il lit
