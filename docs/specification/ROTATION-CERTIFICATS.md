@@ -2146,8 +2146,8 @@ l'un des trois relais.
 
 **Coût :** de l'installation d'une rotation à son `activation_at`, chaque
 connexion de chaque poste à jour relaie vers Astra, au plus trois fois par
-minute et par poste, y compris pour le poste qui a déjà préparé le successeur : la
-gateway ne peut pas le savoir, et il le reçoit de nouveau sans effet.
+minute et par poste, y compris pour le poste qui a déjà préparé le successeur :
+la gateway ne peut pas le savoir, et il le reçoit de nouveau sans effet.
 `revocation_epoch` ne revient jamais à zéro : après une première révocation de
 la gateway, ce relais est permanent, bien après l'expiration des feuilles
 révoquées.
