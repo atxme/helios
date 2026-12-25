@@ -4319,7 +4319,7 @@ fixes:
 - id: D-136
   source: corrections/reviews/B62-vague-11.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -4335,6 +4335,27 @@ fixes:
   - ROTATION-CERTIFICATS §8.1.1
   adr: []
   batch: B62
+  branch: fix/formal-D-136
+  commits:
+  - 734114a7
+  - 96e794b4
+  - 29fe8b15
+  - 6e3f16fb
+  - d71ba0c3
+  - b3a7658f
+  - 15cbdedb
+  - 13750640
+  - d2945d1b
+  - 0051943e
+  - 44160905
+  - 665bd523
+  - 79ac4327
+  tests:
+  - 'astra : registry/tests/transitions (abandon gardé, époque consommée, abort_follow de bout en bout avec le client Orion) ; aether, orion-core : abandon non détenu'
+  - 'régression complète : main 9d92bcc0 (32 étapes, code de retour 0)'
+  version: 'Helios 6.10.2 / Orion 7.10.2'
+  merged_in: 9d92bcc0
+  reexamen: 'Astra garde l’abandon aussi longtemps que la transition et garde indéfiniment celui d’époque la plus haute : une transition abandonnée ne redevient pas publiable. Restes : D-168, D-169. Relecture : corrections/reviews/B62-vague-24.md.'
 - id: D-137
   source: corrections/reviews/B62-vague-11.md
   nature: écart
@@ -4407,7 +4428,7 @@ fixes:
 - id: D-139
   source: corrections/reviews/B62-classement-8.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: responsable
   rationale: >-
@@ -4422,6 +4443,27 @@ fixes:
   - ROTATION-CERTIFICATS §6.3
   adr: []
   batch: B62
+  branch: fix/formal-D-136
+  commits:
+  - 734114a7
+  - 96e794b4
+  - 29fe8b15
+  - 6e3f16fb
+  - d71ba0c3
+  - b3a7658f
+  - 15cbdedb
+  - 13750640
+  - d2945d1b
+  - 0051943e
+  - 44160905
+  - 665bd523
+  - 79ac4327
+  tests:
+  - 'astra : registry/tests/transitions (abandon gardé, époque consommée, abort_follow de bout en bout avec le client Orion) ; aether, orion-core : abandon non détenu'
+  - 'régression complète : main 9d92bcc0 (32 étapes, code de retour 0)'
+  version: 'Helios 6.10.2 / Orion 7.10.2'
+  merged_in: 9d92bcc0
+  reexamen: 'L’époque de l’abandon est consommée ; Astra sert l’abandon et Orion l’accepte sans détenir la transition annulée ; une rotation suivante est suivie par un poste neuf comme par un poste qui détenait la transition. Un Orion non mis à jour refuse l’abandon. Restes : D-168 à D-170. Relecture : corrections/reviews/B62-vague-24.md.'
 - id: D-140
   source: corrections/reviews/B62-vague-12.md
   nature: écart
@@ -5157,5 +5199,59 @@ fixes:
     traiter avec D-165.
   clauses:
   - ROTATION §7.3
+  adr: []
+  batch: B62
+- id: D-168
+  source: corrections/reviews/B62-vague-24.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Restes de D-139. Abandons de N puis de N+1 avant l’activation de N : Astra sert N en
+    boucle et N+1 seulement après `activation_at` de N ; le poste peut manquer la rotation
+    N+2 (reproduit, mineur ; correction proposée : alterner). Un poste détenant N jamais
+    publiée garde N préparée après les deux abandons et la promouvrait (antérieur). Deux
+    essais de bornes manquent (`now == activation_at` ; dépôt avec magasin plein).
+  clauses:
+  - ROTATION §6.3
+  adr: []
+  batch: B62
+- id: D-169
+  source: corrections/reviews/B62-vague-24.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par lecture du relecteur de D-139. Un abandon déposé dans Astra mais jamais appliqué sur
+    une gateway qui n’a pas préparé la transition : la gateway exige l’époque N, qu’Astra
+    refuse désormais pour toujours ; après `activation_at`, la rotation d’identité est
+    bloquée. Sortie : préparer puis abandonner sur la gateway avant `activation_at`. À écrire
+    dans la procédure, ou à fermer par le code.
+  clauses:
+  - ROTATION §6.3
+  adr: []
+  batch: B62
+- id: D-170
+  source: corrections/reviews/B62-vague-24.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Restes de D-139, côté Orion et Astra. Orion pourrait redemander la confiance aussitôt
+    après une application, pour recevoir l’abandon et le reste en un tour. Après une rotation
+    de la CA-PQ, l’abandon signé sous l’ancienne ancre n’est plus servi : un poste en retard
+    reste bloqué. Gravité proposée : faible.
+  clauses:
+  - ROTATION §6.3
+  adr: []
+  batch: B62
+- id: D-171
+  source: corrections/reviews/B62-vague-24.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Essai instable, sans rapport avec le protocole : `tools/xtask`,
+    `process_helpers_use_the_requested_directory_and_report_failures`, échoue parfois par
+    « Text file busy » (le script écrit est exécuté alors qu’un descripteur en écriture est
+    encore ouvert dans un autre fil). Vu une fois en régression, trois passes seules réussies.
+  clauses:
+  - §17.1
   adr: []
   batch: B62

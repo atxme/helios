@@ -123,6 +123,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-156, D-157 | code + contrat | `14c4be84`, `84317239`, `20b57820`, `93132c77`, `81c5ccdd`, `60e16fa4`, `e0ecec5c`, `a5ce7e5d`, `7c303f12`, `bf5b3903` (`main` `a8f2e585`) | Helios 6.9.6 / Orion 7.9.5 | B62, `DEC-22`. Un renouvellement de certificat n’est plus bloqué par un candidat dont le bail est échu ; une validation renvoyée après une réponse perdue l’est à l’identique ; ROTATION §7.3 précisé. |
 | D-158 | code + contrat | `df10da6c`, `cf10305c`, `2911849b`, `bc92fbb9`, `3b5de1de`, `ac186bb5`, `6cc64be3`, `edac9c69` (`main` `8fc557c5`) | Helios 6.9.8 / Orion 7.9.6 | B62, `DEC-22`. L’alerte de redémarrage ne disparaît plus après la promotion d’une feuille de gateway ; plus de fausse alerte de retour arrière ; ROTATION précisé. |
 | D-123, D-126, D-130, D-138, D-143 | code + contrat (responsable) | `5b618f6f`, `b5a23019`, `0a09ed5c`, `7e8b2105` (`main` `c95cd7f2`) | Helios 6.10.1 / Orion 7.10.1 | Corrigés par le responsable hors de la campagne le 2026-12-25. Révocation répétée sans effet côté gateway ; version exigée par `POST /api/network` ; révocation dont l’époque saute suivie par Orion. Relecture distincte à faire. |
+| D-136, D-139 | code + contrat | `734114a7`, `96e794b4`, `29fe8b15`, `6e3f16fb`, `d71ba0c3`, `b3a7658f`, `15cbdedb`, `13750640`, `d2945d1b`, `0051943e`, `44160905`, `665bd523`, `79ac4327` (`main` `9d92bcc0`) | Helios 6.10.2 / Orion 7.10.2 | B62, `DEC-22`, `DEC-25`. L’abandon d’une rotation de gateway consomme son époque, est gardé par Astra, servi aux postes et accepté par Orion sans la transition annulée ; ROTATION §6.3 précisé. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -588,6 +589,18 @@ l’API n’est toujours ni refusée ni retardée au-delà de 2 secondes. Effet 
 fichier est coupé dès la première révocation passée par l’API. Les écritures faites par la
 CLI, des scripts ou à la main restent hors de cette exclusion. Relectures :
 [`corrections/reviews/B62-vague-20.md`](corrections/reviews/B62-vague-20.md).
+
+### D-136, D-139 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ne change. Mettre à jour Astra ET les postes
+avant d’abandonner une rotation de gateway : un Orion antérieur refuse l’abandon (une
+requête de confiance sur deux échoue chez lui tant que l’abandon est en attente, tunnel et
+renouvellement intacts) et ne suit pas la rotation suivante. Appliquer toujours l’abandon
+aussi sur la gateway, avant `activation_at` : sinon la rotation d’identité reste bloquée.
+Revenir à un Astra antérieur fait oublier les abandons gardés. Lignes de `docs/engineering/`
+à mettre à jour par le responsable : `ECARTS.md` 36 et 84 (ECA-45), `FORMAL-MAPPING.md`
+240 et 303, `VTR.md` 120 et 131, `RTM.md` 371. Relectures :
+[`corrections/reviews/B62-vague-24.md`](corrections/reviews/B62-vague-24.md).
 
 ### D-123, D-126, D-130, D-138, D-143 (responsable, sur `main`)
 
