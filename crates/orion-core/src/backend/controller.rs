@@ -359,7 +359,7 @@ fn report_expiry(
 /// receipt a connection gave up, until that connection poses its own, or the
 /// `ml_kem` candidate of a negotiation, until it commits or its deadline.
 pub(super) struct OrphanedPsk {
-    data_plane: ClientProfile,
+    pub(super) data_plane: ClientProfile,
     /// The connection failed without posing anything: withdraw it.
     due: bool,
     /// A refused withdrawal has been said once.

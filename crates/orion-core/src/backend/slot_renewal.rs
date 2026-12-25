@@ -66,6 +66,11 @@ pub(super) type SharedPskFate = Arc<Mutex<PskFate>>;
 /// Takes an expired PSK off the data plane by posing the peer under a key of
 /// its own that nobody else holds. Clearing the slot would let the tunnel go
 /// on without any PSK; the adapter and its routes stay.
+///
+/// The copy posed from serves this withdrawal alone and is dropped with it. It
+/// carries no negotiation block: a withdrawal negotiates nothing, and must not
+/// be refused because the pinned gateway certificate has expired, which the
+/// lifetime of a PSK may well outlast.
 pub(super) async fn pose_unshared_key(
     backend: &Arc<dyn VpnBackend>,
     data_plane: &ClientProfile,
@@ -75,6 +80,8 @@ pub(super) async fn pose_unshared_key(
 
     let key = aether::random::secret_bytes::<32>().context("drawing a random PresharedKey")?;
     let mut withdrawn = data_plane.duplicate();
+    withdrawn.key_negotiation = None;
+    withdrawn.profile_type = None;
     withdrawn.preshared_key = Some(aether::SecretString::new(
         base64::engine::general_purpose::STANDARD.encode(key.as_slice()),
     ));
