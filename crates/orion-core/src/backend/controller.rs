@@ -530,6 +530,9 @@ pub struct VpnController {
     /// that is up, with no negotiation running — never by having attempted
     /// one.
     pub(super) stale_renegotiations: Arc<AtomicU32>,
+    /// The wait before the next attempt of that repair from `Failed`, counted
+    /// from the end of the previous one (D-133). Cleared by every connection.
+    repair_pause: std::sync::Mutex<Option<tokio::time::Instant>>,
     /// Negotiations running, each counted by a [`NegotiationInFlight`]. While
     /// there is one, a handshake promotes nothing: `Up` is announced by the
     /// negotiation itself, on a verified commit (spec §13 étape 9).
@@ -666,6 +669,7 @@ impl VpnController {
             link_lost: Arc::new(AtomicBool::new(false)),
             mounted_profile: Arc::new(Mutex::new(None)),
             stale_renegotiations: Arc::new(AtomicU32::new(0)),
+            repair_pause: std::sync::Mutex::new(None),
             negotiations: Arc::new(AtomicU32::new(0)),
             renewing: Arc::new(AtomicBool::new(false)),
             presented_identity: std::sync::Mutex::new(PresentedIdentityCache::default()),
@@ -773,6 +777,10 @@ impl VpnController {
         user_sink: EventSink,
     ) {
         self.abort_task(task).await;
+        *self
+            .repair_pause
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         // No link to hang up any more. A receipt for this same Helios profile
         // stays valid until a replacement actually commits. Dropping it merely
         // because a renegotiation started lost the only signed handle able to
@@ -1042,10 +1050,13 @@ impl VpnController {
 
         // §11.5: the driver may carry a PSK the gateway rolled back, and no
         // handshake ageing is watched from `Failed`. A new negotiation settles
-        // it, within the budget of §12.5.
+        // it, within the budget of §12.5. Once the budget is spent, one more
+        // call says so.
+        let spent = self.stale_renegotiations.load(Ordering::SeqCst);
         if receipt_proves_up == Some(false)
             && !link_lost
-            && self.stale_renegotiations.load(Ordering::SeqCst) < STALE_RENEGOTIATIONS_ALLOWED
+            && spent <= STALE_RENEGOTIATIONS_ALLOWED
+            && self.repair_is_due(spent)
         {
             self.renegotiate(RepairCause::UnverifiedCommit, &mut task, &sink, raw_sink)
                 .await;
@@ -1112,6 +1123,24 @@ impl VpnController {
         Some(verified && !fate.replaced && !fate.pose_attempted)
     }
 
+    /// May the repair from `Failed` go on, `spent` attempts in? The first one
+    /// is immediate, and so is the message that follows the last. The others
+    /// wait, so that an outage of a few minutes does not spend the budget in a
+    /// few seconds (D-133): the wait starts at the first poll that finds the
+    /// previous attempt failed, and no poll sleeps through it.
+    fn repair_is_due(&self, spent: u32) -> bool {
+        if spent == 0 || spent >= STALE_RENEGOTIATIONS_ALLOWED {
+            return true;
+        }
+        let now = tokio::time::Instant::now();
+        let until = *self
+            .repair_pause
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get_or_insert_with(|| deadline::after(now, renewal::retry_delay(spent)));
+        now >= until
+    }
+
     /// Repairs a negotiated tunnel whose gateway slot is gone (spec §12.5).
     ///
     /// # The failure this exists for
@@ -1163,18 +1192,23 @@ impl VpnController {
             sink(ClientEvent::log(
                 "error",
                 format!(
-                    "{STALE_RENEGOTIATIONS_ALLOWED} renégociations n'ont pas ramené de \
-                     handshake : la gateway est durablement injoignable. Se reconnecter \
-                     quand elle répond de nouveau."
+                    "{STALE_RENEGOTIATIONS_ALLOWED} renégociations n'ont pas rétabli le \
+                     tunnel : la gateway est durablement injoignable ou refuse la clé. Plus \
+                     aucun essai automatique. Se reconnecter quand elle répond de nouveau."
                 ),
             ));
             sink(ClientEvent::state(TunnelState::Failed));
             return true;
         }
+        let last = if attempt == STALE_RENEGOTIATIONS_ALLOWED {
+            " C'est le dernier essai automatique."
+        } else {
+            ""
+        };
         sink(ClientEvent::log(
             "info",
             format!(
-                "renégociation {attempt}/{STALE_RENEGOTIATIONS_ALLOWED} : {}",
+                "renégociation {attempt}/{STALE_RENEGOTIATIONS_ALLOWED} : {}{last}",
                 cause.describe()
             ),
         ));

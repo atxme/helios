@@ -50,6 +50,10 @@ async fn a_cancelled_candidate_is_renegotiated_within_the_budget() {
     let (log, lines) = logging_sink();
 
     for attempt in 1..=STALE_RENEGOTIATIONS_ALLOWED {
+        if attempt > 1 {
+            ctrl.poll_handshake(log.clone()).await;
+            tokio::time::advance(Duration::from_secs(600)).await;
+        }
         ctrl.poll_handshake(log.clone()).await;
         assert_eq!(ctrl.state(), TunnelState::Connecting, "attempt {attempt}");
         assert_eq!(ctrl.stale_renegotiations.load(Ordering::SeqCst), attempt);
@@ -66,6 +70,47 @@ async fn a_cancelled_candidate_is_renegotiated_within_the_budget() {
     assert_eq!(identities.calls.load(Ordering::SeqCst), loads);
     assert_eq!(lines_naming(&lines, "commit non vérifié"), 3, "{lines:?}");
     assert_eq!(lines_naming(&lines, "handshake vieilli"), 0, "{lines:?}");
+}
+
+/// D-133: an outage of a few minutes does not burn the budget in a few
+/// seconds. The first attempt is immediate, the next ones are spaced from the
+/// end of the previous one, and the last failure says what is left to do.
+#[tokio::test(start_paused = true)]
+async fn repair_attempts_are_spaced_and_the_exhaustion_is_said() {
+    let (dry, ctrl, _identities) = failed_with_a_receipt(false).await;
+    dry.set_handshake_age(None);
+    let (log, lines) = logging_sink();
+    let spent = || ctrl.stale_renegotiations.load(Ordering::SeqCst);
+
+    ctrl.poll_handshake(log.clone()).await;
+    assert_eq!(spent(), 1, "immediate");
+    await_connection(&ctrl).await;
+
+    for (attempt, pause) in [(2, 60), (3, 120)] {
+        ctrl.poll_handshake(log.clone()).await;
+        tokio::time::advance(Duration::from_secs(pause - 1)).await;
+        ctrl.poll_handshake(log.clone()).await;
+        assert_eq!(spent(), attempt - 1, "attempt {attempt} came too soon");
+        assert_eq!(ctrl.state(), TunnelState::Failed);
+        tokio::time::advance(Duration::from_secs(1)).await;
+        ctrl.poll_handshake(log.clone()).await;
+        assert_eq!(spent(), attempt, "attempt {attempt}");
+        assert_eq!(lines_naming(&lines, "Se reconnecter"), 0, "{lines:?}");
+        await_connection(&ctrl).await;
+    }
+    assert_eq!(
+        lines_naming(&lines, "dernier essai automatique"),
+        1,
+        "{lines:?}"
+    );
+
+    for _ in 0..3 {
+        ctrl.poll_handshake(log.clone()).await;
+        tokio::time::advance(Duration::from_secs(600)).await;
+    }
+    assert_eq!(ctrl.state(), TunnelState::Failed);
+    assert!(ctrl.task.lock().await.is_none(), "no loop");
+    assert_eq!(lines_naming(&lines, "Se reconnecter"), 1, "{lines:?}");
 }
 
 /// The confirmation was lost but the gateway had committed: the tunnel carries
