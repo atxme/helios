@@ -63,8 +63,6 @@ pub enum OrchestratorCmd {
     /// **Identity rotation**: after applying, all clients must update their
     /// `peer_public_key`.
     UpdateGatewayKey(SecretString),
-    /// Applies a raw nftables ruleset (dry-run = log only).
-    ApplyFirewallRules(String),
     Disconnect,
     /// The user accepted the captive portal in their browser — restart the connection.
     AcknowledgeCaptivePortal,
