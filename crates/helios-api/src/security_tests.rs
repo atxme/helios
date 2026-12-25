@@ -1999,15 +1999,31 @@ async fn admit_peers(
     (state, commands)
 }
 
+/// Waits for `future`, long enough for any revocation, never for ever.
+async fn bounded<F: std::future::Future>(future: F) -> F::Output {
+    tokio::time::timeout(std::time::Duration::from_secs(30), future)
+        .await
+        .expect("still waiting after 30 s")
+}
+
+/// The next publication the orchestrator receives.
+async fn next_publication(commands: &mut mpsc::Receiver<OrchestratorCmd>) -> Box<NetworkConfig> {
+    loop {
+        match bounded(commands.recv()).await {
+            Some(OrchestratorCmd::LoadNetworkConfig(config, _)) => return config,
+            Some(_) => {}
+            None => panic!("the command channel closed"),
+        }
+    }
+}
+
 /// Revokes `name` and returns the answer.
 async fn revoke(state: AppState, name: String) -> serde_json::Value {
-    let response = router(state)
-        .oneshot(admin_request(
-            "/api/peers/revoke",
-            &format!(r#"{{"name":"{name}"}}"#),
-        ))
-        .await
-        .unwrap();
+    let request = router(state).oneshot(admin_request(
+        "/api/peers/revoke",
+        &format!(r#"{{"name":"{name}"}}"#),
+    ));
+    let response = bounded(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK, "{name}");
     let answer = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     serde_json::from_slice(&answer).unwrap()
@@ -2048,7 +2064,7 @@ async fn concurrent_revocations_under_a_kept_lock_all_stand() {
             .map(|name| tokio::spawn(revoke(state.clone(), name.clone())))
             .collect();
         for request in requests {
-            let answer = request.await.unwrap();
+            let answer = bounded(request).await.unwrap();
             assert!(answer["warning"].is_string(), "{answer}");
         }
         drop(holder);
@@ -2105,18 +2121,16 @@ async fn revocations_sent_out_of_order_publish_no_revoked_peer() {
     // The first has given up its reservation, written the file and waits to
     // send; the second still waits for its reservation, ahead of it.
     tokio::time::sleep(pause + pause / 2).await;
-    let _ = commands.recv().await;
-    second.await.unwrap();
+    let _ = bounded(commands.recv()).await;
 
-    let mut published = Vec::new();
-    while published.len() < 2 {
-        if let Some(OrchestratorCmd::LoadNetworkConfig(config, _)) = commands.recv().await {
-            published.push(config);
-        }
-    }
-    first.await.unwrap();
+    // Both publications first: a late machine must not leave a revocation
+    // waiting for room that this test alone can make.
+    let _ = next_publication(&mut commands).await;
+    let last = next_publication(&mut commands).await;
+    bounded(second).await.unwrap();
+    bounded(first).await.unwrap();
 
-    assert_eq!(peer_names(&published[1]), ["workstation"]);
+    assert_eq!(peer_names(&last), ["workstation"]);
     let _ = std::fs::remove_file(&path);
 }
 
@@ -2137,5 +2151,113 @@ async fn a_revocation_does_not_wait_for_a_reader_of_the_configuration() {
     .expect("the revocation waits for the reader");
 
     drop(reader);
+    let _ = std::fs::remove_file(&path);
+}
+
+/// Rewrites `network.toml` through `edit`.
+fn edit_file(path: &std::path::Path, edit: impl FnOnce(String) -> String) {
+    let written = std::fs::read_to_string(path).unwrap();
+    std::fs::write(path, edit(written)).unwrap();
+}
+
+/// D-147: a file that does not load brings back no revoked peer that is not
+/// yet taken out of the running configuration.
+#[tokio::test]
+async fn a_revocation_over_an_unloadable_file_publishes_no_revoked_peer() {
+    let (_lock, path) = isolated_config().await;
+    let names = ["laptop", "phone"].map(str::to_owned);
+    let (state, mut commands) = admit_peers(&path, &names).await;
+    edit_file(&path, |written| {
+        written.replacen(
+            "name = \"workstation\"",
+            "name = \"workstation\"\nminimum_key_negotiation_mode = \"classic\"",
+            1,
+        )
+    });
+    assert!(NetworkConfig::load().is_err());
+
+    for name in names {
+        revoke(state.clone(), name).await;
+    }
+
+    assert_eq!(last_published(&mut commands), ["workstation"]);
+    let _ = std::fs::remove_file(&path);
+}
+
+/// D-147: a file that is not TOML is written again from the running
+/// configuration, without a peer revoked and not yet taken out of it.
+#[tokio::test]
+async fn a_file_written_again_holds_no_revoked_peer() {
+    let (_lock, path) = isolated_config().await;
+    let names = ["laptop", "phone"].map(str::to_owned);
+    let (state, mut commands) = admit_peers(&path, &names).await;
+
+    revoke(state.clone(), "laptop".into()).await;
+    std::fs::write(&path, "peers = ").unwrap();
+    revoke(state.clone(), "phone".into()).await;
+
+    let file = NetworkConfig::load().expect("the file");
+    assert_eq!(peer_names(&file), ["workstation"]);
+    assert_eq!(last_published(&mut commands), ["workstation"]);
+    let _ = std::fs::remove_file(&path);
+}
+
+/// D-147: once the orchestrator has applied a revocation, the same peer
+/// admitted again is published by the revocations that follow.
+#[tokio::test]
+async fn a_peer_admitted_again_is_published_by_a_later_revocation() {
+    let (_lock, path) = isolated_config().await;
+    let names = ["laptop", "phone"].map(str::to_owned);
+    let (state, mut commands) = admit_peers(&path, &names).await;
+    let admitted = state.network.read().await.duplicate();
+
+    revoke(state.clone(), "laptop".into()).await;
+    let applied = next_publication(&mut commands).await;
+    let key = admitted.peers[1].public_key.clone();
+    *state.network.write().await = *applied;
+    state.admission_epochs.advance(&[key]);
+    // The operator admits it again, the same key.
+    admitted.save_redacted().unwrap();
+    *state.network.write().await = admitted;
+    revoke(state.clone(), "phone".into()).await;
+
+    assert_eq!(last_published(&mut commands), ["workstation", "laptop"]);
+    // The applied one is forgotten: what is kept does not outgrow the peers.
+    assert_eq!(state.revocations.lock().await.len(), 1);
+    let _ = std::fs::remove_file(&path);
+}
+
+/// D-147: a publication that waited for room in the queue is built and sent in
+/// a turn, so that no other revocation falls between the two.
+#[tokio::test]
+async fn a_delayed_publication_is_sent_in_a_turn() {
+    let (_lock, path) = isolated_config().await;
+    let names = ["laptop".to_owned()];
+    let (state, mut commands) = admit_peers(&path, &names).await;
+    while state.cmd_tx.try_send(OrchestratorCmd::Connect).is_ok() {}
+
+    let revocation = tokio::spawn(revoke(state.clone(), "laptop".into()));
+    bounded(async {
+        while std::fs::read_to_string(&path).unwrap().contains("laptop") {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+    // Taken once the revocation has left its first turn.
+    let turn = bounded(state.revocations.lock()).await;
+    while commands.try_recv().is_ok() {}
+    let early = tokio::time::timeout(
+        std::time::Duration::from_millis(500),
+        next_publication(&mut commands),
+    )
+    .await;
+    assert!(early.is_err(), "sent while another revocation had the turn");
+    drop(turn);
+
+    assert_eq!(
+        peer_names(&*next_publication(&mut commands).await),
+        ["workstation"]
+    );
+    bounded(revocation).await.unwrap();
     let _ = std::fs::remove_file(&path);
 }

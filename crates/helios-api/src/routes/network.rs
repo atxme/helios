@@ -3,7 +3,7 @@
 use std::{net::Ipv4Addr, time::Duration};
 
 use super::*;
-use crate::IdentityCustody;
+use crate::{IdentityCustody, UnappliedRevocations};
 
 /// Public view of the network configuration.
 ///
@@ -520,6 +520,19 @@ pub(super) async fn apply_network(
     Ok(())
 }
 
+/// Forgets the revocations `running` no longer waits for. What is left names
+/// peers of `running`, so it cannot outgrow it.
+fn forget_applied(
+    s: &AppState,
+    running: &aether::NetworkConfig,
+    unapplied: &mut UnappliedRevocations,
+) {
+    unapplied.retain(|key, epoch| {
+        s.admission_epochs.current(key) == *epoch
+            && running.peers.iter().any(|peer| peer.public_key == *key)
+    });
+}
+
 /// Takes the peer named `name` out of `network.toml` and of the running
 /// configuration. Returns it, and why the file may get it back if it was
 /// written without its lock.
@@ -543,20 +556,30 @@ pub(super) async fn apply_revocation(
     let (file, unlocked) = tokio::task::spawn_blocking(aether::NetworkConfig::lock_for_revocation)
         .await
         .map_err(|e| internal(e.to_string()))?;
-    let turn = s.revocations.lock().await;
+    let mut turn = s.revocations.lock().await;
     let running = s.network.read().await;
     let mut remaining = running.duplicate();
     let peer =
         helios_provisioning::revoke(&mut remaining, name).map_err(peers::admission_status)?;
+    forget_applied(s, &running, &mut turn);
+    // Those of earlier revocations too: the file may be written from this.
+    remaining
+        .peers
+        .retain(|peer| !turn.contains_key(&peer.public_key));
     let edited = file.remove_peer(name, &peer.public_key);
     if !matches!(edited, Ok(true)) {
         // No file, or one that is not TOML: it is written from the running
         // configuration.
         persist_over(&file, &running, &mut remaining, s).map_err(|e| internal(e.to_string()))?;
     }
+    // Recorded once the file is written: a failed revocation takes nothing out.
+    turn.insert(
+        peer.public_key.clone(),
+        s.admission_epochs.current(&peer.public_key),
+    );
     match room {
         Some(room) => {
-            room.send(revocation_publication(s, &running, &peer.public_key));
+            room.send(revocation_publication(s, &running, &turn));
         }
         None => {
             // Neither the file nor the configuration is held while the
@@ -565,22 +588,22 @@ pub(super) async fn apply_revocation(
             drop(turn);
             drop(file);
             let room = s.cmd_tx.reserve().await.map_err(|_| unreachable_error())?;
-            let _turn = s.revocations.lock().await;
+            let mut turn = s.revocations.lock().await;
             let running = s.network.read().await;
-            room.send(revocation_publication(s, &running, &peer.public_key));
+            forget_applied(s, &running, &mut turn);
+            room.send(revocation_publication(s, &running, &turn));
         }
     }
     Ok((peer, unlocked))
 }
 
-/// What the revocation of the peer of `public_key` publishes: the file if the
-/// gateway can apply it, otherwise `running` without the peers the file no
-/// longer declares, revoked and not yet applied. Without the revoked peer in
-/// both cases.
+/// What a revocation publishes: the file if the gateway can apply it,
+/// otherwise `running` without the peers the file, if it loads, no longer
+/// declares. Without the peers of `unapplied` in both cases.
 fn revocation_publication(
     s: &AppState,
     running: &aether::NetworkConfig,
-    public_key: &str,
+    unapplied: &UnappliedRevocations,
 ) -> OrchestratorCmd {
     let publication = s.admission_epochs.publication_basis(running, None);
     let declared = aether::NetworkConfig::load_existing().ok().flatten();
@@ -599,7 +622,9 @@ fn revocation_publication(
             }
             remaining
         });
-    updated.peers.retain(|peer| peer.public_key != public_key);
+    updated
+        .peers
+        .retain(|peer| !unapplied.contains_key(&peer.public_key));
     OrchestratorCmd::LoadNetworkConfig(Box::new(updated), publication)
 }
 
