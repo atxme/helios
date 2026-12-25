@@ -545,7 +545,7 @@ describe('the follow-up', () => {
     expect(screen.queryByText(/Intervention manuelle requise/)).toBeNull()
   })
 
-  const AFTER = 'Installée en retard : les postes qui n’avaient pas déjà la nouvelle ancre l’ont refusée.'
+  const AFTER = 'Installation constatée après la date d’activation. Si elle date d’après, les postes qui n’avaient pas déjà la nouvelle ancre refusent la transition.'
   const then = (view: ReturnType<typeof shown>, stage: 'applied' | 'installed', activationAt: number) =>
     view.rerender(
       <RotationCeremony

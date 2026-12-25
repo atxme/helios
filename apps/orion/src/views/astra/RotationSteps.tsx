@@ -351,7 +351,7 @@ function FollowUp({
       )}
       {seenLate && installed && (
         <Alert severity="warning" variant="outlined" sx={{ mt: 1, fontSize: 11.5 }}>
-          Installée en retard : les postes qui n’avaient pas déjà la nouvelle ancre l’ont refusée.
+          Installation constatée après la date d’activation. Si elle date d’après, les postes qui n’avaient pas déjà la nouvelle ancre refusent la transition.
         </Alert>
       )}
     </Box>
