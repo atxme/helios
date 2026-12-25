@@ -2478,7 +2478,20 @@ gateway n'a pas, sans démonter l'adaptateur ni retirer ses routes, et
 recommence à chaque sondage tant que la réinscription n'est pas confirmée. Il
 ne le fait pas avant l'échec : sous Linux, l'ancien tunnel peut être le chemin
 de la nouvelle négociation. Dès qu'une pose a pu modifier le pilote, ou après
-une déconnexion, l'ancien pair n'est plus jamais réinscrit.
+une déconnexion réussie, l'ancien pair n'est plus jamais réinscrit.
+
+Une déconnexion dont le retrait de l'interface échoue n'en est pas une :
+l'adaptateur reste tenu pour monté, et le PSK qu'il porte, celui du reçu rendu
+ou d'un candidat suivi, est retiré aussitôt sous une clé aléatoire, sans
+retirer d'interface ni de route. La réinscription est retentée tant qu'elle
+n'est pas confirmée, jusqu'à la connexion ou la déconnexion suivante. Une
+connexion qui n'a ensuite rien posé la reprend, candidat compris. L'ancien PSK
+n'est jamais reposé.
+
+Si l'absence de l'interface est établie (lien disparu sous Linux, socket de
+contrôle disparue sous macOS), elle n'est plus tenue pour montée et la reprise
+cesse. Sous Windows, où aucune lecture ne l'établit, la reprise se poursuit
+jusqu'à la connexion ou la déconnexion suivante.
 
 N'ont rien posé les échecs de la validation du profil, de ses adresses, de ses
 clés, de l'accès au pilote ou de la création de l'interface. Dès la
@@ -2490,8 +2503,9 @@ ancien reçu échu) a sa propre échéance, celle d'un PSK négocié, durée de 
 plafond de volume, comptée depuis sa pose. Orion ne le retire pas plus tôt : la
 gateway a pu le valider. À l'échéance, il réinscrit le pair sous une clé
 aléatoire, comme ci-dessus. Une nouvelle pose ou un commit met fin à ce suivi.
-Un échec ultérieur qui n'a rien posé ne hâte pas cette échéance et ne
-réinscrit pas à sa place le pair d'un reçu plus ancien. Un candidat
+Un échec ultérieur qui n'a rien posé ne hâte pas cette échéance, sauf après
+une déconnexion en échec, et ne réinscrit pas à sa place le pair d'un reçu plus
+ancien. Un candidat
 `static_psk` est la clé configurée par l'opérateur et n'est pas vieilli.
 
 Un renouvellement qui échoue avant sa confirmation alors que l'ancien PSK est
