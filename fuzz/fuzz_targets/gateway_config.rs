@@ -78,6 +78,7 @@ fn structured_config(data: &[u8]) -> NetworkConfig {
                 } else {
                     u16::from(byte(8 + index))
                 },
+                admission_id: None,
             }
         })
         .collect();
