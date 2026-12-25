@@ -4536,7 +4536,7 @@ fixes:
 - id: D-145
   source: corrections/reviews/B62-vague-14.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -4554,6 +4554,16 @@ fixes:
   - §12.2
   adr: []
   batch: B62
+  branch: fix/formal-D-145
+  commits:
+  - 4994c678
+  - 39f1f478
+  tests:
+  - 'orion-core : essais « rien posé » (classique, négocié, static_psk, même profil, annulation), garde sur erreur ordinaire, backend réel sans marque'
+  - 'régression complète : main c14a0e47 (32 étapes, code de retour 0)'
+  version: 'Orion 7.9.1'
+  merged_in: c14a0e47
+  reexamen: 'Un up qui échoue avant toute écriture dans le pilote laisse retirer l’ancien PSK échu ; aucun ancien PSK ne revient dans le pilote. Restes : D-154, D-155. Relecture : corrections/reviews/B62-vague-18.md.'
 - id: D-146
   source: corrections/reviews/B62-vague-15.md
   nature: écart
@@ -4713,5 +4723,32 @@ fixes:
     Gravité proposée : faible.
   clauses:
   - §12.3
+  adr: []
+  batch: B62
+- id: D-154
+  source: corrections/reviews/B62-vague-18.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-145, côté Orion. Sur le même profil, après un `up` qui n’a rien posé, le reçu
+    garde `pose_attempted` levé : l’état passe en échec et une réparation inutile est tentée.
+    Restaurer la valeur précédente du drapeau, sans jamais la baisser si un essai partiel
+    l’avait levée. Gravité proposée : faible.
+  clauses:
+  - §12.2
+  - §12.5
+  adr: []
+  batch: B62
+- id: D-155
+  source: corrections/reviews/B62-vague-18.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat antérieur, par lecture du relecteur de D-145. Dans le backend réel d’Orion, `down`
+    marque l’adaptateur démonté même si la suppression de l’interface échoue : le retrait d’un
+    PSK resté sur une interface encore présente serait alors abandonné. Gravité proposée :
+    faible. À reproduire.
+  clauses:
+  - §12.2
   adr: []
   batch: B62

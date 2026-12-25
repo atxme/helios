@@ -116,6 +116,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-140, D-141 | code + contrat | `2ddce229`, `cc31c510`, `8dbf2fee`, `a79d1f24`, `797a4848`, `76cc8627`, `e426e17c`, `bc0c735e` (`main` `803d82e2`) | Helios 6.8.39 | B62, `DEC-22`. Les mutations de l’API n’effacent plus du fichier une identité non scellée ; un pair bloqué par un PSK scellé hors forme est visible par l’API. |
 | D-142, D-144 | code + contrat | `342974f3`, `19eea079`, `01ca54cb`, `f7e32775`, `a5b55fa0`, `ec556a17`, `fb3790c6`, `2a744e15`, `ce25adf5`, `759b055c`, `d3cea4f3`, `4d78cf57` (`main` `89185feb`) | Orion 7.8.34 | B62, `DEC-22`. Orion interroge sa gateway sur la confiance toutes les 6 heures pendant une session ; magasin de confiance sérialisé ; avis d’installation tardive à l’écran ; ROTATION §8.1.1 complété. |
 | D-112, D-149 | code + contrat | `49f2cb70`, `5ed58dd4`, `18ff903e`, `c3fa1ba6`, `e01fa8b0`, `2fb36b44`, `2e178069`, `c096a74c`, `833537fc`, `fe52c7da`, `0e9ea077`, `1ab990ed` (`main` `45941063`) | Helios 6.9.0 | B62, `DEC-22`, décision du responsable du 2026-12-24 (ECA-39). Plafond strict du PSK `ml_kem` à 25 h et 120 Gio par le pare-feu ; restauration refusée reprise par la boucle ; §11.3 et §12.3 complétés. |
+| D-145 | code + contrat | `4994c678`, `39f1f478` (`main` `c14a0e47`) | Orion 7.9.1 | B62, `DEC-22`. Un `up` qui échoue avant toute écriture dans le pilote laisse retirer l’ancien PSK échu ; §12.2 précisé. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -555,6 +556,13 @@ n’a été vérifié sur un noyau réel : à essayer sur une gateway (VTP-SYS-0
 fier. Une restauration refusée par le plan de données est maintenant redemandée à chaque
 période. Relectures :
 [`corrections/reviews/B62-vague-17.md`](corrections/reviews/B62-vague-17.md).
+
+### D-145 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ne change ; Orion seul ; rien de visible pour
+l’utilisateur hors le retrait, à son échéance, d’un ancien PSK qui restait sans échéance
+quand la connexion suivante échouait avant de toucher au pilote. Relecture :
+[`corrections/reviews/B62-vague-18.md`](corrections/reviews/B62-vague-18.md).
 
 ### D-66, D-78, D-81 (responsable, sur `main`)
 
