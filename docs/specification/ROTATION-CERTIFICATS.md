@@ -2160,6 +2160,13 @@ après une transaction perdue, il reçoit `503` jusque-là. Il en va de même d'
 objet installé sur la gateway dans cette minute, hors révocation et rotation
 d'ancre. La borne est par poste : elle ne limite pas le total d'un parc.
 
+**Limite connue :** la file ne garde qu'une transaction par poste. Quand deux
+sessions du même poste présentent des bases différentes, le relais le plus
+ancien peut remplacer la transaction en file entre son dépôt et sa prise par le
+plus récent ; elle est alors écartée pour base différente, et la session la
+plus récente reçoit « à jour » (poste à jour) ou `503` (poste en retard) sans
+avoir été servie, jusqu'à la connexion suivante du poste.
+
 **Limite connue :** un poste ne reçoit le successeur d'une ancre que s'il se
 connecte entre l'installation de la rotation sur la gateway et
 `activation_at`, Orion n'interrogeant qu'une fois par connexion. Un poste resté
