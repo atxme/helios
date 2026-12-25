@@ -4715,7 +4715,13 @@ fixes:
 - id: D-153
   source: corrections/reviews/B62-vague-17.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Gravité faible, aucun cas observé. Le candidat posé porte du trafic avant tout commit et `past_ceiling` ne juge que le PSK en service. Dater la pose en préparation ; candidat `ml_kem` posé, restauration due, aucun PSK en service : même plafond et même coupure ; jamais `static_psk` ni pose non tentée. À traiter après la réponse à la question 24, qui peut changer le mécanisme de coupure.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-12.md
   proposition: >-
     Reste de D-112, par lecture. Le plafond strict ne juge que le PSK committé : le candidat
     d’une première négociation dont la restauration est refusée par le plan de données n’a
@@ -4728,7 +4734,13 @@ fixes:
 - id: D-154
   source: corrections/reviews/B62-vague-18.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. Restaurer la valeur précédente de `pose_attempted` sous le même verrou, sur `NothingPosed` seul, jamais `false` en dur ; aucun `up` sans commit vérifié, aucune réparation due sautée.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-12.md
   proposition: >-
     Reste de D-145, côté Orion. Sur le même profil, après un `up` qui n’a rien posé, le reçu
     garde `pose_attempted` levé : l’état passe en échec et une réparation inutile est tentée.
@@ -4742,7 +4754,13 @@ fixes:
 - id: D-155
   source: corrections/reviews/B62-vague-18.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. La correction proposée ne suffisait pas : `disconnect` rend le reçu avant `down`, le PSK reste alors dans l’interface sans suivi. Marquer démonté seulement si la suppression a réussi ou si l’absence est établie, en effaçant `dns_applied` et `pose_reference` ; sur échec, mettre le PSK du reçu dans l’emplacement orphelin, échu, pour un retrait avec reprise ; §12.2 précisé pour une déconnexion en échec.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-12.md
   proposition: >-
     Constat antérieur, par lecture du relecteur de D-145. Dans le backend réel d’Orion, `down`
     marque l’adaptateur démonté même si la suppression de l’interface échoue : le retrait d’un
