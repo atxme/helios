@@ -176,6 +176,74 @@ pub struct InstalledPsk {
     /// What the data plane last reported as the peer's handshake, and since
     /// when. Read at the commit, then updated by every reclamation check.
     pub(super) handshake_seen: HandshakeSighting,
+    pub(super) ceiling: Ceiling,
+}
+
+/// Where a committed PSK stands against its ceiling. It dies with the PSK.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Ceiling {
+    /// A withdrawal due for age or volume has been refused by the data
+    /// plane. It stays owed whatever the counters do next. A refused
+    /// withdrawal for silence is not one: the peer may come back.
+    withdrawal_refused: bool,
+    /// Consecutive failed reads of the counters since that refusal.
+    failed_reads: u8,
+    /// Latched: neither a clock stepped back nor a reset counter lifts it.
+    cause: Option<CeilingCause>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum CeilingCause {
+    Age,
+    Volume,
+    /// A refused withdrawal whose volume can no longer be read.
+    Unreadable,
+}
+
+impl InstalledPsk {
+    /// Whether the peer is to be cut. `total` is its counter, `blind` a
+    /// refused withdrawal whose counters stopped answering.
+    fn hold_ceiling(&mut self, total: Option<u64>, blind: bool, clocks: Clocks) -> bool {
+        // Sets the baseline of a PSK no reclamation check has looked at yet.
+        if let Some(total) = total {
+            let _ = self.charge_transfer(total);
+        }
+        if self.ceiling.cause.is_none() {
+            let carried = total
+                .zip(self.bytes_baseline)
+                .and_then(|(total, baseline)| total.checked_sub(baseline));
+            self.ceiling.cause = if self.age(clocks) >= PSK_CEILING_AGE {
+                Some(CeilingCause::Age)
+            } else if carried.is_some_and(|carried| carried >= PSK_CEILING_BYTES) {
+                Some(CeilingCause::Volume)
+            } else {
+                blind.then_some(CeilingCause::Unreadable)
+            };
+            if let Some(cause) = self.ceiling.cause {
+                tracing::error!(
+                    peer = %self.public_key,
+                    ?cause,
+                    "PSK past its ceiling and not withdrawn: the peer is to be cut"
+                );
+            }
+        }
+        self.ceiling.cause.is_some()
+    }
+}
+
+impl SlotState {
+    /// The committed PSK this slot keeps in service, a renewal in flight
+    /// included.
+    fn in_service(&mut self) -> Option<&mut InstalledPsk> {
+        match self {
+            Self::Committed(installed) => Some(installed),
+            Self::Preparing { previous, .. } => match &mut **previous {
+                Self::Committed(installed) => Some(installed),
+                _ => None,
+            },
+            Self::ConfiguredStatic | Self::Empty | Self::Revoked => None,
+        }
+    }
 }
 
 /// A handshake value and the monotonic instant it was first read.
@@ -200,6 +268,8 @@ pub(super) enum ReclaimReason {
     Lifetime,
     /// The PSK carried the byte ceiling without a renewal.
     Bytes { carried_gib: u64 },
+    /// A withdrawal refused earlier, or past the ceiling, and still owed.
+    Owed,
     /// No handshake since the commit for this many seconds: the peer left.
     Stale { silent_seconds: u64 },
 }
@@ -218,6 +288,7 @@ impl std::fmt::Display for ReclaimReason {
                 carried_gib,
                 aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT >> 30
             ),
+            Self::Owed => write!(formatter, "PSK whose refused withdrawal is still owed"),
             Self::Stale { silent_seconds } => write!(
                 formatter,
                 "no WireGuard handshake for {} s, past the {} s reclamation threshold",
@@ -268,6 +339,9 @@ impl InstalledPsk {
         let age = self.age(clocks);
         if age >= MAX_PSK_LIFETIME {
             return Some(ReclaimReason::Lifetime);
+        }
+        if self.ceiling.cause.is_some() || self.ceiling.withdrawal_refused {
+            return Some(ReclaimReason::Owed);
         }
         // A peer the data plane has never reported is not stale — it is one
         // the snapshot has not caught up with, typically right after the
@@ -373,6 +447,9 @@ pub(super) struct TransactionState {
     pub(super) peers: HashSet<String>,
     pub(super) replay_order: VecDeque<[u8; 16]>,
     pub(super) replay_set: HashSet<[u8; 16]>,
+    /// Peers whose restore was decided and not yet accepted by the data plane,
+    /// with the transaction and challenge that own the reservation.
+    restores_owed: HashMap<String, ([u8; 16], [u8; SERVER_CHALLENGE_LEN])>,
 }
 
 impl TransactionState {
@@ -491,6 +568,8 @@ pub struct GatewayHandler {
     pub(super) slot_projection: std::sync::Mutex<Vec<helios_api::key_negotiation::PskSlotView>>,
     /// Rotation outcomes of the last 24 hours, for the console's tally.
     pub(super) rotations: RotationLog,
+    /// Where the reclaimer names the peers past their ceiling.
+    pub(super) ceiling: helios_api::CeilingBlocks,
     /// When this handler was built: the tally's window cannot be longer.
     pub(super) started: std::time::Instant,
 }
@@ -851,11 +930,13 @@ impl GatewayHandler {
     /// reserved: the gateway could not put back what it displaced, so it
     /// refuses to let anything else pose on top of a data plane it no longer
     /// describes. The peer stays fail-closed: no other preparation can pose on
-    /// the slot until one of three things happens. An operator acts
-    /// (removal or readmission). The owner rolls back again and that restore
-    /// succeeds. Or the owner's confirm proves the handshake with the
-    /// candidate the data plane still holds; the test
-    /// `a_fail_closed_peer_is_committed_by_its_owners_proven_confirm` pins
+    /// the slot until one of these happens. The restore succeeds, asked again
+    /// by the owner or, at each poll, by
+    /// [`Self::resume_refused_restores`]. An operator acts (removal or
+    /// readmission). Or, before the restore succeeds, the owner's confirm
+    /// proves the handshake with the candidate the data plane still holds;
+    /// the test `a_fail_closed_peer_is_committed_by_its_owners_proven_confirm`
+    /// pins
     /// it. The configuration in memory holds the previous PSK since the
     /// refused restore, and a confirm writes nothing: a later write of the
     /// peer from memory poses the previous PSK over the committed candidate,
@@ -941,8 +1022,14 @@ impl GatewayHandler {
             );
             return;
         };
+        // Recorded before the write, under the same lock: a refusal leaves it
+        // for the reclaimer, even if this caller is destroyed (§11.3).
+        state
+            .restores_owed
+            .insert(public_key.to_string(), (transaction_id, server_challenge));
         let peer = public_key.to_string();
         let record = move |state: &mut TransactionState| {
+            state.restores_owed.remove(&peer);
             state.active.remove(&transaction_id);
             state.peers.remove(&peer);
             let slot = state.slot(&peer);
@@ -981,8 +1068,40 @@ impl GatewayHandler {
             tracing::error!(
                 peer = %public_key,
                 ?error,
-                "key-negotiation rollback failed; peer remains fail-closed until its owner confirms or rolls back, or an operator acts"
+                "key-negotiation rollback failed; peer remains fail-closed, the restore is asked again at the next poll"
             );
+        }
+    }
+
+    /// Asks again for every restore the data plane refused (§11.3).
+    ///
+    /// A slot left `preparing` is one no withdrawal looks at, so the PSK it
+    /// displaced would otherwise stay in service until the daemon restarts.
+    pub(super) async fn resume_refused_restores(&self) {
+        let owed: Vec<_> = {
+            let mut state = self.transactions.lock().await;
+            let TransactionState {
+                slots,
+                restores_owed,
+                ..
+            } = &mut *state;
+            // A reservation that was committed, revoked or replaced owes
+            // nothing any more.
+            restores_owed.retain(|public_key, (transaction, _)| {
+                matches!(
+                    slots.get(public_key).map(|slot| &slot.state),
+                    Some(SlotState::Preparing { transaction_id, .. })
+                        if transaction_id == transaction
+                )
+            });
+            restores_owed
+                .iter()
+                .map(|(public_key, owner)| (public_key.clone(), *owner))
+                .collect()
+        };
+        for (public_key, (transaction_id, server_challenge)) in owed {
+            self.abandon(transaction_id, server_challenge, None, &public_key)
+                .await;
         }
     }
 
@@ -1259,6 +1378,82 @@ impl GatewayHandler {
         }
     }
 
+    /// The peers whose PSK is past its ceiling and not withdrawn.
+    ///
+    /// Read after the withdrawals of the same pass: a PSK they cleared cuts
+    /// nobody. A peer whose withdrawal was refused is read **now**, as the
+    /// snapshot keeps its last counters when the data plane stops answering.
+    pub(super) async fn past_ceiling(
+        &self,
+        observed: &[helios_wireguard::PeerStatus],
+    ) -> std::collections::BTreeSet<String> {
+        let refused: Vec<String> = {
+            let mut state = self.transactions.lock().await;
+            let now = Clocks::read();
+            let TransactionState {
+                slots,
+                restores_owed,
+                ..
+            } = &mut *state;
+            slots
+                .iter_mut()
+                .filter_map(|(public_key, slot)| {
+                    let installed = slot.state.in_service()?;
+                    // A refused restore of an expired PSK is a refused
+                    // withdrawal: nothing else can ask for one.
+                    installed.ceiling.withdrawal_refused |= restores_owed.contains_key(public_key)
+                        && installed.age(now) >= MAX_PSK_LIFETIME;
+                    installed
+                        .ceiling
+                        .withdrawal_refused
+                        .then(|| public_key.clone())
+                })
+                .collect()
+        };
+        let mut live = HashMap::with_capacity(refused.len());
+        for public_key in refused {
+            let total = self
+                .observe_peer(&public_key)
+                .await
+                .ok()
+                .and_then(|observation| observation.transfer_bytes);
+            live.insert(public_key, total);
+        }
+        let snapshot: HashMap<String, u64> = observed
+            .iter()
+            .map(|peer| {
+                let total = peer.rx_bytes.saturating_add(peer.tx_bytes);
+                (peer.public_key_b64(), total)
+            })
+            .collect();
+        let mut state = self.transactions.lock().await;
+        let now = Clocks::read();
+        state
+            .slots
+            .iter_mut()
+            .filter_map(|(public_key, slot)| {
+                let installed = slot.state.in_service()?;
+                let (total, blind) = match live.get(public_key) {
+                    Some(Some(total)) => {
+                        installed.ceiling.failed_reads = 0;
+                        (Some(*total), false)
+                    }
+                    // One failed read cuts nobody. The snapshot is not asked
+                    // instead: it may predate a counter reset.
+                    Some(None) => {
+                        let failed = installed.ceiling.failed_reads.saturating_add(1);
+                        installed.ceiling.failed_reads = failed;
+                        (None, failed >= BLIND_AFTER_FAILED_READS)
+                    }
+                    None => (snapshot.get(public_key).copied(), false),
+                };
+                installed
+                    .hold_ceiling(total, blind, now)
+                    .then(|| public_key.clone())
+            })
+            .collect()
+    }
+
     /// PSKs that should be dropped, with the generation and reason.
     ///
     /// Read-only: it decides, the caller acts. Splitting the two keeps the
@@ -1314,11 +1509,21 @@ impl GatewayHandler {
                 record_expiry(&self.rotations, reason);
             }
             Ok(false) => {}
-            Err(_) => tracing::error!(
-                peer = %public_key,
-                %reason,
-                "could not clear a reclaimed PSK slot"
-            ),
+            Err(_) => {
+                tracing::error!(
+                    peer = %public_key,
+                    %reason,
+                    "could not clear a reclaimed PSK slot"
+                );
+                let mut state = self.transactions.lock().await;
+                let slot = state.slot(public_key);
+                if slot.generation == generation {
+                    if let SlotState::Committed(installed) = &mut slot.state {
+                        installed.ceiling.withdrawal_refused |=
+                            !matches!(reason, ReclaimReason::Stale { .. });
+                    }
+                }
+            }
         }
     }
 
@@ -1543,7 +1748,7 @@ fn journal_reclamation(public_key: &str, reason: ReclaimReason) {
 fn record_expiry(rotations: &RotationLog, reason: ReclaimReason) {
     if matches!(
         reason,
-        ReclaimReason::Lifetime | ReclaimReason::Bytes { .. }
+        ReclaimReason::Lifetime | ReclaimReason::Bytes { .. } | ReclaimReason::Owed
     ) {
         rotations.record(RotationEvent::Expired, std::time::Instant::now());
     }
@@ -1616,6 +1821,10 @@ impl RestoredSlotCheck {
         .await
         .is_err()
         {
+            if let SlotState::Committed(installed) = &mut state.slot(public_key).state {
+                installed.ceiling.withdrawal_refused |=
+                    !matches!(reason, ReclaimReason::Stale { .. });
+            }
             if self.admission_epochs.current(public_key) != admission_epoch {
                 tracing::info!(
                     peer = %public_key,

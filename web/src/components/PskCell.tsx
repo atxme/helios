@@ -6,9 +6,9 @@ import type { PeerPskView } from '../types'
 /** Why a peer shows no PSK: the gateway holds none for it, so the cell says so. */
 const NO_PSK = 'Aucun PSK négocié'
 
-/** Why a blocked peer cannot connect: it is not one without a PSK. */
+/** Why a blocked peer passes no traffic: it is not one without a PSK. */
 const BLOCKED =
-  'Aucun PSK utilisable : ce pair est posé sous une clé que personne ne détient.'
+  'Aucun PSK utilisable : clé que personne ne détient, ou clé négociée au plafond non retirée (trafic coupé).'
 
 /** The percentage of a ceiling that has been used, or `null` when either side is unmeasured. */
 function share(used: number | null, limit: number | null): number | null {

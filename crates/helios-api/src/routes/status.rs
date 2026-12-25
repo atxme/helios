@@ -117,6 +117,10 @@ pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
                     .blocks(&p.public_key, p.preshared_key.as_ref())
                     .then_some(true)
             };
+            // So is a peer the firewall cuts at its PSK ceiling.
+            if s.feeds.ceiling.is_blocked(&p.public_key) {
+                summary.psk_blocked = Some(true);
+            }
             // A PSK nobody holds protects nothing.
             summary.post_quantum &= summary.psk_blocked != Some(true);
             if let Some(status) = runtime {
