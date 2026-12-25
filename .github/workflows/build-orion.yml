@@ -1,0 +1,53 @@
+name: Build Orion
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  msi:
+    name: MSI Windows x64 de test
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d5e4d57b030548f435d0befec15ff413a2c60eff # 1.100.0
+        with:
+          toolchain: 1.100.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: apps/orion/package-lock.json
+
+      - name: Ancre de confiance éditeur
+        shell: pwsh
+        env:
+          KEYRING: ${{ vars.HELIOS_PUBLISHER_KEYRING }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:KEYRING)) {
+            throw "La variable HELIOS_PUBLISHER_KEYRING doit contenir le trousseau public d'éditeur."
+          }
+          if ($env:KEYRING -match 'private') {
+            throw "Le trousseau fourni semble contenir une clé privée."
+          }
+          $path = Join-Path $env:RUNNER_TEMP "publisher-keyring.json"
+          [System.IO.File]::WriteAllText($path, $env:KEYRING)
+
+      - name: Construction du MSI de test non signé
+        env:
+          HELIOS_PUBLISHER_KEYRING_PATH: ${{ runner.temp }}/publisher-keyring.json
+        run: cargo xtask orion-msi --unsigned
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: orion-windows-x64-non-signe
+          path: target/release/bundle/msi/*.msi
+          if-no-files-found: error
+          retention-days: 14

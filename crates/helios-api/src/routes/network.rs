@@ -2,6 +2,8 @@
 
 use std::{net::Ipv4Addr, time::Duration};
 
+use axum::http::{header, HeaderMap, HeaderName};
+
 use super::*;
 use crate::{IdentityCustody, UnappliedRevocations};
 
@@ -177,10 +179,27 @@ pub async fn gateway_key_set(
     }))
 }
 
-/// Returns the current network configuration without any secret.
-pub async fn network_get(State(s): State<AppState>) -> Json<NetworkConfigView> {
+/// Returns the current network configuration without any secret, and its
+/// version in `ETag`, which [`network_set`] requires back.
+pub async fn network_get(
+    State(s): State<AppState>,
+) -> Result<([(HeaderName, String); 1], Json<NetworkConfigView>), (StatusCode, String)> {
     let network = s.network.read().await;
-    Json(NetworkConfigView::from(&*network))
+    Ok((
+        [(header::ETAG, version_of(&network)?)],
+        Json(NetworkConfigView::from(&*network)),
+    ))
+}
+
+/// The version of a configuration, as an `ETag`: a digest of all it declares,
+/// uplinks, floors and admission identifiers included, secrets left out. A
+/// negotiated PSK changes every few minutes and is not the operator's.
+pub(crate) fn version_of(network: &aether::NetworkConfig) -> Result<String, (StatusCode, String)> {
+    let declared = network.declared_fingerprint().map_err(|error| {
+        tracing::error!(%error, "the network configuration has no version");
+        internal("the network configuration has no version".to_string())
+    })?;
+    Ok(format!("\"{}\"", declared.to_hex()))
 }
 
 /// Hot-reloads the network configuration (JSON).
@@ -201,13 +220,25 @@ pub async fn network_get(State(s): State<AppState>) -> Json<NetworkConfigView> {
 /// repeated under the same identity, is accepted and changes nothing.
 ///
 /// So is a request overtaken by another change of the configuration, or made
-/// while `network.toml` holds one the gateway does not apply. The body itself
-/// is the operator's declaration: a file prepared before a peer was removed
-/// declares that peer again.
+/// while `network.toml` holds one the gateway does not apply.
+///
+/// `If-Match` carries the version the body was prepared from, as `GET` gave it
+/// in `ETag`. Without it the answer is `428 Precondition Required`; with that
+/// of an older configuration, `409 Conflict`: a body prepared before a peer
+/// was removed would admit that peer again (V5 spec §11.2).
 pub async fn network_set(
     State(s): State<AppState>,
+    headers: HeaderMap,
     SafeJson(mut new_config): SafeJson<NetworkConfig>,
 ) -> Result<Json<CmdResponse>, (StatusCode, String)> {
+    let Some(prepared_from) = headers.get(header::IF_MATCH) else {
+        return Err((
+            StatusCode::PRECONDITION_REQUIRED,
+            "If-Match is missing; nothing was written. Read GET /api/network, prepare the change \
+             from it, then send its ETag back in If-Match"
+                .to_string(),
+        ));
+    };
     // `GET /api/network` exposes neither the private key nor the PSKs: a
     // configuration read back and reposted by the UI therefore necessarily
     // comes back without them. Reusing them from the current configuration
@@ -223,6 +254,16 @@ pub async fn network_set(
     settle(&s).await?;
     let (basis, checked) = {
         let running = s.network.read().await;
+        // Under the read the edit is based on: a change that lands later is
+        // caught by `apply_network`.
+        if prepared_from.as_bytes() != version_of(&running)?.as_bytes() {
+            return Err((
+                StatusCode::CONFLICT,
+                "the configuration has changed since it was read; nothing was written. Read GET \
+                 /api/network again and redo the change from it"
+                    .to_string(),
+            ));
+        }
         // Before the adoption, after which the body always names one.
         if names_another_identity(&new_config, &running) {
             return Err((

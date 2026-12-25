@@ -78,6 +78,13 @@ struct Cli {
     /// service key — never a master key.
     #[arg(long, env = "ASTRA_STATE_DIR", default_value = DEFAULT_STATE_DIR)]
     state_dir: PathBuf,
+    /// Key `heliosd` hands over to encrypt the delegated issuer's private keys.
+    #[arg(
+        long,
+        env = "ASTRA_ISSUER_SEAL_KEY",
+        default_value = aether::config::ASTRA_ISSUER_SEAL_KEY
+    )]
+    issuer_seal_key: PathBuf,
     #[command(subcommand)]
     command: Command,
 }
@@ -458,6 +465,7 @@ fn main() -> Result<()> {
     tracing::info!(%drbg, "randomness provider");
 
     let cli = Cli::parse();
+    let issuer_seal = astra::issuer::seal::IssuerSeal::new(&cli.issuer_seal_key);
     match cli.command {
         Command::Bootstrap {
             ca_public_key,
@@ -488,6 +496,7 @@ fn main() -> Result<()> {
             gateway_client_certificate,
         } => run(
             &cli.state_dir,
+            issuer_seal,
             bind,
             expected_audit_head.as_deref(),
             gateway_channel,
@@ -508,7 +517,7 @@ fn main() -> Result<()> {
                 window_secs,
             ),
             IssuerCommand::Install { authorization } => {
-                issuer_install(&cli.state_dir, authorization.as_deref())
+                issuer_install(&cli.state_dir, &issuer_seal, authorization.as_deref())
             }
         },
         Command::Campaign { command } => match command {

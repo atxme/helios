@@ -130,7 +130,7 @@ binaire livré.
 | --- | --- | --- | --- | --- |
 | SAD-PRO-01 | `heliosd` | root, groupe `tss` | `CAP_NET_ADMIN`, `CAP_NET_RAW` seulement | système en lecture seule hors de son état, sans core dump, trousseau noyau privé, journal séparé |
 | SAD-PRO-02 | `helios-installer` | root, à la demande | écrit les versions installées, pilote le service | sans réseau, déclenché par un fichier |
-| SAD-PRO-03 | Astra | uid dédié en conteneur | aucune capacité | racine en lecture seule, un seul volume, pas de socket Docker |
+| SAD-PRO-03 | Astra | uid dédié en conteneur | aucune capacité | racine en lecture seule, un seul volume, la clé remise par `heliosd` en lecture seule, ni socket Docker ni TPM |
 | SAD-PRO-04 | moteur Orion (Windows) | administrateur | adaptateur réseau, coffre | un seul client admis |
 | SAD-PRO-05 | interface Orion | utilisateur | aucun | ne reçoit que des vues expurgées |
 | SAD-PRO-06 | expiration de fenêtre TPM | root, minuterie | efface l'index NV | processus court |

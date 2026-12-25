@@ -593,7 +593,9 @@ Valider avec accès console :
 
   Le conteneur lui-même : rootfs en lecture seule effectif (une écriture hors
   `/var/lib/astra` et `/tmp` doit échouer), aucune capacité, UID 10001, et le
-  volume d'état seul montage. Restaurer une sauvegarde du volume dont la tête
+  volume d'état seul montage inscriptible. `/run/helios/astra` y est en lecture
+  seule, et `/dev/tpmrm0` absent. Le volume copié sur une autre machine ne doit
+  pas permettre d'émettre. Restaurer une sauvegarde du volume dont la tête
   d'audit diffère de `--expected-audit-head` doit **refuser le démarrage**, sauf
   l'extension composée exclusivement des anciennes entrées
   `StatusPublished` produites par une lecture de statut — celles-ci sont une

@@ -328,6 +328,8 @@ pub struct AstraService {
     /// restart it from. Read through [`AstraService::issuer`]; never hold the
     /// guard across an `.await`.
     pub issuer: RwLock<Option<Arc<DelegatedIssuer>>>,
+    /// Encrypts and opens the issuer's key files.
+    pub issuer_seal: crate::issuer::seal::IssuerSeal,
     pub challenges: Mutex<ChallengeStore>,
     pub budgets: Mutex<SourceBudget>,
     /// Signs statuses, challenges and operational answers. Never a leaf.
@@ -427,7 +429,7 @@ impl AstraService {
     /// in service untouched and returns `false`: replacing it with nothing
     /// would stop every renewal over an install that did not complete.
     pub fn adopt_recorded_issuer(&self, registry: &AstraRegistry) -> bool {
-        match crate::issuer::load_from_registry(&self.state_dir, registry) {
+        match crate::issuer::load_from_registry(&self.state_dir, &self.issuer_seal, registry) {
             Ok(Some(issuer)) => {
                 *self.issuer.write().unwrap_or_else(PoisonError::into_inner) =
                     Some(Arc::new(issuer));
@@ -1153,6 +1155,7 @@ pub(crate) async fn operator_signer_result(
                 crate::issuer::adopt(
                     registry,
                     *authorization,
+                    &service.issuer_seal,
                     &crate::issuer::pq_key_path(&service.state_dir, issuer_epoch),
                     &crate::issuer::tls_key_path(&service.state_dir, issuer_epoch),
                     now,

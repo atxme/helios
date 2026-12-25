@@ -53,9 +53,11 @@ fn app() -> (Router, AppState, mpsc::Receiver<OrchestratorCmd>) {
     (router, state, cmd_rx)
 }
 
-async fn send(router: Router, path: &str, body: &str) -> (StatusCode, String) {
+async fn send(router: Router, state: &AppState, path: &str, body: &str) -> (StatusCode, String) {
+    let version = version_of(&*state.network.read().await).expect("version");
     let request = Request::post(path)
         .header("content-type", "application/json")
+        .header("if-match", version)
         .body(Body::from(body.to_string()))
         .expect("request");
     let response = router.oneshot(request).await.expect("response");
@@ -69,8 +71,8 @@ async fn send(router: Router, path: &str, body: &str) -> (StatusCode, String) {
 /// Sends `body`, expects `status`, and returns the refusal once it is known
 /// not to hold the witness.
 async fn refusal(path: &str, body: &str, status: StatusCode) -> String {
-    let (router, _state, mut commands) = app();
-    let (answered, text) = send(router, path, body).await;
+    let (router, state, mut commands) = app();
+    let (answered, text) = send(router, &state, path, body).await;
     assert_eq!(answered, status, "{body}: {text}");
     assert!(!text.contains("SecretKeyMaterial"), "{body}: {text}");
     assert!(commands.try_recv().is_err(), "{body}: nothing may be sent");
@@ -178,7 +180,7 @@ async fn a_refused_psk_designates_the_body_entry_without_its_key() {
             "preshared_key": "held-before",
         }],
     });
-    let (status, text) = send(router, "/network", &body.to_string()).await;
+    let (status, text) = send(router, &state, "/network", &body.to_string()).await;
     assert_eq!(status, StatusCode::CONFLICT, "{text}");
     assert!(text.contains("peers[0]"), "{text}");
     assert!(!text.contains("SecretKeyMaterial"), "{text}");

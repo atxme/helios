@@ -30,6 +30,9 @@ pub const DEFAULT_WG_API_URL: &str = "http://100.64.0.1:8080";
 /// Local administration socket of the gateway API (ADR-003, amendment of
 /// 3 October 2026), inside heliosd's root-owned `RuntimeDirectory`.
 pub const LOCAL_ADMIN_SOCKET: &str = "/run/helios/admin.sock";
+/// Key heliosd hands to Astra at each start, in memory-backed storage, to
+/// encrypt its delegated issuer (ADR-008 §3). Same path in Astra's container.
+pub const ASTRA_ISSUER_SEAL_KEY: &str = "/run/helios/astra/issuer-seal.key";
 /// Listen address of the HTTP server in degraded mode (no tunnel interface).
 ///
 /// Loopback only: without a tunnel, the API has no reason to be reachable
@@ -1743,6 +1746,17 @@ impl NetworkConfig {
         declared.wan_ifaces.clone_from(&running.wan_ifaces);
         declared.adopt_runtime_secrets_from(running);
         declared == *running
+    }
+
+    /// A digest of everything this configuration declares, the gateway
+    /// identity and the PSKs left out: it is taken over what the file would
+    /// hold, so a field added later counts as soon as it is persisted.
+    pub fn declared_fingerprint(&self) -> Result<crate::certificates::encoding::Fingerprint> {
+        let declared = toml::to_string(&PersistedNetworkConfig::new(self, false))
+            .map_err(|e| HeliosError::Config(e.to_string()))?;
+        Ok(crate::certificates::encoding::Fingerprint::of(
+            declared.as_bytes(),
+        ))
     }
 
     /// A copy without the gateway identity nor any PSK.
