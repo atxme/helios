@@ -48,7 +48,7 @@ fn in_child(name: &str) -> Option<PathBuf> {
 }
 
 /// Answers one call with `body`.
-async fn answer_once(listener: TcpListener, body: Vec<u8>) {
+async fn answer_once(listener: TcpListener, status: u16, body: Vec<u8>) {
     let (mut stream, _) = listener.accept().await.expect("accept");
     let mut request = Vec::new();
     loop {
@@ -70,7 +70,7 @@ async fn answer_once(listener: TcpListener, body: Vec<u8>) {
         }
     }
     let head = format!(
-        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
     stream.write_all(head.as_bytes()).await.expect("head");
@@ -204,7 +204,7 @@ async fn a_renewal_sends_the_kept_commit_before_opening_anything() {
     };
     let (listener, url) = loopback().await;
     let (settings, kept) = left_on_disk(&directory, &url, serde_json::Value::Null);
-    let server = tokio::spawn(answer_once(listener, b"{}".to_vec()));
+    let server = tokio::spawn(answer_once(listener, 204, Vec::new()));
     let renewals = Arc::new(Mutex::new(std::collections::HashMap::new()));
 
     let progress = drive_renewal_in_map(&renewals, "bureau", settings, url)
@@ -246,6 +246,7 @@ async fn a_recovery_sends_the_kept_commit_before_opening_anything() {
     };
     let server = tokio::spawn(answer_once(
         listener,
+        200,
         serde_json::to_vec(&view).expect("view"),
     ));
     let scratch = Scratch::new("restart-recovery-service");

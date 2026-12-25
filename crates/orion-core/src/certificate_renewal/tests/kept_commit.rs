@@ -115,7 +115,7 @@ async fn a_lost_answer_then_a_restart_adopts_the_generation_with_the_same_bytes(
     outcome.expect_err("the answer is lost");
     assert!(store.state().certificates.next.is_none());
 
-    let (replayed, received) = replay(&mut store, "200 OK", NOW + 60).await;
+    let (replayed, received) = replay(&mut store, "204 No Content", NOW + 60).await;
 
     assert_eq!(replayed.expect("replay"), Some(5));
     assert_eq!(received, sent, "the very same bytes");
@@ -141,7 +141,7 @@ async fn a_commit_that_never_left_is_sent_after_the_restart() {
     );
     assert!(commit_outbox::path(&store).exists());
 
-    let (replayed, received) = replay(&mut store, "200 OK", NOW + 60).await;
+    let (replayed, received) = replay(&mut store, "204 No Content", NOW + 60).await;
 
     assert_eq!(replayed.expect("replay"), Some(5));
     assert!(received.is_some());
@@ -166,7 +166,7 @@ async fn a_commit_that_cannot_be_written_is_not_sent() {
 
 #[tokio::test]
 async fn an_answered_commit_leaves_no_file() {
-    for status in ["200 OK", "403 Forbidden", "400 Bad Request"] {
+    for status in ["204 No Content", "403 Forbidden", "400 Bad Request"] {
         let directory = tempfile::tempdir().expect("temp directory");
         let (store, _, _) = send_commit(directory.path(), Some(status), |_| {}).await;
         assert!(!commit_outbox::path(&store).exists(), "{status}");
@@ -284,7 +284,7 @@ async fn a_file_of_an_unknown_version_is_left_alone() {
     let later = br#"{"format_version":2,"something":"new"}"#;
     std::fs::write(commit_outbox::path(&store), later).expect("later format");
 
-    let (replayed, received) = replay(&mut store, "200 OK", NOW + 60).await;
+    let (replayed, received) = replay(&mut store, "204 No Content", NOW + 60).await;
 
     assert_eq!(replayed.expect("nothing this version can send"), None);
     assert!(received.is_none());
@@ -292,4 +292,15 @@ async fn a_file_of_an_unknown_version_is_left_alone() {
         std::fs::read(commit_outbox::path(&store)).expect("kept"),
         later
     );
+}
+
+/// The route answers `204` and nothing else: any other success is not the
+/// gateway saying it committed.
+#[tokio::test]
+async fn only_the_routes_own_answer_adopts_the_candidate() {
+    let directory = tempfile::tempdir().expect("temp directory");
+    let (store, _, outcome) = send_commit(directory.path(), Some("200 OK"), |_| {}).await;
+    assert!(matches!(outcome, Err(RenewalError::Malformed(_))), "{outcome:?}");
+    assert!(store.state().certificates.next.is_none());
+    assert!(commit_outbox::path(&store).exists());
 }

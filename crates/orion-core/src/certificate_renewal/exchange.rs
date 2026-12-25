@@ -990,7 +990,16 @@ async fn post_ignoring_body(
         .send()
         .await
         .map_err(|error| RenewalError::Transport(error.to_string()))?;
-    RenewalSession::refuse_status(&response)
+    RenewalSession::refuse_status(&response)?;
+    // The route answers `204` and nothing else: any other success is not the
+    // gateway saying it committed.
+    if response.status() != reqwest::StatusCode::NO_CONTENT {
+        return Err(RenewalError::Malformed(format!(
+            "the commit route answered {}",
+            response.status().as_u16()
+        )));
+    }
+    Ok(())
 }
 
 /// A refusal of the commit itself is final: sending it again changes nothing.
