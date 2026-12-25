@@ -412,14 +412,15 @@ async fn withdraw_orphaned_psk(
     match pose_unshared_key(backend, &orphan.data_plane, sink).await {
         Ok(()) => {
             let cause = if orphan.ageing.is_some() {
-                "Une clé négociée sans commit vérifié arrive à échéance : elle est"
+                "Une clé négociée sans commit vérifié arrive à échéance : elle est retirée"
             } else {
-                "La connexion a échoué sans rien poser : le PSK de la connexion précédente est"
+                "La connexion a échoué sans rien poser : le PSK de la connexion précédente \
+                 est retiré"
             };
             sink(ClientEvent::log(
                 "warn",
                 format!(
-                    "{cause} retiré du pilote (le pair reçoit une clé aléatoire que la gateway \
+                    "{cause} du pilote (le pair reçoit une clé aléatoire que la gateway \
                      n'a pas), l'adaptateur et ses routes restent montés."
                 ),
             ));
@@ -531,7 +532,9 @@ pub struct VpnController {
     /// stops work on the data plane holds it throughout. A connection and a
     /// disconnection wait for it; a poll gives up when it is taken, so that
     /// nothing inferred before a user's gesture is acted on after it. Taken
-    /// before every other lock of the controller.
+    /// before every other lock of the controller. A gesture waits for whoever
+    /// holds it, and for the tasks it aborts, at most as long as the backend
+    /// call they have under way (handshake read, `rekey_peer`, `up`).
     pub(super) task: Mutex<Option<JoinHandle<()>>>,
     /// Receipt for the PSK currently posed, if any.
     ///
@@ -1102,7 +1105,7 @@ impl VpnController {
         if receipt_proves_up == Some(false)
             && !link_lost
             && spent <= STALE_RENEGOTIATIONS_ALLOWED
-            && self.repair_is_due(spent)
+            && self.repair_is_due(spent, &sink)
         {
             self.renegotiate(RepairCause::UnverifiedCommit, &mut task, &sink, raw_sink)
                 .await;
@@ -1174,17 +1177,31 @@ impl VpnController {
     /// wait, so that an outage of a few minutes does not spend the budget in a
     /// few seconds (D-133): the wait starts at the first poll that finds the
     /// previous attempt failed, and no poll sleeps through it.
-    fn repair_is_due(&self, spent: u32) -> bool {
+    fn repair_is_due(&self, spent: u32, sink: &EventSink) -> bool {
         if spent == 0 || spent >= STALE_RENEGOTIATIONS_ALLOWED {
             return true;
         }
         let now = tokio::time::Instant::now();
-        let until = *self
+        let mut pause = self
             .repair_pause
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get_or_insert_with(|| deadline::after(now, renewal::retry_delay(spent)));
-        now >= until
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(until) = *pause {
+            return now >= until;
+        }
+        let delay = renewal::retry_delay(spent);
+        *pause = Some(deadline::after(now, delay));
+        drop(pause);
+        sink(ClientEvent::log(
+            "info",
+            format!(
+                "La renégociation n'a pas abouti : nouvel essai automatique ({}/\
+                 {STALE_RENEGOTIATIONS_ALLOWED}) dans {} s.",
+                spent.saturating_add(1),
+                delay.as_secs()
+            ),
+        ));
+        false
     }
 
     /// Repairs a negotiated tunnel whose gateway slot is gone (spec §12.5).

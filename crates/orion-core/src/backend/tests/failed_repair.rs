@@ -103,6 +103,12 @@ async fn repair_attempts_are_spaced_and_the_exhaustion_is_said() {
         1,
         "{lines:?}"
     );
+    // Each wait is said once, however many polls it spans.
+    assert_eq!(lines_naming(&lines, "essai automatique (2/3) dans 60 s"), 1);
+    assert_eq!(
+        lines_naming(&lines, "essai automatique (3/3) dans 120 s"),
+        1
+    );
 
     for _ in 0..3 {
         ctrl.poll_handshake(log.clone()).await;
