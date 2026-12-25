@@ -58,6 +58,9 @@ pub struct DryRunBackend {
     /// only).
     #[cfg(test)]
     refuse_up: AtomicBool,
+    /// `true` = `down` fails and the adapter stays (tests only).
+    #[cfg(test)]
+    refuse_down: AtomicBool,
     /// Simulated bytes sent plus received since the peer was registered.
     transfer: AtomicU64,
     /// Run once, right after the next transfer reading (tests only).
@@ -111,6 +114,8 @@ impl Default for DryRunBackend {
             fail_up_routing: AtomicBool::new(false),
             #[cfg(test)]
             refuse_up: AtomicBool::new(false),
+            #[cfg(test)]
+            refuse_down: AtomicBool::new(false),
             transfer: AtomicU64::new(0),
             #[cfg(test)]
             after_transfer_read: std::sync::Mutex::new(None),
@@ -168,6 +173,12 @@ impl DryRunBackend {
             .after_transfer_read
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(hook));
+    }
+
+    /// Makes `down` fail with the adapter left in place, until told otherwise.
+    #[cfg(test)]
+    pub(crate) fn refuse_down(&self, refuse: bool) {
+        self.refuse_down.store(refuse, Ordering::SeqCst);
     }
 
     /// Suspends `down` until the guard is dropped.
@@ -495,6 +506,12 @@ impl VpnBackend for DryRunBackend {
     async fn down(&self, sink: &EventSink) -> anyhow::Result<()> {
         #[cfg(test)]
         let _gate = self.down_gate.lock().await;
+        #[cfg(test)]
+        if self.refuse_down.load(Ordering::SeqCst) {
+            return Err(anyhow::anyhow!(
+                "[dry-run] suppression de l'interface refusée"
+            ));
+        }
         let mut retained = self
             .gateway_dns
             .lock()
