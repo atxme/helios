@@ -1,8 +1,9 @@
 [package]
 name = "helios"
-version = "6.10.2"
+version = "6.11.0"
 publish = false
 edition.workspace = true
+rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 default-run = "helios"
@@ -27,7 +28,6 @@ orion-core = { workspace = true }
 aether-key-negotiation.workspace = true
 base64.workspace = true
 hex.workspace = true
-x25519-dalek.workspace = true
 clap.workspace = true
 tokio.workspace = true
 serde.workspace = true

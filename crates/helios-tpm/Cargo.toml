@@ -1,8 +1,9 @@
 [package]
 name = "helios-tpm"
-version = "2.0.3"
+version = "2.1.0"
 publish = false
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 
@@ -23,10 +24,9 @@ aether.workspace = true
 helios-escrow.workspace = true
 # Effacement mémoire du secret descellé.
 zeroize = { version = "1", features = ["derive"] }
-# Empreinte d'identité de l'état PCR (liaison du billet).
-sha2 = "0.10"
 # AEAD (AES-256-GCM) du coffre : conteneur partagé HVLT (ADR-006 §2).
-# `aws-lc-rs` reste direct pour la lecture du format hérité HKS1.
+# `aws-lc-rs` reste direct pour la lecture du format hérité HKS1 et pour les
+# empreintes SHA-256 (état PCR, blob scellé).
 aether-vault.workspace = true
 aws-lc-rs.workspace = true
 # Backend TPM réel — cible uniquement.

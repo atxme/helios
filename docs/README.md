@@ -69,6 +69,8 @@ foi en cas de doute (voir [AGENTS.md](../AGENTS.md)).
   secret scellé et redémarrage planifié.
 - [ADR-008 — Astra](adr/ADR-008-ASTRA-AUTORITE-CERTIFICATS.md) — autorité de
   certificats et renouvellement.
+- [ADR-009 — Fournisseur cryptographique](adr/ADR-009-FOURNISSEUR-CRYPTOGRAPHIQUE.md) — AWS-LC
+  seul, en une seule version, et ses exceptions.
 
 ## Spécifications
 

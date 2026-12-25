@@ -371,8 +371,7 @@ mod tests {
     }
 
     fn wg_public(private: &[u8; KEY_LEN]) -> [u8; KEY_LEN] {
-        let secret = x25519_dalek::StaticSecret::from(*private);
-        *x25519_dalek::PublicKey::from(&secret).as_bytes()
+        aether::x25519::public_key(private).unwrap()
     }
 
     /// Signs a payload as the publisher does, and returns the JSON the window receives.

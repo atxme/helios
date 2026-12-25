@@ -335,7 +335,7 @@ async fn a_tls12_client_is_refused() {
         private_key_der: std::fs::read(state_dir.path().join(astra::gateway::CHANNEL_KEY_FILE))
             .expect("key"),
     };
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut tls = rustls::ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS12])
         .expect("tls 1.2 client")
@@ -473,7 +473,7 @@ impl rustls::client::danger::ServerCertVerifier for AcceptAnything {
             message,
             cert,
             dss,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            &rustls::crypto::aws_lc_rs::default_provider().signature_verification_algorithms,
         )
     }
 
@@ -487,12 +487,12 @@ impl rustls::client::danger::ServerCertVerifier for AcceptAnything {
             message,
             cert,
             dss,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            &rustls::crypto::aws_lc_rs::default_provider().signature_verification_algorithms,
         )
     }
 
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        rustls::crypto::ring::default_provider()
+        rustls::crypto::aws_lc_rs::default_provider()
             .signature_verification_algorithms
             .supported_schemes()
     }

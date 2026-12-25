@@ -78,6 +78,7 @@
     )
 )]
 
+use aether::x25519;
 use aws_lc_rs::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM, NONCE_LEN};
 use aws_lc_rs::hkdf;
 use zeroize::Zeroizing;
@@ -180,22 +181,16 @@ fn seal_frame(
     kdf_info: &[u8],
     bind_header: bool,
 ) -> Result<Vec<u8>> {
-    let recipient = x25519_dalek::PublicKey::from(to_array(operator_public_key)?);
+    let recipient = to_array(operator_public_key)?;
 
     let mut ephemeral_bytes = Zeroizing::new([0u8; KEY_LEN]);
     aether::random::fill_secret(ephemeral_bytes.as_mut_slice()).map_err(|error| {
         EscrowError::Rng(format!("approved DRBG unavailable for escrow: {error}"))
     })?;
-    let ephemeral_secret = x25519_dalek::StaticSecret::from(*ephemeral_bytes);
-    let ephemeral_public = x25519_dalek::PublicKey::from(&ephemeral_secret);
+    let ephemeral_public = x25519::public_key(&ephemeral_bytes).map_err(bad_key)?;
 
-    let shared = ephemeral_secret.diffie_hellman(&recipient);
-    let key = derive_key(
-        shared.as_bytes(),
-        ephemeral_public.as_bytes(),
-        recipient.as_bytes(),
-        kdf_info,
-    )?;
+    let shared = x25519::agree(&ephemeral_bytes, &recipient).map_err(bad_key)?;
+    let key = derive_key(shared.as_slice(), &ephemeral_public, &recipient, kdf_info)?;
 
     let mut nonce_bytes = [0u8; NONCE_LEN];
     aether::random::fill_secret(&mut nonce_bytes).map_err(|error| {
@@ -204,7 +199,7 @@ fn seal_frame(
 
     let mut header = Vec::with_capacity(prefix.len().saturating_add(KEY_LEN + NONCE_LEN));
     header.extend_from_slice(prefix);
-    header.extend_from_slice(ephemeral_public.as_bytes());
+    header.extend_from_slice(&ephemeral_public);
     header.extend_from_slice(&nonce_bytes);
 
     let aad = if bind_header {
@@ -303,8 +298,8 @@ fn open_frame(
     kdf_info: &[u8],
     aad: Vec<u8>,
 ) -> Result<Zeroizing<Vec<u8>>> {
-    let secret = x25519_dalek::StaticSecret::from(to_array(operator_private_key)?);
-    let recipient_public = x25519_dalek::PublicKey::from(&secret);
+    let secret = Zeroizing::new(to_array(operator_private_key)?);
+    let recipient_public = x25519::public_key(&secret).map_err(bad_key)?;
 
     // The header ends with the nonce, preceded by the ephemeral public key.
     let header = blob.get(..header_len).ok_or_else(truncated)?;
@@ -314,15 +309,11 @@ fn open_frame(
     let (_, ephemeral) = before_nonce
         .split_last_chunk::<KEY_LEN>()
         .ok_or_else(truncated)?;
-    let ephemeral_public = x25519_dalek::PublicKey::from(*ephemeral);
 
-    let shared = secret.diffie_hellman(&ephemeral_public);
-    let key = derive_key(
-        shared.as_bytes(),
-        ephemeral,
-        recipient_public.as_bytes(),
-        kdf_info,
-    )?;
+    // A low-order ephemeral key gives a secret everybody knows: no sealing
+    // path writes one, so the blob was altered.
+    let shared = x25519::agree(&secret, ephemeral).map_err(|_| EscrowError::Undecipherable)?;
+    let key = derive_key(shared.as_slice(), ephemeral, &recipient_public, kdf_info)?;
 
     let mut in_out = Zeroizing::new(blob.get(header_len..).ok_or_else(truncated)?.to_vec());
     let plaintext = key
@@ -380,9 +371,12 @@ pub fn generate_operator_keypair() -> Result<(Zeroizing<[u8; KEY_LEN]>, [u8; KEY
     let mut private = Zeroizing::new([0u8; KEY_LEN]);
     aether::random::fill_secret(private.as_mut_slice())
         .map_err(|error| EscrowError::Rng(format!("approved DRBG unavailable: {error}")))?;
-    let secret = x25519_dalek::StaticSecret::from(*private);
-    let public = x25519_dalek::PublicKey::from(&secret);
-    Ok((private, *public.as_bytes()))
+    let public = x25519::public_key(&private).map_err(bad_key)?;
+    Ok((private, public))
+}
+
+fn bad_key(error: x25519::X25519Error) -> EscrowError {
+    EscrowError::BadKey(error.to_string())
 }
 
 #[cfg(test)]
@@ -428,6 +422,39 @@ mod tests {
                 blob.len()
             );
         }
+    }
+
+    /// A low-order point gives an all-zero shared secret: anyone could read
+    /// the escrow built on it.
+    #[test]
+    fn a_low_order_key_neither_seals_nor_opens_an_escrow() {
+        assert!(matches!(
+            seal_secret_to_operator(&[0; KEY_LEN], b"secret"),
+            Err(EscrowError::BadKey(_))
+        ));
+
+        // A blob that is authentic under the key the all-zero secret gives.
+        let (private, public) = generate_operator_keypair().unwrap();
+        let key = derive_key(&[0; KEY_LEN], &[0; KEY_LEN], &public, KDF_INFO_V1).unwrap();
+        let mut sealed = b"secret".to_vec();
+        key.seal_in_place_append_tag(
+            Nonce::assume_unique_for_key([0; NONCE_LEN]),
+            Aad::from(AAD_V1),
+            &mut sealed,
+        )
+        .unwrap();
+        let blob = [
+            MAGIC.as_slice(),
+            &[VERSION_V1],
+            &[0; KEY_LEN],
+            &[0; NONCE_LEN],
+            &sealed,
+        ]
+        .concat();
+        assert!(matches!(
+            open_as_operator(private.as_slice(), &blob),
+            Err(EscrowError::Undecipherable)
+        ));
     }
 
     #[test]

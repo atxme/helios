@@ -1,34 +1,36 @@
-use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
-use fips204::{
-    ml_dsa_65::KG,
-    traits::{KeyGen, SerDes, Signer},
-};
+use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair, PqdsaKeyPair, ML_DSA_65_SIGNING};
 
 use super::*;
 
 const ED_SEED: [u8; 32] = *b"helios-sign-ed25519-test-seed001";
 const ML_SEED: [u8; 32] = *b"helios-sign-mldsa65-test-seed001";
 
+fn ml_key_pair() -> PqdsaKeyPair {
+    PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &ML_SEED).unwrap()
+}
+
+fn ml_sign(message: &[u8]) -> Vec<u8> {
+    let mut signature = vec![0u8; ML_DSA_65_SIGNATURE_LEN];
+    ml_key_pair().sign(message, &mut signature).unwrap();
+    signature
+}
+
 /// Public keys of the test keyring, for the given epoch.
 fn test_keys(key_epoch: u32) -> PublisherPublicKeys {
     let ed = Ed25519KeyPair::from_seed_unchecked(&ED_SEED).unwrap();
-    let (ml_public, _) = KG::keygen_from_seed(&ML_SEED);
     PublisherPublicKeys {
         key_epoch,
         ed25519: ed.public_key().as_ref().try_into().unwrap(),
-        ml_dsa_65: ml_public.into_bytes(),
+        ml_dsa_65: ml_key_pair().public_key().as_ref().try_into().unwrap(),
     }
 }
 
 fn signed(payload: ResealPayload, key_epoch: u32) -> (SignedResealTicket, PublisherPublicKeys) {
     let ed = Ed25519KeyPair::from_seed_unchecked(&ED_SEED).unwrap();
-    let (_, ml_private) = KG::keygen_from_seed(&ML_SEED);
     let keys = test_keys(key_epoch);
     let message = signing_bytes(&payload, key_epoch);
     let ed_signature = ed.sign(&message);
-    let ml_signature = ml_private
-        .try_sign_with_seed(&[7u8; 32], &message, &[])
-        .unwrap();
+    let ml_signature = ml_sign(&message);
     (
         SignedEnvelope {
             payload,
@@ -356,6 +358,75 @@ fn ed25519_rejects_non_canonical_encodings_and_weak_points() {
     let mut weak_signature = [0u8; 64];
     weak_signature[0] = 1;
     assert!(!Ed25519Suite::verify(&identity, message, &weak_signature));
+    // AWS-LC alone accepts it: the strict check is what refuses.
+    assert!(UnparsedPublicKey::new(&ED25519, &identity)
+        .verify(message, &weak_signature)
+        .is_ok());
+}
+
+const SMALL_ORDER_ENCODINGS: [&str; 14] = [
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000080",
+    "0100000000000000000000000000000000000000000000000000000000000000",
+    "0100000000000000000000000000000000000000000000000000000000000080",
+    "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+    "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85",
+    "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+    "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa",
+    "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+    "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+    "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+    "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+];
+
+/// Every encoding of a point of order 1, 2, 4 or 8, as `curve25519-dalek`
+/// 5.1.0 listed them before ADR-009: 14 encodings, the sign bit included.
+#[test]
+fn every_encoding_of_a_small_order_point_is_refused_as_key_and_as_r() {
+    let message = b"small order";
+    let ed = Ed25519KeyPair::from_seed_unchecked(&ED_SEED).unwrap();
+    let valid = ed.sign(message);
+    for hex_point in SMALL_ORDER_ENCODINGS {
+        let point: [u8; 32] = hex::decode(hex_point).unwrap().try_into().unwrap();
+        assert!(is_small_order(&point), "{hex_point}");
+        assert!(!ed25519_inputs_are_strict(&point, valid.as_ref()));
+        let mut signature: [u8; 64] = valid.as_ref().try_into().unwrap();
+        signature[..32].copy_from_slice(&point);
+        assert!(!ed25519_inputs_are_strict(
+            ed.public_key().as_ref(),
+            &signature
+        ));
+    }
+    assert!(ed25519_inputs_are_strict(
+        ed.public_key().as_ref(),
+        valid.as_ref()
+    ));
+}
+
+/// The keyring and the releases signed before ADR-009 were made by `fips204`
+/// 0.5.2: same seed, same key, and its signatures still verify.
+#[test]
+fn a_publisher_key_and_a_signature_made_by_fips204_are_still_accepted() {
+    use aws_lc_rs::{digest, encoding::AsRawBytes as _};
+
+    let sha256 = |bytes: &[u8]| hex::encode(digest::digest(&digest::SHA256, bytes));
+    let pair =
+        PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, b"helios-fips204-0.5.2-vector-seed").unwrap();
+    assert_eq!(
+        sha256(pair.public_key().as_ref()),
+        "048ba214f48031da47561c86f2baf504ae7d66b61a3ef727a80f53b5c57effb8"
+    );
+    assert_eq!(
+        sha256(pair.private_key().as_raw_bytes().unwrap().as_ref()),
+        "b62e37e42ae0942e915d26b42d7d37a1462df5c58497b34c2bbe3a53b8d7a711"
+    );
+    assert!(MlDsa65Suite::verify(
+        pair.public_key().as_ref(),
+        b"helios release signed before AWS-LC",
+        include_bytes!("../../tests/vectors/fips204_ml_dsa_65.sig")
+    ));
 }
 
 #[test]
@@ -507,11 +578,8 @@ fn reseal_v3_canonical_bytes_are_fixed() {
 /// Signs arbitrary message bytes with the test keyring of `ED_SEED`/`ML_SEED`.
 fn signatures_over(message: &[u8]) -> Vec<ArtifactSignature> {
     let ed = Ed25519KeyPair::from_seed_unchecked(&ED_SEED).unwrap();
-    let (_, ml_private) = KG::keygen_from_seed(&ML_SEED);
     let ed_signature = ed.sign(message);
-    let ml_signature = ml_private
-        .try_sign_with_seed(&[7u8; 32], message, &[])
-        .unwrap();
+    let ml_signature = ml_sign(message);
     vec![
         ArtifactSignature {
             alg: "ed25519".into(),
@@ -553,10 +621,9 @@ fn a_v2_reseal_signature_does_not_verify_as_v3() {
 
 fn wireguard_recovery_fixture() -> (SignedWireGuardRecovery, PublisherPublicKeys, [u8; 32]) {
     let private_key = [0x42u8; 32];
-    let public = x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from(private_key));
     let payload = WireGuardRecoveryPayload {
         counter: 4,
-        gateway_public_key: *public.as_bytes(),
+        gateway_public_key: crate::x25519::public_key(&private_key).unwrap(),
         expected_pcr_digest: Some([9u8; 32]),
     };
     let message = signing_bytes(&payload, 1);

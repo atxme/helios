@@ -35,8 +35,7 @@ fn decode32(value: &str) -> [u8; 32] {
 }
 
 fn public_of(private: &[u8; 32]) -> WireGuardKey {
-    let secret = x25519_dalek::StaticSecret::from(*private);
-    WireGuardKey::from_bytes(*x25519_dalek::PublicKey::from(&secret).as_bytes())
+    WireGuardKey::from_bytes(crate::x25519::public_key(private).expect("public key"))
 }
 
 fn unsigned_invitation(operator: &Operator) -> EnrollmentInvitation {

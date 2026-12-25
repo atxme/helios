@@ -706,15 +706,17 @@ sortie.
 instantiate : entropy_input >= 32 octets issus de la source plateforme
               + nonce >= 16 octets issu d'un tirage distinct
 reseed      : intervalle fournisseur configuré <= 2^20 appels generate,
-              après chaque fork, et avant toute génération de clé privée
-              ML-DSA-87, ML-KEM ou TLS
-generate    : prediction_resistance = true pour une clé privée ;
-              false admis pour un request_id ou un identifiant public
+              et après chaque fork
+generate    : une entrée additionnelle de 32 octets, tirée d'un DRBG distinct
+              du même fournisseur, pour tout secret que le projet tire lui-même ;
+              facultative pour un request_id ou un identifiant public
 ```
 
 Une « génération » désigne un appel au DRBG, quelle que soit la longueur
 demandée. La borne de `2^20` est configurée dans le fournisseur ou garantie par
-son profil validé ; elle n'est pas réalisée par un second DRBG applicatif.
+son profil validé ; elle n'est pas réalisée par un second DRBG applicatif. Un
+reseed avec entropie fraîche avant chaque clé privée n'est pas exigé, pour les
+raisons de V5 §4.3.
 Dans le processus enfant d'un fork, le contexte fournisseur hérité est invalide
 et aucun octet n'est rendu avant réinstanciation ou reseed réussi. Un échec de
 la source plateforme, de son test de santé, d'instanciation, de reseed ou de
@@ -725,8 +727,8 @@ Un `request_id`, `operation_id`, `stage_id`, `transaction_id`, `vault_id`,
 `slot_id`, challenge ou nonce entièrement nul est refusé à la réception. Ce
 contrôle de forme ne remplace jamais le DRBG : un générateur défaillant n'a pas
 le droit de produire puis de filtrer la valeur. Les octets AEAD, sels HVLT et
-clés maîtresses suivent la même règle, avec `prediction_resistance = true`
-pour toute clé ou secret durable.
+clés maîtresses suivent la même règle, avec l'entrée additionnelle pour toute clé ou
+secret durable.
 
 ### 2.4 Identité Astra et liaison aux YubiKeys
 
@@ -1893,7 +1895,6 @@ Les signatures ancienne et suivante couvrent :
 
 ```text
 "helios-expired-client-certificate-recovery-request-v5"
-|| format_version:u16 || protocol_version:u16
 || trust_domain_id:16 || astra_challenge:32
 || request_id:16
 || gateway_wg_public_key:32
@@ -1907,6 +1908,9 @@ Les signatures ancienne et suivante couvrent :
 || credential_id_fingerprint:32
 || created_at:u64 || expires_at:u64
 ```
+
+Cet objet ne porte pas de champ de version : son domaine, terminé par `-v5`, le
+distingue seul. Un format suivant change de domaine.
 
 Le challenge WebAuthn présenté à la YubiKey est :
 
@@ -2270,13 +2274,8 @@ poste se connecte encore, mais ne vérifie plus ce que signe la nouvelle ancre
 (pour `CA-PQ` : identité gateway, révocations, délégation et donc
 renouvellement).
 
-**Limite connue :** le lot est appliqué en entier ou pas du tout. Quand il porte
-une révocation de gateway dont l'époque saute, pour un poste qui n'a jamais vu
-l'époque précédente, Orion la refuse et rejette le lot ENTIER, successeur
-d'ancre compris. Cela se répète tant qu'Astra ressert cette révocation,
-c'est-à-dire jusqu'à l'expiration des feuilles qu'elle nomme. Si
-`activation_at` est atteint avant, ce poste manque la nouvelle ancre sans
-réparation possible.
+Le lot est appliqué en entier ou pas du tout. Une révocation dont l'époque saute
+ne le fait plus rejeter : le poste l'applique (§4.2).
 
 Une suite qui ne tient pas dans 64 Kio reste **une seule transaction logique**.
 Son `TrustUpdateTransactionManifest` contient un `transaction_id`, la cible,
@@ -2307,8 +2306,12 @@ contient des objets complets contigus ; un objet individuel encodé au-delà de
 || manifest_fingerprint:32
 || chunk_index:u16 || chunk_count:u16
 || first_object_index:u16 || contained_object_count:u16
-|| repeated(object_length:u32 || complete_object_bytes)
+|| repeated(object_fingerprint:32)
 ```
+
+Le second bloc est l'empreinte d'un chunk. Elle hache l'empreinte de chaque
+objet contenu, et non ses octets : chaque empreinte couvre déjà l'objet signé
+entier. Elle n'est pas signée ; elle identifie le chunk rejoué.
 
 `base_state_canonical` contient tous les compteurs et empreintes actives,
 suivantes, pending et tombstones connus **localement par Orion**. Seul son hash
@@ -2461,7 +2464,7 @@ signé de l'opération.
 Le jeton v1 est un bearer MACé, transmis uniquement dans
 `Authorization: Bearer <base64url-sans-padding>` et jamais dans une URL, un
 cookie ou un journal. Au démarrage, Astra tire avec §2.3.2 une clé
-`K_capability` de 32 octets avec `prediction_resistance = true`, conservée
+`K_capability` de 32 octets avec l'entrée additionnelle, conservée
 seulement en mémoire et zéroïsée à l'arrêt. Un redémarrage invalide les jetons
 encore vivants ; une opération authentifiée peut en faire émettre de nouveaux.
 
@@ -2659,8 +2662,16 @@ du pair source.
 Les mêmes objets peuvent être placés dans un document JSON
 `orion-trust-update` signé et transféré par un canal non fiable. Le document
 porte `format_version = 1`, `trust_domain_id`, au plus une transition de chaque
-type, leurs empreintes ordonnées et une signature `CA-PQ` sur sa forme JCS. La
-signature doit se vérifier sous la CA active au **début** de l'import ; cette CA
+type et une signature `CA-PQ` sur la forme binaire ci-dessous, non sur le JSON :
+
+```text
+"helios-orion-trust-update-document-v5"
+|| format_version:u16 || trust_domain_id:16
+|| object_count:u16
+|| repeated(object_kind:u8 || object_fingerprint:32)
+```
+
+La signature doit se vérifier sous la CA active au **début** de l'import ; cette CA
 vient du profil local, jamais du document seul. Chaque objet embarqué conserve
 en plus sa propre signature normative.
 
@@ -3099,7 +3110,7 @@ transport suit sa PKI Web et ne peut modifier la clé applicative épinglée.
 | `revoked_tls_not_after` | présente si et seulement si l'empreinte TLS l'est ; expiration cryptographique signée |
 | `revoked_pq_fingerprint` | facultative si PQ n'est pas concerné |
 | `revoked_pq_not_after` | présente si et seulement si l'empreinte PQ l'est ; expiration cryptographique signée |
-| `effective_at` | effet immédiat ou futur explicite |
+| `effective_at` | instant de la décision ; jamais dans le futur quand Astra la reçoit |
 | `reason` | `key_compromise`, `suspected_compromise`, `cessation` ou `superseded` |
 | `replacement_transition_fingerprint` | facultative |
 | `ca_signature` | signature de la CA fiable |
@@ -3147,14 +3158,14 @@ fait refuser toute la transaction.
 
 ### 10.2 Effet
 
-**Limitation actuelle :** Astra refuse les révocations dont `effective_at` est
-dans le futur avant leur distribution. Le gestionnaire du canal privé Helios
-ne planifie pas encore ces décisions et appliquerait immédiatement un tel objet
-s'il le recevait ; le garde Astra protège le parcours de production actuel.
-La prise en charge complète nécessite une file durable, la réservation des
-compteurs anti-rejeu et une application à échéance, y compris après redémarrage.
+Une révocation prend effet dès sa réception : elle ne se programme pas à
+l'avance (décision du 25 décembre 2026, ECA-35). Astra refuse celle dont
+`effective_at` est dans le futur, avant toute distribution. La gateway, qui n'en
+reçoit que d'Astra, ne relit pas cette date. Un poste dont l'horloge retarde peut
+recevoir une révocation encore future pour lui : Orion la garde et l'applique à
+`effective_at`.
 
-À `effective_at`, l'empreinte nommée est retirée même si sa validité ou son
+L'empreinte nommée est retirée même si sa validité ou son
 chevauchement n'est pas terminé. La révocation domine `staged`, `overlap`, un
 rollback de service et tout callback d'une génération antérieure. Si aucune
 identité de remplacement déjà vérifiée ne reste disponible, la connexion
@@ -3657,10 +3668,8 @@ contournés :
   `RAND_bytes_with_user_prediction_resistance`, alimentée par les 32 octets
   du DRBG public séparé ; l'adaptation ne détient aucun état DRBG. Cet apport
   est une donnée additionnelle, pas un reseed avec entropie fraîche.
-  **Limite connue** : la garantie de résistance à la prédiction par appel et
-  le reseed avant chaque clé privée exigé par §2.3.2 restent non satisfaits.
-  La bannière ne les revendique pas ; leur levée exige une API fournisseur
-  garantissant le reseed, y compris pour ses clés internes ML-KEM/TLS.
+  §2.3.2 n'exige plus de reseed avant chaque clé privée depuis le 25 décembre
+  2026 ; la bannière ne revendique pas de résistance à la prédiction.
   `astra_policy_fingerprint`, le RP ID et l'époque du registre
   de credentials sont présents dans le profil et dans son manifeste scellé.
   Les jetons de capacité HKDF/HMAC sont livrés. Aucun de ces contrôles ne peut être remplacé par le seul préfixe du

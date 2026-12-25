@@ -222,9 +222,10 @@ impl ClientProfile {
             .map_err(|_| ProvisionError::Profile("clé privée de longueur invalide".into()))?;
 
         // Curve25519: public key = base * private key (clamped).
-        let secret = x25519_dalek::StaticSecret::from(raw);
-        let public = x25519_dalek::PublicKey::from(&secret);
-        Ok(base64::engine::general_purpose::STANDARD.encode(public.as_bytes()))
+        let public = aether::x25519::public_key(&raw).map_err(|_| {
+            ProvisionError::Profile("clé publique non dérivable de la clé privée".into())
+        })?;
+        Ok(base64::engine::general_purpose::STANDARD.encode(public))
     }
 }
 

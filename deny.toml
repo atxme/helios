@@ -61,6 +61,59 @@ allow-wildcard-paths = true
 deny = [
     { crate = "rustables", wrappers = ["helios-firewall"], reason = "GPL-3.0 confinée au backend Netlink de heliosd" },
     { crate = "rustables-macros", wrappers = ["rustables"], reason = "GPL-3.0 confinée au backend Netlink de heliosd" },
+
+    # AWS-LC est le seul fournisseur cryptographique, en une seule version
+    # (ADR-009). `wrappers` nomme les seules bibliothèques tierces qui peuvent
+    # encore en tirer un autre ; l'ADR dit pourquoi pour chacune.
+    { crate = "aws-lc-rs", deny-multiple-versions = true, reason = "une seule version d'AWS-LC (ADR-009)" },
+    { crate = "aws-lc-sys", deny-multiple-versions = true, reason = "une seule version d'AWS-LC (ADR-009)" },
+    # WireGuard en espace utilisateur, tiré par defguard et jamais appelé : le
+    # noyau (Linux) et le pilote (Windows) chiffrent. quinn-proto ne prend ring
+    # que pour WebAssembly ; ses options `ring` passent par rustls, refusé ici.
+    { crate = "ring", wrappers = ["defguard_boringtun", "quinn-proto"], reason = "ADR-009" },
+    { crate = "x25519-dalek", wrappers = ["defguard_boringtun", "defguard_wireguard_rs"], reason = "ADR-009" },
+    { crate = "curve25519-dalek", wrappers = ["x25519-dalek"], reason = "ADR-009" },
+    { crate = "chacha20poly1305", wrappers = ["defguard_boringtun"], reason = "ADR-009" },
+    { crate = "blake2", wrappers = ["defguard_boringtun"], reason = "ADR-009" },
+    { crate = "hmac", wrappers = ["defguard_boringtun"], reason = "ADR-009" },
+    # Adresses des clients : en changer renuméroterait tout le monde.
+    { crate = "blake3", wrappers = ["helios-provisioning"], reason = "ADR-009" },
+    # Protocole du code PIN des clés FIDO2, sous Linux.
+    { crate = "aes", wrappers = ["ctap-hid-fido2"], reason = "ADR-009" },
+    { crate = "cbc", wrappers = ["ctap-hid-fido2"], reason = "ADR-009" },
+    # Poignée de main WebSocket, imposée par la RFC 6455 ; aucun secret.
+    { crate = "sha1", wrappers = ["axum", "tungstenite"], reason = "ADR-009" },
+    # Empreintes de fichiers à la compilation, et webview hors Linux et Windows.
+    { crate = "sha2", wrappers = ["rust-embed-utils", "tauri-codegen", "wry"], reason = "ADR-009" },
+    # Aucun usage admis.
+    { crate = "aws-lc-fips-sys", reason = "ADR-009" },
+    { crate = "aes-gcm", reason = "ADR-009" },
+    { crate = "argon2", reason = "ADR-009" },
+    { crate = "boring", reason = "ADR-009" },
+    { crate = "boring-sys", reason = "ADR-009" },
+    { crate = "ed25519", reason = "ADR-009" },
+    { crate = "ed25519-dalek", reason = "ADR-009" },
+    { crate = "fips203", reason = "ADR-009" },
+    { crate = "fips204", reason = "ADR-009" },
+    { crate = "fips205", reason = "ADR-009" },
+    { crate = "hkdf", reason = "ADR-009" },
+    { crate = "k256", reason = "ADR-009" },
+    { crate = "libsodium-sys", reason = "ADR-009" },
+    { crate = "mbedtls", reason = "ADR-009" },
+    { crate = "md-5", reason = "ADR-009" },
+    { crate = "ml-dsa", reason = "ADR-009" },
+    { crate = "ml-kem", reason = "ADR-009" },
+    { crate = "native-tls", reason = "ADR-009" },
+    { crate = "openssl", reason = "ADR-009" },
+    { crate = "openssl-sys", reason = "ADR-009" },
+    { crate = "p256", reason = "ADR-009" },
+    { crate = "p384", reason = "ADR-009" },
+    { crate = "pbkdf2", reason = "ADR-009" },
+    { crate = "pqcrypto", reason = "ADR-009" },
+    { crate = "rsa", reason = "ADR-009" },
+    { crate = "sha3", reason = "ADR-009" },
+    { crate = "wolfssl", reason = "ADR-009" },
+    { crate = "wolfssl-sys", reason = "ADR-009" },
 ]
 
 [sources]

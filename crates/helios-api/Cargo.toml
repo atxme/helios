@@ -1,8 +1,9 @@
 [package]
 name = "helios-api"
-version = "2.3.27"
+version = "2.4.0"
 publish = false
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 
@@ -20,7 +21,6 @@ aether.workspace = true
 # in-tunnel (spec §8.5) et en borne les corps.
 astra-channel.workspace = true
 helios-firewall.workspace = true
-x25519-dalek = { workspace = true }
 base64.workspace = true
 helios-wireguard.workspace = true
 helios-provisioning.workspace = true
