@@ -1,6 +1,6 @@
 [package]
 name = "orion"
-version = "7.10.0"
+version = "7.10.1"
 publish = false
 edition.workspace = true
 authors.workspace = true
