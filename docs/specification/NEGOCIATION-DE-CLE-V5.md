@@ -1745,8 +1745,18 @@ Les priorités sont normatives :
    l'identité : renouveler le certificat, ou le révoquer, retirer le pair et
    l'admettre de nouveau. Une réadmission par `peer add` remplace la fiche :
    déjà enregistrée ou encore en attente, elle n'est pas un changement refusé.
+   `peer add` la met en attente avant d'écrire `network.toml` ; si cette
+   écriture échoue, l'admission reste en attente et sera enregistrée.
+   La fiche survit au retrait du pair : un pair ajouté par `POST /api/network`
+   ou par un fichier relu lui est comparé de même. Sous des épingles qu'elle
+   contredit, il n'est pas admis : `409`, ou, pour un fichier relu, il est
+   laissé hors de la publication, comme un pair ajouté qui porte une épingle
+   qu'un autre garde, et le reste est appliqué. Tant que `network.toml` le
+   déclare autrement que la configuration courante, l'API refuse toute autre
+   modification : y remettre les épingles d'avant, ou le retirer et l'admettre
+   de nouveau par `peer add`. Le journal le dit.
    Au démarrage, rien n'est comparé : les épingles d'un pair qui a une fiche
-   sont ignorées.
+   sont ignorées, et un pair laissé hors d'une publication est alors admis.
    Une préparation dont l'identité a été résolue avant la publication qui
    retire le pair, ou change son identité, ne réserve rien après elle.
    La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits
