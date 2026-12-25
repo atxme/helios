@@ -224,9 +224,9 @@ pub(crate) async fn run(
              `wg_private_key` from network.toml"
         ),
         gateway_key::KeyOrigin::Missing => warn!(
-            "no WireGuard private key: the startup stops. Create the gateway \
-             identity with `heliosd init-identity`, after `heliosd \
-             provision-tpm`, then start heliosd again."
+            "no usable WireGuard private key (cause above): the startup stops. \
+             If no sealed identity exists, run `heliosd provision-tpm` then \
+             `heliosd init-identity`, then start heliosd again."
         ),
     }
     // A move, not a copy: both sides are a `SecretString`, so the buffer the
