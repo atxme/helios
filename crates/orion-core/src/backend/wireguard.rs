@@ -1484,6 +1484,9 @@ mod tests {
         let gone = present.with_extension("no-such-socket");
 
         assert!(finish_userspace_removal(&present, failed(), &sink).is_err());
+        // A path that cannot be read is not a path that is gone.
+        #[cfg(unix)]
+        assert!(finish_userspace_removal(&present.join("x"), failed(), &sink).is_err());
         assert!(finish_userspace_removal(&gone, Ok(()), &sink).is_ok());
         assert!(lines.lock().unwrap().is_empty());
         assert!(finish_userspace_removal(&gone, failed(), &sink).is_ok());
