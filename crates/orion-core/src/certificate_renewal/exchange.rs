@@ -236,9 +236,21 @@ pub struct RenewalSession {
     /// operation, that manifest and that scope — which is why holding them in
     /// memory beside the session is exactly as much as they are worth.
     tokens: Option<CapabilityTokens>,
-    /// End of the staging lease of a commit that has left for the gateway,
-    /// whether or not its answer came back.
-    commit_lease: Option<u64>,
+    /// The commit that has left for the gateway, kept until the session ends.
+    sent_commit: Option<SentCommit>,
+}
+
+/// A signed commit exactly as it was sent.
+///
+/// The gateway answers a replay as already applied only for these bytes: its
+/// fingerprint covers `committed_at` and both signatures, so a commit signed
+/// again is a conflict (spec §7.3).
+struct SentCommit {
+    body: Vec<u8>,
+    stage_id: Id16,
+    fingerprint: Fingerprint,
+    committed_at: u64,
+    generation: u64,
 }
 
 /// The two short-lived tokens one read of an operation hands over.
@@ -312,7 +324,7 @@ impl RenewalSession {
             request,
             operation_id: None,
             tokens: None,
-            commit_lease: None,
+            sent_commit: None,
         })
     }
 
@@ -353,11 +365,12 @@ impl RenewalSession {
     ///
     /// Only for a terminal reason: the authority declared the operation
     /// failed, or the request has expired. A transport failure or an
-    /// unavailable authority is neither. A commit that may have reached the
-    /// gateway holds the session until its staging lease ends.
+    /// unavailable authority is neither. Once a commit has left for the
+    /// gateway, only the gateway's own refusal of it ends the session: the
+    /// commit may have landed, and only these bytes can learn it.
     pub fn is_over(&self, failure: Option<&RenewalError>, now_unix: u64) -> bool {
-        if self.commit_lease.is_some_and(|lease| now_unix < lease) {
-            return false;
+        if self.sent_commit.is_some() {
+            return matches!(failure, Some(RenewalError::Refused { status: 400 | 403 }));
         }
         matches!(failure, Some(RenewalError::OperationFailed))
             || now_unix >= self.request.expires_at
@@ -460,6 +473,11 @@ impl RenewalSession {
         active: &ActiveIdentity,
         now_unix: u64,
     ) -> Result<RenewalStep, RenewalError> {
+        // Past the first send there is nothing left to ask the authority,
+        // whose operation may be gone.
+        if self.sent_commit.is_some() {
+            return self.deposit_commit(store).await;
+        }
         let operation_id = self.operation_id.ok_or_else(|| {
             RenewalError::Malformed("advanced a session that has not opened an operation".into())
         })?;
@@ -542,9 +560,9 @@ impl RenewalSession {
             .persist_candidate(&bundle)
             .map_err(|error| RenewalError::Identity(error.to_string()))?;
 
-        // Persisted before the commit travels, in state `pending_commit`: an
-        // interruption after this point resumes by replaying the same signed
-        // commit, and the gateway recognises it by its fingerprint.
+        // Persisted before the commit travels, in state `pending_commit`. The
+        // signed commit is kept in memory to be replayed as it is: a restart
+        // of the client loses it.
         store.stage_verified_grant(&grant, now_unix)?;
 
         let receipt = &grant.stage_receipt;
@@ -576,14 +594,34 @@ impl RenewalSession {
             grant: grant.clone(),
         })
         .map_err(|error| RenewalError::Malformed(error.to_string()))?;
-        // Set before the call: a lost answer does not mean a lost commit.
-        self.commit_lease = Some(grant.stage_expires_at);
-        self.post_ignoring_body(&self.routes.stage_commit(), body)
-            .await?;
-
-        store.commit_staged_candidate(&receipt.stage_id, &commit.fingerprint(), now_unix)?;
-        Ok(RenewalStep::Committed {
+        // Kept before the call: a lost answer does not mean a lost commit.
+        self.sent_commit = Some(SentCommit {
+            body,
+            stage_id: receipt.stage_id,
+            fingerprint: commit.fingerprint(),
+            committed_at: now_unix,
             generation: grant.next_generation,
+        });
+        self.deposit_commit(store).await
+    }
+
+    /// Sends the kept commit and, once the gateway confirms it, adopts the
+    /// candidate.
+    ///
+    /// Neither the grant nor the lease is judged again here: the gateway reads
+    /// its own clock, and a success is one it granted to a commit made at
+    /// `committed_at`, within the lease, so that is the instant applied
+    /// locally.
+    async fn deposit_commit(&self, store: &mut TrustStore) -> Result<RenewalStep, RenewalError> {
+        let sent = self
+            .sent_commit
+            .as_ref()
+            .ok_or_else(|| RenewalError::Malformed("no commit to send".into()))?;
+        self.post_ignoring_body(&self.routes.stage_commit(), sent.body.clone())
+            .await?;
+        store.commit_staged_candidate(&sent.stage_id, &sent.fingerprint, sent.committed_at)?;
+        Ok(RenewalStep::Committed {
+            generation: sent.generation,
         })
     }
 
