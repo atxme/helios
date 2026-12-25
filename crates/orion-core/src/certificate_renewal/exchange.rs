@@ -26,7 +26,7 @@ use crate::certificates::{TrustState, TrustStore};
 use crate::identity_store::{ClientIdentityBundle, ProtectedIdentityStore};
 use crate::KeyNegotiationSettings;
 
-use super::promotion::{candidate_identity_of, promote_due};
+use super::promotion::{candidate_identity_of, due_promotion, promote_due};
 use super::trust_store::open_identity_store;
 use super::RenewalError;
 
@@ -478,6 +478,14 @@ impl RenewalSession {
         grant: ClientCertificateRotationGrant,
         now_unix: u64,
     ) -> Result<RenewalStep, RenewalError> {
+        // A renewal stays open for hours and its store is the copy read then:
+        // the grant is judged by what the file holds now, activations due
+        // included. A client generation due is left to `promote_due`, which
+        // moves its keys with it.
+        store.reload()?;
+        if due_promotion(store.state(), now_unix).is_none() {
+            store.refresh(now_unix)?;
+        }
         let state = store.state();
         let gateway = &state.gateway;
         let tls_anchors = state.client_tls_ca.acceptable_anchors(now_unix);

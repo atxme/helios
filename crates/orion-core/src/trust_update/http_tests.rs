@@ -542,3 +542,138 @@ async fn a_fresh_session_can_apply_the_whole_transaction_after_losing_the_last_p
         reloaded.state()
     );
 }
+
+/// Two interrogations of one store at once, each holding its own copy: one
+/// applies, the other is refused by the compare-and-swap, and the file holds
+/// exactly what the first wrote.
+#[tokio::test]
+async fn two_concurrent_interrogations_leave_one_whole_transaction() {
+    let directory = tempfile::tempdir().expect("directory");
+    let domain = domain();
+    let (service_private, service_public) = generate_ml_dsa_87_keypair().expect("service key");
+    let mut state = crate::test_domain::store(directory.path(), &domain)
+        .state()
+        .clone();
+    state.astra.active_astra_service_public_key = service_public;
+    let path = directory.path().join("trust.json");
+    TrustStore::new(path.clone(), state)
+        .save()
+        .expect("fixture");
+    let mut first = TrustStore::load(&path).expect("load").expect("persisted");
+    let mut second = TrustStore::load(&path).expect("load").expect("persisted");
+    let (manifest, chunks) = transaction(&first, &domain, &service_private);
+    // The servers watch a file nobody writes.
+    let watched = directory.path().join("watched");
+    std::fs::write(&watched, b"").expect("watched");
+    let replies = || -> Replies {
+        chunks
+            .iter()
+            .map(|chunk| (200, reply(&manifest, chunk)))
+            .collect()
+    };
+    let (first_url, _, first_server) = server(replies(), watched.clone(), Vec::new()).await;
+    let (second_url, _, second_server) = server(replies(), watched.clone(), Vec::new()).await;
+    let first_session = session(&first, &domain, &first_url);
+    let second_session = session(&second, &domain, &second_url);
+
+    let (one, other) = tokio::join!(
+        run_with_watchdog(first_session, &mut first),
+        run_with_watchdog(second_session, &mut second),
+    );
+    finish_server(first_server).await;
+    finish_server(second_server).await;
+
+    let applied = TrustUpdateOutcome::Applied { objects: 2 };
+    assert_eq!(
+        [&one, &other]
+            .iter()
+            .filter(|result| matches!(result, Ok(outcome) if *outcome == applied))
+            .count(),
+        1,
+        "{one:?} / {other:?}"
+    );
+    let lost = one
+        .err()
+        .or(other.err())
+        .expect("one of the two is refused");
+    assert!(lost.base_state_moved(), "{lost:?}");
+    let held = TrustStore::load(&path).expect("load").expect("persisted");
+    assert_eq!(held.state().ledger.scheduled_revocations.len(), 2);
+}
+
+/// A gateway that had nothing to offer when the session opened offers the
+/// rotation it prepares later: the next interrogation stages it.
+#[tokio::test]
+async fn a_rotation_prepared_during_the_session_is_staged_by_the_next_interrogation() {
+    use aether::certificates::authority::CaTransition;
+    use aether::certificates::window::TransitionWindow;
+
+    let directory = tempfile::tempdir().expect("directory");
+    let domain = domain();
+    let (service_private, service_public) = generate_ml_dsa_87_keypair().expect("service key");
+    let (next_private, next_public) = generate_ml_dsa_87_keypair().expect("next authority");
+    let mut state = crate::test_domain::store(directory.path(), &domain)
+        .state()
+        .clone();
+    state.astra.active_astra_service_public_key = service_public;
+    let path = directory.path().join("trust.json");
+    let mut store = TrustStore::new(path.clone(), state);
+    store.save().expect("fixture");
+    let original = std::fs::read(&path).expect("original");
+
+    let nothing =
+        serde_json::to_vec(&serde_json::json!({"status": null, "manifest": null, "chunk": null}))
+            .expect("response");
+    let (url, _, connection) = server(
+        VecDeque::from([(200, nothing)]),
+        path.clone(),
+        original.clone(),
+    )
+    .await;
+    let result = run_with_watchdog(session(&store, &domain, &url), &mut store).await;
+    finish_server(connection).await;
+    assert_eq!(result.expect("answered"), TrustUpdateOutcome::UpToDate);
+
+    let rotation = CaTransition {
+        format_version: aether::certificates::CERTIFICATE_FORMAT_VERSION,
+        trust_domain_id: domain_id(),
+        current_ca_epoch: 1,
+        next_ca_epoch: 2,
+        current_ca_fingerprint: domain.ca_pq_public.authority_fingerprint(),
+        next_ca_public_key: next_public.clone(),
+        next_ca_fingerprint: next_public.authority_fingerprint(),
+        window: TransitionWindow::new(NOW, NOW + 3_600, NOW + 7_200).expect("window"),
+        current_ca_signature: MlDsa87Signature::placeholder(),
+        next_ca_signature: MlDsa87Signature::placeholder(),
+    }
+    .sign(&domain.ca_pq_private, &next_private)
+    .expect("signed rotation");
+    let plan = TransactionPlan {
+        transaction_id: Id16::new([8; 16]).expect("transaction id"),
+        trust_domain_id: domain_id(),
+        gateway_wg_public_key: gateway_key(),
+        client_wg_public_key: client_key(),
+        base_state_fingerprint: store.base_state_fingerprint().expect("snapshot"),
+        created_at: NOW - 1,
+        expires_at: NOW + 300,
+        minimum_activation_at: NOW + 3_600,
+        authority_epoch: 1,
+        authority_private_key: &service_private,
+    };
+    let objects = vec![TrustUpdateObject::CaTransition(Box::new(rotation))];
+    let (manifest, chunks) = build_transaction(objects, &plan, 64 * 1024).expect("transaction");
+    let replies = chunks
+        .iter()
+        .map(|chunk| (200, reply(&manifest, chunk)))
+        .collect();
+    let (url, _, periodic) = server(replies, path.clone(), original).await;
+    let result = run_with_watchdog(session(&store, &domain, &url), &mut store).await;
+    finish_server(periodic).await;
+
+    assert_eq!(
+        result.expect("the rotation"),
+        TrustUpdateOutcome::Applied { objects: 1 }
+    );
+    let held = TrustStore::load(&path).expect("load").expect("persisted");
+    assert_eq!(held.state().gateway.next_ca_public_key, Some(next_public));
+}

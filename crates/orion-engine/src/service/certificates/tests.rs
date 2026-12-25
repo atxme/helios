@@ -71,6 +71,8 @@ fn a_deposited_approval_consumes_the_request() {
     );
 }
 
+mod trust_poll;
+
 #[cfg(not(target_os = "windows"))]
 mod lifecycle {
     mod approval;
