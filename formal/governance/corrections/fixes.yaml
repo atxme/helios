@@ -4576,7 +4576,13 @@ fixes:
 - id: D-148
   source: corrections/reviews/B62-classement-10.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. Le message doit dire que le démarrage s’arrête et nommer `heliosd init-identity` ; la réponse de la socket, l’arrêt et le kill-switch ne changent pas.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-11.md
   proposition: >-
     Relevé par lecture pendant le classement de D-146. Quand la gateway n’a pas d’identité,
     `daemon.rs` annonce un démarrage fermé et propose `POST /api/gateway/wireguard-key`, alors
@@ -4589,7 +4595,13 @@ fixes:
 - id: D-149
   source: gov-review/HEBDO-2026-12-23/PASSE.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Gravité moyenne. La phrase du §11.3 est une limite connue, pas un invariant : la reprise ne desserre rien et SRS-PSK-031 reste vrai ; pas de décision du responsable.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-11.md
   proposition: >-
     Relevé par lecture pendant l’étude de conception de D-112, non reproduit à ce stade. Si un
     renouvellement est tenté pendant que le plan de données refuse les écritures, la
@@ -4605,7 +4617,13 @@ fixes:
 - id: D-150
   source: corrections/reviews/B62-vague-16.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Gravité élevée (relevée par la relecture du classement) : une gateway redémarrée dans la fenêtre signe avec la feuille candidate alors que le reçu nomme l’active ; Astra, le commit de la gateway et Orion n’acceptent que l’active ; aucun renouvellement pendant 30 jours au plus pour 18 jours de marge, le certificat peut expirer et la récupération passe par les mêmes reçus. Correction : le reçu nomme la feuille qui signe ; le commit de la gateway et Orion acceptent le couple clé et empreinte de l’active, ou de la suivante si elle vient de la transition signée installée, à partir de `activation_at`, jamais après révocation ; Astra et les formats inchangés ; ROTATION §7.3 et §3.2 précisés.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-11.md
   proposition: >-
     Relevé par lecture le 2026-12-25 par l’implémenteur puis le relecteur du lot D-142, sans
     essai. Pendant une rotation de la feuille PQ de la gateway, entre `activation_at` et
@@ -4622,13 +4640,36 @@ fixes:
 - id: D-151
   source: corrections/reviews/B62-vague-16.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. Fiche réduite au point (1) : ne retirer la session de renouvellement que sur échec terminal, jamais sur transport ou `503` ; ne pas jeter les clés d’un commit peut-être arrivé avant la fin du bail. Le point (2) devient D-152 ; le point (3) est une limite écrite : un seul processus écrit le magasin en livraison (instance unique d’Orion).
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-11.md
   proposition: >-
     Restes du lot D-142, par lecture, côté Orion, gravité proposée faible : (1) un
     renouvellement de certificat en erreur reste dans `renewals` jusqu’au redémarrage du
     moteur ; (2) `promote_due` décide « dû » sur une copie du magasin prise hors verrou, et les
     clés d’identité ne sont pas sérialisées entre deux promoteurs ; (3) le verrou du magasin
     de confiance ne vaut que dans un processus (un seul processus écrit en livraison).
+  clauses:
+  - ROTATION §8
+  adr: []
+  batch: B62
+- id: D-152
+  source: corrections/reviews/B62-classement-11.md
+  nature: écart
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible, aucun effet établi (double promotion idempotente). Verrou de processus sur les écritures d’identité ; essai à deux promoteurs.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-11.md
+  proposition: >-
+    Scindé de D-151 (point 2). Côté Orion, `promote_due` décide « dû » sur une copie du magasin
+    prise hors verrou, et les clés d’identité ne sont pas sérialisées entre deux promoteurs.
   clauses:
   - ROTATION §8
   adr: []
