@@ -1851,14 +1851,17 @@ d'ouvrir une nouvelle demande ; il n'en signe pas un second commit, que Helios
 refuserait. Ce rejeu ne rejuge ni le grant ni le bail : un commit déjà pris est
 confirmé, même après `stage_expires_at`, tant que Helios n'a pas promu la
 génération, et Orion l'applique à la date `committed_at`. Seule une
-confirmation fait adopter la candidate. Un refus (`400` ou `403`) met fin au
-rejeu, sans rien promouvoir.
+confirmation fait adopter la candidate : sur la route du tunnel, la réponse
+`204` et aucun autre succès. Un refus (`400` ou `403`) met fin au rejeu, sans
+rien promouvoir.
 
 Orion efface le fichier à la réponse, confirmation ou refus. Il l'efface aussi,
 sans rien envoyer, quand il le relit illisible, échu ou nommant un autre
 candidat que celui qu'il garde : l'échéance est `not_after` de la candidate
-pour un renouvellement, `expires_at` de la demande pour une récupération. Une
-version d'Orion qui ne connaît pas ce fichier l'ignore.
+pour un renouvellement, `expires_at` de la demande pour une récupération. Un
+fichier d'une version de format inconnue n'est ni envoyé ni effacé : il reste
+pour la version d'Orion qui l'a écrit. Une version d'Orion qui ne connaît pas
+ce fichier l'ignore.
 
 À `stage_expires_at`, Helios purge automatiquement un `pending_grant` non
 committé : retrait du candidat puis persistance de l'état vide sous le verrou,
@@ -1976,8 +1979,13 @@ l'opération Astra pour obtenir ce grant : une fois l'opération expirée, le
 commit gardé n'est plus redéposé.
 Cette reprise reste bornée par l’expiration de l’opération Astra : une réponse
 perdue suivie d’une tentative après échéance ne peut pas être confirmée par ce
-rejeu et nécessite la réconciliation de la génération installée. Orion relance
-le rejeu d'après un redémarrage quand l'utilisateur relance la récupération.
+rejeu et nécessite la réconciliation de la génération installée. Cette fenêtre
+vaut cinq minutes à compter de la création de la demande, cérémonie comprise.
+Après un redémarrage, Orion rejoue le commit gardé de lui-même, dès que son
+moteur sert l'interface, sans rien demander à l'utilisateur ; il réessaie toutes
+les dix secondes après une panne passagère, jusqu'à l'échéance, où il efface le
+fichier. Un profil `nomade` encore verrouillé à ce moment n'est rejoué que si
+l'utilisateur relance la récupération.
 Le souvenir d’Astra n’est pas persistant et ne garantit pas le rejeu après son
 redémarrage ; l’intent de réconciliation durable couvre séparément l’adoption
 de la génération déjà installée par Helios.
