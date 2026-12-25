@@ -80,31 +80,8 @@ pub(super) fn is_terminal_negotiation_error(error: &anyhow::Error) -> bool {
         || rendered.contains("peer did not present a certificate")
 }
 
-/// Negotiates, mounts, and recovers from a desynchronised slot.
-///
-/// # The failure this guards against
-///
-/// The transaction is only committed once Helios receives the signed
-/// confirmation. If that message — or the commit answering it — is lost, the
-/// two ends disagree in the worst possible way: Helios restores the previous
-/// slot while Orion keeps the PSK it just installed. Every WireGuard handshake
-/// then fails, and nothing in either log says why, because **both sides did
-/// exactly what they were supposed to do**.
-///
-/// Retrying resolves it, because a fresh negotiation installs a new PSK on
-/// both ends at once. Without this loop the tunnel stayed dead until the user
-/// happened to disconnect and reconnect by hand.
-///
-/// Preparation failures with a deterministic local or certificate cause are
-/// not retried: nothing has been installed yet, so there is nothing to
-/// resynchronise, and repeating a missing identity three times would only
-/// delay an error the user needs now. Network and response failures still use
-/// the bounded retry loop below.
-///
-/// If every attempt fails, the adapter deliberately stays mounted with its
-/// desynchronised PSK: WireGuard drops the packets, which is the anti-leak
-/// invariant of this module. A dead tunnel is the correct outcome — a leaking
-/// one would not be.
+/// [`negotiate_and_mount`] for a caller with nothing to report back to.
+#[cfg(test)]
 pub(super) async fn connect_with_key_negotiation(
     backend: &Arc<dyn VpnBackend>,
     profile: &ClientProfile,
@@ -143,6 +120,8 @@ pub(super) struct NegotiationProgress {
     confirmed: std::sync::Mutex<Option<ConfirmedAttempt>>,
     /// The PSK this run's candidate is put over, if a receipt holds one.
     replaced: std::sync::Mutex<Option<SharedPskFate>>,
+    /// The PSK no receipt ages: replaced by a pose, emptied by a commit.
+    orphaned: Option<OrphanSlot>,
 }
 
 /// The attempt whose confirmation left: what a receipt for it would carry.
@@ -158,6 +137,13 @@ impl NegotiationProgress {
     pub(super) fn renewal() -> Self {
         Self {
             renewal: true,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn over(orphaned: OrphanSlot) -> Self {
+        Self {
+            orphaned: Some(orphaned),
             ..Self::default()
         }
     }
@@ -211,8 +197,33 @@ impl NegotiationProgress {
     }
 }
 
-/// [`connect_with_key_negotiation`], reporting what it did to the data plane
-/// through `progress`.
+/// Negotiates, mounts, and recovers from a desynchronised slot.
+///
+/// # The failure this guards against
+///
+/// The transaction is only committed once Helios receives the signed
+/// confirmation. If that message — or the commit answering it — is lost, the
+/// two ends disagree in the worst possible way: Helios restores the previous
+/// slot while Orion keeps the PSK it just installed. Every WireGuard handshake
+/// then fails, and nothing in either log says why, because **both sides did
+/// exactly what they were supposed to do**.
+///
+/// Retrying resolves it, because a fresh negotiation installs a new PSK on
+/// both ends at once. Without this loop the tunnel stayed dead until the user
+/// happened to disconnect and reconnect by hand.
+///
+/// Preparation failures with a deterministic local or certificate cause are
+/// not retried: nothing has been installed yet, so there is nothing to
+/// resynchronise, and repeating a missing identity three times would only
+/// delay an error the user needs now. Network and response failures still use
+/// the bounded retry loop below.
+///
+/// If every attempt fails, the adapter deliberately stays mounted with its
+/// desynchronised PSK: WireGuard drops the packets, which is the anti-leak
+/// invariant of this module. A dead tunnel is the correct outcome — a leaking
+/// one would not be.
+///
+/// What it did to the data plane is reported through `progress`.
 pub(super) async fn negotiate_and_mount(
     backend: &Arc<dyn VpnBackend>,
     profile: &ClientProfile,
@@ -351,8 +362,14 @@ pub(super) async fn negotiate_and_mount(
                 // round trip that announces the disconnection and changes
                 // nothing (spec §12.2).
                 let bytes = backend.transfer_bytes().await;
-                *installed.lock().await = (mode == aether::key_negotiation::ProtectionMode::MlKem)
-                    .then(|| {
+                {
+                    // Both under the receipt lock: the receipt, or the
+                    // operator's configuration, now answers for the PSK.
+                    let mut held = installed.lock().await;
+                    if let Some(orphaned) = &progress.orphaned {
+                        orphaned.lock().await.take();
+                    }
+                    *held = (mode == aether::key_negotiation::ProtectionMode::MlKem).then(|| {
                         InstalledNegotiation::posed(
                             transaction_id,
                             profile.duplicate(),
@@ -362,6 +379,7 @@ pub(super) async fn negotiate_and_mount(
                             Some(presented_client_pq),
                         )
                     });
+                }
                 link_lost.store(false, Ordering::SeqCst);
                 let protection = match mode {
                     aether::key_negotiation::ProtectionMode::StaticPsk => PskKind::Static,
@@ -638,20 +656,48 @@ pub(super) async fn pose_and_await_proof(
 ) -> anyhow::Result<Pose> {
     // Raised before the call: a failing `up` may have applied it in part.
     progress.candidate_going_up();
+    // Held until `up` answers, so that the entry put back after a failure that
+    // posed nothing is the one that was there.
+    let mut slot = match &progress.orphaned {
+        Some(orphaned) => Some(orphaned.lock().await),
+        None => None,
+    };
+    let previous = slot.as_mut().map(|slot| {
+        // Tracked before the call, which may fail or be cancelled with the
+        // candidate posed. A static PSK is the operator's: nothing ages it.
+        let ages = negotiated_profile
+            .key_negotiation
+            .as_ref()
+            .is_some_and(|settings| {
+                settings.mode == aether::key_negotiation::ProtectionMode::MlKem
+            });
+        std::mem::replace(
+            &mut **slot,
+            ages.then(|| OrphanedPsk::candidate(negotiated_profile.duplicate())),
+        )
+    });
     {
         let replaced = progress.replaced_fate();
         let mut replaced = match &replaced {
             Some(fate) => Some(fate.lock().await),
             None => None,
         };
-        backend
-            .up(negotiated_profile, sink)
-            .await
-            .context("installing the negotiated PSK on the data plane")?;
+        // Raised before the call too: see `PskFate::pose_attempted`.
+        if let Some(fate) = replaced.as_mut() {
+            fate.pose_attempted = true;
+        }
+        let posed = backend.up(negotiated_profile, sink).await;
+        if posed.as_ref().is_err_and(NothingPosed::marks) {
+            if let (Some(slot), Some(previous)) = (slot.as_mut(), previous) {
+                **slot = previous;
+            }
+        }
+        posed.context("installing the negotiated PSK on the data plane")?;
         if let Some(fate) = replaced.as_mut() {
             fate.replaced = true;
         }
     }
+    drop(slot);
     // The reference was recorded by the pose itself: `up` (re)creates the peer
     // with the candidate, or reads it in place, before any routing or DNS
     // work. No read happens here, so no handshake of an earlier PSK can stand

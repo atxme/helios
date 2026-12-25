@@ -82,6 +82,26 @@ fn keep_running_pins(
     }
 }
 
+/// Keeps the identity in use over a different one published, as the
+/// `network.toml` watcher does, and says so. A gateway without an identity
+/// takes the published one. Rotation has its own command, which seals the key.
+fn keep_running_identity(
+    running: &NetworkConfig,
+    published: &mut NetworkConfig,
+    event_tx: &broadcast::Sender<HeliosEvent>,
+) {
+    if running.wg_private_key.is_empty() || published.wg_private_key == running.wg_private_key {
+        return;
+    }
+    published.wg_private_key = running.wg_private_key.duplicate();
+    emit_log(
+        event_tx,
+        "warn",
+        "The published configuration holds a wg_private_key that differs from the identity in \
+         use; it is not applied. Rotate the identity with POST /api/gateway/wireguard-key",
+    );
+}
+
 /// The peers `published` keeps with a modified admission pin, or admitted again.
 /// A pin added where there was none is not a modification.
 fn repinned_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec<String> {
@@ -408,6 +428,13 @@ pub(super) async fn handle_external_cmd(
                 tpm,
                 &table_lock,
             );
+            if rotation.is_ok() {
+                feeds.set_identity_custody(crate::gateway_key::custody(
+                    boot,
+                    new_key.expose(),
+                    false,
+                ));
+            }
             drop(table_lock);
             match rotation {
                 Err(e) => {
@@ -614,6 +641,9 @@ pub(super) async fn handle_external_cmd(
                 );
                 return Ok(());
             }
+            // `POST /api/network` may carry an identity; the watcher already
+            // keeps the one in use.
+            keep_running_identity(&*shared_network.read().await, &mut new_cfg, event_tx);
             // Before anything reads the candidate's secrets: the data plane
             // and the published configuration must get the same ones.
             discard_retired_secrets(
@@ -649,9 +679,9 @@ pub(super) async fn handle_external_cmd(
             // the configuration is published until the data plane agrees.
             let state = *shared_state.read().await;
             let mut candidate_policy = policy.clone();
-            if let Err(error) =
-                commit_policy(fw, &mut candidate_policy, new_cfg.firewall_policy(), state).await
-            {
+            let mut next_policy = new_cfg.firewall_policy();
+            next_policy.blocked_peers = carried_blocks(policy, &feeds.ceiling, &new_cfg);
+            if let Err(error) = commit_policy(fw, &mut candidate_policy, next_policy, state).await {
                 emit_log(
                     event_tx,
                     "error",
@@ -772,6 +802,22 @@ pub(super) async fn handle_external_cmd(
             }
             *policy = candidate_policy;
             sync_policy(shared_policy, policy).await;
+            // Now that the driver holds the new addresses, the former ones of a
+            // cut peer are freed. Only an enforced firewall ever cuts one. A
+            // refusal is journalled there, and asked again by the reclaimer.
+            if !policy.blocked_peers.is_empty() {
+                apply_ceiling_blocks(
+                    &feeds.ceiling,
+                    shared_network,
+                    state,
+                    fw,
+                    policy,
+                    shared_policy,
+                    event_tx,
+                    true,
+                )
+                .await;
+            }
             emit_log(event_tx, "info", "Network configuration applied");
         }
         // Emitted by the handshake poller on the **internal** channel, never

@@ -31,6 +31,7 @@
 use std::{
     io::Read,
     path::{Path, PathBuf},
+    sync::{Mutex, MutexGuard, PoisonError},
 };
 
 use aether::certificates::{
@@ -99,6 +100,15 @@ pub enum TrustError {
     Corrupt(String),
 }
 
+/// Serializes every change of a trust file in this process. One for all paths:
+/// changes are rare, short and synchronous.
+static WRITES: Mutex<()> = Mutex::new(());
+
+fn writing() -> MutexGuard<'static, ()> {
+    // The guarded data is the file, written atomically: a panic leaves it whole.
+    WRITES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// The store and its file.
 #[derive(Debug)]
 pub struct TrustStore {
@@ -107,9 +117,47 @@ pub struct TrustStore {
 }
 
 impl TrustStore {
+    /// Runs one change on what the file holds **now**, no other change in
+    /// between. Every holder of a store has its own copy, some for as long as
+    /// a renewal stays open: writing from that copy would erase what another
+    /// wrote since, a rotation or a revocation included.
+    fn change<T>(
+        &mut self,
+        change: impl FnOnce(&mut Self) -> Result<T, TrustError>,
+    ) -> Result<T, TrustError> {
+        let _writing = writing();
+        if let Some(held) = Self::load(&self.path)? {
+            self.state = held.state;
+        }
+        change(self)
+    }
+
+    /// Takes what the file holds now.
+    pub(crate) fn reload(&mut self) -> Result<(), TrustError> {
+        self.change(|_| Ok(()))
+    }
+
+    /// Writes this state unless the file already exists, which then wins.
+    pub fn create(&mut self) -> Result<(), TrustError> {
+        self.change(|store| {
+            if store.path.try_exists()? {
+                Ok(())
+            } else {
+                store.write(&store.state)
+            }
+        })
+    }
+
     /// Retains an authenticated registry without losing any credential decision.
     /// The complete change reaches disk before becoming visible in memory.
     pub fn install_credential_registry(
+        &mut self,
+        registry: &aether::certificates::approval::CredentialRegistry,
+    ) -> Result<InstallOutcome, TrustError> {
+        self.change(|store| store.install_registry(registry))
+    }
+
+    fn install_registry(
         &mut self,
         registry: &aether::certificates::approval::CredentialRegistry,
     ) -> Result<InstallOutcome, TrustError> {
@@ -192,7 +240,10 @@ impl TrustStore {
         &self.state
     }
 
+    /// Overwrites the file with this copy. For a fixture: production changes go
+    /// through the methods that read the file again first.
     pub fn save(&self) -> Result<(), TrustError> {
+        let _writing = writing();
         self.write(&self.state)
     }
 
@@ -277,6 +328,15 @@ impl TrustStore {
         chunks: &[TrustUpdateChunk],
         now_unix: u64,
     ) -> Result<usize, TrustError> {
+        self.change(|store| store.verify_and_apply_held(manifest, chunks, now_unix))
+    }
+
+    fn verify_and_apply_held(
+        &mut self,
+        manifest: &TrustUpdateTransactionManifest,
+        chunks: &[TrustUpdateChunk],
+        now_unix: u64,
+    ) -> Result<usize, TrustError> {
         // The authority is resolved from the local state, never from the
         // manifest: a transaction that named the key which verifies it would
         // authorize itself.
@@ -315,7 +375,7 @@ impl TrustStore {
                 CertificateError::InvalidTransaction("transaction expired before commit"),
             ));
         }
-        self.apply(&objects, now_unix)
+        self.apply_held(&objects, now_unix)
     }
 
     /// Applies an attributed, complete set of trust objects in one write.
@@ -329,8 +389,17 @@ impl TrustStore {
         objects: &[TrustUpdateObject],
         now_unix: u64,
     ) -> Result<usize, TrustError> {
+        self.change(|store| store.apply_held(objects, now_unix))
+    }
+
+    fn apply_held(
+        &mut self,
+        objects: &[TrustUpdateObject],
+        now_unix: u64,
+    ) -> Result<usize, TrustError> {
         let mut candidate = self.state.clone();
         let mut applied = 0usize;
+        let mut replayed = 0usize;
 
         for object in objects {
             match object {
@@ -476,12 +545,42 @@ impl TrustStore {
                             candidate.certificates.revocation_epoch
                         }
                     };
-                    revocation.verify(
-                        &candidate.gateway.current_ca_public_key,
-                        &candidate.trust_domain_id,
-                        candidate.gateway.ca_epoch,
-                        current_epoch,
-                    )?;
+                    // ROTATION §4.2: the very object already recorded here,
+                    // at or below the current counter, has no effect: Astra
+                    // offers it again as long as a leaf it names has not
+                    // expired. It is verified like its first delivery while
+                    // its anchor is still the pinned one. After a CA-PQ
+                    // rotation only the record can vouch for it, which is
+                    // enough for an object that changes nothing.
+                    //
+                    // Known limitations, each refusing the whole batch:
+                    // - a holder that never saw epoch 1 and receives only
+                    //   epoch 2 refuses it as a skipped generation;
+                    // - the ledger keeps one record per leaf, so a revocation
+                    //   whose leaves are all named again by a later one, or
+                    //   have expired and been purged, is no longer recognised.
+                    let replay = revocation.revocation_epoch <= current_epoch
+                        && candidate.ledger.holds_revocation(revocation);
+                    if !replay || revocation.ca_epoch == candidate.gateway.ca_epoch {
+                        revocation.verify(
+                            &candidate.gateway.current_ca_public_key,
+                            &candidate.trust_domain_id,
+                            candidate.gateway.ca_epoch,
+                            if replay {
+                                revocation.revocation_epoch.saturating_sub(1)
+                            } else {
+                                current_epoch
+                            },
+                        )?;
+                    }
+                    if replay {
+                        tracing::info!(
+                            revocation_epoch = revocation.revocation_epoch,
+                            "identical revocation already recorded: no effect"
+                        );
+                        replayed = replayed.saturating_add(1);
+                        continue;
+                    }
                     // The epoch is consumed the moment the object verifies —
                     // it will never be delivered again — so a revocation dated
                     // in the future is **kept**, not dropped.
@@ -511,11 +610,17 @@ impl TrustStore {
         // Every revocation that is already due takes effect inside the same
         // transaction, so a client never adopts a trust update and only then
         // notices it was revoked by it.
-        candidate.ledger.apply_due(
+        let revoked_now = candidate.ledger.apply_due(
             &mut candidate.gateway,
             &mut candidate.certificates,
             now_unix,
         )?;
+
+        // A batch made only of replays, with nothing newly due, changes
+        // nothing and therefore writes nothing.
+        if replayed > 0 && replayed == objects.len() && !revoked_now {
+            return Ok(0);
+        }
 
         // Written first, adopted second.
         self.write(&candidate)?;
@@ -541,14 +646,16 @@ impl TrustStore {
         grant: &ClientCertificateRotationGrant,
         now_unix: u64,
     ) -> Result<InstallOutcome, TrustError> {
-        let mut candidate = self.state.clone();
-        let outcome =
-            candidate
-                .certificates
-                .stage_from_grant(grant, &candidate.ledger, now_unix)?;
-        self.write(&candidate)?;
-        self.state = candidate;
-        Ok(outcome)
+        self.change(|store| {
+            let mut candidate = store.state.clone();
+            let outcome =
+                candidate
+                    .certificates
+                    .stage_from_grant(grant, &candidate.ledger, now_unix)?;
+            store.write(&candidate)?;
+            store.state = candidate;
+            Ok(outcome)
+        })
     }
 
     /// Turns the pending candidate into `next`, once the gateway confirmed.
@@ -563,16 +670,18 @@ impl TrustStore {
         commit_fingerprint: &Fingerprint,
         now_unix: u64,
     ) -> Result<InstallOutcome, TrustError> {
-        let mut candidate = self.state.clone();
-        let outcome = candidate.certificates.commit(
-            stage_id,
-            commit_fingerprint,
-            PendingStageState::PendingCommit,
-            now_unix,
-        )?;
-        self.write(&candidate)?;
-        self.state = candidate;
-        Ok(outcome)
+        self.change(|store| {
+            let mut candidate = store.state.clone();
+            let outcome = candidate.certificates.commit(
+                stage_id,
+                commit_fingerprint,
+                PendingStageState::PendingCommit,
+                now_unix,
+            )?;
+            store.write(&candidate)?;
+            store.state = candidate;
+            Ok(outcome)
+        })
     }
 
     /// Applies an offline `orion-trust-update` document (spec §8.4).
@@ -584,11 +693,13 @@ impl TrustStore {
         document: &OrionTrustUpdateDocument,
         now_unix: u64,
     ) -> Result<usize, TrustError> {
-        document.verify(
-            &self.state.gateway.current_ca_public_key,
-            &self.state.trust_domain_id,
-        )?;
-        self.apply(&document.objects, now_unix)
+        self.change(|store| {
+            document.verify(
+                &store.state.gateway.current_ca_public_key,
+                &store.state.trust_domain_id,
+            )?;
+            store.apply_held(&document.objects, now_unix)
+        })
     }
 
     /// Brings the store up to date with the clock.
@@ -598,6 +709,10 @@ impl TrustStore {
     /// the store, so a revocation dated for this morning is in force this
     /// morning rather than at the next trust update.
     pub fn refresh(&mut self, now_unix: u64) -> Result<bool, TrustError> {
+        self.change(|store| store.refresh_held(now_unix))
+    }
+
+    fn refresh_held(&mut self, now_unix: u64) -> Result<bool, TrustError> {
         let mut candidate = self.state.clone();
         let mut moved = candidate.gateway.promote_if_due(now_unix)?;
         if moved {

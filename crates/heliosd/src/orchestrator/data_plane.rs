@@ -97,7 +97,7 @@ pub(super) fn installed_prefix(
 /// again would change nothing on a validated file, and would turn a malformed
 /// one into a second, earlier refusal than the data plane's. The IPv6 entry
 /// is rendered from the typed host the configuration already holds.
-fn peer_allowed_ips(peer: &aether::WgPeer, ipv6_installed: bool) -> Vec<String> {
+pub(super) fn peer_allowed_ips(peer: &aether::WgPeer, ipv6_installed: bool) -> Vec<String> {
     let mut allowed = vec![peer.address.clone()];
     if ipv6_installed {
         allowed.extend(peer.address_v6.map(aether::net::format_vip_v6));

@@ -162,6 +162,8 @@ pub(crate) fn open_startup_registry(
 
 pub(crate) async fn run(
     mut network: NetworkConfig,
+    // Taken before `network` was loaded, for the watcher of the file.
+    loaded: orchestrator::ConfigStamp,
     dry_run: bool,
     firewall_mode: orchestrator::FirewallMode,
     kill_switch: &orchestrator::KillSwitch<'_>,
@@ -222,14 +224,22 @@ pub(crate) async fn run(
              `wg_private_key` from network.toml"
         ),
         gateway_key::KeyOrigin::Missing => warn!(
-            "no WireGuard private key: the gateway starts fail-closed without \
-             bringing up an interface. Provide a key (POST /api/gateway/wireguard-key)."
+            "no usable WireGuard private key (cause above): the startup stops. \
+             If no sealed identity exists, run `heliosd provision-tpm` then \
+             `heliosd init-identity`, then start heliosd again."
         ),
     }
     // A move, not a copy: both sides are a `SecretString`, so the buffer the
     // vault produced *becomes* the runtime one. `NetworkConfig` is the shared
     // state the data plane and the negotiation read from, and keeping the
     // gateway identity there is the limitation ADR-006 §5 declares.
+    // Asked of the vault once it may have sealed: the API keeps the copy in
+    // `network.toml` of an identity it does not hold (D-140).
+    let identity_custody = gateway_key::custody(
+        &boot,
+        resolved.private_key.expose(),
+        resolved.origin == gateway_key::KeyOrigin::PlaintextConfig,
+    );
     network.wg_private_key = resolved.private_key;
 
     // Static PSKs move out of `network.toml` and into the sealed table
@@ -241,14 +251,18 @@ pub(crate) async fn run(
     // poses every peer left without a PSK under a key nobody holds
     // (`static_psk::withhold_unkeyed`), since the ADR forbids both posing such
     // a peer without its PSK and falling back to classic mode.
+    // Filled by the adoption, served by the API.
+    let blocked_psks = helios_api::BlockedPsks::default();
     if !network.wg_private_key.is_empty() {
         let table = static_psk::default_path();
+        let blocked = blocked_psks.clone();
         // A copy, because `adopt_from_config` needs `&mut network` and the
         // identity at the same time. Named, and wiped when this block ends.
         let identity = network.wg_private_key.duplicate();
         // Off the runtime: it may wait for the table's lock.
         let (adopted_into, adoption) = tokio::task::spawn_blocking(move || {
-            let adoption = static_psk::adopt_from_config(&mut network, &table, identity.expose());
+            let adoption =
+                static_psk::adopt_from_config(&mut network, &table, identity.expose(), &blocked);
             (network, adoption)
         })
         .await
@@ -315,6 +329,7 @@ pub(crate) async fn run(
     state = state
         .with_tpm(boot.kind(), boot.preserved_vaults())
         .with_daemon_version(env!("CARGO_PKG_VERSION"));
+    publish_start_findings(&mut state.feeds, identity_custody, blocked_psks);
     // Started here rather than earlier because the reclamation loop reads the
     // same data-plane snapshot the console does, and that snapshot is owned
     // by `AppState`. Polling the backend a second time would risk the two
@@ -357,6 +372,7 @@ pub(crate) async fn run(
         registry.clone(),
         &boot,
         dry_run,
+        key_negotiation::CeilingFeed::of(&state.feeds),
     )
     .await?
     {
@@ -523,6 +539,7 @@ pub(crate) async fn run(
         tpm,
         api_ready,
         wan_auto,
+        loaded,
     )
     .await;
     raw_speedtest_shutdown.send_replace(true);
@@ -530,6 +547,17 @@ pub(crate) async fn run(
         warn!(%error, "raw speedtest task stopped");
     }
     result
+}
+
+/// Hands the API what only the start learned: where the identity is held
+/// (D-140) and which peers it posed under a blocking key (D-141).
+fn publish_start_findings(
+    feeds: &mut helios_api::ConsoleFeeds,
+    identity_custody: helios_api::IdentityCustody,
+    blocked_psks: helios_api::BlockedPsks,
+) {
+    feeds.set_identity_custody(identity_custody);
+    feeds.blocked_psks = blocked_psks;
 }
 
 #[cfg(test)]
@@ -813,6 +841,7 @@ mod tests {
             guard_startup(&plane, Default::default, async |kill_switch| {
                 super::run(
                     network,
+                    None,
                     false,
                     FirewallMode::Enforced,
                     kill_switch,
@@ -847,5 +876,20 @@ mod tests {
         let report = format!("{error:#}");
         assert!(report.contains(&path.display().to_string()), "{report}");
         assert!(report.contains("registry is unreadable"), "{report}");
+    }
+
+    /// Each finding left out changes what the API does: a sealed identity
+    /// stays in the file, a blocked peer looks keyed.
+    #[test]
+    fn the_api_is_handed_everything_the_start_found() {
+        let mut feeds = helios_api::ConsoleFeeds::default();
+        let blocked = helios_api::BlockedPsks::default();
+        let blocking = aether::SecretString::new("blocking-key");
+        blocked.record("peer", &blocking);
+
+        super::publish_start_findings(&mut feeds, helios_api::IdentityCustody::Vault, blocked);
+
+        assert_eq!(feeds.identity_custody(), helios_api::IdentityCustody::Vault);
+        assert!(feeds.blocked_psks.blocks("peer", Some(&blocking)));
     }
 }

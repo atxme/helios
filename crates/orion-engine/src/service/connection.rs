@@ -14,7 +14,7 @@ use orion_core::{
 };
 use tokio::sync::Mutex;
 
-use super::certificates::{spawn_automatic_certificate_renewal, spawn_trust_refresh};
+use super::certificates::{spawn_automatic_certificate_renewal, spawn_gateway_trust};
 use super::EngineService;
 use crate::events::EventQueue;
 
@@ -31,6 +31,17 @@ use crate::events::EventQueue;
 /// negotiation announces it itself, having just observed the handshake — but it
 /// is still what makes it leave that state, a lost session link included.
 const HANDSHAKE_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Aborts and forgets the task a slot holds.
+fn abort_slot(slot: &std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>) {
+    if let Some(task) = slot
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+    {
+        task.abort();
+    }
+}
 
 impl EngineService {
     /// Mounts the tunnel. The engine's `Connect` runs it, and so does the
@@ -112,15 +123,20 @@ impl EngineService {
         // already describe a different profile.
         let trust_settings = profile.key_negotiation.clone();
         let trust_url = profile.heliosd_url.clone();
+        // The trust requests of a previous connection end here: its profile may
+        // not be this one. Its inference goes first: it emits `Up` on the sink
+        // of that connection.
+        self.stop_handshake_poll().await;
+        let generation_of_trust = self.stop_trust_work();
+        let trust_generation = Arc::clone(&self.trust_generation);
+        let trust_task = Arc::clone(&self.gateway_trust_task);
         // Once per connection. `Up` is re-emitted whenever the inference loop sees
-        // a fresh handshake after a stall, and each of those is the same tunnel —
-        // asking again on every one would poll the gateway for the life of the
-        // session.
-        let trust_asked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        // a fresh handshake after a stall, and each of those is the same tunnel.
+        let renewal_asked = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let renewal_task = Arc::clone(&self.certificate_renewal_task);
         let renewal_controller = Arc::clone(&self.controller);
         // The gateway's resolver proposal: a Helios profile whose gateway is
-        // reachable through the tunnel, asked once per connection like trust.
+        // reachable through the tunnel, asked once per connection.
         // Captured before the profile moves into the controller.
         let dns_target = (profile.kind() == ProfileKind::HeliosKeyNegotiation)
             .then(|| profile.heliosd_url.clone())
@@ -182,28 +198,45 @@ impl EngineService {
                                 previous.abort();
                             }
                         }
-                        if let (Some(settings), Some(url), false) = (
-                            trust_settings.clone(),
-                            trust_url.clone(),
-                            trust_asked.swap(true, std::sync::atomic::Ordering::SeqCst),
-                        ) {
-                            let refresh =
-                                spawn_trust_refresh(settings.clone(), url.clone(), events.sink());
-                            let renewal = spawn_automatic_certificate_renewal(
-                                refresh,
-                                Arc::clone(&renewal_controller),
-                                Arc::clone(&renewal_sessions),
-                                negotiated_profile.clone(),
-                                settings,
-                                url,
-                                events.sink(),
-                            );
-                            if let Some(previous) = renewal_task
+                        if let (Some(settings), Some(url)) =
+                            (trust_settings.clone(), trust_url.clone())
+                        {
+                            let mut trust = trust_task
                                 .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                .replace(renewal)
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            // One loop while the tunnel is up: a repeated `Up`
+                            // starts nothing, nor does the sink of a connection
+                            // since replaced.
+                            if trust.is_none()
+                                && trust_generation.load(std::sync::atomic::Ordering::SeqCst)
+                                    == generation_of_trust
                             {
-                                previous.abort();
+                                let (requests, first) = spawn_gateway_trust(
+                                    Arc::clone(&renewal_controller),
+                                    negotiated_profile.clone(),
+                                    settings.clone(),
+                                    url.clone(),
+                                    events.sink(),
+                                );
+                                *trust = Some(requests);
+                                if !renewal_asked.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                                    let renewal = spawn_automatic_certificate_renewal(
+                                        first,
+                                        Arc::clone(&renewal_controller),
+                                        Arc::clone(&renewal_sessions),
+                                        negotiated_profile.clone(),
+                                        settings,
+                                        url,
+                                        events.sink(),
+                                    );
+                                    if let Some(previous) = renewal_task
+                                        .lock()
+                                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                        .replace(renewal)
+                                    {
+                                        previous.abort();
+                                    }
+                                }
                             }
                         }
                     }
@@ -221,12 +254,19 @@ impl EngineService {
                                 task.abort();
                             }
                         }
-                        if let Some(task) = renewal_task
+                        // The renewal first: it would otherwise take the end
+                        // of the requests for the answer it waits for. A later
+                        // `Up` starts the requests again.
+                        let mut trust = trust_task
                             .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .take()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        if trust_generation.load(std::sync::atomic::Ordering::SeqCst)
+                            == generation_of_trust
                         {
-                            task.abort();
+                            abort_slot(&renewal_task);
+                            if let Some(task) = trust.take() {
+                                task.abort();
+                            }
                         }
                     }
                     _ => {}
@@ -244,6 +284,14 @@ impl EngineService {
                  recommandée — onglet Profils, « Générer une nouvelle clé »."
                     .to_string(),
             ));
+        }
+
+        #[cfg(test)]
+        {
+            *self
+                .last_sink
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(sink.clone());
         }
 
         #[cfg(test)]
@@ -309,14 +357,7 @@ impl EngineService {
         // The inference stops before the state moves, not after: a poll that read
         // `Up` and lands once the tunnel is down would re-announce `Connecting`
         // behind the disconnection the user just asked for.
-        let poll = self
-            .handshake_poll
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
-        if let Some(poll) = poll {
-            poll.abort();
-        }
+        self.stop_handshake_poll().await;
         // After the poll: a late `Up` from the poll would otherwise spawn a DNS
         // task that nothing aborts.
         if let Some(task) = self
@@ -327,10 +368,44 @@ impl EngineService {
         {
             task.abort();
         }
+        self.stop_trust_work();
         self.controller
             .disconnect(sink)
             .await
             .map_err(|error| error.to_string())
+    }
+
+    /// Ends the automatic renewal and the trust requests of the connection,
+    /// in that order: the renewal waits for the first request. Returns the
+    /// generation the next connection's sink acts under.
+    fn stop_trust_work(&self) -> u64 {
+        let mut trust = self
+            .gateway_trust_task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let next = self
+            .trust_generation
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            .wrapping_add(1);
+        abort_slot(&self.certificate_renewal_task);
+        if let Some(task) = trust.take() {
+            task.abort();
+        }
+        next
+    }
+
+    /// Ends the inference loop and waits until it has: nothing it was emitting
+    /// lands afterwards.
+    async fn stop_handshake_poll(&self) {
+        let poll = self
+            .handshake_poll
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(poll) = poll {
+            poll.abort();
+            let _ = poll.await;
+        }
     }
 
     /// Renews the ML-KEM PSK now, through the tunnel (design 2026-10-09).

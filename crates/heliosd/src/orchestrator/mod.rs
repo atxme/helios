@@ -68,6 +68,7 @@ impl FirewallMode {
     }
 }
 
+mod ceiling;
 mod commands;
 mod data_plane;
 mod observation;
@@ -80,9 +81,17 @@ mod uplinks;
 // What `run`, the sibling modules and the tests name of each other, through
 // `use super::*`.
 use self::{
-    commands::*, data_plane::*, observation::*, probes::*, reload::*, telemetry::*, uplinks::*,
+    ceiling::{apply_ceiling_blocks, carried_blocks},
+    commands::*,
+    data_plane::*,
+    observation::*,
+    probes::*,
+    reload::*,
+    telemetry::*,
+    uplinks::*,
 };
 
+pub(crate) use self::reload::{behind_stamp, ConfigStamp};
 pub(crate) use self::startup::{guard_startup, recovery_config, DataPlane, KillSwitch};
 
 /// Context of an error the daemon stopped on while running, after its own
@@ -171,8 +180,15 @@ pub(crate) fn guarded_wireguard(
     backend: Arc<dyn WireguardBackend>,
     network: &NetworkConfig,
     table: &std::path::Path,
+    unread: &AtomicBool,
 ) -> Arc<dyn WireguardBackend> {
-    crate::static_psk::withhold_unkeyed(backend, table, network.wg_private_key.expose(), network)
+    crate::static_psk::withhold_unkeyed(
+        backend,
+        table,
+        network.wg_private_key.expose(),
+        network,
+        unread,
+    )
 }
 
 /// Daemon's main loop.
@@ -225,6 +241,8 @@ pub async fn run(
     // `wan_iface = "auto"` in the file: the list in `shared_network` is then
     // the kernel's, and keeps following it (`uplinks`).
     wan_auto: bool,
+    // The stamp of `network.toml` before it was loaded.
+    loaded: ConfigStamp,
 ) -> anyhow::Result<()> {
     // Before the first `transition`, so the clock sees the initial Down.
     spawn_state_clock(
@@ -244,6 +262,7 @@ pub async fn run(
             Arc::from(wireguard_backend(dry_run, &network.wg_iface)?),
             &network,
             &crate::static_psk::default_path(),
+            &feeds.static_psk_table_unread,
         )
     };
     let (internal_tx, mut internal_rx) = mpsc::channel::<OrchestratorCmd>(8);
@@ -302,6 +321,7 @@ pub async fn run(
         shared_freshness,
         event_tx.clone(),
         internal_tx.clone(),
+        feeds.static_psk_table_unread.load(Ordering::Acquire),
     );
 
     // 4. Network telemetry (/proc/net/dev).
@@ -323,6 +343,7 @@ pub async fn run(
         Arc::clone(&shared_network),
         admission_epochs.clone(),
         internal_tx.clone(),
+        loaded,
     );
 
     // 6. Uplinks plugged in or lost after startup, under `wan_iface = "auto"`.
@@ -394,6 +415,15 @@ pub async fn run(
                 if let Some(request) = handshake_request {
                     observe_peer_handshake(request, wg.as_ref()).await;
                 }
+            }
+
+            () = feeds.ceiling.changed() => {
+                let state = *shared_state.read().await;
+                apply_ceiling_blocks(
+                    &feeds.ceiling, &shared_network, state, fw.as_ref(), &mut policy,
+                    &shared_policy, &event_tx, firewall_mode.enforced(),
+                )
+                .await;
             }
 
             internal = internal_rx.recv() => {

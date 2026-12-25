@@ -307,6 +307,36 @@ mod start_connection {
         }
     }
 
+    /// A self-signed gateway certificate for `peer`, as a profile carries it.
+    fn pinned_gateway_certificate(peer: &str) -> String {
+        use aether::certificates::encoding::{generate_ml_dsa_87_keypair, DerCertificate};
+        use aether::key_negotiation::{
+            issue_pq_certificate, PqCertificate, PqCertificateRole, PQ_CERTIFICATE_VERSION,
+        };
+        let (private, public) = generate_ml_dsa_87_keypair().expect("gateway key");
+        let now = std::time::UNIX_EPOCH.elapsed().expect("clock").as_secs();
+        let certificate = issue_pq_certificate(
+            PqCertificate {
+                version: PQ_CERTIFICATE_VERSION,
+                serial: [1; 16],
+                subject: "gateway.example".into(),
+                issuer: "gateway.example".into(),
+                role: PqCertificateRole::Gateway,
+                wireguard_public_key: peer.into(),
+                ml_dsa_87_public_key: public.to_base64(),
+                not_before_unix: now - 60,
+                not_after_unix: now + 3_600,
+                ml_dsa_87_signature: String::new(),
+            },
+            &private,
+        )
+        .expect("self-signed");
+        // The profile field is the base64 of the JSON.
+        DerCertificate::new(serde_json::to_vec(&certificate).expect("json"))
+            .expect("bytes")
+            .to_base64()
+    }
+
     async fn wait_for_up(receiver: &mut tokio::sync::mpsc::Receiver<ClientEvent>) {
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
             while let Some(event) = receiver.recv().await {
@@ -323,6 +353,128 @@ mod start_connection {
         })
         .await
         .expect("dry-run connection reaches Up");
+    }
+
+    /// The trust requests of a connection end with it: at a disconnection,
+    /// and when another connection starts.
+    #[tokio::test]
+    async fn the_trust_requests_end_with_their_connection() {
+        let scratch = Scratch::new("trust-task");
+        let mut backend = DryRunBackend::default();
+        backend.negotiate_delay = std::time::Duration::from_millis(1);
+        let service = EngineService::open(
+            paths_under(scratch.path()),
+            Arc::new(backend),
+            None,
+            "0.0.0-test",
+            Arc::new(orion_core::vault::UnavailablePassphraseSource),
+        )
+        .expect("service opens");
+        service.config.lock().await.profiles = vec![classic_profile("target")];
+        let (events, _receiver) = EventQueue::new();
+        // A task standing for the loop: `ended` closes once it is dropped.
+        let running = || {
+            let (alive, ended) = tokio::sync::oneshot::channel::<()>();
+            *service.gateway_trust_task.lock().unwrap() = Some(tokio::spawn(async move {
+                let _alive = alive;
+                std::future::pending::<()>().await;
+            }));
+            ended
+        };
+        let gone = |ended: tokio::sync::oneshot::Receiver<()>| async {
+            tokio::time::timeout(std::time::Duration::from_secs(2), ended)
+                .await
+                .expect("the previous loop is aborted")
+                .expect_err("it never completes");
+        };
+
+        let previous = running();
+        service
+            .start_connection(&events, Some("target".into()))
+            .await
+            .expect("connect");
+        gone(previous).await;
+
+        let current = running();
+        service
+            .stop_connection(events.sink())
+            .await
+            .expect("disconnect");
+        gone(current).await;
+    }
+
+    /// The real sink of a connection: one request loop while up, none after
+    /// `Failed` or `Down`, a new one at the next `Up`, and nothing from the sink
+    /// of a connection since replaced.
+    #[tokio::test]
+    async fn the_request_loop_follows_the_tunnel_of_its_own_connection() {
+        let scratch = Scratch::new("trust-sink");
+        let mut backend = DryRunBackend::default();
+        // No Up of its own: the test drives the sink.
+        backend.negotiate_delay = std::time::Duration::from_secs(3_600);
+        let service = EngineService::open(
+            paths_under(scratch.path()),
+            Arc::new(backend),
+            None,
+            "0.0.0-test",
+            Arc::new(orion_core::vault::UnavailablePassphraseSource),
+        )
+        .expect("service opens");
+        // No such identity is sealed here: each request fails before the network.
+        let mut profile = classic_profile("target");
+        profile.key_negotiation = Some(KeyNegotiationSettings {
+            gateway_ca_der: "AQEB".into(),
+            gateway_pq_certificate: pinned_gateway_certificate(&profile.peer_public_key),
+            ..settings(ProtectionMode::MlKem)
+        });
+        profile.heliosd_url = Some("http://127.0.0.1:9".into());
+        service.config.lock().await.profiles = vec![profile];
+        let (events, _receiver) = EventQueue::new();
+        let connect = || async {
+            service
+                .start_connection(&events, Some("target".into()))
+                .await
+                .expect("connect");
+            service
+                .last_sink
+                .lock()
+                .unwrap()
+                .clone()
+                .expect("the sink of this connection")
+        };
+        let running = || {
+            service
+                .gateway_trust_task
+                .lock()
+                .unwrap()
+                .as_ref()
+                .map(tokio::task::JoinHandle::id)
+        };
+        let up = |sink: &EventSink| sink(ClientEvent::state(TunnelState::Up));
+
+        let sink = connect().await;
+        assert_eq!(running(), None);
+        up(&sink);
+        let mut previous = running().expect("asked at the first Up");
+        up(&sink);
+        assert_eq!(running(), Some(previous), "one loop while up");
+        for lost in [TunnelState::Failed, TunnelState::Down] {
+            sink(ClientEvent::state(lost));
+            assert_eq!(running(), None, "{lost:?}");
+            up(&sink);
+            let next = running().expect("asked again");
+            assert_ne!(next, previous);
+            previous = next;
+        }
+
+        let replaced = sink;
+        let sink = connect().await;
+        up(&replaced);
+        assert_eq!(running(), None, "the replaced connection starts nothing");
+        up(&sink);
+        let current = running().expect("asked by the new connection");
+        replaced(ClientEvent::state(TunnelState::Failed));
+        assert_eq!(running(), Some(current), "nor does it end the new one");
     }
 
     #[tokio::test]

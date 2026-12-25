@@ -197,7 +197,7 @@ fn a_built_transaction_is_refused_against_another_base_state() {
             &Fingerprint::of(b"the state it moved to"),
             1_100,
         ),
-        Err(CertificateError::InvalidTransaction("base state moved"))
+        Err(CertificateError::BaseStateMoved)
     ));
 }
 
@@ -565,7 +565,7 @@ fn a_manifest_whose_base_state_moved_is_refused() {
             &Fingerprint::of(b"moved"),
             1_100
         ),
-        Err(CertificateError::InvalidTransaction("base state moved"))
+        Err(CertificateError::BaseStateMoved)
     ));
 }
 

@@ -219,6 +219,7 @@ mod tests {
             installed_boot: Some(hours(1)),
             installed_wall: wall - std::time::Duration::from_secs(120),
             bytes_baseline: Some(42),
+            ceiling: Default::default(),
             handshake_seen: HandshakeSighting {
                 value: None,
                 at: std::time::Instant::now(),
@@ -267,6 +268,7 @@ mod tests {
                 // clock still tells it.
                 installed_wall: clocks.wall - ran,
                 bytes_baseline: None,
+                ceiling: Default::default(),
                 handshake_seen: HandshakeSighting {
                     value: None,
                     at: clocks.monotonic,

@@ -150,6 +150,41 @@ impl GatewayCertificateState {
                 .is_some_and(|activation_at| now_unix >= activation_at)
     }
 
+    /// The leaf a staging receipt names, with the key that must have signed it
+    /// (spec §§3.2 and 7.3): the key and the fingerprint of one leaf, never
+    /// of two.
+    ///
+    /// The successor counts from `activation_at`, as
+    /// [`Self::next_is_acceptable`] says. From `not_after` it is the only one
+    /// when it replaces the PQ leaf, whether or not the promotion has been
+    /// written yet.
+    pub fn receipt_signer(
+        &self,
+        named: &Fingerprint,
+        now_unix: u64,
+    ) -> Result<(MlDsa87PublicKey, Fingerprint), CertificateError> {
+        if self.revoked {
+            return Err(CertificateError::Revoked);
+        }
+        let successor = self
+            .next_gateway_certificate
+            .as_ref()
+            .filter(|_| self.next_is_acceptable(now_unix));
+        let outgoing_retired = successor.is_some()
+            && self
+                .retire_active_at
+                .is_some_and(|retire_at| now_unix >= retire_at);
+        let outgoing = (!outgoing_retired).then_some(&self.active_gateway_certificate);
+        for certificate in outgoing.into_iter().chain(successor) {
+            let fingerprint = pq_certificate_fingerprint(certificate)?;
+            if fingerprint.matches(named) {
+                let key = MlDsa87PublicKey::parse(&certificate.ml_dsa_87_public_key)?;
+                return Ok((key, fingerprint));
+            }
+        }
+        Err(CertificateError::FingerprintMismatch("gateway leaf"))
+    }
+
     /// Installs a verified transition into the `next` slots.
     ///
     /// Verification happens **here**, against the anchors this state already

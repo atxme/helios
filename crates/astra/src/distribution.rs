@@ -57,6 +57,7 @@
 use std::sync::Arc;
 
 use aether::certificates::{
+    revocation::RevocationScope,
     transport::{
         signing::{build_transaction, TransactionPlan},
         AuthenticatedTrustUpdateRequest, TrustUpdateChunk, TrustUpdateObject,
@@ -296,17 +297,28 @@ fn select_objects(
     }
     // Revocation counters are independent from certificate generations and
     // are not carried by `TrustUpdateRequest`. While a revocation's own
-    // signed validity remains, offer it unconditionally; receivers deduplicate
-    // its tombstone, while a client that missed it gets another chance to
-    // learn the decision.
+    // signed validity remains, offer it again: receivers deduplicate it, and a
+    // client that missed it gets another chance to learn the decision. A
+    // gateway revocation concerns every peer. A client one concerns only the
+    // peer it names: any other refuses the whole batch over it. The gateway
+    // gets client revocations over the private channel, not from here.
+    // A revocation is verified under the anchor the peer holds: one signed
+    // under another `ca_epoch` than the request declares is not offered.
     for stored in &state.transitions {
         if let TrustUpdateObject::CertificateRevocation(revocation) = &stored.object {
+            let concerns_this_peer = match revocation.scope {
+                RevocationScope::Gateway => true,
+                RevocationScope::Client => {
+                    revocation.identity_key == request.request.client_wg_public_key
+                }
+            };
             let still_relevant = revocation
                 .revoked_tls_not_after
                 .into_iter()
                 .chain(revocation.revoked_pq_not_after)
                 .any(|not_after| now_unix < not_after);
-            if still_relevant {
+            let verifiable = revocation.ca_epoch == request.request.ca_epoch;
+            if concerns_this_peer && still_relevant && verifiable {
                 objects.push(stored.object.clone());
             }
         }
@@ -521,9 +533,7 @@ mod tests {
     }
 
     fn state_with_revocation() -> crate::registry::AstraState {
-        use aether::certificates::revocation::{
-            EmergencyCertificateRevocation, RevocationReason, RevocationScope,
-        };
+        use aether::certificates::revocation::{EmergencyCertificateRevocation, RevocationReason};
 
         let mut state = state_with_transition(1);
         let (ca_private, ca_public) = generate_ml_dsa_87_keypair().expect("keygen");
@@ -555,6 +565,21 @@ mod tests {
             credential_registry: None,
         }];
         state
+    }
+
+    /// A peer verifies a revocation under the anchor it holds: one signed under
+    /// another `ca_epoch` would only make it reject the whole batch.
+    #[test]
+    fn a_revocation_of_another_anchor_is_not_offered() {
+        let mut state = state_with_revocation();
+        let TrustUpdateObject::CertificateRevocation(revocation) = &mut state.transitions[0].object
+        else {
+            unreachable!("the fixture holds a revocation");
+        };
+        revocation.identity_key = WireGuardKey::from_bytes([2; 32]);
+
+        assert_eq!(select_objects(&state, &request(1), 3_000).len(), 1);
+        assert!(select_objects(&state, &request(2), 3_000).is_empty());
     }
 
     /// A peer still on the outgoing anchor is exactly who a transition is for.
@@ -705,16 +730,51 @@ mod tests {
         assert!(select_objects(&state, &request(1), 90_000).is_empty());
     }
 
+    /// The request of the peer [`state_with_revocation`] revokes.
+    fn request_from_the_revoked_peer() -> AuthenticatedTrustUpdateRequest {
+        let mut request = request(1);
+        request.request.client_wg_public_key = WireGuardKey::from_bytes([9; 32]);
+        request
+    }
+
     #[test]
     fn a_revocation_is_offered_until_its_last_signed_expiry() {
         let state = state_with_revocation();
-        let selected = select_objects(&state, &request(1), 59_999);
+        let revoked = request_from_the_revoked_peer();
+        let selected = select_objects(&state, &revoked, 59_999);
         assert_eq!(selected.len(), 1);
         assert!(matches!(
             selected[0],
             TrustUpdateObject::CertificateRevocation(_)
         ));
-        assert!(select_objects(&state, &request(1), 60_000).is_empty());
+        assert!(select_objects(&state, &revoked, 60_000).is_empty());
+    }
+
+    /// A client refuses a whole batch naming another client's identity, so
+    /// that revocation must never reach it.
+    #[test]
+    fn a_client_revocation_is_not_offered_to_another_peer() {
+        let state = state_with_revocation();
+        assert!(select_objects(&state, &request(1), 2_000).is_empty());
+    }
+
+    #[test]
+    fn a_gateway_revocation_is_offered_to_every_peer() {
+        let mut state = state_with_revocation();
+        if let TrustUpdateObject::CertificateRevocation(revocation) =
+            &mut state.transitions[0].object
+        {
+            revocation.scope = RevocationScope::Gateway;
+            revocation.identity_key = WireGuardKey::from_bytes([1; 32]);
+            revocation.server_name = Some("gateway.example".into());
+        }
+        for request in [request(1), request_from_the_revoked_peer()] {
+            let selected = select_objects(&state, &request, 2_000);
+            assert!(matches!(
+                selected.as_slice(),
+                [TrustUpdateObject::CertificateRevocation(_)]
+            ));
+        }
     }
 
     fn state_with_gateway_abort(published: bool) -> crate::registry::AstraState {

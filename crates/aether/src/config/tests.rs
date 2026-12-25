@@ -3,6 +3,7 @@ use super::*;
 mod error_values;
 mod ipv6;
 mod local_services;
+mod wg_key_form;
 mod wg_shape;
 
 /// A configuration reloaded from disk carries no secret — by design.
@@ -1729,7 +1730,7 @@ fn raise_floor(
     public_key: &str,
     mode: crate::key_negotiation::ProtectionMode,
 ) -> crate::Result<bool> {
-    NetworkConfig::lock()?.raise_peer_floor(public_key, mode)
+    NetworkConfig::lock()?.raise_peer_floor(public_key, mode, |_, _| true)
 }
 
 /// D-106: a `preshared_key` still in the file may be attested nowhere else (the

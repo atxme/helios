@@ -1000,6 +1000,50 @@ async fn a_revocation_is_applied_past_a_kept_file_lock() {
     assert!(published.peers.is_empty());
 }
 
+/// An unread static-PSK table is told apart from a gateway whose peers have no
+/// PSK (D-107): the fields appear, and name the peers it keeps out.
+#[tokio::test]
+async fn status_publishes_an_unread_static_psk_table_and_the_peers_it_blocks() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    app.feeds
+        .static_psk_table_unread
+        .store(true, std::sync::atomic::Ordering::Release);
+    {
+        let mut network = app.network.write().await;
+        let mut keyed = network.peers[0].duplicate();
+        keyed.name = "keyed".into();
+        keyed.public_key = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into();
+        keyed.address = "100.64.1.3/32".into();
+        keyed.preshared_key = Some("Hx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8=".into());
+        network.peers[0].preshared_key = None;
+        network.peers.push(keyed);
+    }
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    assert_eq!(response["static_psk_table_unread"], true, "{response}");
+    assert_eq!(response["peers"][0]["psk_blocked"], true, "{response}");
+    assert_eq!(response["peers"][1]["psk_blocked"], false, "{response}");
+    assert!(!response.to_string().contains("Hx8fHx8f"), "{response}");
+}
+
+/// A healthy gateway answers as before: neither field is served.
+#[tokio::test]
+async fn status_serves_no_static_psk_field_when_the_table_was_read() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    assert!(
+        response.get("static_psk_table_unread").is_none(),
+        "{response}"
+    );
+    assert!(
+        response["peers"][0].get("psk_blocked").is_none(),
+        "{response}"
+    );
+}
+
 const OTHER_KEY: &str = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=";
 
 /// Takes the lock of `network.toml`, as another process does.
@@ -1186,4 +1230,233 @@ async fn an_uplink_the_daemon_followed_does_not_block_an_admission() {
     state.network.write().await.wan_ifaces = vec!["wlan0".into()];
 
     admit_laptop(state).await.expect("admitted");
+}
+
+/// The body a client posts for the gateway of [`negotiating_state`], with the
+/// identity it names, if it names one.
+async fn posted_network(state: &AppState, identity: Option<&str>) -> NetworkConfig {
+    let running = state.network.read().await;
+    let peer = &running.peers[0];
+    let mut body = serde_json::json!({
+        "wan_iface": ["eth0"],
+        "lan_ifaces": ["lan0"],
+        "admin_iface": "helios0",
+        "wg_address": "100.64.0.1/10",
+        "wg_listen_port": 51820,
+        "key_negotiation_port": 51821,
+        "peers": [{
+            "name": peer.name,
+            "public_key": peer.public_key,
+            "address": peer.address,
+            "admin": peer.admin,
+            "key_negotiation_certificate_sha256": peer.key_negotiation_certificate_sha256,
+            "key_negotiation_pq_certificate_sha256": peer.key_negotiation_pq_certificate_sha256,
+            "minimum_key_negotiation_mode": peer.minimum_key_negotiation_mode,
+        }],
+    });
+    if let Some(identity) = identity {
+        body["wg_private_key"] = identity.into();
+    }
+    serde_json::from_value(body).expect("a network body")
+}
+
+async fn post_network(
+    state: &AppState,
+    identity: Option<&str>,
+) -> Result<(), (StatusCode, String)> {
+    let body = posted_network(state, identity).await;
+    network::network_set(State(state.clone()), SafeJson(body))
+        .await
+        .map(|_| ())
+}
+
+/// D-118: a body naming another identity is refused before anything is written.
+/// Accepted, a `--dev` gateway wrote it and took it at its next start, where the
+/// sealed static-PSK table no longer opens.
+#[tokio::test]
+async fn a_network_post_naming_another_identity_is_refused_and_writes_nothing() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands) = negotiating_state().await;
+    NetworkConfig::lock()
+        .expect("lock")
+        .save_for_development(&*state.network.read().await)
+        .expect("seed network.toml");
+    let seeded = std::fs::read(&path).expect("network.toml");
+
+    for other in [
+        "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=".to_string(),
+        "07".repeat(32),
+    ] {
+        let (status, message) = post_network(&state, Some(&other))
+            .await
+            .expect_err("another identity");
+        assert_eq!(status, StatusCode::CONFLICT, "{message}");
+        assert!(message.contains("/api/gateway/wireguard-key"), "{message}");
+        assert!(!message.contains(&other), "{message}");
+        assert_eq!(std::fs::read(&path).expect("network.toml"), seeded);
+        assert!(commands.try_recv().is_err(), "published");
+    }
+}
+
+/// D-118: what the console and `helios network load` send stays accepted: no
+/// identity, an empty one, or the one in use under either spelling.
+#[tokio::test]
+async fn a_network_post_without_another_identity_is_accepted() {
+    for identity in [
+        None,
+        Some(String::new()),
+        Some(PRIVATE_KEY.to_string()),
+        Some("00".repeat(32)),
+    ] {
+        let (_lock, _path) = crate::security_tests::isolated_config().await;
+        let (state, _commands) = negotiating_state().await;
+        post_network(&state, identity.as_deref())
+            .await
+            .unwrap_or_else(|(status, message)| panic!("{identity:?}: {status} {message}"));
+    }
+}
+
+#[tokio::test]
+async fn a_network_post_provisions_a_first_identity() {
+    let (_lock, _path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands) = negotiating_state().await;
+    state.network.write().await.wg_private_key = Default::default();
+
+    post_network(&state, Some(PRIVATE_KEY))
+        .await
+        .unwrap_or_else(|(status, message)| panic!("{status} {message}"));
+
+    let Some(OrchestratorCmd::LoadNetworkConfig(published, _)) = commands.recv().await else {
+        panic!("expected a network reload");
+    };
+    assert_eq!(published.wg_private_key.expose(), PRIVATE_KEY);
+}
+
+/// D-118: the rotation route reads the two spellings the gateway reads, and
+/// hands over one.
+#[tokio::test]
+async fn a_hexadecimal_gateway_key_is_rotated_in_as_base64() {
+    let (state, mut commands) = app_state(TunnelState::Down);
+    let body = serde_json::from_value(serde_json::json!({ "private_key": "ab".repeat(32) }))
+        .expect("request");
+
+    let _ = network::gateway_key_set(State(state), SafeJson(body))
+        .await
+        .unwrap_or_else(|(status, message)| panic!("{status} {message}"));
+
+    let Some(OrchestratorCmd::UpdateGatewayKey(key)) = commands.recv().await else {
+        panic!("expected a key rotation");
+    };
+    assert_eq!(key.expose(), "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s=");
+}
+
+/// What overtakes a request between the copy it edits and its write.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Overtaken {
+    Not,
+    InMemory,
+    OnDisk,
+}
+
+/// D-81: a request refused with `409` writes nothing, and records nothing. The
+/// `preshared_key` written by hand for a peer the request supplies another PSK
+/// for must stay one the watcher can apply.
+#[tokio::test]
+async fn an_overtaken_request_holds_no_psk_of_the_file() {
+    const IN_FILE: &str = "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=";
+    const SUPPLIED: &str = "Q0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0M=";
+
+    for case in [Overtaken::Not, Overtaken::InMemory, Overtaken::OnDisk] {
+        let (_lock, path) = crate::security_tests::isolated_config().await;
+        let (state, mut commands, _) = two_peers_on_disk(&path).await;
+        let key_line = format!("public_key = \"{OTHER_KEY}\"\n");
+        let raw = std::fs::read_to_string(&path).expect("network.toml");
+        assert!(raw.contains(&key_line));
+        let by_hand = raw.replace(
+            &key_line,
+            &format!("{key_line}preshared_key = \"{IN_FILE}\"\n"),
+        );
+        std::fs::write(&path, &by_hand).expect("network.toml");
+
+        let (mut updated, _) = edit_of(&state).await;
+        updated.peers[1].preshared_key = Some(SUPPLIED.into());
+        let basis = {
+            let running = state.network.read().await;
+            network::EditBasis::new(
+                &running,
+                state
+                    .admission_epochs
+                    .publication_basis(&running, Some(&updated)),
+            )
+        };
+        match case {
+            Overtaken::Not => {}
+            Overtaken::InMemory => state.network.write().await.peers[0].name = "renamed".into(),
+            Overtaken::OnDisk => {
+                let renamed = by_hand.replace("test-workstation", "renamed");
+                std::fs::write(&path, renamed).expect("network.toml");
+            }
+        }
+
+        let outcome = network::apply_network(&state, updated, basis).await;
+
+        let held = state
+            .admission_epochs
+            .has_held_psk(OTHER_KEY, &IN_FILE.into());
+        if case == Overtaken::Not {
+            // The same request, not refused, does hold it.
+            outcome.expect("written");
+            assert!(held, "{case:?}");
+        } else {
+            let refused = outcome.expect_err("overtaken").0;
+            assert_eq!(refused, StatusCode::CONFLICT, "{case:?}");
+            assert!(!held, "{case:?}");
+            assert!(commands.try_recv().is_err(), "{case:?}: nothing published");
+        }
+    }
+}
+
+/// D-141: a peer posed under a blocking key is told apart from a keyed one,
+/// although the static-PSK table was read, until another PSK is posed for it.
+/// A peer cut at its PSK ceiling is announced as blocked, like a peer posed
+/// under a key nobody holds.
+#[tokio::test]
+async fn a_peer_cut_at_its_ceiling_is_served_as_blocked() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    app.feeds.ceiling.set_applied([PEER_KEY.to_string()].into());
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    assert_eq!(response["peers"][0]["psk_blocked"], true, "{response}");
+    assert_eq!(response["peers"][0]["post_quantum"], false, "{response}");
+}
+
+#[tokio::test]
+async fn status_publishes_a_peer_blocked_by_its_sealed_value_until_a_psk_replaces_it() {
+    const BLOCKING: &str = "Hx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8=";
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    let blocking = aether::SecretString::new(BLOCKING);
+    app.feeds.blocked_psks.record(PEER_KEY, &blocking);
+    app.network.write().await.peers[0].preshared_key = Some(blocking);
+
+    let response = serde_json::to_value(status(State(app.clone())).await.0).unwrap();
+
+    assert_eq!(response["peers"][0]["psk_blocked"], true, "{response}");
+    // Nobody holds that key: the peer is protected by nothing it can use.
+    assert_eq!(response["peers"][0]["post_quantum"], false, "{response}");
+    assert!(
+        response.get("static_psk_table_unread").is_none(),
+        "{response}"
+    );
+    assert!(!response.to_string().contains("Hx8fHx8f"), "{response}");
+
+    app.network.write().await.peers[0].preshared_key =
+        Some("AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=".into());
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    assert!(
+        response["peers"][0].get("psk_blocked").is_none(),
+        "{response}"
+    );
 }

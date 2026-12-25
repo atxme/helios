@@ -46,6 +46,13 @@ which a clock step inflates: clients read the verdict when it is present and
 judge the age against `handshake_stale_after_seconds` when it is not. A failed
 data-plane read withdraws these verdicts: clients then judge the age.
 
+When a sealed static-PSK table exists and was not read at the start, the same
+answer carries `static_psk_table_unread` and, per peer, `psk_blocked`. A table
+that was read can still hold a value that is no PSK: that peer alone then
+carries `psk_blocked: true`, until another PSK is posed for it. Both fields are
+absent otherwise. Such a peer is posed under a key nobody holds. `psk_blocked`
+also marks a peer cut by the firewall at its PSK ceiling (see Key negotiation).
+
 Step 2 comes as soon as the policy is known: the file is loaded and the uplinks
 are resolved, but the TPM is not yet unsealed, so no listener is open yet.
 
@@ -212,6 +219,15 @@ under its 1280-byte minimum link MTU.
 Releasing a PSK lives **inside** the tunnel, on
 `POST /api/key-negotiation/release`, and nowhere else. It is best-effort and its
 failure does not delay disconnection; the 300-second reclaim is the net.
+
+A negotiated PSK is withdrawn at 24 hours or 100 GiB. If it is not confirmed
+withdrawn at 25 hours or 120 GiB, the reclaimer names the peer and the
+orchestrator adds drops for its tunnel addresses to the firewall policy, ahead
+of every opening and in every state, until the withdrawal, a new commit or the
+removal of the peer. The WireGuard and public negotiation ports stay open. The
+block is polled and held by `heliosd` alone: nothing enforces it while the
+daemon is down, and it is not persisted. A restore the data plane refused is
+asked again by the same loop.
 
 The negotiation is not a compile-time feature — every binary carries it, and
 only `key_negotiation_port` decides whether the service opens.

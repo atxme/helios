@@ -92,8 +92,8 @@ pub(crate) fn open_identity_store(
         if state.trust_domain_id == trust_domain_id
             && state.client_wg_public_key == client_wg_public_key
         {
-            let migrated = TrustStore::new(path, state.clone());
-            migrated.save()?;
+            let mut migrated = TrustStore::new(path, state.clone());
+            migrated.create()?;
             return Ok(migrated);
         }
     }
@@ -169,8 +169,8 @@ pub fn open_or_seed(
     }
 
     let seeded = seed(settings, trust, bundle, client_wg_public_key)?;
-    let store = TrustStore::new(path.to_path_buf(), seeded);
-    store.save()?;
+    let mut store = TrustStore::new(path.to_path_buf(), seeded);
+    store.create()?;
     Ok(store)
 }
 

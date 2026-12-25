@@ -703,10 +703,10 @@ impl NegotiationHandler for GatewayHandler {
             );
             PublicError::Internal
         })?;
-        if !self
+        let Some(pins) = self
             .client_trust_holds(&certificate_sha256, &client_certificate, &public_key, now)
             .await
-        {
+        else {
             tracing::warn!(
                 transaction = %hex_prefix(&transaction_id),
                 peer = %public_key,
@@ -714,9 +714,9 @@ impl NegotiationHandler for GatewayHandler {
                  (certificate expired or revoked, or its pin or issuer is no longer admitted)"
             );
             return Err(PublicError::Rejected);
-        }
+        };
 
-        self.raise_security_floor(floor_file?, &public_key, mode)
+        self.raise_security_floor(floor_file?, &public_key, mode, &pins)
             .await?;
 
         // The signature is the point of no return (§11.2, step 5), so it is
@@ -782,6 +782,7 @@ impl NegotiationHandler for GatewayHandler {
                     installed_boot: transaction.posed_boot,
                     installed_wall: transaction.posed_wall,
                     bytes_baseline: observed.transfer_bytes,
+                    ceiling: Default::default(),
                     handshake_seen: HandshakeSighting {
                         value: observed.last_handshake,
                         at: std::time::Instant::now(),
@@ -949,27 +950,25 @@ fn random_nonce() -> Result<[u8; 16]> {
 }
 
 impl GatewayHandler {
-    /// Whether the client's trust holds at `now`, evaluated as the request
-    /// evaluated it: the identity admitted for the TLS fingerprint decides the
-    /// PQ fingerprint, then the certificate is checked against the issuers and
-    /// fingerprint the gateway holds at that instant (D-12).
+    /// The peer's admission pins if the client's trust holds at `now`, `None`
+    /// otherwise. Evaluated as the request evaluated it: the identity admitted
+    /// for the TLS fingerprint decides the PQ fingerprint, then the certificate
+    /// is checked against the issuers and fingerprint the gateway holds at that
+    /// instant (D-12).
     async fn client_trust_holds(
         &self,
         certificate_sha256: &str,
         certificate: &PqCertificate,
         peer_key: &str,
         now: u64,
-    ) -> bool {
-        let pq_fingerprint = {
+    ) -> Option<AdmissionPins> {
+        let (pq_fingerprint, pins) = {
             let network = self.network.read().await;
             self.registered_identity(&network, certificate_sha256, now)
                 .await
                 .filter(|(peer, _)| peer.public_key == peer_key)
-                .map(|(_, pq_fingerprint)| pq_fingerprint)
-        };
-        let Some(pq_fingerprint) = pq_fingerprint else {
-            return false;
-        };
+                .map(|(peer, pq_fingerprint)| (pq_fingerprint, AdmissionPins::of(peer)))
+        }?;
         let issuers = self.client_leaf_issuers(now).await;
         let issuer_refs: Vec<&[u8]> = issuers.iter().map(Vec::as_slice).collect();
         verify_client_certificate_trust(
@@ -980,6 +979,7 @@ impl GatewayHandler {
             now,
         )
         .is_ok()
+        .then_some(pins)
     }
 
     /// The peer a certificate fingerprint is admitted for, ignoring where the

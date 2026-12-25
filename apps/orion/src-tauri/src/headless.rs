@@ -128,19 +128,24 @@ fn open_root(args: &HeadlessArgs) -> Result<TestRoot, String> {
 
 /// Sends the journal to `path` only. The window's logger also writes stdout,
 /// which a headless session must never do.
-fn init_journal(path: &Path) -> Result<(), String> {
+pub(crate) fn init_journal(path: &Path) -> Result<(), String> {
     let absolute = match std::env::current_dir() {
         Ok(cwd) if path.is_relative() => cwd.join(path),
         _ => path.to_path_buf(),
     };
     let writer = crate::open_log_file(&absolute)
         .ok_or_else(|| format!("journal illisible : {}", path.display()))?;
+    use tracing_subscriber::layer::SubscriberExt as _;
+    use tracing_subscriber::util::SubscriberInitExt as _;
+
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| crate::DEFAULT_LOG_FILTER.into());
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_ansi(false)
         .with_writer(writer)
+        .finish()
+        .with(crate::log_cap())
         .try_init()
         .map_err(|error| format!("journal déjà installé : {error}"))
 }

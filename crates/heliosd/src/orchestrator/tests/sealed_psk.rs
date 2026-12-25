@@ -2,9 +2,9 @@
 
 use super::*;
 use aether::key_negotiation::ProtectionMode;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-const OLD_PSK: &str = "psk-of-the-old-admission";
+const OLD_PSK: &str = "cHNrLW9mLXRoZS1vbGQtYWRtaXNzaW9uLi4uLi4uLi4=";
 const SCENARIO: &str = "HELIOSD_SEALED_PSK_SCENARIO";
 
 /// The network file and the identity directory are process-wide environment
@@ -183,8 +183,13 @@ fn sealed_psk() -> Option<String> {
 fn psk_after_restart() -> Option<String> {
     let mut network = NetworkConfig::load().expect("network.toml");
     network.wg_private_key = PRIVATE_KEY.into();
-    crate::static_psk::adopt_from_config(&mut network, &table_path(), PRIVATE_KEY)
-        .expect("startup adoption");
+    crate::static_psk::adopt_from_config(
+        &mut network,
+        &table_path(),
+        PRIVATE_KEY,
+        &Default::default(),
+    )
+    .expect("startup adoption");
     network.peers[0]
         .preshared_key
         .as_ref()
@@ -246,8 +251,13 @@ fn a_start_purges_nothing_from_the_sealed_table() {
         let mut network = NetworkConfig::load().expect("network.toml");
         assert!(network.peers.is_empty(), "{file:?}");
 
-        crate::static_psk::adopt_from_config(&mut network, &table_path(), PRIVATE_KEY)
-            .expect("startup adoption");
+        crate::static_psk::adopt_from_config(
+            &mut network,
+            &table_path(),
+            PRIVATE_KEY,
+            &Default::default(),
+        )
+        .expect("startup adoption");
 
         assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "{file:?}");
     }
@@ -476,4 +486,73 @@ async fn a_file_without_the_identifier_changes_no_admission() {
     );
     assert_eq!(gateway.epochs.current(PEER_KEY), 0);
     assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK));
+}
+
+/// D-140: a rotation seals the new identity, and the API must then take the
+/// copy of the former one out of `network.toml`.
+#[tokio::test]
+async fn a_rotation_hands_the_identity_to_the_vault() {
+    if run_isolated("a_rotation_hands_the_identity_to_the_vault") {
+        return;
+    }
+    let directory = PathBuf::from(std::env::var_os("HELIOS_IDENTITY_DIR").expect("directory"));
+    std::fs::create_dir_all(&directory).expect("identity directory");
+    let inside = |name: &str| directory.join(name).to_string_lossy().into_owned();
+    let settings = helios_tpm::TpmSettings {
+        enabled: true,
+        allow_provisioning: true,
+        device: inside("no-tpm-device"),
+        sealed_blob_path: inside("tpm-sealed.key"),
+        ticket_path: inside("reseal-ticket.json"),
+        update_window_marker_path: inside("update-window.marker"),
+        simulated_counter_path: inside("simulated-nv-counter"),
+        counter_status_path: inside("anti-rollback.json"),
+        ..helios_tpm::TpmSettings::default()
+    };
+    #[cfg(feature = "tpm")]
+    let Some(emulator) = crate::swtpm::Swtpm::start().expect("start isolated software TPM") else {
+        eprintln!("[out of scope] missing swtpm or loopback for the rotation");
+        return;
+    };
+    #[cfg(feature = "tpm")]
+    let settings = helios_tpm::TpmSettings {
+        device: emulator.tcti().to_owned(),
+        ..settings
+    };
+    let boot = helios_tpm::BootController::unlock(&settings).expect("isolated TPM boot");
+    let new_key = aether::wg::generate_keypair().expect("keypair").private_key;
+    let running = Arc::new(RwLock::new(configured_network()));
+    let mut policy = running.read().await.firewall_policy();
+    let shared_policy = Arc::new(RwLock::new(policy.clone()));
+    let (events, _received) = broadcast::channel(8);
+    let (internal_tx, _internal_rx) = mpsc::channel(1);
+    let feeds = ConsoleFeeds::default();
+
+    handle_external_cmd(
+        OrchestratorCmd::UpdateGatewayKey(new_key.duplicate()),
+        &running,
+        true,
+        &helios_wireguard::DryRunBackend::new(),
+        &Arc::new(RwLock::new(TunnelState::Down)),
+        &events,
+        &DryRunBackend,
+        &mut policy,
+        &internal_tx,
+        &shared_policy,
+        &boot,
+        &settings,
+        &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &feeds,
+        &AdmissionEpochs::default(),
+        None,
+        &mut Default::default(),
+    )
+    .await
+    .expect("rotation");
+
+    assert!(
+        running.read().await.wg_private_key == new_key,
+        "not rotated"
+    );
+    assert_eq!(feeds.identity_custody(), helios_api::IdentityCustody::Vault);
 }

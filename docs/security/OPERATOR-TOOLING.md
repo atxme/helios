@@ -76,7 +76,7 @@ admission », le pair a été réadmis, ou ses épingles ont changé, sans que
 `heliosd` ait purgé son ancien PSK. Il ne peut pas se connecter avec : écrire un
 `preshared_key` neuf pour lui dans `network.toml`, puis redémarrer. Un pair
 `ml_kem` se débloque seul à sa première négociation. L'API et la console
-l'affichent entre-temps comme ayant un PSK. Pour effacer l'ancien, retirer le pair
+le montrent entre-temps bloqué. Pour effacer l'ancien, retirer le pair
 puis le réadmettre, `heliosd` en marche.
 
 Au premier démarrage de cette version, `heliosd` réécrit `static-psk.hvlt` dans un

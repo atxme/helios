@@ -102,6 +102,7 @@ fn installed() -> InstalledPsk {
         installed_boot: Clocks::read().boot,
         installed_wall: std::time::SystemTime::now(),
         bytes_baseline: None,
+        ceiling: Default::default(),
         handshake_seen: HandshakeSighting {
             value: None,
             at: std::time::Instant::now(),

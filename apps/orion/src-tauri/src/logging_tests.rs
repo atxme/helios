@@ -136,3 +136,78 @@ fn logging_still_outputs_when_the_file_cannot_be_created() {
     );
     assert!(String::from_utf8_lossy(&output.stdout).contains(MARKER));
 }
+
+/// The WireGuard library writes its netlink answers, keys included, at `trace`
+/// through the `log` crate.
+fn emit_as_the_wireguard_library() {
+    log::trace!(target: "defguard_wireguard_rs::netlink", "orion_netlink_answer_marker");
+    log::debug!(target: "defguard_wireguard_rs::netlink", "orion_netlink_debug_marker");
+    log::trace!(target: "defguard_wireguard_rs::utils", "orion_other_trace_marker");
+}
+
+fn assert_capped(journal: &str) {
+    assert!(
+        !journal.contains("orion_netlink_answer_marker"),
+        "{journal}"
+    );
+    assert!(journal.contains("orion_netlink_debug_marker"), "{journal}");
+    assert!(journal.contains("orion_other_trace_marker"), "{journal}");
+}
+
+/// Both loggers of the window and of the engine: with its file, and without.
+#[test]
+fn rust_log_does_not_open_the_key_bearing_netlink_trace() {
+    const CHILD: &str = "ORION_LOGGING_CAP_CHILD";
+
+    if let Some(path) = std::env::var_os(CHILD) {
+        init_logging(Some(PathBuf::from(path)));
+        emit_as_the_wireguard_library();
+        return;
+    }
+
+    let dir = TestDir::new();
+    let file = dir.path().join("orion.log");
+    // A directory cannot be opened as a log: the second logger.
+    for path in [file.as_path(), dir.path()] {
+        let output = Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "logging_tests::rust_log_does_not_open_the_key_bearing_netlink_trace",
+                "--nocapture",
+            ])
+            .env(CHILD, path)
+            .env("RUST_LOG", "trace,defguard_wireguard_rs::netlink=trace")
+            .output()
+            .expect("run isolated logging child");
+        assert!(output.status.success(), "child failed");
+        assert_capped(&String::from_utf8_lossy(&output.stdout));
+    }
+    assert_capped(&std::fs::read_to_string(file).expect("read log"));
+}
+
+#[cfg(all(feature = "headless", not(windows)))]
+#[test]
+fn rust_log_does_not_open_the_key_bearing_netlink_trace_headless() {
+    const CHILD: &str = "ORION_HEADLESS_CAP_CHILD";
+
+    if let Some(path) = std::env::var_os(CHILD) {
+        crate::headless::init_journal(Path::new(&path)).expect("journal");
+        emit_as_the_wireguard_library();
+        return;
+    }
+
+    let dir = TestDir::new();
+    let file = dir.path().join("orion.log");
+    let output = Command::new(std::env::current_exe().expect("test executable"))
+        .args([
+            "--exact",
+            "logging_tests::rust_log_does_not_open_the_key_bearing_netlink_trace_headless",
+            "--nocapture",
+        ])
+        .env(CHILD, &file)
+        .env("RUST_LOG", "trace,defguard_wireguard_rs::netlink=trace")
+        .output()
+        .expect("run isolated logging child");
+    assert!(output.status.success(), "child failed");
+    assert_capped(&std::fs::read_to_string(file).expect("read log"));
+}

@@ -638,6 +638,20 @@ fn ui_log_path() -> Option<PathBuf> {
         .map(|dir| dir.join(if cfg!(windows) { UI_LOG_FILE } else { LOG_FILE }))
 }
 
+/// At `trace`, this module of the WireGuard library writes every netlink answer
+/// it reads. Those carry the private key and the PSKs: in what an interface
+/// read returns, and in a refused write, which the kernel echoes back.
+const KEY_BEARING_LOG_TARGET: &str = "defguard_wireguard_rs::netlink";
+
+/// The cap every logger of Orion carries beside its `EnvFilter`: a second
+/// filter, as `RUST_LOG` would override a directive of the first.
+fn log_cap<S: tracing::Subscriber>() -> impl tracing_subscriber::Layer<S> {
+    tracing_subscriber::filter::filter_fn(|metadata| {
+        !metadata.target().starts_with(KEY_BEARING_LOG_TARGET)
+            || *metadata.level() <= tracing::Level::DEBUG
+    })
+}
+
 /// Wires stdout **and** a file.
 ///
 /// The file is what makes a release build diagnosable at all: `windows_subsystem
@@ -664,11 +678,18 @@ fn init_logging(path: Option<PathBuf>) -> Option<PathBuf> {
                         .with_ansi(false)
                         .with_writer(file),
                 )
+                .with(log_cap())
                 .init();
             path
         }
         None => {
-            tracing_subscriber::fmt().with_env_filter(filter()).init();
+            use tracing_subscriber::layer::SubscriberExt as _;
+            use tracing_subscriber::util::SubscriberInitExt as _;
+            tracing_subscriber::fmt()
+                .with_env_filter(filter())
+                .finish()
+                .with(log_cap())
+                .init();
             None
         }
     }

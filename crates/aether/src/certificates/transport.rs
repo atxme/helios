@@ -473,7 +473,7 @@ impl TrustUpdateTransactionManifest {
             return Err(CertificateError::ClientIdentityMismatch);
         }
         if !self.base_state_fingerprint.matches(base_state) {
-            return Err(CertificateError::InvalidTransaction("base state moved"));
+            return Err(CertificateError::BaseStateMoved);
         }
         if self.objects.is_empty() || self.chunk_count == 0 {
             return Err(CertificateError::InvalidTransaction("empty transaction"));

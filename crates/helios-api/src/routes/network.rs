@@ -3,6 +3,7 @@
 use std::{net::Ipv4Addr, time::Duration};
 
 use super::*;
+use crate::{IdentityCustody, UnappliedRevocations};
 
 /// Public view of the network configuration.
 ///
@@ -141,16 +142,18 @@ pub async fn gateway_key_set(
     use base64::Engine as _;
 
     let key = body.private_key.expose().trim();
-    let raw = base64::engine::general_purpose::STANDARD
-        .decode(key)
-        // The decoder's error names a byte of the private key.
-        .map_err(|_| {
-            (
-                StatusCode::BAD_REQUEST,
-                "undecodable key: not standard base64".to_string(),
-            )
-        })?;
-    if raw.len() != 32 {
+    // The two spellings the rest of the gateway reads; what follows only says
+    // why a value is neither.
+    if aether::wg::read_backend_key(key).is_none() {
+        let raw = base64::engine::general_purpose::STANDARD
+            .decode(key)
+            // The decoder's error names a byte of the private key.
+            .map_err(|_| {
+                (
+                    StatusCode::BAD_REQUEST,
+                    "undecodable key: neither standard base64 nor hexadecimal".to_string(),
+                )
+            })?;
         return Err((
             StatusCode::BAD_REQUEST,
             format!(
@@ -162,7 +165,9 @@ pub async fn gateway_key_set(
 
     let ok = s
         .cmd_tx
-        .send(OrchestratorCmd::UpdateGatewayKey(key.into()))
+        .send(OrchestratorCmd::UpdateGatewayKey(
+            aether::wg::canonical_key(key).into(),
+        ))
         .await
         .is_ok();
     Ok(Json(if ok {
@@ -218,6 +223,16 @@ pub async fn network_set(
     settle(&s).await?;
     let (basis, repinned) = {
         let running = s.network.read().await;
+        // Before the adoption, after which the body always names one.
+        if names_another_identity(&new_config, &running) {
+            return Err((
+                StatusCode::CONFLICT,
+                "wg_private_key differs from the identity in use; nothing was written. Leave \
+                 it out, or change the identity with POST /api/gateway/wireguard-key; \
+                 without a TPM, edit wg_private_key in network.toml and restart heliosd"
+                    .to_string(),
+            ));
+        }
         // Read before the adoption, which makes the body's PSKs and the
         // running ones indistinguishable.
         let basis = s
@@ -304,6 +319,17 @@ pub async fn network_set(
     Ok(Json(CmdResponse::ok()))
 }
 
+/// Whether `body` holds a key, and `running` another identity. The bytes are
+/// compared, so that the spelling counts for nothing. A gateway without an
+/// identity takes the body's; a value that is no key is refused on its shape.
+fn names_another_identity(body: &aether::NetworkConfig, running: &aether::NetworkConfig) -> bool {
+    let bytes = |config: &aether::NetworkConfig| {
+        aether::wg::read_backend_key(config.wg_private_key.expose().trim())
+    };
+    !running.wg_private_key.is_empty()
+        && bytes(body).is_some_and(|supplied| bytes(running) != Some(supplied))
+}
+
 /// The peers `updated` keeps under other admission pins.
 fn repinned_peers(running: &aether::NetworkConfig, updated: &aether::NetworkConfig) -> Vec<String> {
     updated
@@ -336,19 +362,47 @@ fn refused_psk(
     !repeated && epochs.has_held_psk(&peer.public_key, psk)
 }
 
+/// Records as held the `preshared_key` the file keeps for a peer the request
+/// supplies another PSK for. One written by hand and never applied would
+/// otherwise replace the supplied one at the watcher's next reading. Recorded
+/// before the write, which is what makes the watcher read the file again.
+fn hold_file_psks(
+    epochs: &crate::AdmissionEpochs,
+    file: &aether::config::NetworkConfigLock,
+    updated: &aether::NetworkConfig,
+    basis: &aether::PublicationBasis,
+) -> aether::Result<()> {
+    if basis.supplied_psks.is_empty() {
+        return Ok(());
+    }
+    for (public_key, in_file) in file.file_static_psks(updated)? {
+        let replaced = basis.supplied_psks.contains(&public_key)
+            && updated.peers.iter().any(|peer| {
+                peer.public_key == public_key && peer.preshared_key.as_ref() != Some(&in_file)
+            });
+        if replaced {
+            epochs.record_replaced_psk(&public_key, &in_file, true);
+        }
+    }
+    Ok(())
+}
+
 /// Writes `updated` to `network.toml`, under its lock, never below the floors and pins of
 /// `running`.
 fn persist_over(
     file: &aether::config::NetworkConfigLock,
     running: &aether::NetworkConfig,
     updated: &mut aether::NetworkConfig,
-    dry_run: bool,
+    s: &AppState,
 ) -> aether::Result<()> {
     updated.adopt_negotiation_trust_from(running);
-    if dry_run {
-        file.save_for_development(updated)
-    } else {
-        file.save_redacted(updated)
+    if s.dry_run {
+        return file.save_for_development(updated);
+    }
+    match s.feeds.identity_custody() {
+        IdentityCustody::Vault => file.save_redacted(updated),
+        IdentityCustody::File => file.save_redacted_keeping_identity(updated, true),
+        IdentityCustody::Unknown => file.save_redacted_keeping_identity(updated, false),
     }
 }
 
@@ -417,7 +471,8 @@ pub(super) async fn settle(s: &AppState) -> Result<(), (StatusCode, String)> {
 /// Persists a mutated configuration then forwards it to the orchestrator.
 ///
 /// [`aether::NetworkConfig::save_redacted`] owns the production projection and
-/// excludes every runtime secret. Dry-run uses the one explicit exception: its
+/// excludes every runtime secret. An identity no vault holds keeps the text the
+/// file carries for it ([`IdentityCustody`]). Dry-run uses the one explicit exception: its
 /// disposable WireGuard identity has no TPM vault, so it stays in
 /// `network.toml`; peer PSKs remain excluded in both modes.
 ///
@@ -466,8 +521,10 @@ pub(super) async fn apply_network(
             ));
         }
         refuse_unapplied_file(&running)?;
-        persist_over(&file, &running, &mut updated, s.dry_run)
+        // After the refusals: a request that writes nothing records nothing.
+        hold_file_psks(&s.admission_epochs, &file, &updated, &basis.publication)
             .map_err(|e| internal(e.to_string()))?;
+        persist_over(&file, &running, &mut updated, s).map_err(|e| internal(e.to_string()))?;
     }
     room.send(OrchestratorCmd::LoadNetworkConfig(
         Box::new(updated),
@@ -475,6 +532,19 @@ pub(super) async fn apply_network(
     ));
     drop(file);
     Ok(())
+}
+
+/// Forgets the revocations `running` no longer waits for. What is left names
+/// peers of `running`, so it cannot outgrow it.
+fn forget_applied(
+    s: &AppState,
+    running: &aether::NetworkConfig,
+    unapplied: &mut UnappliedRevocations,
+) {
+    unapplied.retain(|key, epoch| {
+        s.admission_epochs.current(key) == *epoch
+            && running.peers.iter().any(|peer| peer.public_key == *key)
+    });
 }
 
 /// Takes the peer named `name` out of `network.toml` and of the running
@@ -485,7 +555,9 @@ pub(super) async fn apply_network(
 /// as it stands, so it undoes no change of another writer, and publishes that
 /// file when the gateway can apply it, the running configuration otherwise. No
 /// other writer holds it back: past the bound of a kept lock it is written
-/// without it.
+/// without it. Revocations still exclude each other, and each publication is
+/// built and sent in one turn: one sent later never brings back the peer of an
+/// earlier one.
 pub(super) async fn apply_revocation(
     s: &AppState,
     name: &str,
@@ -498,47 +570,85 @@ pub(super) async fn apply_revocation(
     let (file, unlocked) = tokio::task::spawn_blocking(aether::NetworkConfig::lock_for_revocation)
         .await
         .map_err(|e| internal(e.to_string()))?;
-    let (peer, command) = {
-        let running = s.network.read().await;
-        let mut remaining = running.duplicate();
-        let peer =
-            helios_provisioning::revoke(&mut remaining, name).map_err(peers::admission_status)?;
-        let publication = s.admission_epochs.publication_basis(&running, None);
-        let edited = file.remove_peer(name, &peer.public_key);
-        if !matches!(edited, Ok(true)) {
-            // No file, or one that is not TOML: it is written from the running
-            // configuration.
-            persist_over(&file, &running, &mut remaining, s.dry_run)
-                .map_err(|e| internal(e.to_string()))?;
-        }
-        let updated = applicable_file(&running).unwrap_or(remaining);
-        (
-            peer,
-            OrchestratorCmd::LoadNetworkConfig(Box::new(updated), publication),
-        )
-    };
+    let mut turn = s.revocations.lock().await;
+    let running = s.network.read().await;
+    let mut remaining = running.duplicate();
+    let peer =
+        helios_provisioning::revoke(&mut remaining, name).map_err(peers::admission_status)?;
+    forget_applied(s, &running, &mut turn);
+    // Those of earlier revocations too: the file may be written from this.
+    remaining
+        .peers
+        .retain(|peer| !turn.contains_key(&peer.public_key));
+    let edited = file.remove_peer(name, &peer.public_key);
+    if !matches!(edited, Ok(true)) {
+        // No file, or one that is not TOML: it is written from the running
+        // configuration.
+        persist_over(&file, &running, &mut remaining, s).map_err(|e| internal(e.to_string()))?;
+    }
+    // Recorded once the file is written: a failed revocation takes nothing out.
+    turn.insert(
+        peer.public_key.clone(),
+        s.admission_epochs.current(&peer.public_key),
+    );
     match room {
         Some(room) => {
-            room.send(command);
-            drop(file);
+            room.send(revocation_publication(s, &running, &turn));
         }
         None => {
+            // Neither the file nor the configuration is held while the
+            // orchestrator is waited for.
+            drop(running);
+            drop(turn);
             drop(file);
-            s.cmd_tx
-                .send(command)
-                .await
-                .map_err(|_| unreachable_error())?;
+            let room = s.cmd_tx.reserve().await.map_err(|_| unreachable_error())?;
+            let mut turn = s.revocations.lock().await;
+            let running = s.network.read().await;
+            forget_applied(s, &running, &mut turn);
+            room.send(revocation_publication(s, &running, &turn));
         }
     }
     Ok((peer, unlocked))
 }
 
+/// What a revocation publishes: the file if the gateway can apply it,
+/// otherwise `running` without the peers the file, if it loads, no longer
+/// declares. Without the peers of `unapplied` in both cases.
+fn revocation_publication(
+    s: &AppState,
+    running: &aether::NetworkConfig,
+    unapplied: &UnappliedRevocations,
+) -> OrchestratorCmd {
+    let publication = s.admission_epochs.publication_basis(running, None);
+    let declared = aether::NetworkConfig::load_existing().ok().flatten();
+    let mut updated = declared
+        .as_ref()
+        .and_then(|declared| applicable_file(declared, running))
+        .unwrap_or_else(|| {
+            let mut remaining = running.duplicate();
+            if let Some(declared) = &declared {
+                remaining.peers.retain(|peer| {
+                    declared
+                        .peers
+                        .iter()
+                        .any(|written| written.public_key == peer.public_key)
+                });
+            }
+            remaining
+        });
+    updated
+        .peers
+        .retain(|peer| !unapplied.contains_key(&peer.public_key));
+    OrchestratorCmd::LoadNetworkConfig(Box::new(updated), publication)
+}
+
 /// The configuration `network.toml` declares, with the secrets and uplinks of
 /// `running`, if the orchestrator can apply it live.
-fn applicable_file(running: &aether::NetworkConfig) -> Option<aether::NetworkConfig> {
-    let mut declared = aether::NetworkConfig::load_existing()
-        .ok()??
-        .without_secrets();
+fn applicable_file(
+    declared: &aether::NetworkConfig,
+    running: &aether::NetworkConfig,
+) -> Option<aether::NetworkConfig> {
+    let mut declared = declared.without_secrets();
     declared.wan_ifaces.clone_from(&running.wan_ifaces);
     declared.adopt_runtime_secrets_from(running);
     declared.check_hot_reload(running).ok()?;

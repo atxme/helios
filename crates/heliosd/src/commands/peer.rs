@@ -341,13 +341,15 @@ fn remove_against(name: &str, host: &LiveHost) -> anyhow::Result<()> {
     if let Some(public_key) = &removal.public_key {
         let table = static_psk::default_path();
         if !identity.is_empty() {
-            let purged = if static_psk::exists(&table) {
-                static_psk::lock(&table).and_then(|held| {
+            // Looked for under the lock: a daemon that holds it may be
+            // creating the table from a file that still declared the peer.
+            let purged = static_psk::lock(&table).and_then(|held| {
+                if static_psk::exists(&table) {
                     static_psk::purge(&held, &table, identity.expose(), |key| key != public_key)
-                })
-            } else {
-                Ok(Vec::new())
-            };
+                } else {
+                    Ok(Vec::new())
+                }
+            });
             if matches!(&purged, Ok(dropped) if !dropped.is_empty()) {
                 info!("static PSK removed with the peer");
             }
@@ -1198,6 +1200,31 @@ mod tests {
             std::fs::read(static_psk::default_path()).expect("table"),
             before
         );
+    }
+
+    /// A daemon adopting the static PSKs holds the table's lock before the
+    /// table exists: a removal made then must still purge it (D-107).
+    #[test]
+    fn peer_remove_purges_a_table_being_created() {
+        if run_isolated_scenario("peer_remove_purges_a_table_being_created") {
+            return;
+        }
+        seed_legacy_gateway();
+        let table = static_psk::default_path();
+        let sealed = static_psk::load(&table, &legacy_identity()).expect("table");
+        std::fs::remove_file(&table).expect("not created yet");
+        let adoption = static_psk::lock(&table).expect("the adoption holds the lock");
+
+        let removal = std::thread::spawn(|| peer_command(remove("alice")));
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        static_psk::store(&table, &legacy_identity(), &sealed).expect("the adoption writes");
+        drop(adoption);
+        removal
+            .join()
+            .expect("removal thread")
+            .expect("revocation succeeds");
+
+        assert_eq!(table_peers(), [peer_key(22)]);
     }
 
     /// `peer add` rewrites the whole peer table: what it writes is built from

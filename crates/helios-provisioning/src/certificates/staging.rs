@@ -9,9 +9,9 @@ use super::{
     AstraCredentialBinding, CertificateError, CertificateRegistry, ClientCertificateGeneration,
     ClientCertificateRotationGrant, ClientCertificateStageAuthorization,
     ClientCertificateStageCommit, ClientCertificateState, Fingerprint,
-    GatewayCertificateStageReceipt, InstallOutcome, IssuerKind, MlDsa87PublicKey, MlDsa87Signature,
-    PeerCertificates, PendingStageState, PqCertificate, RegistryError, RegistryState,
-    RevocationTombstone, RevokedFamily, RotationReason, WireGuardKey, CERTIFICATE_FORMAT_VERSION,
+    GatewayCertificateStageReceipt, InstallOutcome, IssuerKind, MlDsa87Signature, PeerCertificates,
+    PendingStageState, PqCertificate, RegistryError, RegistryState, RevocationTombstone,
+    RevokedFamily, RotationReason, WireGuardKey, CERTIFICATE_FORMAT_VERSION,
     CERTIFICATE_PROTOCOL_VERSION,
 };
 
@@ -226,6 +226,7 @@ impl CertificateRegistry {
             stage_expires_at: authorization.stage_expires_at,
             active_gateway_identity_epoch: self.state.gateway.active_gateway_identity_epoch,
             gateway_decision_epoch: self.state.gateway.gateway_decision_epoch,
+            // The signer replaces it with the leaf it signs with.
             gateway_certificate_fingerprint: self.state.gateway.active_pq_fingerprint()?,
             gateway_signature: MlDsa87Signature::placeholder(),
         })
@@ -249,7 +250,7 @@ impl CertificateRegistry {
     /// exactly those objects.
     ///
     /// Every key used to verify comes from the registry — the active leaf it
-    /// admitted, the candidate leaf it staged, its own gateway leaf — so
+    /// admitted, the candidate leaf it staged, its own gateway leaves — so
     /// nothing in the message chooses its own verifier.
     pub fn commit(
         &mut self,
@@ -294,17 +295,16 @@ impl CertificateRegistry {
             .as_ref()
             .ok_or(RegistryError::Certificate(CertificateError::UnknownStage))?;
 
-        let gateway_pq_public_key = MlDsa87PublicKey::parse(
-            &self
-                .state
-                .gateway
-                .active_gateway_certificate
-                .ml_dsa_87_public_key,
+        // The receipt names the leaf that signed it: the served one, which
+        // past `activation_at` may be the installed successor.
+        let (gateway_pq_public_key, gateway_fingerprint) = self.state.gateway.receipt_signer(
+            &grant.stage_receipt.gateway_certificate_fingerprint,
+            now_unix,
         )?;
         grant.verify_for_gateway(
             &self.state.gateway.current_ca_public_key,
             &gateway_pq_public_key,
-            &self.state.gateway.active_pq_fingerprint()?,
+            &gateway_fingerprint,
             &self.state.trust_domain_id,
             self.state.gateway.ca_epoch,
             self.state.client_tls_ca.ca_tls_epoch,

@@ -1,6 +1,6 @@
 [package]
 name = "heliosd"
-version = "6.8.27"
+version = "6.9.3"
 publish = false
 edition.workspace = true
 license.workspace = true
@@ -61,13 +61,17 @@ aether = { workspace = true, features = ["publisher-signing"] }
 # Paused time makes cache-lock cancellation tests deterministic, as in Orion.
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = "3"
+# Emits a record as the WireGuard library does, through the `log` bridge.
+log = "0.4"
 # The gateway does not depend on the client — but their interoperability has to
 # be proven somewhere, and the only honest place is against the real client
 # code. `orion-core` is therefore a **test-only** dependency, and it proves two
 # things no unit test on either side can show: that both ends derive the same
 # PSK (`key_negotiation.rs`), and that the enrolment block this gateway serves
 # is one Orion accepts (`certificates.rs`).
-orion-core = { workspace = true }
+# `headless` only for its test sealing: the renewal chain drives the client up to
+# the commit, which seals the candidate keys.
+orion-core = { workspace = true, features = ["headless"] }
 rcgen = { workspace = true }
 # `StatusCode` for `ChannelError::Status`, to test how statuses are relayed.
 axum = { workspace = true }

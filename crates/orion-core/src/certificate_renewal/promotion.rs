@@ -34,7 +34,7 @@ pub fn candidate_identity_of(identity: &str) -> String {
 /// The `(activation_at, retire_at)` of a committed candidate whose activation
 /// instant has come: the one rule that says a promotion is due, shared by the
 /// promotion itself and by the read that predicts it.
-fn due_promotion(state: &TrustState, now_unix: u64) -> Option<(u64, u64)> {
+pub(super) fn due_promotion(state: &TrustState, now_unix: u64) -> Option<(u64, u64)> {
     state
         .certificates
         .next

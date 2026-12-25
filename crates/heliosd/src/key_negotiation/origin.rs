@@ -121,6 +121,7 @@ mod tests {
             installed_boot: None,
             installed_wall: std::time::SystemTime::now(),
             bytes_baseline: None,
+            ceiling: Default::default(),
             handshake_seen: HandshakeSighting {
                 value: None,
                 at: std::time::Instant::now(),

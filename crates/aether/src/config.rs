@@ -92,6 +92,40 @@ fn refused_address(key: &str, text: &str, error: &AddressError) -> String {
     format!("{key}: {} ({})", error.without_text(), value_length(text))
 }
 
+/// The `public_key` a peer table of the document holds, in the form
+/// [`WgPeer::public_key`] has once read. Every edit of the document compares
+/// keys through this: its spelling is the operator's.
+fn written_public_key(peer: &toml::Value) -> Option<String> {
+    peer.get("public_key")
+        .and_then(toml::Value::as_str)
+        .map(crate::wg::canonical_key)
+}
+
+/// The form [`NetworkConfig::wg_private_key`] has once read. A text that holds
+/// no key is returned as written, for the checks to refuse.
+fn canonical_private_key(written: &str) -> SecretString {
+    let trimmed = written.trim();
+    if crate::wg::read_backend_key(trimmed).is_some() {
+        SecretString::new(crate::wg::canonical_key(trimmed))
+    } else {
+        SecretString::from(written)
+    }
+}
+
+fn de_private_key<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<SecretString, D::Error> {
+    let written = SecretString::deserialize(deserializer)?;
+    Ok(canonical_private_key(written.expose()))
+}
+
+fn de_public_key<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<String, D::Error> {
+    let written = String::deserialize(deserializer)?;
+    Ok(crate::wg::canonical_key(&written))
+}
+
 /// Reads a peer's optional `address_v6`: one host, written `…/128` (§2.3 of
 /// `ADRESSAGE-IPV6.md`), through [`parse_vip_v6`].
 ///
@@ -293,8 +327,10 @@ pub struct NetworkConfig {
     ///
     /// Nominally it comes from the TPM vault and this field is filled at
     /// startup; a legacy `network.toml` may still carry it in the clear,
-    /// which is why it still deserializes (ADR-006 §4).
-    #[serde(default)]
+    /// which is why it still deserializes (ADR-006 §4). Read trimmed, in
+    /// base64 or hexadecimal, and held in base64: only the kernel reads
+    /// hexadecimal, and nothing else here derives a public key from it.
+    #[serde(default, deserialize_with = "de_private_key")]
     pub wg_private_key: SecretString,
     /// Gateway's address in the tunnel network (CGNAT, ADR-001 §4).
     #[serde(default = "default_wg_address")]
@@ -425,16 +461,49 @@ pub struct DiskRemoval {
     pub unlocked: Option<String>,
 }
 
+/// Which `preshared_key` of the file a write keeps, told by public key and
+/// value.
+pub type KeepFilePsk<'a> = dyn Fn(&str, &SecretString) -> bool + 'a;
+
+/// What a write of `network.toml` puts in `wg_private_key`.
+#[derive(Clone, Copy)]
+enum IdentityField {
+    /// Nothing: the identity is kept elsewhere.
+    Omitted,
+    /// The one the configuration holds.
+    Held,
+    /// The text the file already carries.
+    AsFiled { held_if_unreadable: bool },
+}
+
 impl NetworkConfigLock {
     /// [`NetworkConfig::save`] under this lock.
     pub fn save(&self, config: &NetworkConfig) -> Result<()> {
         config.refuse_runtime_secrets()?;
-        self.write(config, false, false)
+        self.write(config, IdentityField::Omitted, None)
     }
 
     /// [`NetworkConfig::save_redacted`] under this lock.
     pub fn save_redacted(&self, config: &NetworkConfig) -> Result<()> {
-        self.write(config, false, true)
+        self.write(config, IdentityField::Omitted, Some(&|_, _| true))
+    }
+
+    /// [`Self::save_redacted`] for an identity no vault holds: the file is its
+    /// only copy, so `wg_private_key` stays as the file writes it. The one
+    /// `config` holds is never put where the file carries none.
+    ///
+    /// `taken_from_file`: the start read that identity from this file. Only
+    /// then is it written back over a file that is no longer TOML, whose own
+    /// value cannot be told.
+    pub fn save_redacted_keeping_identity(
+        &self,
+        config: &NetworkConfig,
+        taken_from_file: bool,
+    ) -> Result<()> {
+        let identity = IdentityField::AsFiled {
+            held_if_unreadable: taken_from_file,
+        };
+        self.write(config, identity, Some(&|_, _| true))
     }
 
     /// Takes out of the file every entry of that name or that key, and keeps
@@ -453,6 +522,7 @@ impl NetworkConfigLock {
             .get_mut("peers")
             .and_then(toml::Value::as_array_mut)
         {
+            let public_key = crate::wg::canonical_key(public_key.trim());
             let text = |peer: &toml::Value, key: &str| {
                 peer.get(key)
                     .and_then(toml::Value::as_str)
@@ -460,7 +530,10 @@ impl NetworkConfigLock {
             };
             peers.retain(|peer| {
                 text(peer, "name").as_deref() != Some(name.trim())
-                    && text(peer, "public_key").as_deref() != Some(public_key.trim())
+                    && text(peer, "public_key")
+                        .map(|written| crate::wg::canonical_key(&written))
+                        .as_deref()
+                        != Some(public_key.as_str())
             });
         }
         NetworkConfig::write_document(&self.path, &document)?;
@@ -469,32 +542,63 @@ impl NetworkConfigLock {
 
     /// [`NetworkConfig::save_for_development`] under this lock.
     pub fn save_for_development(&self, config: &NetworkConfig) -> Result<()> {
-        self.write(config, true, true)
+        self.write(config, IdentityField::Held, Some(&|_, _| true))
     }
 
     /// [`NetworkConfig::save_preserving_legacy_identity`] under this lock.
     pub fn save_preserving_legacy_identity(&self, config: &NetworkConfig) -> Result<()> {
-        self.write(config, true, false)
+        self.write(config, IdentityField::Held, None)
+    }
+
+    /// The `preshared_key` values the file holds that a write of `config` by
+    /// [`Self::save_redacted`] would keep, by public key.
+    pub fn file_static_psks(&self, config: &NetworkConfig) -> Result<Vec<(String, SecretString)>> {
+        Self::file_psks(&self.path, config)
+    }
+
+    /// [`Self::save_preserving_legacy_identity`], except that the file keeps
+    /// the `preshared_key` of the peers for which `keep` answers: the one the
+    /// adoption of static PSKs did not seal.
+    pub fn save_redacting_psks(
+        &self,
+        config: &NetworkConfig,
+        keep: &KeepFilePsk<'_>,
+    ) -> Result<()> {
+        self.write(config, IdentityField::Held, Some(keep))
     }
 
     /// `keep_file_psks`: a `preshared_key` the file still holds may be attested
     /// nowhere else (the static-PSK table was not written), so it stays for a
-    /// peer kept under the same admission identity. Only the file's own value
-    /// is written back, never one held in memory.
+    /// peer kept under the same admission identity, if the predicate answers
+    /// for it. Only the file's own value is written back, never one held in
+    /// memory.
     fn write(
         &self,
         config: &NetworkConfig,
-        include_development_identity: bool,
-        keep_file_psks: bool,
+        identity: IdentityField,
+        keep_file_psks: Option<&KeepFilePsk<'_>>,
     ) -> Result<()> {
         config.validate()?;
         let path = &self.path;
-        let persisted = PersistedNetworkConfig::new(config, include_development_identity);
+        let filed = match identity {
+            IdentityField::AsFiled { held_if_unreadable } => {
+                Some(Self::filed_identity(path, config, held_if_unreadable)?)
+            }
+            IdentityField::Omitted | IdentityField::Held => None,
+        };
+        let mut persisted =
+            PersistedNetworkConfig::new(config, matches!(identity, IdentityField::Held));
+        if let Some(filed) = &filed {
+            persisted.wg_private_key = filed.expose();
+        }
         let serialized = |e: toml::ser::Error| HeliosError::Config(e.to_string());
-        let kept = if keep_file_psks {
-            Self::file_psks(path, config)?
-        } else {
-            Vec::new()
+        let kept = match keep_file_psks {
+            Some(keep) => {
+                let mut held = Self::file_psks(path, config)?;
+                held.retain(|(public_key, psk)| keep(public_key, psk));
+                held
+            }
+            None => Vec::new(),
         };
         let raw = zeroize::Zeroizing::new(if kept.is_empty() {
             toml::to_string_pretty(&persisted).map_err(serialized)?
@@ -528,6 +632,26 @@ impl NetworkConfigLock {
         Ok(())
     }
 
+    /// The text of `wg_private_key` in the file, empty when it carries none.
+    fn filed_identity(
+        path: &std::path::Path,
+        config: &NetworkConfig,
+        held_if_unreadable: bool,
+    ) -> Result<SecretString> {
+        let Some(raw) = NetworkConfig::read_file(path)? else {
+            return Ok(SecretString::default());
+        };
+        Ok(match toml::from_str::<toml::Value>(&raw) {
+            Ok(document) => document
+                .get("wg_private_key")
+                .and_then(toml::Value::as_str)
+                .unwrap_or_default()
+                .into(),
+            Err(_) if held_if_unreadable => config.wg_private_key.duplicate(),
+            Err(_) => SecretString::default(),
+        })
+    }
+
     /// The `preshared_key` the file holds for each peer `config` keeps under
     /// the same admission identity, by public key. Read from the document, so
     /// that a value the typed read refuses elsewhere in the file costs no
@@ -551,7 +675,7 @@ impl NetworkConfigLock {
             .into_iter()
             .flatten()
             .filter_map(|held| {
-                let public_key = text(held, "public_key")?;
+                let public_key = written_public_key(held)?;
                 let psk = text(held, "preshared_key").filter(|psk| !psk.is_empty())?;
                 config
                     .peers
@@ -563,15 +687,17 @@ impl NetworkConfigLock {
                             && peer.key_negotiation_pq_certificate_sha256.as_deref()
                                 == text(held, PQ_IDENTITY_KEY)
                     })
-                    .then(|| (public_key.to_string(), SecretString::from(psk)))
+                    .then(|| (public_key, SecretString::from(psk)))
             })
             .collect())
     }
 
     /// Raises the mode floor of one peer in `network.toml`, editing the
     /// document on disk. `false`, with nothing written, when the file holds no
-    /// negotiating peer of that key: none, or one without a PQ identity, on
-    /// which a floor would make the whole file invalid.
+    /// negotiating peer of that key: none, one without a PQ identity, on
+    /// which a floor would make the whole file invalid, or one whose pins
+    /// `negotiating` does not recognise. It is given the TLS pin, if any, and
+    /// the PQ pin of the entry.
     ///
     /// The running configuration is never written here: while a publication is
     /// being applied it is older than the file, and persisting it would bring
@@ -593,6 +719,7 @@ impl NetworkConfigLock {
         &self,
         public_key: &str,
         mode: crate::key_negotiation::ProtectionMode,
+        negotiating: impl FnOnce(Option<&str>, &str) -> bool,
     ) -> Result<bool> {
         let path = &self.path;
         let Some(raw) = NetworkConfig::read_file(path)? else {
@@ -602,21 +729,24 @@ impl NetworkConfigLock {
             let refusal = crate::error::toml_error_without_content(&raw, &e);
             HeliosError::Config(format!("parsing {}: {refusal}", path.display()))
         })?;
+        let public_key = crate::wg::canonical_key(public_key);
         let Some(peer) = document
             .get_mut("peers")
             .and_then(toml::Value::as_array_mut)
             .and_then(|peers| {
                 peers
                     .iter_mut()
-                    .filter_map(toml::Value::as_table_mut)
-                    .find(|peer| {
-                        peer.get("public_key").and_then(toml::Value::as_str) == Some(public_key)
-                    })
+                    .find(|peer| written_public_key(peer).as_ref() == Some(&public_key))
             })
+            .and_then(toml::Value::as_table_mut)
         else {
             return Ok(false);
         };
-        if !peer.contains_key(PQ_IDENTITY_KEY) {
+        let pin = |key| peer.get(key).and_then(toml::Value::as_str);
+        let Some(pq) = pin(PQ_IDENTITY_KEY) else {
+            return Ok(false);
+        };
+        if !negotiating(pin(TLS_IDENTITY_KEY), pq) {
             return Ok(false);
         }
         if let Some(written) = peer.get(MINIMUM_MODE_KEY) {
@@ -677,7 +807,11 @@ fn default_wg_port() -> u16 {
 pub struct WgPeer {
     /// Friendly name (logging, UI).
     pub name: String,
-    /// Client's Curve25519 public key, in base64 — its identity.
+    /// Client's Curve25519 public key — its identity. Read in base64 or
+    /// hexadecimal, held in base64 ([`crate::wg::canonical_key`]):
+    /// the kernel reports keys in that form, and every comparison of the
+    /// workspace is a comparison of text.
+    #[serde(deserialize_with = "de_public_key")]
     pub public_key: String,
     /// Assigned VIP, in CIDR notation (e.g. `100.64.1.2/32`).
     /// In WireGuard, `AllowedIPs` **is** the cryptographic routing table.
@@ -902,6 +1036,7 @@ impl<'a> PersistedNetworkConfig<'a> {
 /// The value `minimum_key_negotiation_mode` had before v5 dropped it.
 const LEGACY_CLASSIC_MODE: &str = "classic";
 const MINIMUM_MODE_KEY: &str = "minimum_key_negotiation_mode";
+const TLS_IDENTITY_KEY: &str = "key_negotiation_certificate_sha256";
 const PQ_IDENTITY_KEY: &str = "key_negotiation_pq_certificate_sha256";
 
 /// A `[[peers]]` entry rewritten by [`NetworkConfig::migrate_legacy_classic_floor`].
@@ -1346,11 +1481,12 @@ impl NetworkConfig {
             let refusal = crate::error::toml_error_without_content(&raw, &e);
             HeliosError::Config(format!("parsing {}: {refusal}", path.display()))
         })?;
-        let identity = document
-            .get("wg_private_key")
-            .and_then(toml::Value::as_str)
-            .unwrap_or_default()
-            .into();
+        let identity = canonical_private_key(
+            document
+                .get("wg_private_key")
+                .and_then(toml::Value::as_str)
+                .unwrap_or_default(),
+        );
         let Some(peers) = document
             .get_mut("peers")
             .and_then(toml::Value::as_array_mut)
@@ -1374,16 +1510,11 @@ impl NetworkConfig {
         let first = peers.remove(index);
         let mut removed = vec![written_name(&first)];
         // An empty key is nobody's identity.
-        let public_key = first
-            .get("public_key")
-            .and_then(toml::Value::as_str)
-            .filter(|key| !key.is_empty())
-            .map(str::to_string);
+        let public_key = written_public_key(&first).filter(|key| !key.is_empty());
         // Every entry of that key goes: one left behind would keep it admitted.
         if let Some(key) = &public_key {
             peers.retain(|peer| {
-                let same =
-                    peer.get("public_key").and_then(toml::Value::as_str) == Some(key.as_str());
+                let same = written_public_key(peer).as_ref() == Some(key);
                 if same {
                     removed.push(written_name(peer));
                 }
@@ -2331,6 +2462,7 @@ impl NetworkConfig {
     pub fn firewall_policy(&self) -> FirewallPolicy {
         let admin_port = self.admin_iface.as_ref().map(|_| API_PORT);
         FirewallPolicy {
+            blocked_peers: Vec::new(),
             wan_ifaces: self.wan_ifaces.clone(),
             lan_ifaces: self.lan_ifaces.clone(),
             wg_peers: self.wg_peers(),

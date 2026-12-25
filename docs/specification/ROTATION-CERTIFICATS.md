@@ -1108,6 +1108,14 @@ de calendrier : il vaut obligatoirement le `not_after` de la transition exacte
 qui a créé ce slot. Il est absent avec le slot suivant et est effacé avec lui à
 l'avortement, la révocation ou la promotion.
 
+Un reçu de staging (§7.3) se vérifie sous la clé et l'empreinte d'une seule
+leaf PQ, celle qu'il nomme : Helios au commit, Orion au grant d'un
+renouvellement ou d'une récupération. Cette leaf est l'active, ou la suivante
+posée par la transition signée installée, à partir de `activation_at` et jamais
+après sa révocation ni celle de l'identité. À partir de `not_after`, une
+suivante qui remplace la leaf PQ est la seule admise, que la promotion soit
+déjà écrite ou non.
+
 ### 3.3 État client dans l'admission
 
 TLS et PQ forment une **génération indivisible** :
@@ -1272,9 +1280,28 @@ Les espaces de génération et de révocation sont indépendants :
 
 Une transition ordinaire doit porter exactement `current + 1`. Une valeur
 égale est un rejeu idempotent seulement si tous les octets signés sont
-identiques ; sinon c'est un conflit. Une valeur inférieure est un rollback. Une
-valeur supérieure à `current + 1` est un saut refusé : les transitions
-intermédiaires doivent être validées dans l'ordre.
+identiques ; sinon c'est un conflit. Une valeur inférieure est un rollback,
+sauf pour une révocation déjà appliquée (ci-dessous). Une valeur supérieure à
+`current + 1` est un saut refusé : les transitions intermédiaires doivent être
+validées dans l'ordre.
+
+Une révocation aux octets signés identiques à une décision déjà au registre
+local, d'époque inférieure ou égale au compteur, est sans effet et ne rejette
+pas le lot. Elle est vérifiée comme à la première réception tant que son
+`ca_epoch` est celui de l'ancre épinglée ; après une rotation `CA-PQ`, seule
+l'empreinte de l'objet signé entier, déjà vérifié, l'identifie. Tout autre
+objet d'époque inférieure reste un rollback.
+
+**Limite connue :** le registre garde une décision par feuille révoquée. Il ne
+reconnaît plus une révocation dont toutes les feuilles sont renommées par une
+révocation postérieure, ou ont expiré et dont les entrées sont purgées : son
+rejeu est alors un rollback, ou un conflit à époque égale, et rejette le lot.
+Ce rejet se répète à chaque mise à jour tant qu'Astra ressert la révocation,
+c'est-à-dire jusqu'à l'expiration des feuilles qu'elle nomme ; pour une
+révocation de gateway, il touche tout le parc.
+
+**Limite connue, décision en attente :** un poste qui n'a jamais vu l'époque 1
+et reçoit la seule époque 2 la refuse comme un saut et rejette le lot.
 
 `current` désigne ici le plus grand numéro de décision persisté, pas
 nécessairement celui de la leaf encore active. Un avortement signé consomme
@@ -1693,8 +1720,10 @@ Le préfixe `Gateway` nomme ici **l'émetteur et le signataire du reçu**. L'obj
 atteste toujours le staging d'un certificat client ; ce n'est ni une demande,
 ni un reçu de rotation du certificat gateway.
 
-La signature ML-DSA-87 de la leaf gateway active couvre tous les champs sous le
-domaine `helios-gateway-certificate-stage-receipt-v5`. Un reçu n'est émis
+La signature ML-DSA-87 de la leaf gateway servie couvre tous les champs sous le
+domaine `helios-gateway-certificate-stage-receipt-v5`, et
+`gateway_certificate_fingerprint` nomme cette leaf : l'active, ou la suivante
+quand la gateway la sert en chevauchement (§3.2). Un reçu n'est émis
 qu'après écriture atomique, `fsync` du fichier et de son répertoire compris. Un
 rejeu strictement identique est idempotent ; le même `stage_id` avec d'autres
 octets est un conflit.
@@ -1992,6 +2021,24 @@ signé à distribuer. Orion n'accepte jamais pour autant un certificat expiré,
 une génération ancienne ou un repli vers un pin unique. Les messages de
 négociation PSK et leurs transcriptions signées ne changent pas.
 
+**Cadence d'Orion.** Orion interroge la gateway dès que le tunnel est `up`,
+puis toutes les six heures, moins un aléa d'au plus dix minutes, tant qu'il le
+reste. Sur un `503`, un échec de transport ou un état de base changé pendant
+l'aller-retour, il reprend après 5, 15 puis 60 minutes, puis revient à la
+période ; une réponse remet ces reprises à zéro. Tout autre refus attend la
+période. L'avertissement n'est pas répété tant que le texte de l'erreur ne
+change pas (les échecs sans réponse comptent comme un seul), pour une même
+boucle et jusqu'à la prochaine réponse : une chute du tunnel suivie d'un
+retour à `up`, ou deux erreurs qui alternent, avertissent de nouveau. Chaque
+interrogation est une requête nouvelle, de même forme et sur la même route.
+Aucune n'a lieu hors `up` ; la déconnexion et le changement de profil y
+mettent fin, et un tunnel qui redevient `up` après une chute interroge
+aussitôt. L'échéance se lit sur l'horloge monotone et sur l'horloge murale, au
+plus toutes les minutes : la tâche ne réveille pas un poste en veille et
+interroge dans la minute qui suit le réveil si l'échéance est passée. Orion
+applique chaque modification de son magasin de confiance à ce que le fichier
+contient à cet instant, une à la fois dans un même processus.
+
 Avant toute vérification ML-DSA, l'API résout l'adresse source réelle vers son
 unique pair admis, selon la même règle que les autres routes authentifiées de
 `helios-api`. Aucun en-tête de proxy n'est accepté. La clé WireGuard cliente du
@@ -2100,6 +2147,71 @@ grossières :
 `403` pour une identité, un certificat ou une signature refusés, `413` au-delà
 de 32 Kio, `415` hors JSON et `500` après une erreur interne. Le motif détaillé
 reste dans le journal protégé de la gateway.
+
+La requête ne porte ni le compteur de révocation ni les successeurs d'ancre que
+le poste a préparés, et l'époque d'une ancre ne change qu'à `not_after`. Helios
+interroge donc aussi Astra pour un poste à jour par ailleurs dans deux cas :
+une rotation `CA-PQ` ou CA TLS cliente est installée sur la gateway et son
+`activation_at` n'est pas atteint, ou l'identité de la gateway a connu une
+révocation (`revocation_epoch` non nul). Hors de ces cas, il répond « à jour »
+sans relais.
+
+**Borne.** Un poste, à jour ou en retard, provoque au plus trois relais par
+minute, quelles que soient les valeurs qu'il déclare : il les signe, et peut
+donc interroger aussi souvent qu'il veut. La minute court depuis le premier de
+ces relais. Les fragments déjà en file sont servis sans compter. Une nouvelle
+époque de révocation ou une rotation nouvellement installée ouvre une nouvelle
+minute, sauf transaction déjà en file pour le même état, qui est servie
+d'abord. Les trois relais consommés, et sans transaction en file, l'issue du
+dernier relais engagé vaut : un poste à jour reçoit « à jour » si Astra y a
+répondu, et `503` s'il n'est pas terminé, a échoué ou a été annulé ; un poste
+en retard reçoit `503`, jamais « à jour ».
+
+Si Astra n'a rien à donner, la réponse à un poste à jour reste « à jour » ; si
+Astra ne répond pas, refuse, ou rend une transaction inutilisable, elle est
+`503`, sans effet sur le tunnel. Une requête concurrente ou annulée consomme
+l'un des trois relais.
+
+**Coût :** de l'installation d'une rotation à son `activation_at`, chaque
+interrogation de chaque poste à jour relaie vers Astra, au plus trois fois par
+minute et par poste, y compris pour le poste qui a déjà préparé le successeur :
+la gateway ne peut pas le savoir, et il le reçoit de nouveau sans effet.
+`revocation_epoch` ne revient jamais à zéro : après une première révocation de
+la gateway, ce relais est permanent, bien après l'expiration des feuilles
+révoquées.
+
+**Limite connue :** les trois relais consommés, un poste dont l'état local a
+changé reçoit une réponse calculée pour son ancien état : à jour, il peut
+s'entendre dire « à jour » alors qu'une révocation ou un successeur d'ancre lui
+manque, et ne les recevra qu'à une interrogation passé la minute ; en retard,
+ou
+après une transaction perdue, il reçoit `503` jusque-là. Il en va de même d'un
+objet installé sur la gateway dans cette minute, hors révocation et rotation
+d'ancre. La borne est par poste : elle ne limite pas le total d'un parc.
+
+**Limite connue :** la file ne garde qu'une transaction par poste. Quand deux
+sessions du même poste présentent des bases différentes, le relais le plus
+ancien peut remplacer la transaction en file entre son dépôt et sa prise par le
+plus récent ; elle est alors écartée pour base différente, et la session la
+plus récente reçoit « à jour » (poste à jour) ou `503` (poste en retard) sans
+avoir été servie, jusqu'à l'interrogation suivante du poste.
+
+**Limite connue :** un poste ne reçoit le successeur d'une ancre que s'il
+interroge la gateway, et en obtient réponse, entre l'installation de la
+rotation et `activation_at`. Un poste absent pendant toute cette période la
+manque, de même que tout le parc si la gateway ne l'installe qu'à
+`activation_at` ou après. Après `not_after`, aucune réparation n'existe : le
+poste se connecte encore, mais ne vérifie plus ce que signe la nouvelle ancre
+(pour `CA-PQ` : identité gateway, révocations, délégation et donc
+renouvellement).
+
+**Limite connue :** le lot est appliqué en entier ou pas du tout. Quand il porte
+une révocation de gateway dont l'époque saute, pour un poste qui n'a jamais vu
+l'époque précédente, Orion la refuse et rejette le lot ENTIER, successeur
+d'ancre compris. Cela se répète tant qu'Astra ressert cette révocation,
+c'est-à-dire jusqu'à l'expiration des feuilles qu'elle nomme. Si
+`activation_at` est atteint avant, ce poste manque la nouvelle ancre sans
+réparation possible.
 
 Une suite qui ne tient pas dans 64 Kio reste **une seule transaction logique**.
 Son `TrustUpdateTransactionManifest` contient un `transaction_id`, la cible,
@@ -2745,7 +2857,8 @@ refusée. Le recouvrement n'est pas prolongé : 30 jours au plus (§4.1). De la
 signature à `not_after`, 37 jours par défaut. Une transition n'est jamais
 re-signée : une même époque avec d'autres octets est un conflit (§4.2). Après
 `not_after`, il n'existe pas de réparation (promotion sans recouvrement non
-construite) ; c'est une limite connue.
+construite) ; c'est une limite connue. Les postes ne reçoivent la transition
+que par la mise à jour de confiance, avant `activation_at` (§8.1.1).
 
 Chaque transition est conservée par l'outillage opérateur sous son numéro de
 génération afin qu'un client hors ligne puisse reconstruire une chaîne
@@ -2833,7 +2946,8 @@ atteint, par la route `client-tls-ca-transition` et la commande hors ligne
 `heliosd install-client-tls-ca`, avec les mêmes vérifications. Une installation
 tardive demande un redémarrage de `heliosd` : l'ensemble des racines QUIC est lu
 au démarrage, donc la racine suivante n'est offerte qu'après ce redémarrage.
-Rien ne redémarre seul. Le poste ne suit pas cette règle (§8.1.1).
+Rien ne redémarre seul. Le poste ne suit pas cette règle : il ne reçoit la
+transition qu'avant `activation_at` (§8.1.1).
 
 Si `CA-TLS` est soupçonnée
 compromise, la transition normale avec chevauchement est interdite : la gateway
@@ -3024,6 +3138,17 @@ privée sérialise la révocation avec un staging concurrent ; si la révocation
 gagne, aucun reçu de staging valide n'est produit, et si le staging avait été
 persisté elle retire les deux générations. Aucun credential YubiKey ne peut
 lever `revoked` : seule une réadmission explicite crée une nouvelle admission.
+
+Dans la transaction de confiance, Astra n'offre une révocation de portée
+`client` qu'au poste qu'elle nomme ; une révocation de portée `gateway` est
+offerte à tous les postes. Astra n'offre pas une révocation dont le
+`ca_epoch` diffère de celui de la requête signée : le poste ne pourrait pas la
+vérifier. Un poste qui reçoit de nouveau une révocation qu'il a déjà
+appliquée, aux octets signés identiques, n'en tire aucun effet (§4.2).
+
+**Limite connue :** une révocation signée sous l'ancre `CA-PQ` sortante, qu'un
+poste n'a pas reçue avant sa bascule vers la nouvelle ancre, ne lui est plus
+jamais distribuée par Astra.
 
 ## 11. Ordre des opérations
 

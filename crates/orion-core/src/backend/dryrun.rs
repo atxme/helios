@@ -6,6 +6,8 @@
 //! actually testable without hardware or privileges.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(test)]
+use std::sync::Arc;
 use std::time::Duration;
 
 use aether::client_dns::ClientDnsProposal;
@@ -48,11 +50,31 @@ pub struct DryRunBackend {
     /// follows the pose does (tests only).
     #[cfg(test)]
     fail_routing: AtomicBool,
+    /// `true` = `up` poses the peer, then fails as a routing step that follows
+    /// the pose does (tests only).
+    #[cfg(test)]
+    fail_up_routing: AtomicBool,
+    /// `true` = `up` fails before touching the adapter or the peer (tests
+    /// only).
+    #[cfg(test)]
+    refuse_up: AtomicBool,
     /// Simulated bytes sent plus received since the peer was registered.
     transfer: AtomicU64,
     /// Run once, right after the next transfer reading (tests only).
     #[cfg(test)]
     after_transfer_read: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Run once, right after the next handshake reading (tests only).
+    #[cfg(test)]
+    after_handshake_read: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Held by a test to suspend `down` (tests only).
+    #[cfg(test)]
+    down_gate: Arc<tokio::sync::Mutex<()>>,
+    /// The profile of the last peer re-registration (tests only).
+    #[cfg(test)]
+    last_rekeyed: std::sync::Mutex<Option<ClientProfile>>,
+    /// The profile of the last `up` that was accepted (tests only).
+    #[cfg(test)]
+    last_upped: std::sync::Mutex<Option<ClientProfile>>,
     /// The tunnel MTU the simulation reports, `None` until a test sets one.
     tunnel_mtu: std::sync::Mutex<Option<u32>>,
     /// The resolver proposal the gateway sent, with the name of the profile it
@@ -85,9 +107,21 @@ impl Default for DryRunBackend {
             fail_rekey: AtomicBool::new(false),
             #[cfg(test)]
             fail_routing: AtomicBool::new(false),
+            #[cfg(test)]
+            fail_up_routing: AtomicBool::new(false),
+            #[cfg(test)]
+            refuse_up: AtomicBool::new(false),
             transfer: AtomicU64::new(0),
             #[cfg(test)]
             after_transfer_read: std::sync::Mutex::new(None),
+            #[cfg(test)]
+            after_handshake_read: std::sync::Mutex::new(None),
+            #[cfg(test)]
+            down_gate: Arc::default(),
+            #[cfg(test)]
+            last_rekeyed: std::sync::Mutex::new(None),
+            #[cfg(test)]
+            last_upped: std::sync::Mutex::new(None),
             tunnel_mtu: std::sync::Mutex::new(None),
             gateway_dns: std::sync::Mutex::new(None),
             dns_applied: std::sync::Mutex::new(None),
@@ -132,6 +166,43 @@ impl DryRunBackend {
     pub(crate) fn after_next_transfer_read(&self, hook: impl FnOnce() + Send + 'static) {
         *self
             .after_transfer_read
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(hook));
+    }
+
+    /// Suspends `down` until the guard is dropped.
+    #[cfg(test)]
+    pub(crate) fn hold_down(&self) -> tokio::sync::OwnedMutexGuard<()> {
+        Arc::clone(&self.down_gate)
+            .try_lock_owned()
+            .expect("no other holder")
+    }
+
+    /// The profile the peer was last re-registered from.
+    #[cfg(test)]
+    pub(crate) fn last_rekeyed(&self) -> Option<ClientProfile> {
+        self.last_rekeyed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .map(ClientProfile::duplicate)
+    }
+
+    /// The profile `up` last accepted.
+    #[cfg(test)]
+    pub(crate) fn last_upped(&self) -> Option<ClientProfile> {
+        self.last_upped
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .map(ClientProfile::duplicate)
+    }
+
+    /// Runs `hook` between the next handshake reading and its use.
+    #[cfg(test)]
+    pub(crate) fn after_next_handshake_read(&self, hook: impl FnOnce() + Send + 'static) {
+        *self
+            .after_handshake_read
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(hook));
     }
@@ -204,6 +275,18 @@ impl DryRunBackend {
     #[cfg(test)]
     pub(crate) fn fail_routing_after_rekey(&self, fail: bool) {
         self.fail_routing.store(fail, Ordering::SeqCst);
+    }
+
+    /// Makes every following `up` fail with nothing posed, after its delay.
+    #[cfg(test)]
+    pub(crate) fn refuse_before_posing(&self) {
+        self.refuse_up.store(true, Ordering::SeqCst);
+    }
+
+    /// Makes every following `up` pose the peer and then fail.
+    #[cfg(test)]
+    pub(crate) fn fail_routing_after_up(&self) {
+        self.fail_up_routing.store(true, Ordering::SeqCst);
     }
 
     /// Sets the tunnel MTU the simulation reports (`None` = unknown).
@@ -311,10 +394,25 @@ impl VpnBackend for DryRunBackend {
         // backend on purpose — a check the dry run skipped would be a check
         // nobody exercises in the regression.
         profile.validate_for_data_plane()?;
+        #[cfg(test)]
+        {
+            *self
+                .last_upped
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(profile.duplicate());
+        }
         // Same rule as the real backend: the controller hands over a literal
         // endpoint, and a name reaching this point is a resolution skipped.
         crate::endpoint_resolution::literal_endpoint(&profile.endpoint)
             .map_err(|e| anyhow::anyhow!("endpoint `{}` invalide : {e}", profile.endpoint))?;
+
+        #[cfg(test)]
+        if self.refuse_up.load(Ordering::SeqCst) {
+            tokio::time::sleep(self.negotiate_delay).await;
+            return Err(super::NothingPosed::wrap(anyhow::anyhow!(
+                "[dry-run] création de l'interface refusée"
+            )));
+        }
 
         // 1. The adapter mounts BEFORE any network attempt: from this instant,
         //    AllowedIPs (by default 0.0.0.0/0, ::/0) captures traffic and
@@ -347,6 +445,10 @@ impl VpnBackend for DryRunBackend {
         *self.handshake_slot() = None;
         self.record_pose_reference(HandshakeReading::Never);
         self.handshake_now();
+        #[cfg(test)]
+        if self.fail_up_routing.load(Ordering::SeqCst) {
+            anyhow::bail!("[dry-run] routage du pair refusé");
+        }
         sink(ClientEvent::state(TunnelState::Up));
         let pq = if profile.has_preshared_key() {
             "slot PresharedKey renseigné"
@@ -391,6 +493,8 @@ impl VpnBackend for DryRunBackend {
     }
 
     async fn down(&self, sink: &EventSink) -> anyhow::Result<()> {
+        #[cfg(test)]
+        let _gate = self.down_gate.lock().await;
         let mut retained = self
             .gateway_dns
             .lock()
@@ -419,6 +523,13 @@ impl VpnBackend for DryRunBackend {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(profile.preshared_key.as_ref().map(SecretString::duplicate));
         self.transfer.store(0, Ordering::SeqCst);
+        #[cfg(test)]
+        {
+            *self
+                .last_rekeyed
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(profile.duplicate());
+        }
         // Re-registering the peer drops its session: the new peer has no
         // handshake until one is made with the renewed PSK.
         *self.handshake_slot() = None;
@@ -474,7 +585,19 @@ impl VpnBackend for DryRunBackend {
         if self.fail_handshake_read.load(Ordering::SeqCst) {
             anyhow::bail!("[dry-run] lecture du plan de données impossible");
         }
-        Ok(*self.handshake_slot())
+        let read = *self.handshake_slot();
+        #[cfg(test)]
+        {
+            let hook = self
+                .after_handshake_read
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take();
+            if let Some(hook) = hook {
+                hook();
+            }
+        }
+        Ok(read)
     }
 
     fn adapter_is_up(&self) -> bool {

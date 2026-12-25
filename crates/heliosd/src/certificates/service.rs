@@ -3,6 +3,94 @@
 
 use super::*;
 
+use std::collections::HashMap;
+use std::time::Duration;
+use tokio::time::Instant;
+
+use aether::certificates::encoding::Fingerprint;
+
+/// The window over which one peer's questions to the authority are counted.
+///
+/// Each question costs a relay, the authority's manifest signature and a write
+/// of the registry, and a peer can poll as fast as it likes.
+const AUTHORITY_CHECK_INTERVAL: Duration = Duration::from_secs(60);
+
+/// How many of them one peer may cause in that window: more than one, so that
+/// a lost answer or a peer that caught up does not wait the window out.
+const AUTHORITY_CHECKS_PER_INTERVAL: u8 = 3;
+
+/// What this gateway holds that a peer current on every declared value may
+/// still be owed: the request carries none of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Undeclared {
+    /// The revocation counter of the gateway identity. It never returns to
+    /// zero.
+    revocation_epoch: u64,
+    /// The CA-PQ and client CA-TLS rotations in preparation, by the
+    /// fingerprint of the document that staged each. An anchor's epoch moves
+    /// at retirement only, and the authority offers a rotation before its
+    /// `activation_at` only.
+    ca_rotation: Option<Fingerprint>,
+    client_tls_ca_rotation: Option<Fingerprint>,
+}
+
+impl Undeclared {
+    pub(super) fn at(state: &helios_provisioning::certificates::RegistryState, now: u64) -> Self {
+        let preparing = |activation_at: Option<u64>| activation_at.is_some_and(|at| now < at);
+        Self {
+            revocation_epoch: state.gateway.revocation_epoch,
+            ca_rotation: state
+                .gateway
+                .next_ca_transition_fingerprint
+                .filter(|_| preparing(state.gateway.ca_activation_at)),
+            client_tls_ca_rotation: state
+                .client_tls_ca
+                .next_transition_fingerprint
+                .filter(|_| preparing(state.client_tls_ca.activation_at)),
+        }
+    }
+
+    pub(super) fn is_nothing(&self) -> bool {
+        self.revocation_epoch == 0
+            && self.ca_rotation.is_none()
+            && self.client_tls_ca_rotation.is_none()
+    }
+}
+
+/// The questions asked on behalf of one peer in the current window.
+struct AuthorityCheck {
+    /// What the gateway held then: a later decision is asked at once.
+    undeclared: Undeclared,
+    /// The start of the window.
+    asked_at: Instant,
+    /// How many relays the window has seen.
+    relays: u8,
+    /// Whether the authority answered: a failure must never read as "nothing".
+    answered: bool,
+}
+
+impl AuthorityCheck {
+    fn new(undeclared: Undeclared, asked_at: Instant) -> Self {
+        Self {
+            undeclared,
+            asked_at,
+            relays: 0,
+            answered: false,
+        }
+    }
+}
+
+/// What asking the authority for a transaction came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AuthorityAnswer {
+    /// There is nothing to give, or this gateway has no authority.
+    Nothing,
+    /// A transaction was built and queued for the peer.
+    Queued,
+    /// The authority did not answer, refused, or built something unusable.
+    Failed,
+}
+
 /// Owner of the registry, and the only writer of its file.
 pub struct CertificateService {
     pub(super) registry: SharedRegistry,
@@ -17,6 +105,8 @@ pub struct CertificateService {
     /// lagging client is told the authority has queued nothing — the same
     /// answer, reached without a call that could not succeed.
     authority: Option<Arc<dyn ::astra_channel::TrustUpdatePreparer>>,
+    /// One entry per admitted peer at most, keyed by its WireGuard key.
+    authority_checks: Mutex<HashMap<String, AuthorityCheck>>,
 }
 
 impl CertificateService {
@@ -26,6 +116,7 @@ impl CertificateService {
             signer,
             gateway_identity_secret: None,
             authority: None,
+            authority_checks: Mutex::default(),
         }
     }
 
@@ -46,11 +137,9 @@ impl CertificateService {
     /// Asks the authority to build what this lagging peer is missing, and
     /// queues it (spec §0.6).
     ///
-    /// Every failure is swallowed into a log line rather than returned: the
-    /// caller's next act is to read the queue again, and an empty queue is
-    /// already the answer this path produces when nothing can be prepared. A
-    /// distinct error here would only turn "the authority is down" into a
-    /// second refusal class the client cannot act on differently.
+    /// An authority's failure is a log line and [`AuthorityAnswer::Failed`],
+    /// not an error: for a lagging peer an empty queue already says it, and
+    /// only a current peer has to be told apart from "nothing to give".
     ///
     /// What is relayed is a **canonical object this gateway builds**: the
     /// client's authenticated request, the caller resolved from the source
@@ -61,9 +150,9 @@ impl CertificateService {
         caller: &WireGuardKey,
         request: &aether::certificates::transport::AuthenticatedTrustUpdateRequest,
         now: u64,
-    ) -> Result<(), TrustUpdateRefusal> {
+    ) -> Result<AuthorityAnswer, TrustUpdateRefusal> {
         let Some(authority) = &self.authority else {
-            return Ok(());
+            return Ok(AuthorityAnswer::Nothing);
         };
         let peer = {
             let registry = self.registry.lock().await;
@@ -87,11 +176,11 @@ impl CertificateService {
                     peer = %caller, ?refusal,
                     "the authority refused to prepare a transaction for this peer"
                 );
-                return Ok(());
+                return Ok(AuthorityAnswer::Failed);
             }
         };
         let Some(transaction) = prepared.transaction else {
-            return Ok(());
+            return Ok(AuthorityAnswer::Nothing);
         };
         let mut registry = self.registry.lock().await;
         if let Err(error) =
@@ -104,6 +193,62 @@ impl CertificateService {
                 peer = %caller, %error,
                 "the authority prepared a transaction this gateway refused to queue"
             );
+            return Ok(AuthorityAnswer::Failed);
+        }
+        Ok(AuthorityAnswer::Queued)
+    }
+
+    /// Asks the authority what this peer is missing, at most
+    /// [`AUTHORITY_CHECKS_PER_INTERVAL`] times per [`AUTHORITY_CHECK_INTERVAL`]
+    /// and state of [`Undeclared`], whatever the peer declares.
+    ///
+    /// A peer signs the values it declares, so it can ask, as current or as
+    /// lagging, as often as it likes. Past the bound the last outcome stands:
+    /// `Ok` if the authority answered, so that the caller reads the queue and
+    /// nothing else, [`TrustUpdateRefusal::Unavailable`] if it did not.
+    pub(super) async fn ask_authority(
+        &self,
+        caller: &WireGuardKey,
+        request: &aether::certificates::transport::AuthenticatedTrustUpdateRequest,
+        undeclared: Undeclared,
+        now: u64,
+    ) -> Result<(), TrustUpdateRefusal> {
+        let peer = caller.to_base64();
+        let relay = {
+            let mut checks = self.authority_checks.lock().await;
+            let asked_at = Instant::now();
+            checks.retain(|_, check| {
+                asked_at.duration_since(check.asked_at) < AUTHORITY_CHECK_INTERVAL
+            });
+            let check = checks
+                .entry(peer.clone())
+                .or_insert_with(|| AuthorityCheck::new(undeclared, asked_at));
+            // The gateway's own state changed, not the peer's: a new window.
+            if check.undeclared != undeclared {
+                *check = AuthorityCheck::new(undeclared, asked_at);
+            }
+            if check.relays >= AUTHORITY_CHECKS_PER_INTERVAL {
+                return if check.answered {
+                    Ok(())
+                } else {
+                    Err(TrustUpdateRefusal::Unavailable)
+                };
+            }
+            // Recorded before the relay, so that concurrent polls and a
+            // cancelled one count against the bound.
+            check.relays = check.relays.saturating_add(1);
+            check.answered = false;
+            (check.asked_at, check.relays)
+        };
+        if self.prepare_from_authority(caller, request, now).await? == AuthorityAnswer::Failed {
+            return Err(TrustUpdateRefusal::Unavailable);
+        }
+        // The last relay started decides: an older one answering late must not
+        // cover for a newer one that failed.
+        if let Some(check) = self.authority_checks.lock().await.get_mut(&peer) {
+            if (check.asked_at, check.relays) == relay {
+                check.answered = true;
+            }
         }
         Ok(())
     }

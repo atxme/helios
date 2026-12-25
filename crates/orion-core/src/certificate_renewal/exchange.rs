@@ -26,7 +26,7 @@ use crate::certificates::{TrustState, TrustStore};
 use crate::identity_store::{ClientIdentityBundle, ProtectedIdentityStore};
 use crate::KeyNegotiationSettings;
 
-use super::promotion::{candidate_identity_of, promote_due};
+use super::promotion::{candidate_identity_of, due_promotion, promote_due};
 use super::trust_store::open_identity_store;
 use super::RenewalError;
 
@@ -236,6 +236,9 @@ pub struct RenewalSession {
     /// operation, that manifest and that scope — which is why holding them in
     /// memory beside the session is exactly as much as they are worth.
     tokens: Option<CapabilityTokens>,
+    /// End of the staging lease of a commit that has left for the gateway,
+    /// whether or not its answer came back.
+    commit_lease: Option<u64>,
 }
 
 /// The two short-lived tokens one read of an operation hands over.
@@ -309,6 +312,7 @@ impl RenewalSession {
             request,
             operation_id: None,
             tokens: None,
+            commit_lease: None,
         })
     }
 
@@ -342,6 +346,21 @@ impl RenewalSession {
     /// The operation this session opened, once it has one.
     pub fn operation_id(&self) -> Option<Id16> {
         self.operation_id
+    }
+
+    /// Whether this renewal can be abandoned, candidate keys included, for a
+    /// new one to be opened.
+    ///
+    /// Only for a terminal reason: the authority declared the operation
+    /// failed, or the request has expired. A transport failure or an
+    /// unavailable authority is neither. A commit that may have reached the
+    /// gateway holds the session until its staging lease ends.
+    pub fn is_over(&self, failure: Option<&RenewalError>, now_unix: u64) -> bool {
+        if self.commit_lease.is_some_and(|lease| now_unix < lease) {
+            return false;
+        }
+        matches!(failure, Some(RenewalError::OperationFailed))
+            || now_unix >= self.request.expires_at
     }
 
     /// Step 1: hands the signed request to the gateway.
@@ -478,12 +497,23 @@ impl RenewalSession {
         grant: ClientCertificateRotationGrant,
         now_unix: u64,
     ) -> Result<RenewalStep, RenewalError> {
+        // A renewal stays open for hours and its store is the copy read then:
+        // the grant is judged by what the file holds now, activations due
+        // included. A client generation due is left to `promote_due`, which
+        // moves its keys with it.
+        store.reload()?;
+        if due_promotion(store.state(), now_unix).is_none() {
+            store.refresh(now_unix)?;
+        }
         let state = store.state();
         let gateway = &state.gateway;
         let tls_anchors = state.client_tls_ca.acceptable_anchors(now_unix);
-        let gateway_pq_public_key =
-            MlDsa87PublicKey::parse(&gateway.active_gateway_certificate.ml_dsa_87_public_key)?;
-        let gateway_fingerprint = gateway.active_pq_fingerprint()?;
+        // The receipt names the leaf that signed it: the served one, which
+        // past `activation_at` may be the installed successor.
+        let (gateway_pq_public_key, gateway_fingerprint) = gateway.receipt_signer(
+            &grant.stage_receipt.gateway_certificate_fingerprint,
+            now_unix,
+        )?;
 
         grant.verify(
             &gateway.current_ca_public_key,
@@ -546,6 +576,8 @@ impl RenewalSession {
             grant: grant.clone(),
         })
         .map_err(|error| RenewalError::Malformed(error.to_string()))?;
+        // Set before the call: a lost answer does not mean a lost commit.
+        self.commit_lease = Some(grant.stage_expires_at);
         self.post_ignoring_body(&self.routes.stage_commit(), body)
             .await?;
 
@@ -825,7 +857,14 @@ pub async fn begin(
     settings: &KeyNegotiationSettings,
     heliosd_url: &str,
     now_unix: u64,
-) -> Result<(RenewalSession, TrustStore, RenewalStep), RenewalError> {
+) -> Result<
+    (
+        RenewalSession,
+        TrustStore,
+        Result<RenewalStep, RenewalError>,
+    ),
+    RenewalError,
+> {
     let identity = settings.identity.trim();
     if identity.is_empty() {
         return Err(RenewalError::Identity(
@@ -869,13 +908,17 @@ pub async fn begin(
     let active = ActiveIdentity::from_bundle(&bundle)?;
     let mut session = RenewalSession::prepare(&store, identity, heliosd_url, now_unix)?;
     session.sign(&active)?;
-    let mut step = session.open().await?;
-    if matches!(step, RenewalStep::Issuing { .. }) {
-        step = session
+    let step = session.open().await?;
+    // Past the opening the session is returned whatever happens: it holds the
+    // candidate keys, and only the caller can tell when they are useless.
+    let advanced = if matches!(step, RenewalStep::Issuing { .. }) {
+        session
             .advance(&mut store, &identities, identity, &active, now_unix)
-            .await?;
-    }
-    Ok((session, store, step))
+            .await
+    } else {
+        Ok(step)
+    };
+    Ok((session, store, advanced))
 }
 
 /// Refuses a rotation whose active leaf can no longer prove continuity.

@@ -37,6 +37,13 @@ pub struct PeerSummary {
     /// clock step inflates; this is not. Absent when the peer was not judged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handshake_fresh: Option<bool>,
+    /// Whether this peer has no usable PSK and passes no traffic. Not the same
+    /// as a peer meant to have none. Either it is posed under a key nobody
+    /// holds, or the firewall cuts it because its negotiated PSK reached its
+    /// ceiling without being withdrawn (§12.3). While the static-PSK table is
+    /// unread, served for every peer; otherwise served only as `true`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub psk_blocked: Option<bool>,
     /// The peer's current endpoint. It roams, so this value changes.
     pub endpoint: Option<String>,
     /// Bytes counted by the data plane, `None` when it was not observed.
@@ -64,6 +71,7 @@ impl PeerSummary {
             minimum_key_negotiation_mode: peer.minimum_key_negotiation_mode,
             last_handshake_age_seconds: None,
             handshake_fresh: None,
+            psk_blocked: None,
             endpoint: None,
             rx_bytes: None,
             tx_bytes: None,
