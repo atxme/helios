@@ -1493,6 +1493,8 @@ fn a_revocation_differing_from_the_applied_one_is_still_refused() {
     // The identical bytes are verified like a first delivery: an anchor that
     // no longer matches refuses them.
     store.state.gateway.current_ca_public_key = stranger_public;
+    // Persisted: a change is made on what the file holds.
+    store.save().expect("persisted");
     assert!(matches!(
         store.apply(&[revocation_object(&applied)], 1_100),
         Err(TrustError::Certificate(CertificateError::InvalidSignature))
@@ -1679,12 +1681,16 @@ fn a_revocation_superseded_on_the_same_leaf_is_no_longer_recognised() {
     ));
 }
 
-/// A gateway preparing a rotation offers it at each connection, so a client
-/// that already staged the successor receives it again, beside whatever else
-/// the batch carries.
+/// A store pinning an authority, its file in a temporary directory, and the
+/// CA-PQ and client TLS CA rotations that authority prepares (staged at 1 000,
+/// activated at 2 000).
 #[cfg(feature = "certificate-signing")]
-#[test]
-fn a_staged_ca_rotation_offered_again_does_not_reject_the_batch() {
+fn preparing_a_rotation() -> (
+    tempfile::TempDir,
+    TrustStore,
+    zeroize::Zeroizing<Vec<u8>>,
+    [TrustUpdateObject; 2],
+) {
     use aether::certificates::authority::{CaTransition, ClientTlsCaTransition};
     use aether::certificates::encoding::{generate_ml_dsa_87_keypair, MlDsa87Signature};
     use aether::certificates::test_x509;
@@ -1695,7 +1701,7 @@ fn a_staged_ca_rotation_offered_again_does_not_reject_the_batch() {
     let (anchor_private, anchor_public) = generate_ml_dsa_87_keypair().expect("keygen");
     let (next_private, next_public) = generate_ml_dsa_87_keypair().expect("keygen");
     let (_, service_public) = generate_ml_dsa_87_keypair().expect("keygen");
-    let mut store = store(
+    let store = store(
         directory.path().join("trust.json"),
         anchor_public.clone(),
         service_public,
@@ -1736,6 +1742,16 @@ fn a_staged_ca_rotation_offered_again_does_not_reject_the_batch() {
         TrustUpdateObject::CaTransition(Box::new(ca)),
         TrustUpdateObject::ClientTlsCaTransition(Box::new(tls)),
     ];
+    (directory, store, anchor_private, rotations)
+}
+
+/// A gateway preparing a rotation offers it at each connection, so a client
+/// that already staged the successor receives it again, beside whatever else
+/// the batch carries.
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn a_staged_ca_rotation_offered_again_does_not_reject_the_batch() {
+    let (_directory, mut store, anchor_private, rotations) = preparing_a_rotation();
     assert_eq!(store.apply(&rotations, 1_100).expect("staged"), 2);
     let staged = store.state().clone();
 
@@ -1751,4 +1767,62 @@ fn a_staged_ca_rotation_offered_again_does_not_reject_the_batch() {
     assert_eq!(store.state().certificates.revocation_epoch, 1);
     assert_eq!(store.state().gateway, staged.gateway);
     assert_eq!(store.state().client_tls_ca, staged.client_tls_ca);
+}
+
+/// Two readers of one file: what each writes is added to what the other wrote,
+/// never over it (the connection, the periodic poll and a renewal in flight
+/// each hold their own).
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn a_stale_handle_does_not_erase_what_another_wrote() {
+    let (directory, mut first, anchor_private, rotations) = preparing_a_rotation();
+    let path = directory.path().join("trust.json");
+    first.save().expect("persisted");
+    let mut second = TrustStore::load(&path).expect("load").expect("store");
+
+    first.apply(&rotations, 1_100).expect("staged");
+    second
+        .apply(
+            &[revocation_object(&signed_revocation(
+                &anchor_private,
+                9_000,
+            ))],
+            1_200,
+        )
+        .expect("revocation");
+
+    let held = TrustStore::load(&path).expect("load").expect("store");
+    assert_eq!(held.state().certificates.revocation_epoch, 1);
+    assert_eq!(held.state().gateway, first.state().gateway);
+    assert_eq!(held.state().client_tls_ca, first.state().client_tls_ca);
+    assert_eq!(second.state(), held.state());
+}
+
+/// The same from two threads at once.
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn concurrent_writers_keep_both_changes() {
+    for _ in 0..20 {
+        let (directory, first, anchor_private, rotations) = preparing_a_rotation();
+        let path = directory.path().join("trust.json");
+        first.save().expect("persisted");
+        let revocation = [revocation_object(&signed_revocation(
+            &anchor_private,
+            9_000,
+        ))];
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            for objects in [&rotations[..], &revocation[..]] {
+                let (path, start) = (&path, &start);
+                scope.spawn(move || {
+                    let mut handle = TrustStore::load(path).expect("load").expect("store");
+                    start.wait();
+                    handle.apply(objects, 1_100).expect("applied");
+                });
+            }
+        });
+        let held = TrustStore::load(&path).expect("load").expect("store");
+        assert_eq!(held.state().certificates.revocation_epoch, 1);
+        assert!(held.state().gateway.next_ca_public_key.is_some());
+    }
 }
