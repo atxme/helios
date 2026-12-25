@@ -411,6 +411,13 @@ pub(super) async fn handle_external_cmd(
                 tpm,
                 &table_lock,
             );
+            if rotation.is_ok() {
+                feeds.set_identity_custody(crate::gateway_key::custody(
+                    boot,
+                    new_key.expose(),
+                    false,
+                ));
+            }
             drop(table_lock);
             match rotation {
                 Err(e) => {

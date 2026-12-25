@@ -46,6 +46,7 @@ use std::io::Read;
 use std::path::PathBuf;
 
 use aether::{file_lock::FileLock, NetworkConfig, SecretString};
+use helios_api::IdentityCustody;
 use helios_escrow::recovery::{decode_recovery_frame, MAX_RECOVERY_FRAME};
 use helios_tpm::{
     anti_rollback, wg_recovery, BootDecision, KeystoreError, SealedKeystore, SecretKey, TpmError,
@@ -500,6 +501,44 @@ pub fn resolve(network: &NetworkConfig, boot: &BootDecision, tpm: &TpmSettings) 
 
     // 3. Nothing usable.
     ResolvedKey::missing()
+}
+
+/// Where `private_key` is held (D-140). [`IdentityCustody::Vault`] only when
+/// the sealed vault gives it back now, as the next start would read it: the
+/// sign that the copy in `network.toml` is redundant. A TPM, or a sealing that
+/// was attempted, says nothing of that.
+pub fn custody(boot: &BootDecision, private_key: &str, from_file: bool) -> IdentityCustody {
+    if vault_holds(boot, private_key) {
+        IdentityCustody::Vault
+    } else if from_file {
+        IdentityCustody::File
+    } else {
+        IdentityCustody::Unknown
+    }
+}
+
+/// Whether the sealed vault opens under this boot's secret, belongs to the
+/// identity it holds, and holds the bytes of `private_key`.
+fn vault_holds(boot: &BootDecision, private_key: &str) -> bool {
+    let (Some(secret), Some(held)) = (boot.secret(), aether::wg::read_backend_key(private_key))
+    else {
+        return false;
+    };
+    let store = keystore();
+    if !store.exists() {
+        return false;
+    }
+    let Ok((declared, bytes)) = store.load_declared(secret) else {
+        return false;
+    };
+    let Ok(sealed) = std::str::from_utf8(&bytes) else {
+        return false;
+    };
+    let sealed = sealed.trim();
+    matches!(
+        verify_declared_context(&declared, sealed),
+        ContextVerdict::Matches | ContextVerdict::Legacy
+    ) && aether::wg::read_backend_key(sealed) == Some(held)
 }
 
 /// Creates the gateway's WireGuard identity, seals it, and returns its
@@ -1273,6 +1312,59 @@ mod tests {
         assert_eq!(resolved.origin, KeyOrigin::PlaintextConfig);
         assert_eq!(resolved.private_key.expose(), VALID);
         assert_eq!(std::fs::read(path).unwrap(), b"vault marker");
+    }
+
+    /// D-140: the vault holds the identity only if it gives it back.
+    #[test]
+    fn custody_follows_what_the_vault_gives_back() {
+        if run_isolated_identity_scenario("custody_follows_what_the_vault_gives_back") {
+            return;
+        }
+        let dir = identity_dir();
+        let Some(trial) = KeyTrial::start(&dir) else {
+            return;
+        };
+        let tpm = &trial.settings;
+        let (private_key, _) = keypair();
+        let (other, _) = keypair();
+        let network = NetworkConfig {
+            wg_private_key: private_key.as_str().into(),
+            ..NetworkConfig::default()
+        };
+        let held = |boot: &BootDecision, resolved: &ResolvedKey| {
+            custody(
+                boot,
+                resolved.private_key.expose(),
+                resolved.origin == KeyOrigin::PlaintextConfig,
+            )
+        };
+
+        // No TPM: the file is the only copy.
+        let resolved = resolve(&network, &BootDecision::Disabled, tpm);
+        assert_eq!(
+            held(&BootDecision::Disabled, &resolved),
+            IdentityCustody::File
+        );
+
+        // The sealing fails: a directory stands where the vault goes.
+        let secret = boot_secret(tpm);
+        std::fs::create_dir(keystore_path()).expect("directory in the way");
+        let boot = BootDecision::Unsealed(secret.clone());
+        let resolved = resolve(&network, &boot, tpm);
+        assert_eq!(resolved.origin, KeyOrigin::PlaintextConfig);
+        assert_eq!(held(&boot, &resolved), IdentityCustody::File);
+        std::fs::remove_dir(keystore_path()).expect("directory removed");
+
+        // Sealed at this very start, then loaded from the vault.
+        for origin in [KeyOrigin::PlaintextConfig, KeyOrigin::Sealed] {
+            let resolved = resolve(&network, &boot, tpm);
+            assert_eq!(resolved.origin, origin);
+            assert_eq!(held(&boot, &resolved), IdentityCustody::Vault);
+        }
+
+        // A vault that holds another identity holds no copy of this one.
+        assert_eq!(custody(&boot, &other, false), IdentityCustody::Unknown);
+        assert_eq!(custody(&boot, "", false), IdentityCustody::Unknown);
     }
 
     /// A sealed identity wins over whatever the file carries, so a leftover

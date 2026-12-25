@@ -232,6 +232,13 @@ pub(crate) async fn run(
     // vault produced *becomes* the runtime one. `NetworkConfig` is the shared
     // state the data plane and the negotiation read from, and keeping the
     // gateway identity there is the limitation ADR-006 §5 declares.
+    // Asked of the vault once it may have sealed: the API keeps the copy in
+    // `network.toml` of an identity it does not hold (D-140).
+    let identity_custody = gateway_key::custody(
+        &boot,
+        resolved.private_key.expose(),
+        resolved.origin == gateway_key::KeyOrigin::PlaintextConfig,
+    );
     network.wg_private_key = resolved.private_key;
 
     // Static PSKs move out of `network.toml` and into the sealed table
@@ -313,6 +320,7 @@ pub(crate) async fn run(
     state = state
         .with_tpm(boot.kind(), boot.preserved_vaults())
         .with_daemon_version(env!("CARGO_PKG_VERSION"));
+    state.feeds.set_identity_custody(identity_custody);
     // Started here rather than earlier because the reclamation loop reads the
     // same data-plane snapshot the console does, and that snapshot is owned
     // by `AppState`. Polling the backend a second time would risk the two

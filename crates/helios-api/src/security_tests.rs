@@ -1,4 +1,5 @@
 use super::*;
+use crate::IdentityCustody;
 use axum::{
     body::{to_bytes, Body},
     extract::ConnectInfo,
@@ -1823,4 +1824,151 @@ async fn a_supplied_psk_marks_the_value_the_file_holds_as_already_held() {
         assert!(written.contains(BY_HAND), "kept in the file: {written}");
     }
     let _ = std::fs::remove_file(&path);
+}
+
+/// The identity of [`state_real`], spelled as an operator may have written it.
+const WRITTEN_IDENTITY: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+
+/// A `network.toml` declaring what [`state_real`] runs.
+fn declared_file(identity: &str) -> String {
+    format!(
+        "wan_iface = [\"eth0\"]\nadmin_iface = \"helios0\"\nwg_private_key = \"{identity}\"\n\
+         [[peers]]\nname = \"workstation\"\n\
+         public_key = \"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\"\n\
+         address = \"100.64.1.2/32\"\nadmin = true\n"
+    )
+}
+
+/// The `wg_private_key` text the file holds.
+fn file_identity(path: &std::path::Path) -> String {
+    std::fs::read_to_string(path)
+        .expect("network.toml")
+        .lines()
+        .find_map(|line| line.strip_prefix("wg_private_key = "))
+        .expect("a wg_private_key line")
+        .trim_matches('"')
+        .to_string()
+}
+
+/// Every route that writes `network.toml`, with a body it accepts.
+fn file_writing_requests() -> [(&'static str, String); 3] {
+    [
+        (
+            "/api/network",
+            r#"{"wan_iface":["eth0"],"admin_iface":"helios0","peers":[{"name":"workstation",
+                "public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+                "address":"100.64.1.2/32","admin":true}]}"#
+                .to_string(),
+        ),
+        (
+            "/api/peers",
+            format!(r#"{{"name":"laptop","public_key":"{NEW_KEY}",{ADMIT_IDENTITY}}}"#),
+        ),
+        ("/api/peers/revoke", r#"{"name":"workstation"}"#.to_string()),
+    ]
+}
+
+/// Seeds the file with `identity`, sends the request to `state`, and returns
+/// the identity the file holds afterwards.
+async fn identity_after(
+    path: &std::path::Path,
+    (state, mut commands): (AppState, mpsc::Receiver<OrchestratorCmd>),
+    identity: &str,
+    (route, body): (&str, &str),
+) -> String {
+    std::fs::write(path, declared_file(identity)).expect("seed network.toml");
+    let response = router(state)
+        .oneshot(admin_request(route, body))
+        .await
+        .unwrap();
+    let status = response.status();
+    let answer = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{route}: {answer:?}");
+    let _ = commands.recv().await;
+    file_identity(path)
+}
+
+/// D-140: without a vault that holds it, the file is the only copy of the
+/// identity. Every route that rewrites the file leaves the value as written,
+/// and the next start reads it.
+#[tokio::test]
+async fn an_unsealed_identity_stays_in_the_file_as_written() {
+    let (_lock, path) = isolated_config().await;
+    let mut lost = Vec::new();
+    for (route, body) in file_writing_requests() {
+        let after = identity_after(&path, state_real(), WRITTEN_IDENTITY, (route, &body)).await;
+        let reloaded = aether::NetworkConfig::load().expect("the next start");
+        if after != WRITTEN_IDENTITY || reloaded.wg_private_key.expose() != PRIVATE_KEY {
+            lost.push(route);
+        }
+    }
+
+    assert!(lost.is_empty(), "identity lost by {lost:?}");
+}
+
+/// D-140: nothing is added to a file that no longer carries the identity.
+#[tokio::test]
+async fn a_redacted_file_is_given_no_identity() {
+    let (_lock, path) = isolated_config().await;
+    for (route, body) in file_writing_requests() {
+        let after = identity_after(&path, state_real(), "", (route, &body)).await;
+
+        assert_eq!(after, "", "{route}");
+    }
+}
+
+/// [`state_real`] whose identity is held as `custody` says.
+fn state_held(custody: IdentityCustody) -> (AppState, mpsc::Receiver<OrchestratorCmd>) {
+    let (state, commands) = state_real();
+    state.feeds.set_identity_custody(custody);
+    (state, commands)
+}
+
+/// D-140: a vault that holds the identity makes the copy in the file redundant.
+#[tokio::test]
+async fn a_sealed_identity_is_taken_out_of_the_file() {
+    let (_lock, path) = isolated_config().await;
+    let requests = file_writing_requests();
+    // A revocation edits the file as it stands; only the others rewrite it.
+    for (route, body) in &requests[..2] {
+        let state = state_held(IdentityCustody::Vault);
+        let after = identity_after(&path, state, WRITTEN_IDENTITY, (route, body)).await;
+
+        assert_eq!(after, "", "{route}");
+    }
+}
+
+/// D-140: a revocation writes the whole file when the one there is not TOML.
+/// The identity goes back only if the start read it from that file.
+#[tokio::test]
+async fn a_revocation_over_an_unreadable_file_writes_back_only_what_it_held() {
+    let (_lock, path) = isolated_config().await;
+    for (custody, content, expected) in [
+        (
+            IdentityCustody::File,
+            Some("wg_private_key = "),
+            PRIVATE_KEY,
+        ),
+        (IdentityCustody::Unknown, Some("wg_private_key = "), ""),
+        (IdentityCustody::Vault, Some("wg_private_key = "), ""),
+        // No file carries no key.
+        (IdentityCustody::File, None, ""),
+    ] {
+        let _ = std::fs::remove_file(&path);
+        if let Some(content) = content {
+            std::fs::write(&path, content).expect("seed network.toml");
+        }
+        let (state, _commands) = state_held(custody);
+
+        let response = router(state)
+            .oneshot(admin_request(
+                "/api/peers/revoke",
+                r#"{"name":"workstation"}"#,
+            ))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(file_identity(&path), expected, "{custody:?} {content:?}");
+    }
 }

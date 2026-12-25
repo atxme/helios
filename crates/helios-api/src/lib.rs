@@ -91,6 +91,19 @@ pub struct MtuObservation {
     pub mss: u16,
 }
 
+/// Where the gateway identity in use is held, which decides whether a write of
+/// `network.toml` may drop the `wg_private_key` the file carries (D-140).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IdentityCustody {
+    /// The sealed vault holds it, and was read back: the file needs no copy.
+    Vault,
+    /// No vault holds it, and the start took it from `network.toml`.
+    File,
+    /// No vault is known to hold it. The file is left as it is.
+    #[default]
+    Unknown,
+}
+
 /// Console-facing measurements, written by the orchestrator and read by the
 /// API. Kept apart from [`AppState`] so each feed is one snapshot a daemon
 /// task publishes; the API never computes them.
@@ -114,6 +127,25 @@ pub struct ConsoleFeeds {
     /// not read at the start: peers without a PSK are then posed under a key
     /// nobody holds. Never cleared: a restart is what reads a repaired table.
     pub static_psk_table_unread: Arc<std::sync::atomic::AtomicBool>,
+    /// Set by the daemon at the start and by a rotation, from what the vault
+    /// gives back. std Mutex: never held across an await, only copied.
+    pub identity_custody: Arc<std::sync::Mutex<IdentityCustody>>,
+}
+
+impl ConsoleFeeds {
+    pub fn identity_custody(&self) -> IdentityCustody {
+        *self
+            .identity_custody
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub fn set_identity_custody(&self, custody: IdentityCustody) {
+        *self
+            .identity_custody
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = custody;
+    }
 }
 
 /// Admission epoch of each peer key: how many published configurations have
