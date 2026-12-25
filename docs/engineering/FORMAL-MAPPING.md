@@ -237,11 +237,11 @@ branche de la campagne à `ace1554f`.
 | D-126, D-131 | ECA-47 | corps d'API ancien | D-126 corrigé (question 18) ; D-131 à faire |
 | D-127 | ECA-48 | épingles contredites | à faire |
 | D-130, D-138 | ECA-49 | révocation dont l'époque saute | corrigé côté Orion (questions 19 et 20) ; la purge reste une limite connue |
-| D-136, D-139 | ECA-45 | abandon d'une rotation de gateway | réglé par le texte (questions 21 et 22), code à faire |
+| D-136, D-139 | ECA-45 | abandon d'une rotation de gateway | corrigé, 6.10.2 |
 | D-143 | ECA-50 | clé de service d'Astra | reporté (question 23) |
 | D-153 | ECA-52 | PSK sans suivi | à faire ; D-154 et D-155 corrigés |
-| D-156, D-157 | ECA-44 | renouvellement bloqué | à faire |
-| D-158 | ECA-51 | alerte de redémarrage | à faire |
+| D-156, D-157 | ECA-44 | renouvellement bloqué | corrigé, 6.9.6 |
+| D-158 | ECA-51 | alerte de redémarrage | corrigé, 6.9.8 |
 
 Corrigés sans écart ouvert ici : D-116 à D-118, D-120 à D-122, D-124, D-128, D-129, D-132 à
 D-135, D-137, D-140 à D-142, D-144, D-145 et D-147 à D-151. Restent ouverts et de gravité

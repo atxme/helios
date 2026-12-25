@@ -38,16 +38,16 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 
 | Verdict | Exigences |
 | --- | --- |
-| vérifiée | 8 |
+| vérifiée | 9 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 320 |
+| à relire | 322 |
 | partielle | 31 |
 | non vérifiée | 21 |
-| non conforme | 8 |
+| non conforme | 5 |
 | **total** | **412** |
 
-La matrice cite 587 tests distincts, passés les 24 et 25 décembre 2026
+La matrice cite 592 tests distincts, passés les 24 et 25 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -340,7 +340,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PKI-009 | ETA-03 | [`aether/src/certificates/state/mod.rs`](../../crates/aether/src/certificates/state/mod.rs) | `crates/aether/src/certificates/state/tests.rs::a_promoted_generation_never_comes_back_when_the_clock_moves_backwards` | non relue | à relire |
 | SRS-PKI-010 | SEQ-07 | [`heliosd/src/key_negotiation/protocol.rs`](../../crates/heliosd/src/key_negotiation/protocol.rs) | `crates/orion-core/src/certificate_renewal/tests/renewal_eligibility.rs::an_expired_active_leaf_cannot_prove_continuity`<br>`crates/heliosd/src/key_negotiation/tests/identity.rs::trust_bootstrap_rejects_not_yet_valid_and_expired_ca_leaves` | non relue | à relire |
 | SRS-PKI-011 | SEQ-07 | [`astra/src/recovery.rs`](../../crates/astra/src/recovery.rs) | `crates/aether/src/certificates/client/tests.rs::holding_the_expired_leaf_without_its_private_key_proves_nothing`<br>`crates/aether/src/certificates/approval/tests.rs::only_an_active_credential_revives_an_expired_identity` | non relue | à relire |
-| SRS-PKI-012 | ETA-03 | [`aether/src/certificates/state/mod.rs`](../../crates/aether/src/certificates/state/mod.rs) | `crates/aether/src/certificates/state/tests.rs::an_uncommitted_candidate_is_purged_at_its_lease`<br>`crates/aether/src/certificates/client/tests.rs::a_staging_lease_never_outlives_activation_or_twenty_four_hours` | non relue | **non conforme** (ECA-44) |
+| SRS-PKI-012 | ETA-03 | [`aether/src/certificates/state/mod.rs`](../../crates/aether/src/certificates/state/mod.rs) | `crates/aether/src/certificates/state/tests.rs::an_uncommitted_candidate_is_purged_at_its_lease`<br>`crates/aether/src/certificates/client/tests.rs::a_staging_lease_never_outlives_activation_or_twenty_four_hours`<br>`crates/heliosd/src/key_negotiation/tests/renewal_chain/replay.rs::the_next_grant_replaces_the_candidate_of_a_lost_commit` | non relue | à relire |
 | SRS-PKI-013 | ETA-03 | [`aether/src/certificates/client/mod.rs`](../../crates/aether/src/certificates/client/mod.rs) | `crates/aether/src/certificates/client/tests.rs::a_commit_needs_both_the_active_and_the_candidate_signature` | non relue | à relire |
 | SRS-PKI-014 | SEQ-08 | [`aether/src/certificates/authority.rs`](../../crates/aether/src/certificates/authority.rs) | `crates/aether/src/certificates/authority/tests.rs::a_ca_transition_needs_both_the_continuity_and_the_possession_signature` | non relue | à relire |
 | SRS-PKI-015 | ETA-04 | [`aether/src/certificates/gateway.rs`](../../crates/aether/src/certificates/gateway.rs) | `crates/aether/src/certificates/gateway/tests.rs::an_abort_is_accepted_only_before_publication_and_before_activation` | non relue | à relire |
@@ -370,7 +370,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PKI-039 | SEQ-08 | [`aether/src/certificates/capability.rs`](../../crates/aether/src/certificates/capability.rs) | `crates/aether/src/certificates/capability.rs::a_token_confers_nothing_on_another_scope_manifest_vault_or_operation`<br>`crates/aether/src/certificates/capability.rs::a_window_longer_than_five_minutes_is_never_minted` | non relue | à relire |
 | SRS-PKI-040 | MEC-09 | [`astra/src/service.rs`](../../crates/astra/src/service.rs) | `crates/astra/src/renewal/workflow_tests/router.rs::unknown_and_expired_operations_have_the_same_coarse_refusal_without_mutation`<br>`crates/astra/src/service/tests.rs::status_query_consumes_challenge_and_keeps_bad_proof_and_unknown_peer_coarse` | non relue | à relire |
 | SRS-PKI-041 | DON-09 | [`astra-operator/src/vault.rs`](../../crates/astra-operator/src/vault.rs) | `crates/astra-operator/src/vault/tests.rs::each_slot_opens_the_vault_alone`<br>`crates/astra-operator/src/vault/tests.rs::one_slot_is_not_a_bootstrapped_authority`<br>`crates/astra-operator/src/vault/tests.rs::removing_a_slot_never_leaves_the_authority_alone` | non relue | à relire |
-| SRS-PKI-042 | ETA-04 | [`aether/src/certificates/gateway.rs`](../../crates/aether/src/certificates/gateway.rs) | `crates/aether/src/certificates/state/tests.rs::an_aborted_epoch_is_never_reused` | non relue | **non conforme** (ECA-45) |
+| SRS-PKI-042 | ETA-04 | [`aether/src/certificates/gateway.rs`](../../crates/aether/src/certificates/gateway.rs) | `crates/aether/src/certificates/state/tests.rs::an_aborted_epoch_is_never_reused`<br>`crates/astra/src/registry/tests/transitions/abort_follow.rs::a_replacement_at_the_aborted_epoch_is_refused`<br>`crates/astra/src/registry/tests/transitions/gateway.rs::the_highest_abort_tombstone_outlives_its_transition`<br>`crates/astra/src/registry/tests/transitions/abort_follow.rs::a_client_that_never_held_the_aborted_transition_follows_the_next_rotation` | relue | vérifiée |
 | SRS-PKI-043 | ETA-03 ETA-04 | [`aether/src/certificates/revocation.rs`](../../crates/aether/src/certificates/revocation.rs) | `crates/aether/src/certificates/state/tests.rs::revocation_dominates_staging_commit_and_promotion`<br>`crates/heliosd/src/key_negotiation/tests/registry.rs::revoked_first_generation_cannot_use_admission_pins` | partielle | partielle |
 | SRS-PKI-044 | ETA-03 ETA-04 | [`astra/src/registry/transitions.rs`](../../crates/astra/src/registry/transitions.rs) | `crates/astra/src/registry/tests/transitions/trust_transitions.rs::a_revocation_with_a_retyped_expiry_or_future_effect_is_refused_atomically` | non relue | à relire |
 | SRS-PKI-045 | SEQ-08 | [`astra/src/door/mod.rs`](../../crates/astra/src/door/mod.rs) | `crates/astra/src/door/tests.rs::an_opening_needs_its_text` | non relue | à relire |
@@ -531,7 +531,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-OPS-005 | PRO-03 | [`deploy/astra/compose.yaml`](../../deploy/astra/compose.yaml) | sans objet | — | à jouer sur cible |
 | SRS-OPS-006 | PRO-01 | [`deploy/systemd/helios-log-prune.service`](../../deploy/systemd/helios-log-prune.service) | sans objet | — | à inspecter |
 | SRS-OPS-007 | CMP-12 | [`helios-api/src/speedtest.rs`](../../crates/helios-api/src/speedtest.rs) | `crates/helios-api/src/security_tests.rs::speedtest_upload_accepts_a_bounded_binary_body_only_for_a_peer`<br>`crates/helios-api/src/speedtest/tests/protocol_tests.rs::udp_rejects_unknown_sources_even_for_ping_and_hello` | non relue | à relire |
-| SRS-OPS-008 | SEQ-08 | [`heliosd/src/key_negotiation/identity.rs`](../../crates/heliosd/src/key_negotiation/identity.rs) | `crates/heliosd/src/key_negotiation/tests/identity.rs::an_expired_rollback_says_a_restart_is_due_rather_than_going_quiet` | non relue | **non conforme** (ECA-51) |
+| SRS-OPS-008 | SEQ-08 | [`heliosd/src/key_negotiation/identity.rs`](../../crates/heliosd/src/key_negotiation/identity.rs) | `crates/heliosd/src/key_negotiation/tests/identity.rs::an_expired_rollback_says_a_restart_is_due_rather_than_going_quiet`<br>`crates/heliosd/src/key_negotiation/tests/wiring.rs::the_sweep_and_the_view_say_that_a_promoted_leaf_needs_a_restart` | non relue | à relire |
 | SRS-OPS-009 | MEC-09 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | **aucun** | aucune | non vérifiée |
 | SRS-OPS-010 | MEC-09 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | `crates/heliosd/src/key_negotiation/tests/renewal.rs::the_journal_line_names_the_byte_ceiling_and_the_silence`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::reclaim_reasons_are_typed` | non relue | à relire |
 | SRS-OPS-011 | PRO-01 | [`deploy/systemd/helios-log-prune.service`](../../deploy/systemd/helios-log-prune.service) | sans objet | — | à inspecter |
