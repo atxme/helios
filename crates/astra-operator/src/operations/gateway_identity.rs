@@ -230,7 +230,7 @@ pub enum GatewayRefusal {
     AbortTooLate(u64),
     /// The gateway still holds the transition and could no longer apply the abort: Astra,
     /// which would serve it to the clients, is not given it.
-    #[error("l'annulation n'est pas envoyée à Astra : la gateway détient encore la transition, et son activation, le {} (horloge de la gateway), est passée ou à moins d'une minute. La transition n'est pas annulée.", utc_label(*.0))]
+    #[error("l'annulation n'est ni envoyée à Astra ni appliquée sur la gateway : celle-ci détient encore la transition, et son activation, le {} (horloge de la gateway), est passée ou à moins d'une minute. Si un dépôt précédent est resté sans réponse, Astra la détient peut-être déjà.", utc_label(*.0))]
     AbortNotSent(u64),
     /// No overlap runs on the gateway now: the outgoing identity is not the one in service.
     #[error("aucun recouvrement en cours : l'ancienne identité n'est pas celle qui sert. Rien n'a été signé.")]
