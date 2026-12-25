@@ -408,6 +408,64 @@ async fn an_open_renewal_verifies_its_grant_against_what_the_file_holds_now() {
     server.await.expect("ordered commit peer");
 }
 
+/// A client generation whose overlap has ended is `promote_due`'s to promote,
+/// with its keys: catching the store up for a grant must not do it alone.
+#[tokio::test]
+async fn an_open_renewal_leaves_a_due_client_generation_to_promote_due() {
+    use tokio::net::TcpListener;
+
+    let directory = tempfile::tempdir().expect("temp directory");
+    let domain = domain();
+    let mut store = store(directory.path(), &domain);
+    store.save().expect("persisted");
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("loopback listener");
+    let base = format!(
+        "http://{}",
+        listener.local_addr().expect("listener address")
+    );
+    let mut session = RenewalSession::prepare(&store, SUBJECT, &base, NOW).expect("prepare");
+    session.sign(&active_identity(&domain)).expect("sign");
+
+    let path = directory.path().join("trust.json");
+    let mut state = store.state().clone();
+    let mut next = state.certificates.active.clone();
+    next.generation += 1;
+    state.certificates.next = Some(next);
+    state.certificates.activation_at = Some(NOW - 100);
+    state.certificates.retire_active_at = Some(NOW - 1);
+    crate::certificates::TrustStore::new(path.clone(), state.clone())
+        .save()
+        .expect("the other writer");
+
+    let operation_id = Id16::new([0x99; 16]).expect("operation ID");
+    let view = pending_commit_view(
+        &session,
+        operation_id,
+        Some(grant(&domain, &session, window())),
+    );
+    session.adopt(view.clone()).expect("operation is ours");
+    let (_requests, server) = scripted_peer(listener, vec![json_response("200 OK", &view)]).await;
+    let writer = FakeIdentityWriter::default();
+
+    // Whatever becomes of the grant, the generation stays where it was.
+    let _ = session
+        .advance_with_identity_writer(&mut store, &writer, SUBJECT, &active_identity(&domain), NOW)
+        .await;
+
+    assert!(
+        !writer.identities.lock().expect("writer lock").is_empty(),
+        "the grant was judged"
+    );
+    let held = crate::certificates::TrustStore::load(&path)
+        .expect("load")
+        .expect("persisted");
+    assert_eq!(held.state().certificates.active, state.certificates.active);
+    assert_eq!(held.state().certificates.next, state.certificates.next);
+    server.abort();
+}
+
 /// A storage failure stops the transaction before the trust store stages the
 /// grant and before a stage-commit request can be sent.
 #[tokio::test]
