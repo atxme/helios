@@ -4574,3 +4574,34 @@ fixes:
   - §12.3
   adr: []
   batch: B62
+- id: D-150
+  source: gov-review/HEBDO-2026-12-23/PASSE.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé par lecture le 2026-12-25 par l’implémenteur puis le relecteur du lot D-142, sans
+    essai. Pendant une rotation de la feuille PQ de la gateway, entre `activation_at` et
+    `retire_active_at`, `heliosd` sert la feuille candidate et signe ses reçus avec elle
+    (`key_negotiation/identity.rs`), alors qu’Orion ne vérifie le reçu d’un renouvellement de
+    certificat que sous la feuille active : le renouvellement est refusé jusqu’à
+    `retire_active_at`. Correction proposée : accepter la feuille suivante à partir de
+    `activation_at`, comme le fait déjà `acceptable_pq_fingerprints`. Gravité proposée :
+    moyenne. À reproduire d’abord.
+  clauses:
+  - ROTATION §8
+  adr: []
+  batch: B62
+- id: D-151
+  source: gov-review/HEBDO-2026-12-23/PASSE.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Restes du lot D-142, par lecture, côté Orion, gravité proposée faible : (1) un
+    renouvellement de certificat en erreur reste dans `renewals` jusqu’au redémarrage du
+    moteur ; (2) `promote_due` décide « dû » sur une copie du magasin prise hors verrou, et les
+    clés d’identité ne sont pas sérialisées entre deux promoteurs ; (3) le verrou du magasin
+    de confiance ne vaut que dans un processus (un seul processus écrit en livraison).
+  clauses:
+  - ROTATION §8
+  adr: []
+  batch: B62
