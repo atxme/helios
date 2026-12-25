@@ -292,7 +292,7 @@ relâche une garantie, change un format ou coupe un parc déployé.
 | --- | --- | --- |
 | 2 | garder la règle actuelle, la plus prudente, avec la consigne ci-dessus | aucune |
 | 4 | refuser de démarrer si un registre a déjà existé (ECA-54) | à part |
-| 6 | clé aléatoire au lieu d'une clé nulle pour un pair `ml_kem` sans PSK (ECA-53) | à part |
+| 6 | clé aléatoire au lieu d'une clé nulle pour un pair `ml_kem` sans PSK (ECA-53, SRS-PSK-068) ; un modèle où le slot vide vaut « clé nulle » est à reprendre | faite, à part |
 | 7 | essai sur un vrai poste Windows avant tout déploiement d'Orion | responsable |
 | 11 | refuser au-delà de 825 jours (ECA-04), après inventaire des certificats en service | après l'inventaire |
 | 12 | non : adresse, droit `admin`, PSK statique et plancher ne valent pas une nouvelle admission (V5 §11.1) | aucune |

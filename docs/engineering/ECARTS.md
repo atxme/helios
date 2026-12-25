@@ -52,7 +52,6 @@ est au §3.
 | ECA-50 | P2 | rotation de la clé de service d'Astra non réalisée | aucune | une clé compromise impose un réenrôlement | décidé, à corriger |
 | ECA-51 | P2 | alerte de redémarrage qui disparaît | SRS-OPS-008 | la gateway signe avec une feuille retirée sans le dire | correction annoncée |
 | ECA-52 | P2 | PSK sans suivi après certains échecs | SRS-PSK-053 | cas rares : le PSK reste dans l'interface au-delà de sa limite | correction annoncée |
-| ECA-53 | P1 | pair `ml_kem` sans PSK joignable | aucune | après un redémarrage de la gateway ou 24 h, la clé WireGuard d'un poste suffit à monter un tunnel | décidé, à corriger |
 | ECA-54 | P1 | registre de certificats supprimé | aucune | un certificat révoqué peut être accepté de nouveau | décidé, à corriger |
 
 ## 3. Détail
@@ -89,7 +88,6 @@ identifiants, et qui corrige quoi, sont dans
 | ECA-50 | (D-143) ROTATION §12.1 déclare cette rotation obligatoire. Rien ne la produit ni ne la distribue. | **décidé le 25 décembre 2026 :** la reporter, et l'écrire dans ROTATION §12.5. D'ici là, une clé compromise impose un réenrôlement | selon la décision |
 | ECA-51 | (D-158) Après la promotion, un démon lancé avant `activation_at` signe avec la feuille retirée et n'affiche plus d'alerte. | comparer les feuilles servies à celles qu'un démarrage servirait | alerte encore présente après `not_after` |
 | ECA-52 | (D-153) Quand la restauration d'une première négociation est refusée, un PSK `ml_kem` reste sans échéance côté Orion. Les deux autres cas, D-154 et D-155, sont corrigés en Orion 7.9.3. | correction proposée par la campagne | un essai de restauration refusée |
-| ECA-53 | V5 §12.2 vide un slot par une clé nulle, que WireGuard lit comme « pas de PSK ». Un pair `ml_kem` sans PSK négocié reste donc joignable avec sa seule clé WireGuard : après un redémarrage (V5 §12.5), un retrait à 24 h ou une première admission. | **décidé le 25 décembre 2026 :** poser une clé aléatoire que personne ne détient, comme pour une table scellée illisible (SRS-SEC-015). La négociation passe par le port public : à confirmer par un essai de reprise | handshake refusé sans négociation, puis reprise réussie, après chacun des trois cas |
 | ECA-54 | ROTATION §10.2 fait revenir la gateway aux empreintes de `network.toml` quand le registre est absent. Un registre effacé par erreur ou exprès a le même effet : les révocations sont oubliées. | **décidé le 25 décembre 2026 :** refuser de démarrer si un registre a déjà existé, comme pour un registre illisible. Une gateway qui n'en a jamais eu démarre comme aujourd'hui | registre effacé : refus nommé ; installation sans registre : démarrage |
 
 ## 4. Écarts soldés
@@ -113,3 +111,4 @@ identifiants, et qui corrige quoi, sont dans
 | ECA-42 | V5 §13 étape 9 réserve `up` au commit vérifié. La surveillance d'Orion passe de `connecting` à `up` sur un simple handshake récent (`controller.rs`, fonction `poll_handshake`), y compris entre la preuve et le commit d'une négociation. Constaté par lecture, non reproduit. | corrigé le 24 ou le 25 décembre 2026 : (D-114) `up` attend un commit vérifié (SRS-PSK-059) |
 | ECA-34 | (D-71) Les tests du magasin d'identité réel d'Orion n'avaient jamais tourné sous Windows. | exécutés par la CI Windows, neuf tests `sealed_store` passés (VTR-22) |
 | ECA-36 | Si le moteur ou l'interface d'Orion meurt, l'adaptateur disparaît et le trafic du poste repart en clair. | **risque accepté par le responsable le 24 décembre 2026** : un Orion en panne ne doit jamais couper le poste (ADR-001 §3 bis, SEC-RIS-01). L'accès rétabli reste à constater sur cible (SRS-ORI-023) |
+| ECA-53 | V5 §12.2 vidait un slot par une clé nulle : un pair `ml_kem` sans PSK négocié restait joignable avec sa seule clé WireGuard, après un redémarrage, un retrait à 24 h ou une première admission. | corrigé le 25 décembre 2026, par décision du responsable : clé aléatoire que personne ne détient (V5 §11.1, SRS-PSK-068). Constaté avec WireGuard du noyau sur le banc réseau (VTR-28). La reconnexion d'un vrai poste reste à essayer sur la gateway |

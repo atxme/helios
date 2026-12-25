@@ -268,6 +268,7 @@ désigne la signature par laquelle la gateway rend ce candidat définitif.
 | SRS-PSK-065 | **Geste prioritaire.** Une connexion ou une déconnexion demandée par l'utilisateur doit annuler la réparation automatique en cours. | Les deux ne s'exécutent jamais en même temps. | V5 §12.5 | T |
 | SRS-PSK-066 | **PSK sans reçu.** Orion doit retirer du pilote, à PAR-08 ou PAR-09, un PSK `ml_kem` posé qu'aucun reçu ne porte. | Le compte part de la pose. Un certificat expiré n'empêche pas le retrait. Un PSK statique n'est pas concerné. | V5 §12.2 | T |
 | SRS-PSK-067 | **Restauration reprise.** La gateway doit redemander à chaque période PAR-07 une restauration de PSK que le plan de données a refusée. | Le pair peut négocier de nouveau dès qu'elle est acceptée, sans redémarrage. | V5 §11.3 | T |
+| SRS-PSK-068 | **Pas de tunnel sans négociation.** La gateway ne doit pas laisser un pair de plancher `ml_kem` ouvrir un tunnel avec sa seule clé WireGuard. | Vrai après une première admission, un démarrage, un retrait du PSK et un candidat annulé. Le pair se reconnecte en négociant. | V5 §11.1 | T |
 
 ### 4.6 ADM — Admission et enrôlement
 

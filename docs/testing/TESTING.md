@@ -895,6 +895,9 @@ un verdict PASS ou FAIL par ligne :
   émis portant les VIP persistées et aucune clé privée ;
 - handshake sur endpoint IPv4 puis IPv6, passage en `Up` sur preuve de
   handshake ;
+- pair `ml_kem` sans PSK négocié : sa clé WireGuard seule n'obtient aucun
+  handshake ; le même client en obtient un dès qu'un PSK est posé des deux
+  côtés (`wg set`, à la place de la négociation, que ce banc ne joue pas) ;
 - ETUDE-IPV6 §12 : IPv4 et IPv6 dans le tunnel, forward IPv4 vers Internet
   (NAT44) en ICMP, TCP et UDP, rejet de l'IPv6 tunnel → WAN (T21),
   anti-spoofing par `AllowedIPs`, résolution ND sous politique `drop` ;

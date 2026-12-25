@@ -856,6 +856,11 @@ fn blocking_key() -> Result<Zeroizing<String>, aether::random::RandomError> {
     ))
 }
 
+/// [`blocking_key`], for a peer the data plane is about to pose.
+pub(crate) fn withholding_key() -> helios_wireguard::Result<Zeroizing<String>> {
+    blocking_key().map_err(|e| helios_wireguard::WgError::Unavailable(format!("blocking key: {e}")))
+}
+
 /// The data plane of a gateway that may not know which peers must have a PSK.
 ///
 /// A static PSK is operator configuration for any peer, and the sealed table
@@ -898,9 +903,7 @@ impl Withholding {
     fn keyed(peer: &PeerConfig) -> helios_wireguard::Result<PeerConfig> {
         let psk = match &peer.preshared_key {
             Some(psk) if !psk.trim().is_empty() => Zeroizing::new(psk.to_string()),
-            _ => blocking_key().map_err(|e| {
-                helios_wireguard::WgError::Unavailable(format!("blocking key: {e}"))
-            })?,
+            _ => withholding_key()?,
         };
         Ok(PeerConfig {
             public_key: peer.public_key.clone(),

@@ -699,18 +699,21 @@ pub(super) async fn handle_external_cmd(
             // forget the old configuration or its runtime secrets.
             if wg.is_up() {
                 let ipv6 = shared_ipv6.read().await.clone();
-                let (iface, peers) = wg_config(&new_cfg, &ipv6);
+                let projection = wg_config(&new_cfg, &ipv6);
                 let prefix = installed_prefix(&new_cfg, &ipv6);
                 let synchronized = async {
+                    let (_, peers) = projection
+                        .as_ref()
+                        .map_err(|error| WgError::Unavailable(error.to_string()))?;
                     // An identity change is a removal: the peer leaves the
                     // interface, and its WireGuard session with it, before
                     // it comes back.
                     if !reidentified.is_empty() {
-                        let (_, mut kept) = wg_config(&new_cfg, &ipv6);
+                        let (_, mut kept) = wg_config(&new_cfg, &ipv6)?;
                         kept.retain(|peer| !reidentified.contains(&peer.public_key));
                         wg.sync_peers(&kept).await?;
                     }
-                    wg.sync_peers(&peers).await
+                    wg.sync_peers(peers).await
                 }
                 .await;
                 if let Err(sync_error) = synchronized {
@@ -752,6 +755,7 @@ pub(super) async fn handle_external_cmd(
                     }
                     return Err(anyhow::anyhow!(failures.join("; ")));
                 }
+                let (iface, peers) = projection?;
                 // An admission adds a VIP and a revocation removes one; the
                 // pinned table has to follow both, or a freshly admitted
                 // client is the only one still leaving through the wrong
