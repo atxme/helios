@@ -373,6 +373,9 @@ pub(super) struct TransactionState {
     pub(super) peers: HashSet<String>,
     pub(super) replay_order: VecDeque<[u8; 16]>,
     pub(super) replay_set: HashSet<[u8; 16]>,
+    /// Peers whose restore was decided and not yet accepted by the data plane,
+    /// with the transaction and challenge that own the reservation.
+    restores_owed: HashMap<String, ([u8; 16], [u8; SERVER_CHALLENGE_LEN])>,
 }
 
 impl TransactionState {
@@ -941,8 +944,14 @@ impl GatewayHandler {
             );
             return;
         };
+        // Recorded before the write, under the same lock: a refusal leaves it
+        // for the reclaimer, even if this caller is destroyed (§11.3).
+        state
+            .restores_owed
+            .insert(public_key.to_string(), (transaction_id, server_challenge));
         let peer = public_key.to_string();
         let record = move |state: &mut TransactionState| {
+            state.restores_owed.remove(&peer);
             state.active.remove(&transaction_id);
             state.peers.remove(&peer);
             let slot = state.slot(&peer);
@@ -983,6 +992,38 @@ impl GatewayHandler {
                 ?error,
                 "key-negotiation rollback failed; peer remains fail-closed until its owner confirms or rolls back, or an operator acts"
             );
+        }
+    }
+
+    /// Asks again for every restore the data plane refused (§11.3).
+    ///
+    /// A slot left `preparing` is one no withdrawal looks at, so the PSK it
+    /// displaced would otherwise stay in service until the daemon restarts.
+    pub(super) async fn resume_refused_restores(&self) {
+        let owed: Vec<_> = {
+            let mut state = self.transactions.lock().await;
+            let TransactionState {
+                slots,
+                restores_owed,
+                ..
+            } = &mut *state;
+            // A reservation that was committed, revoked or replaced owes
+            // nothing any more.
+            restores_owed.retain(|public_key, (transaction, _)| {
+                matches!(
+                    slots.get(public_key).map(|slot| &slot.state),
+                    Some(SlotState::Preparing { transaction_id, .. })
+                        if transaction_id == transaction
+                )
+            });
+            restores_owed
+                .iter()
+                .map(|(public_key, owner)| (public_key.clone(), *owner))
+                .collect()
+        };
+        for (public_key, (transaction_id, server_challenge)) in owed {
+            self.abandon(transaction_id, server_challenge, None, &public_key)
+                .await;
         }
     }
 

@@ -205,6 +205,7 @@ pub(super) fn spawn_psk_reclaimer(
         loop {
             ticker.tick().await;
             handler.revoke_unadmitted().await;
+            handler.resume_refused_restores().await;
             let observed = peer_runtime.read().await.clone();
             for (public_key, generation, reason) in handler.reclaimable(&observed).await {
                 // The snapshot this decision came from is up to ten seconds
