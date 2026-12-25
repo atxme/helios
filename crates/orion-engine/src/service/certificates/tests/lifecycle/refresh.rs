@@ -20,7 +20,17 @@ async fn a_trust_refresh_refusal_is_reported_without_attempting_network_access()
 
     tokio::time::timeout(
         Duration::from_secs(3),
-        spawn_trust_refresh(key_negotiation(" "), url, sink),
+        // No profile mounted: the loop ends with its first request.
+        spawn_gateway_trust(
+            Arc::new(VpnController::new(Arc::new(
+                orion_core::backend::dryrun::DryRunBackend::default(),
+            ))),
+            "profil".into(),
+            key_negotiation(" "),
+            url,
+            sink,
+        )
+        .0,
     )
     .await
     .expect("trust refresh completes")
@@ -42,6 +52,9 @@ async fn a_trust_refresh_refusal_is_reported_without_attempting_network_access()
 #[test]
 fn trust_refresh_reports_signed_changes_once_and_keeps_current_state_quiet() {
     let (sink, mut events) = events();
+    let report_trust_refresh = |outcome, sink: &EventSink| {
+        TrustEpisode::default().report(outcome, &TrustSchedule::default(), sink)
+    };
     report_trust_refresh(Ok(TrustUpdateOutcome::UpToDate), &sink);
     assert!(events.try_recv().is_err());
 

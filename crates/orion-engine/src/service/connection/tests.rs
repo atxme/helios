@@ -325,6 +325,54 @@ mod start_connection {
         .expect("dry-run connection reaches Up");
     }
 
+    /// The trust requests of a connection end with it: at a disconnection,
+    /// and when another connection starts.
+    #[tokio::test]
+    async fn the_trust_requests_end_with_their_connection() {
+        let scratch = Scratch::new("trust-task");
+        let mut backend = DryRunBackend::default();
+        backend.negotiate_delay = std::time::Duration::from_millis(1);
+        let service = EngineService::open(
+            paths_under(scratch.path()),
+            Arc::new(backend),
+            None,
+            "0.0.0-test",
+            Arc::new(orion_core::vault::UnavailablePassphraseSource),
+        )
+        .expect("service opens");
+        service.config.lock().await.profiles = vec![classic_profile("target")];
+        let (events, _receiver) = EventQueue::new();
+        // A task standing for the loop: `ended` closes once it is dropped.
+        let running = || {
+            let (alive, ended) = tokio::sync::oneshot::channel::<()>();
+            *service.gateway_trust_task.lock().unwrap() = Some(tokio::spawn(async move {
+                let _alive = alive;
+                std::future::pending::<()>().await;
+            }));
+            ended
+        };
+        let gone = |ended: tokio::sync::oneshot::Receiver<()>| async {
+            tokio::time::timeout(std::time::Duration::from_secs(2), ended)
+                .await
+                .expect("the previous loop is aborted")
+                .expect_err("it never completes");
+        };
+
+        let previous = running();
+        service
+            .start_connection(&events, Some("target".into()))
+            .await
+            .expect("connect");
+        gone(previous).await;
+
+        let current = running();
+        service
+            .stop_connection(events.sink())
+            .await
+            .expect("disconnect");
+        gone(current).await;
+    }
+
     #[tokio::test]
     async fn an_explicit_profile_connects_without_changing_the_selection() {
         let scratch = Scratch::new("explicit-profile");

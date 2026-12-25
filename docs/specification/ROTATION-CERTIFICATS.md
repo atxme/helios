@@ -2011,6 +2011,21 @@ signé à distribuer. Orion n'accepte jamais pour autant un certificat expiré,
 une génération ancienne ou un repli vers un pin unique. Les messages de
 négociation PSK et leurs transcriptions signées ne changent pas.
 
+**Cadence d'Orion.** Orion interroge la gateway dès que le tunnel est `up`,
+puis toutes les six heures, moins un aléa d'au plus dix minutes, tant qu'il le
+reste. Sur un `503` ou un échec de transport, il reprend après 5, 15 puis
+60 minutes, puis revient à la période ; une réponse remet ces reprises à zéro.
+Tout autre refus attend la période. Un même échec n'est signalé qu'une fois en
+avertissement jusqu'à la prochaine réponse. Chaque interrogation est une
+requête nouvelle, de même forme et sur la même route. Aucune n'a lieu hors
+`up` ; la déconnexion et le changement de profil y mettent fin, et un tunnel
+qui redevient `up` après une chute interroge aussitôt. L'échéance se lit sur
+l'horloge monotone et sur l'horloge murale, au plus toutes les minutes : la
+tâche ne réveille pas un poste en veille et interroge dans la minute qui suit
+le réveil si l'échéance est passée. Orion applique chaque modification de son
+magasin de confiance à ce que le fichier contient à cet instant, une à la fois
+dans un même processus.
+
 Avant toute vérification ML-DSA, l'API résout l'adresse source réelle vers son
 unique pair admis, selon la même règle que les autres routes authentifiées de
 `helios-api`. Aucun en-tête de proxy n'est accepté. La clé WireGuard cliente du
@@ -2145,7 +2160,7 @@ Astra ne répond pas, refuse, ou rend une transaction inutilisable, elle est
 l'un des trois relais.
 
 **Coût :** de l'installation d'une rotation à son `activation_at`, chaque
-connexion de chaque poste à jour relaie vers Astra, au plus trois fois par
+interrogation de chaque poste à jour relaie vers Astra, au plus trois fois par
 minute et par poste, y compris pour le poste qui a déjà préparé le successeur :
 la gateway ne peut pas le savoir, et il le reçoit de nouveau sans effet.
 `revocation_epoch` ne revient jamais à zéro : après une première révocation de
@@ -2155,7 +2170,8 @@ révoquées.
 **Limite connue :** les trois relais consommés, un poste dont l'état local a
 changé reçoit une réponse calculée pour son ancien état : à jour, il peut
 s'entendre dire « à jour » alors qu'une révocation ou un successeur d'ancre lui
-manque, et ne les recevra qu'à une connexion passé la minute ; en retard, ou
+manque, et ne les recevra qu'à une interrogation passé la minute ; en retard,
+ou
 après une transaction perdue, il reçoit `503` jusque-là. Il en va de même d'un
 objet installé sur la gateway dans cette minute, hors révocation et rotation
 d'ancre. La borne est par poste : elle ne limite pas le total d'un parc.
@@ -2165,17 +2181,16 @@ sessions du même poste présentent des bases différentes, le relais le plus
 ancien peut remplacer la transaction en file entre son dépôt et sa prise par le
 plus récent ; elle est alors écartée pour base différente, et la session la
 plus récente reçoit « à jour » (poste à jour) ou `503` (poste en retard) sans
-avoir été servie, jusqu'à la connexion suivante du poste.
+avoir été servie, jusqu'à l'interrogation suivante du poste.
 
-**Limite connue :** un poste ne reçoit le successeur d'une ancre que s'il se
-connecte entre l'installation de la rotation sur la gateway et
-`activation_at`, Orion n'interrogeant qu'une fois par connexion. Un poste resté
-connecté sans interruption pendant toute cette période n'interroge pas de
-nouveau et la manque ; un poste absent pendant toute cette période aussi, de
-même que tout le parc si la gateway ne l'installe qu'à `activation_at` ou
-après. Après `not_after`, aucune réparation n'existe : le poste se connecte
-encore, mais ne vérifie plus ce que signe la nouvelle ancre (pour `CA-PQ` :
-identité gateway, révocations, délégation et donc renouvellement).
+**Limite connue :** un poste ne reçoit le successeur d'une ancre que s'il
+interroge la gateway, et en obtient réponse, entre l'installation de la
+rotation et `activation_at`. Un poste absent pendant toute cette période la
+manque, de même que tout le parc si la gateway ne l'installe qu'à
+`activation_at` ou après. Après `not_after`, aucune réparation n'existe : le
+poste se connecte encore, mais ne vérifie plus ce que signe la nouvelle ancre
+(pour `CA-PQ` : identité gateway, révocations, délégation et donc
+renouvellement).
 
 **Limite connue :** le lot est appliqué en entier ou pas du tout. Quand il porte
 une révocation de gateway dont l'époque saute, pour un poste qui n'a jamais vu
