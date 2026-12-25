@@ -166,3 +166,26 @@ async fn a_disconnection_cancelled_during_down_keeps_the_psk_tracked() {
 
     assert_only_unshared_keys(&dry);
 }
+
+/// The user asked for that candidate to go: a connection that then poses
+/// nothing does not hand it back to its deadline.
+#[tokio::test(start_paused = true)]
+async fn a_pose_that_did_nothing_still_withdraws_a_candidate_left_behind() {
+    let (dry, ctrl) = refusing_to_go().await;
+    let candidate = ClientProfile {
+        preshared_key: secret(NEW_PSK),
+        ..profile()
+    };
+    *ctrl.orphaned.lock().await = Some(OrphanedPsk::candidate(candidate));
+    dry.fail_rekeys(true);
+    ctrl.disconnect(sink()).await.expect_err("refused");
+    dry.refuse_before_posing();
+    ctrl.connect(profile(), sink()).await;
+    await_connection(&ctrl).await;
+
+    dry.fail_rekeys(false);
+    ctrl.poll_renewal(sink()).await;
+
+    assert_only_unshared_keys(&dry);
+    assert!(ctrl.orphaned.lock().await.is_none());
+}

@@ -468,8 +468,9 @@ async fn withdraw_orphaned_psk(
 }
 
 /// A connection ended without posing anything: the PSK of the receipt it gave
-/// up is now due for withdrawal. A candidate keeps its own deadline: the
-/// gateway may have committed it.
+/// up is now due for withdrawal. A candidate keeps its own deadline, the
+/// gateway may have committed it, unless a disconnection already asked for it
+/// to go.
 async fn give_up_orphaned_psk(
     backend: &Arc<dyn VpnBackend>,
     orphaned: &OrphanSlot,
@@ -479,7 +480,7 @@ async fn give_up_orphaned_psk(
         .lock()
         .await
         .as_mut()
-        .filter(|orphan| orphan.ageing.is_none())
+        .filter(|orphan| orphan.ageing.is_none() || orphan.left_by_disconnection)
     {
         orphan.due = true;
     }
@@ -863,7 +864,6 @@ impl VpnController {
         // connection's own outcome.
         if let Some(orphan) = self.orphaned.lock().await.as_mut() {
             orphan.due = false;
-            orphan.left_by_disconnection = false;
         }
         if !keep_previous_receipt && installed.is_some() {
             // Lock and queue first, take second: see `disconnect`.
