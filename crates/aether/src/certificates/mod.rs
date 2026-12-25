@@ -357,6 +357,9 @@ pub enum CertificateError {
 
     #[error("trust-update transaction is incomplete or inconsistent: {0}")]
     InvalidTransaction(&'static str),
+    /// Typed apart: the holder of the store asks again, under its new state.
+    #[error("trust-update transaction is incomplete or inconsistent: base state moved")]
+    BaseStateMoved,
     #[error("object is larger than the per-object ceiling")]
     ObjectTooLarge,
     #[error("transaction carries more objects than the bound allows")]

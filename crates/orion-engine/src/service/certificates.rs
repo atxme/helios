@@ -8,10 +8,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use aether::certificates::approval::AstraRenewalApproval;
-use aether::certificates::CertificateError;
 use aether::TunnelState;
 use orion_core::certificate_approval::{ApprovalManifest, ApprovalMaterial, VerifiedApproval};
-use orion_core::certificates::TrustError;
 use orion_core::trust_update::{TrustUpdateError, TrustUpdateOutcome};
 use orion_core::{backend::EventSink, ClientEvent, VpnController};
 use tokio::sync::{oneshot, Mutex};
@@ -205,13 +203,7 @@ impl TrustEpisode {
         );
         // Another writer moved the store during the round trip, a renewal for
         // one: the same request against the new state is due soon.
-        let moved = matches!(
-            error,
-            TrustUpdateError::BaseStateMoved
-                | TrustUpdateError::Store(TrustError::Certificate(
-                    CertificateError::InvalidTransaction("base state moved")
-                ))
-        );
+        let moved = error.base_state_moved();
         let what = if unanswered {
             "sans réponse".to_string()
         } else {

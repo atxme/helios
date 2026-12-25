@@ -592,7 +592,11 @@ async fn two_concurrent_interrogations_leave_one_whole_transaction() {
         1,
         "{one:?} / {other:?}"
     );
-    assert!(one.is_err() || other.is_err());
+    let lost = one
+        .err()
+        .or(other.err())
+        .expect("one of the two is refused");
+    assert!(lost.base_state_moved(), "{lost:?}");
     let held = TrustStore::load(&path).expect("load").expect("persisted");
     assert_eq!(held.state().ledger.scheduled_revocations.len(), 2);
 }

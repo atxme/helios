@@ -163,7 +163,7 @@ fn moved() -> Result<TrustUpdateOutcome, TrustUpdateError> {
 
 fn moved_at_commit() -> Result<TrustUpdateOutcome, TrustUpdateError> {
     Err(TrustUpdateError::Store(TrustError::Certificate(
-        CertificateError::InvalidTransaction("base state moved"),
+        CertificateError::BaseStateMoved,
     )))
 }
 
