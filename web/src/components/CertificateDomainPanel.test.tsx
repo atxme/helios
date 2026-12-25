@@ -105,6 +105,19 @@ describe('CertificateDomainPanel', () => {
     expect(screen.getByText('systemctl restart heliosd')).toBeTruthy()
   })
 
+  it('ne conseille pas de redémarrer quand le démarrage serait refusé', async () => {
+    answer({
+      ...DOMAIN,
+      gateway_restart_due:
+        'a restart would refuse to serve this identity: the gateway certificate identity is revoked',
+    })
+    mount()
+
+    expect(await screen.findByText('Un redémarrage serait refusé')).toBeTruthy()
+    expect(screen.getByText(/identity is revoked/)).toBeTruthy()
+    expect(screen.queryByText('systemctl restart heliosd')).toBeNull()
+  })
+
   it('ne dit rien tant que la feuille servie est la bonne', async () => {
     answer(DOMAIN)
     mount()
