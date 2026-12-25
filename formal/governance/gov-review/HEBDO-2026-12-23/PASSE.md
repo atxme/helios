@@ -340,6 +340,27 @@ Question facultative, du 2026-12-26 :
     `activation_at` ? Ce serait sans format, mais contraire au §7.3 actuel ;
     le relecteur recommande de garder la limite.
 
+Question du 2026-12-26, la plus importante des questions ouvertes :
+
+29. **Rotation d’identité de gateway préparée mais jamais publiée.** Constat
+    de la relecture du lot D-169 / D-168, par essai sur l’état `aether`
+    (maintenance `heliosd` lue, non exécutée), antérieur à D-136 / D-139 :
+    `promote_if_due` ne regarde pas `published`. Une transition N préparée
+    sur la gateway, puis abandonnée dans Astra sans que l’abandon soit
+    appliqué à temps sur la gateway (gateway injoignable entre le dépôt chez
+    Astra et `remote.abort`, ou simple oubli), est mise en service à
+    `not_after`. Aucun poste ne détient N : plus aucun ne reconnaît la
+    gateway. Avant `not_after`, la sortie est de révoquer l’identité en
+    service avec un remplaçant, qu’Astra ne distribue pas ; après, aucune
+    sortie automatique n’est connue (les postes refusent le remplaçant).
+    Voulez-vous que la gateway refuse de promouvoir une transition qui n’a
+    pas été publiée (elle garde l’ancienne identité, l’époque reste
+    consommée) ? Contrepartie : aujourd’hui, si Astra a publié et que le
+    relais de la publication vers la gateway s’est perdu, la promotion
+    répare ; avec ce refus, il faut rejouer le relais avant `not_after`.
+    Autre voie : Astra relaie l’abandon à la gateway par le canal privé
+    (route nouvelle, utile seulement avant `activation_at`).
+
 ## 4. Non exécuté
 
 Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de
