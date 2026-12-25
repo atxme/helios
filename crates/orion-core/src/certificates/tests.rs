@@ -1826,3 +1826,24 @@ fn concurrent_writers_keep_both_changes() {
         assert!(held.state().gateway.next_ca_public_key.is_some());
     }
 }
+
+/// Seeding and migration write only what is not there yet: a file that
+/// appeared meanwhile wins, and the handle takes it.
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn creating_a_store_never_overwrites_an_existing_file() {
+    let (directory, mut first, _anchor_private, rotations) = preparing_a_rotation();
+    let path = directory.path().join("trust.json");
+    let mut late = TrustStore::new(path.clone(), first.state().clone());
+    first.create().expect("created");
+    first.apply(&rotations, 1_100).expect("staged");
+    // The same state in other bytes: a rewrite would not give them back.
+    let mut written = std::fs::read(&path).expect("written");
+    written.push(b'\n');
+    std::fs::write(&path, &written).expect("reformatted");
+
+    late.create().expect("kept");
+
+    assert_eq!(std::fs::read(&path).expect("kept"), written);
+    assert_eq!(late.state(), first.state());
+}
