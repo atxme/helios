@@ -3868,9 +3868,9 @@ fixes:
 - id: D-123
   source: corrections/reviews/B62-vague-8.md
   nature: écart
-  status: escalade
-  disposition: escalade
-  decided_by: Fable
+  status: fusionne
+  disposition: code
+  decided_by: responsable
   rationale: >-
     Reconnaître côté gateway le rejeu d’une révocation identique demande d’y garder l’empreinte de l’objet signé, donc un contenu persistant nouveau qui entre dans l’empreinte d’état et consomme la capacité des tombstones : décision du responsable (question 17 de PASSE.md). Classement proposé par l’implémenteur de D-115, qui s’est arrêté sur ce point comme sa consigne le demandait.  Décidé par le responsable le 2026-12-25 (`DEC-25`) : la gateway garde en mémoire l’empreinte de la dernière révocation appliquée et répond au même envoi par un succès sans effet ; rien sur disque. Correction faite à part par le responsable, depuis `main`.
   weakens_guarantee: false
@@ -3890,6 +3890,14 @@ fixes:
   clauses: []
   adr: []
   batch: B62
+  branch: fix/security-lot-2026-12-25
+  commits:
+  - 5b618f6f
+  tests:
+  - 'essais du responsable ; régression consignée par lui dans docs/engineering/VTR.md'
+  version: 'Helios 6.10.1 / Orion 7.10.1'
+  merged_in: c95cd7f2
+  reexamen: 'La gateway répond par un succès sans effet à la révocation appliquée en dernier ; rien sur disque. Corrigé par le responsable le 2026-12-25, hors de la campagne (`docs/engineering/FORMAL-MAPPING.md`, réponses du 25 décembre) ; la campagne le reçoit en fusionnant `main`. Fable rejoue la régression avec la vague 24. Relecture par un relecteur distinct de la campagne : à faire.'
 - id: D-124
   source: corrections/reviews/B62-vague-8.md
   nature: écart
@@ -3965,9 +3973,9 @@ fixes:
 - id: D-126
   source: corrections/reviews/B62-relecture-responsable.md
   nature: écart
-  status: escalade
-  disposition: escalade
-  decided_by: Fable
+  status: fusionne
+  disposition: code
+  decided_by: responsable
   rationale: >-
     Point (1) : un jeton de version rendu par `GET /api/network` et exigé par `POST` change la compatibilité de l’API : décision du responsable (question 18 de PASSE.md). Le point (2) est corrigeable sans lui : fiche D-131.  Décidé par le responsable le 2026-12-25 (`DEC-25`) : `GET` rend un jeton de version et `POST /api/network` l’exige, interfaces montantes comprises. Correction faite à part par le responsable, après D-131.
   weakens_guarantee: false
@@ -3987,6 +3995,14 @@ fixes:
   - §11.2
   adr: []
   batch: B62
+  branch: fix/security-lot-2026-12-25
+  commits:
+  - b5a23019
+  tests:
+  - 'essais du responsable ; régression consignée par lui dans docs/engineering/VTR.md'
+  version: 'Helios 6.10.1 / Orion 7.10.1'
+  merged_in: c95cd7f2
+  reexamen: '`POST /api/network` exige la version dont le corps a été préparé (et `0a09ed5c`). Corrigé par le responsable le 2026-12-25, hors de la campagne (`docs/engineering/FORMAL-MAPPING.md`, réponses du 25 décembre) ; la campagne le reçoit en fusionnant `main`. Fable rejoue la régression avec la vague 24. Relecture par un relecteur distinct de la campagne : à faire.'
 - id: D-127
   source: corrections/reviews/B62-relecture-responsable.md
   nature: écart
@@ -4088,9 +4104,9 @@ fixes:
 - id: D-130
   source: corrections/reviews/B62-classement-7.md
   nature: écart
-  status: escalade
-  disposition: escalade
-  decided_by: Fable
+  status: fusionne
+  disposition: code
+  decided_by: responsable
   rationale: >-
     Appliquer une révocation signée dont l’époque dépasse `current + 1` change la sémantique de ROTATION (un poste n’apprendrait jamais les empreintes intermédiaires) : décision du responsable (question 19 de PASSE.md).  Décidé par le responsable le 2026-12-25 (`DEC-25`) : une révocation bien signée d’époque supérieure est acceptée. Correction faite à part par le responsable.
   weakens_guarantee: false
@@ -4103,6 +4119,14 @@ fixes:
   clauses: []
   adr: []
   batch: B62
+  branch: fix/security-lot-2026-12-25
+  commits:
+  - 7e8b2105
+  tests:
+  - 'essais du responsable ; régression consignée par lui dans docs/engineering/VTR.md'
+  version: 'Helios 6.10.1 / Orion 7.10.1'
+  merged_in: c95cd7f2
+  reexamen: 'Orion suit une révocation signée dont l’époque saute. Corrigé par le responsable le 2026-12-25, hors de la campagne (`docs/engineering/FORMAL-MAPPING.md`, réponses du 25 décembre) ; la campagne le reçoit en fusionnant `main`. Fable rejoue la régression avec la vague 24. Relecture par un relecteur distinct de la campagne : à faire.'
 - id: D-131
   source: corrections/reviews/B62-classement-7.md
   nature: écart
@@ -4352,9 +4376,9 @@ fixes:
 - id: D-138
   source: corrections/reviews/B62-vague-11.md
   nature: écart
-  status: escalade
-  disposition: escalade
-  decided_by: Fable
+  status: fusionne
+  disposition: code
+  decided_by: responsable
   rationale: >-
     La correction proposée ne couvre pas la purge et change une règle normative de ROTATION §4.2 : décision du responsable (question 20 de PASSE.md, à lire avec D-130).  Décidé par le responsable le 2026-12-25 (`DEC-25`) : une révocation dont toutes les feuilles sont déjà révoquées est sans effet. Correction faite à part par le responsable, avec D-130.
   weakens_guarantee: false
@@ -4371,6 +4395,14 @@ fixes:
   - ROTATION-CERTIFICATS §4.2
   adr: []
   batch: B62
+  branch: fix/security-lot-2026-12-25
+  commits:
+  - 7e8b2105
+  tests:
+  - 'essais du responsable ; régression consignée par lui dans docs/engineering/VTR.md'
+  version: 'Helios 6.10.1 / Orion 7.10.1'
+  merged_in: c95cd7f2
+  reexamen: 'Une révocation dont toutes les feuilles sont déjà révoquées est sans effet ; la purge reste une limite connue, selon le responsable. Corrigé par le responsable le 2026-12-25, hors de la campagne (`docs/engineering/FORMAL-MAPPING.md`, réponses du 25 décembre) ; la campagne le reçoit en fusionnant `main`. Fable rejoue la régression avec la vague 24. Relecture par un relecteur distinct de la campagne : à faire.'
 - id: D-139
   source: corrections/reviews/B62-classement-8.md
   nature: écart
@@ -5052,11 +5084,11 @@ fixes:
 - id: D-164
   source: corrections/reviews/B62-vague-22.md
   nature: écart
-  status: escalade
-  disposition: escalade
-  decided_by: Fable
+  status: classe
+  disposition: code+contrat
+  decided_by: responsable
   rationale: >-
-    Gravité moyenne. Le magasin garde le candidat et ses clés, pas le commit (mémoire seule) ; signer de nouveau échoue. Le fermer demande un contenu nouveau sur le disque d’Orion (fichier à part avec les octets envoyés, écrit avant l’envoi) : format, donc décision du responsable (`DEC-25`, question 26 de PASSE.md). Sortie actuelle après `not_after` : retrait puis réadmission du pair.
+    Gravité moyenne. Le magasin garde le candidat et ses clés, pas le commit (mémoire seule) ; signer de nouveau échoue. Le fermer demande un contenu nouveau sur le disque d’Orion (fichier à part avec les octets envoyés, écrit avant l’envoi) : format, donc décision du responsable (`DEC-25`, question 26 de PASSE.md). Sortie actuelle après `not_after` : retrait puis réadmission du pair. Réponse du responsable le 2026-12-25 (question 26) : oui ; Orion écrit la validation signée d’une récupération avant de l’envoyer, dans un fichier à part à côté de son coffre, sans rien demander à l’utilisateur ; il renvoie ces octets à l’identique, puis efface le fichier à la réponse ou à l’échéance de l’opération. Correction par la campagne.
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-15.md
   proposition: >-

@@ -122,6 +122,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-154, D-155 | code + contrat | `62b23a61`, `59ecc40f`, `e7dd9c2c`, `df2ceb07`, `4901b5fe`, `69131f23`, `c55314d9`, `04bcca04`, `59ce3498`, `052dbf60` (`main` `b3cba032`) | Orion 7.9.3 | B62, `DEC-22`. Une déconnexion dont la suppression de l’interface échoue ne laisse plus le PSK sans suivi ; pas de réparation inutile après un `up` qui n’a rien posé ; §12.2 précisé. |
 | D-156, D-157 | code + contrat | `14c4be84`, `84317239`, `20b57820`, `93132c77`, `81c5ccdd`, `60e16fa4`, `e0ecec5c`, `a5ce7e5d`, `7c303f12`, `bf5b3903` (`main` `a8f2e585`) | Helios 6.9.6 / Orion 7.9.5 | B62, `DEC-22`. Un renouvellement de certificat n’est plus bloqué par un candidat dont le bail est échu ; une validation renvoyée après une réponse perdue l’est à l’identique ; ROTATION §7.3 précisé. |
 | D-158 | code + contrat | `df10da6c`, `cf10305c`, `2911849b`, `bc92fbb9`, `3b5de1de`, `ac186bb5`, `6cc64be3`, `edac9c69` (`main` `8fc557c5`) | Helios 6.9.8 / Orion 7.9.6 | B62, `DEC-22`. L’alerte de redémarrage ne disparaît plus après la promotion d’une feuille de gateway ; plus de fausse alerte de retour arrière ; ROTATION précisé. |
+| D-123, D-126, D-130, D-138 | code + contrat (responsable) | `5b618f6f`, `b5a23019`, `0a09ed5c`, `7e8b2105` (`main` `c95cd7f2`) | Helios 6.10.1 / Orion 7.10.1 | Corrigés par le responsable hors de la campagne le 2026-12-25. Révocation répétée sans effet côté gateway ; version exigée par `POST /api/network` ; révocation dont l’époque saute suivie par Orion. Relecture distincte à faire. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -587,6 +588,15 @@ l’API n’est toujours ni refusée ni retardée au-delà de 2 secondes. Effet 
 fichier est coupé dès la première révocation passée par l’API. Les écritures faites par la
 CLI, des scripts ou à la main restent hors de cette exclusion. Relectures :
 [`corrections/reviews/B62-vague-20.md`](corrections/reviews/B62-vague-20.md).
+
+### D-123, D-126, D-130, D-138 (responsable, sur `main`)
+
+Corrigés par le responsable le 2026-12-25 (`main` `c95cd7f2`, Helios 6.10.1 / Orion 7.10.1),
+hors de la campagne, avec ECA-53 et ECA-54. Effets pour un déploiement, d’après ses commits
+et `docs/engineering/` : un script qui modifie le réseau par l’API doit lire avant d’écrire
+(`POST /api/network` exige la version rendue par `GET`) ; la gateway refuse de démarrer si
+un registre de certificats a déjà existé et a disparu. Relecture par un relecteur distinct
+de la campagne : à faire.
 
 ### D-158 (B62 sur `main`)
 

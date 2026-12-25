@@ -304,6 +304,12 @@ Question nouvelle, du 2026-12-25 :
     (un champ dans l’état de confiance casserait le retour arrière).
     Accepte-t-on ce fichier nouveau ?
 
+Reçu le 2026-12-25 par `main` `c95cd7f2` (Helios 6.10.1 / Orion 7.10.1) :
+les corrections « à part » des questions 4, 17, 18, 19 et 20 sont faites par
+le responsable (D-123, D-126, D-130, D-138 fusionnées), la question 23 aussi
+(texte) ; question 26 : oui, par la campagne (D-164), avec un fichier à part
+à côté du coffre d’Orion, effacé à la réponse ou à l’échéance.
+
 ## 4. Non exécuté
 
 Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de
