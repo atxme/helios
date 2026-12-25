@@ -35,28 +35,16 @@ fn blocked_addresses(
 }
 
 /// The blocks a policy rebuilt from `incoming` must keep: those in force, and
-/// the same peers at the addresses the reload is about to give them. An
-/// address the reload gives to a peer not blocked is freed.
+/// the same peers at the addresses the reload is about to give them. Nothing is
+/// freed here: the driver still holds the former addresses until it is
+/// synchronized, after which [`apply_ceiling_blocks`] computes them again.
 pub(super) fn carried_blocks(
     running: &FirewallPolicy,
     blocks: &helios_api::CeilingBlocks,
     incoming: &NetworkConfig,
 ) -> Vec<IpAddr> {
-    let applied = blocks.applied();
-    let (_, mut addresses) = blocked_addresses(&applied, incoming);
-    let others = incoming
-        .peers
-        .iter()
-        .map(|peer| peer.public_key.clone())
-        .filter(|key| !applied.contains(key))
-        .collect();
-    let (_, given_away) = blocked_addresses(&others, incoming);
-    addresses.extend(
-        running
-            .blocked_peers
-            .iter()
-            .filter(|address| !given_away.contains(address)),
-    );
+    let (_, mut addresses) = blocked_addresses(&blocks.applied(), incoming);
+    addresses.extend(&running.blocked_peers);
     addresses.into_iter().collect()
 }
 

@@ -3,11 +3,74 @@
 use super::*;
 use std::net::IpAddr;
 
+/// What reached the firewall and the driver, in the order it did.
+#[derive(Clone, Debug)]
+enum Step {
+    Cut(Vec<IpAddr>),
+    /// The addresses the driver then holds for the blocked peer.
+    Assigned(Vec<IpAddr>),
+}
+
+type Journal = Arc<std::sync::Mutex<Vec<Step>>>;
+
+/// A driver that is up and journals what it assigns to `watched`.
+struct JournalingDriver {
+    inner: helios_wireguard::DryRunBackend,
+    watched: String,
+    journal: Journal,
+}
+
+#[async_trait::async_trait]
+impl WireguardBackend for JournalingDriver {
+    async fn up(
+        &self,
+        config: &InterfaceConfig,
+        peers: &[PeerConfig],
+    ) -> helios_wireguard::Result<()> {
+        self.inner.up(config, peers).await
+    }
+
+    async fn down(&self) -> helios_wireguard::Result<()> {
+        self.inner.down().await
+    }
+
+    async fn sync_peers(&self, peers: &[PeerConfig]) -> helios_wireguard::Result<()> {
+        self.inner.sync_peers(peers).await?;
+        let held = peers
+            .iter()
+            .filter(|peer| peer.public_key == self.watched)
+            .flat_map(|peer| peer.allowed_ips.iter().map(String::as_str))
+            .collect::<Vec<_>>();
+        self.journal
+            .lock()
+            .expect("journal")
+            .push(Step::Assigned(addresses(&held)));
+        Ok(())
+    }
+
+    async fn configure_peer(&self, peer: &PeerConfig) -> helios_wireguard::Result<()> {
+        self.inner.configure_peer(peer).await
+    }
+
+    async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
+        self.inner.peers().await
+    }
+
+    fn is_up(&self) -> bool {
+        true
+    }
+
+    fn kind(&self) -> &'static str {
+        self.inner.kind()
+    }
+}
+
 /// Records what each application cuts, and refuses while asked to.
 #[derive(Default)]
 struct BlockRecorder {
     applied: std::sync::Mutex<Vec<(TunnelState, Vec<IpAddr>)>>,
     refusing: AtomicBool,
+    journal: Journal,
 }
 
 impl BlockRecorder {
@@ -34,6 +97,10 @@ impl FirewallBackend for BlockRecorder {
             .lock()
             .expect("record")
             .push((state, policy.blocked_peers.clone()));
+        self.journal
+            .lock()
+            .expect("journal")
+            .push(Step::Cut(policy.blocked_peers.clone()));
         Ok(())
     }
 
@@ -113,12 +180,17 @@ impl Bench {
     }
 
     async fn reload(&mut self, incoming: NetworkConfig) {
+        self.reload_through(incoming, &helios_wireguard::DryRunBackend::new())
+            .await;
+    }
+
+    async fn reload_through(&mut self, incoming: NetworkConfig, wg: &dyn WireguardBackend) {
         let (internal_tx, _internal_rx) = mpsc::channel(1);
         handle_external_cmd(
             OrchestratorCmd::LoadNetworkConfig(Box::new(incoming), Default::default()),
             &self.network,
             true,
-            &helios_wireguard::DryRunBackend::new(),
+            wg,
             &Arc::new(RwLock::new(TunnelState::Up)),
             &self.events,
             &self.fw,
@@ -257,13 +329,13 @@ async fn a_reload_keeps_the_block_and_follows_a_changed_address() {
 
     let mut incoming = bench.network.read().await.duplicate();
     incoming.peers[0].address = "100.64.1.77/32".into();
+    let before = bench.fw.count();
     bench.reload(incoming).await;
 
-    let (_, applied) = bench.fw.last().expect("the reload applied");
+    let first = bench.fw.applied.lock().expect("record")[before].1.clone();
     for address in old.iter().chain(&addresses(&["100.64.1.77"])) {
-        assert!(applied.contains(address), "{address}: {applied:?}");
+        assert!(first.contains(address), "{address}: {first:?}");
     }
-    bench.apply(true).await;
     assert_eq!(bench.policy.blocked_peers, bench.peer_addresses().await);
 }
 
@@ -282,13 +354,8 @@ async fn a_removed_peer_leaves_the_block() {
     assert!(bench.feeds.ceiling.applied().is_empty());
 }
 
-#[tokio::test]
-async fn a_reload_frees_an_address_given_to_another_peer() {
-    let mut bench = Bench::new();
-    bench.want_first_peer();
-    bench.apply(true).await;
-    let old = bench.peer_addresses().await;
-
+/// The reload that moves the blocked peer and hands its address to another.
+async fn reassigning(bench: &Bench) -> NetworkConfig {
     let mut incoming = bench.network.read().await.duplicate();
     let mut newcomer = dual_stack_network().peers.remove(0);
     newcomer.name = "newcomer".into();
@@ -296,6 +363,17 @@ async fn a_reload_frees_an_address_given_to_another_peer() {
     incoming.peers[0].address = "100.64.1.77/32".into();
     incoming.peers[0].address_v6 = Some("fd3c:91a2:7e04::77".parse().expect("v6"));
     incoming.peers.push(newcomer);
+    incoming
+}
+
+#[tokio::test]
+async fn a_reload_frees_an_address_given_to_another_peer() {
+    let mut bench = Bench::new();
+    bench.want_first_peer();
+    bench.apply(true).await;
+    let old = bench.peer_addresses().await;
+
+    let incoming = reassigning(&bench).await;
     bench.reload(incoming).await;
 
     let (_, applied) = bench.fw.last().expect("the reload applied");
@@ -305,6 +383,38 @@ async fn a_reload_frees_an_address_given_to_another_peer() {
             !applied.contains(address),
             "{address} is another peer's now"
         );
+    }
+    assert_eq!(bench.shared_policy.read().await.blocked_peers, applied);
+}
+
+#[tokio::test]
+async fn no_address_of_the_blocked_peer_is_free_while_the_driver_gives_it_to_it() {
+    let mut bench = Bench::new();
+    bench.want_first_peer();
+    bench.apply(true).await;
+    bench.fw.journal.lock().expect("journal").clear();
+    let driver = JournalingDriver {
+        inner: helios_wireguard::DryRunBackend::new(),
+        watched: bench.key(),
+        journal: Arc::clone(&bench.fw.journal),
+    };
+    let mut cut = bench.policy.blocked_peers.clone();
+    // IPv4 only: this driver's interface carries no tunnel prefix.
+    let mut held = vec![bench.peer_addresses().await[0]];
+
+    let incoming = reassigning(&bench).await;
+    bench.reload_through(incoming, &driver).await;
+
+    let journal = bench.fw.journal.lock().expect("journal").clone();
+    assert!(journal.iter().any(|step| matches!(step, Step::Assigned(_))));
+    for step in &journal {
+        match step {
+            Step::Cut(addresses) => cut.clone_from(addresses),
+            Step::Assigned(addresses) => held.clone_from(addresses),
+        }
+        for address in &held {
+            assert!(cut.contains(address), "{address} is free: {journal:?}");
+        }
     }
 }
 

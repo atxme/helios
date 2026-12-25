@@ -783,6 +783,22 @@ pub(super) async fn handle_external_cmd(
             }
             *policy = candidate_policy;
             sync_policy(shared_policy, policy).await;
+            // Now that the driver holds the new addresses, the former ones of a
+            // cut peer are freed. Only an enforced firewall ever cuts one. A
+            // refusal is journalled there, and asked again by the reclaimer.
+            if !policy.blocked_peers.is_empty() {
+                apply_ceiling_blocks(
+                    &feeds.ceiling,
+                    shared_network,
+                    state,
+                    fw,
+                    policy,
+                    shared_policy,
+                    event_tx,
+                    true,
+                )
+                .await;
+            }
             emit_log(event_tx, "info", "Network configuration applied");
         }
         // Emitted by the handshake poller on the **internal** channel, never
