@@ -1613,17 +1613,21 @@ puis l'applique sur la gateway. Avant le dépôt il relit la gateway et ne dépo
 rien si elle ne répond pas, ou si elle détient encore la transition et que son
 horloge est à moins d'une minute de `activation_at`, ou au-delà. Une gateway
 qui ne détient plus la transition ne bloque pas le dépôt. Un avortement déposé
-et non appliqué reste à reprendre sur le poste de l'opérateur.
+et non appliqué reste à reprendre sur le poste de l'opérateur ; à moins d'une
+minute de `activation_at`, la reprise d'un dépôt resté sans réponse est refusée
+elle aussi, même si Astra détient déjà le tombstone. Un avortement appliqué à
+la main sur la gateway n'est plus déposable chez Astra après `activation_at`
+ni après l'expiration de sa campagne.
 
 Passé `activation_at` la gateway refuse l'avortement. Jusqu'à `not_after` un
 redémarrage n'écoute plus, et à `not_after` elle promeut une identité qu'aucun
 client n'a reçue par Astra. Aucune campagne ne couvre la révocation des seules
 leaves préparées. La révocation de l'identité en service avec son remplaçant
 (§10) n'est une sortie qu'avant `not_after` ; Astra ne distribue pas ce
-remplaçant, que le parcours de révocation ne publie pas. Après la promotion,
-les postes, qui n'ont pas reçu la transition avortée, ne détiennent pas la
-feuille révoquée et refusent le remplaçant : aucune sortie automatique n'est
-connue.
+remplaçant, car le parcours de révocation ne le publie pas, et Astra ne sert
+qu'une transition publiée. Après la promotion, les postes, qui n'ont pas reçu
+la transition avortée, ne détiennent pas la feuille révoquée et refusent le
+remplaçant : aucune sortie automatique n'est connue.
 
 Une transition avortée n'est jamais publiée : un client ne la détient que par
 un import hors ligne. S'il ne reçoit pas son tombstone avant `activation_at`,
