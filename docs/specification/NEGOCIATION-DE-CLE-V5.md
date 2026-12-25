@@ -2127,6 +2127,14 @@ montantes, que la gateway suit seule, ne comptent pas comme un changement.
 Avant de se construire, la requête attend au plus trois secondes que le
 fichier soit appliqué.
 
+`POST /api/network` remplace toute la configuration : il exige en plus la
+version dont son corps est parti. `GET /api/network` la rend dans l'en-tête
+`ETag`, et la requête la renvoie dans `If-Match`. C'est une empreinte de toute la
+configuration sans ses secrets, interfaces montantes et planchers compris. Sans
+elle, la réponse est `428` ; si la configuration a changé depuis cette lecture,
+`409`. Rien n'est écrit dans les deux cas. Un corps préparé avant un retrait ne
+peut donc pas réadmettre le pair.
+
 `POST /api/peers/revoke` n'est jamais refusé pour cette raison. Il retire le
 pair du fichier tel qu'il est, sans rien y changer d'autre, puis publie ce
 fichier s'il est applicable à chaud, la configuration courante sans le pair
@@ -2142,8 +2150,6 @@ Limites connues :
 - une configuration écrite que la gateway n'a pas pu appliquer fait refuser
   les modifications suivantes par l'API, non les retraits : corriger le
   fichier, ou le réécrire à l'identique (`touch`) si la cause a disparu ;
-- le corps de `POST /api/network` est la déclaration de l'exploitant : un
-  fichier préparé avant un retrait déclare encore le pair, et le réadmet ;
 - un nom d'interface montante modifié à la main et non encore relu est écrasé ;
 - `scripts/network-bootstrap.sh` et `scripts/key-negotiation-setup.sh` prennent
   ce verrou par `flock(1)`, avec la même attente, et n'écrivent rien à

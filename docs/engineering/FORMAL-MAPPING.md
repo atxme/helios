@@ -234,7 +234,7 @@ branche de la campagne à `ace1554f`.
 | D-114 | ECA-42 | `up` avant le commit | corrigé |
 | D-115, D-123 | ECA-38 | révocation répétée | corrigé côté Orion (D-115) et côté gateway (question 17) |
 | D-125 | ECA-46 | retrait par l'API | en partie corrigé par D-147 ; le reste à faire |
-| D-126, D-131 | ECA-47 | corps d'API ancien | décidé (question 18) ; D-131 à faire |
+| D-126, D-131 | ECA-47 | corps d'API ancien | D-126 corrigé (question 18) ; D-131 à faire |
 | D-127 | ECA-48 | épingles contredites | à faire |
 | D-130, D-138 | ECA-49 | révocation dont l'époque saute | corrigé côté Orion (questions 19 et 20) ; la purge reste une limite connue |
 | D-136, D-139 | ECA-45 | abandon d'une rotation de gateway | réglé par le texte (questions 21 et 22), code à faire |
@@ -298,7 +298,7 @@ relâche une garantie, change un format ou coupe un parc déployé.
 | 12 | non : adresse, droit `admin`, PSK statique et plancher ne valent pas une nouvelle admission (V5 §11.1) | aucune |
 | 15, 16 | réglées par ECA-25 | faite, Helios 6.9.5 |
 | 17 | dernière révocation gardée en mémoire, rien sur disque (ECA-38) | faite, à part |
-| 18 | jeton de version exigé par `POST /api/network` (ECA-47) | à part, après D-131 |
+| 18 | jeton de version exigé par `POST /api/network` (ECA-47) | faite, à part ; D-131 reste à la campagne |
 | 19, 20 | révocation signée d'époque supérieure acceptée ; déjà appliquée, sans effet (ECA-49) | faite, à part |
 | 21, 22 | ROTATION §4.2 et §6.3, ADR-008 §8 : l'époque de l'abandon est consommée, et le poste accepte l'abandon signé (ECA-45) | campagne, sur `fix/formal-D-136` |
 | 23 | reporter la rotation de la clé de service d'Astra (ECA-50) | faite, texte seul |

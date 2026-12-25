@@ -316,6 +316,7 @@ désigne la signature par laquelle la gateway rend ce candidat définitif.
 | SRS-ADM-040 | **PSK d'une autre admission au démarrage.** Au démarrage, la gateway ne doit pas donner à un pair un PSK statique enregistré pour une autre admission. | Après un retrait et une réadmission par `peer add`, ou un changement d'épingle, démon arrêté : le pair n'a ni son ancien PSK ni la clé nulle ; l'entrée n'est pas détruite ; une table de l'ancien format ne perd aucun PSK. | V5 §11.1 point 1 | T |
 | SRS-ADM-041 | **Retraits simultanés.** Un retrait par l'API ne doit pas remettre un pair qu'un autre retrait par l'API a ôté. | Vrai aussi si le verrou n'est pas obtenu ou si le fichier n'est pas applicable à chaud. | V5 §11.2 | T |
 | SRS-ADM-042 | **Une clé, un pair.** Une configuration qui déclare deux fois la même clé WireGuard doit être refusée, quelle que soit son écriture. | Base64 et hexadécimal désignent la même clé. | V5 §11.1 | T |
+| SRS-ADM-043 | **Configuration lue avant d'écrire.** `POST /api/network` ne doit rien écrire si la configuration a changé depuis la lecture dont son corps est parti. | Réponse `409` si la version renvoyée est dépassée, `428` si elle manque. Un retrait et un changement d'interface montante changent la version. | V5 §11.2 | T |
 
 ### 4.7 PKI — Certificats, Astra et autorité opérateur
 

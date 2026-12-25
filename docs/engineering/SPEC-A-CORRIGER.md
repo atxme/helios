@@ -20,7 +20,6 @@ seul logiciel n'apparaissent que là-bas.
 | VIE-09, ECA-43 | V5 §11.4 et §17.1 ; catalogue formel, ligne VIE-09 | après un échec, l'adaptateur reste monté | l'échec d'une connexion demandée ou un plantage d'Orion rétablit l'accès ; un tunnel établi puis perdu reste protégé | la campagne |
 | ECA-43 | TESTING, invariant 5 ; README d'Orion, « Cycle de vie » ; ARCHITECTURE, « Orion lifecycle » | seule la déconnexion démonte l'adaptateur | la règle de l'ADR-001 §3 bis amendé | le code de SDD-MEC-19 |
 | ECA-04 | V5 §3.4, note de non-conformité D-65 | le logiciel accepte encore un certificat PQ de plus de 825 jours | retirer la note | le code du refus |
-| ECA-47 | V5 §11.2 | `POST /api/network` est refusé si la configuration a changé pendant son traitement | il l'est aussi si elle a changé depuis la lecture de l'appelant, par un jeton de version | le code |
 
 ## 3. À décider : corriger le texte ou le code
 
@@ -55,3 +54,4 @@ effet sur le logiciel, restent dans [REPRISE §4](REPRISE.md#4-contradictions-en
 | ECA-09 | ADR-008 §3 : clé d'émission chiffrée sous une clé remise par `heliosd` | 25 décembre 2026 |
 | ECA-49 | ROTATION §4.2 : le poste accepte une révocation bien signée d'époque supérieure, et ignore celle dont toutes les feuilles sont déjà révoquées | 25 décembre 2026 |
 | ECA-50 | ROTATION §12.1 et §12.5 : rotation de la clé de service d'Astra reportée | 25 décembre 2026 |
+| ECA-47 | V5 §11.2 : `POST /api/network` exige la version de la configuration dont son corps est parti | 25 décembre 2026 |

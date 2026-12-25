@@ -41,13 +41,13 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 8 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 318 |
+| à relire | 319 |
 | partielle | 29 |
 | non vérifiée | 21 |
 | non conforme | 11 |
-| **total** | **411** |
+| **total** | **412** |
 
-La matrice cite 588 tests distincts, passés les 24 et 25 décembre 2026
+La matrice cite 589 tests distincts, passés les 24 et 25 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir
 (ECA-14) : c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -323,6 +323,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ADM-040 | MEC-17 | [`heliosd/src/static_psk.rs`](../../crates/heliosd/src/static_psk.rs) | `crates/heliosd/src/static_psk.rs::a_start_never_gives_a_psk_to_another_admission`<br>`crates/heliosd/src/static_psk.rs::a_table_of_the_former_version_is_bound_at_the_first_start`<br>`crates/heliosd/src/static_psk.rs::the_first_start_keeps_the_entries_of_absent_peers`<br>`crates/heliosd/src/orchestrator/tests/sealed_psk.rs::a_readmission_while_the_daemon_was_stopped_does_not_give_the_old_psk_back` | non relue | à relire |
 | SRS-ADM-041 | MEC-16 | [`helios-api/src/routes/network.rs`](../../crates/helios-api/src/routes/network.rs) | `crates/helios-api/src/security_tests.rs::concurrent_revocations_under_a_kept_lock_all_stand`<br>`crates/helios-api/src/security_tests.rs::a_revocation_over_an_inapplicable_file_publishes_no_revoked_peer` | non relue | à relire |
 | SRS-ADM-042 | SEQ-10 | [`aether/src/config.rs`](../../crates/aether/src/config.rs) | `crates/aether/src/config/tests/wg_key_form.rs::one_peer_written_in_both_forms_is_refused_as_a_duplicate` | non relue | à relire |
+| SRS-ADM-043 | SEQ-10 | [`helios-api/src/routes/network.rs`](../../crates/helios-api/src/routes/network.rs) | `crates/helios-api/src/security_tests.rs::a_network_body_prepared_from_an_older_configuration_is_refused` | non relue | à relire |
 
 ### PKI — Certificats, Astra et autorité opérateur
 
