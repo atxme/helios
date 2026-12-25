@@ -447,6 +447,34 @@ async fn install(
         &bundle,
     )?;
 
+    // A commit kept for this very grant may already have been taken at both
+    // ends, its answer lost. The grant was judged before that commit was
+    // signed and its lease has run out since: judging it again would refuse
+    // the replay for good. Any other grant goes through every check below.
+    let grant_fingerprint = grant.fingerprint()?;
+    if let Some(commit) = pending_commit.as_ref().filter(|commit| {
+        commit.stage_id == grant.stage_receipt.stage_id
+            && commit.grant_fingerprint == grant_fingerprint
+    }) {
+        // Committed here already, only the promotion is left: nothing is
+        // deposited again. `resume` has still read the operation from Astra
+        // to obtain this grant.
+        if !committed_next(&store, &grant)? {
+            session.deposit_commit(commit).await?;
+            // At the instant of the commit, which was within the lease.
+            store.commit_staged_candidate(
+                &commit.stage_id,
+                &commit.fingerprint(),
+                commit.committed_at,
+            )?;
+        }
+        crate::certificate_renewal::promote_due(&mut store, &identities, identity, now_unix)?;
+        return Ok(RecoveryStep::Recovered {
+            generation: grant.next_generation,
+            activation_at: grant.window.activation_at,
+        });
+    }
+
     {
         let state = store.state();
         let gateway = &state.gateway;
@@ -474,35 +502,13 @@ async fn install(
         )?;
     }
 
-    let grant_fingerprint = grant.fingerprint()?;
-    if let Some(commit) = pending_commit.as_ref() {
-        if commit.stage_id != grant.stage_receipt.stage_id
-            || commit.grant_fingerprint != grant_fingerprint
-        {
-            return Err(RecoveryError::Refused);
-        }
+    if pending_commit.is_some() {
+        return Err(RecoveryError::Refused);
     }
 
-    // A protected-store failure can happen after the local commit and before
-    // promotion. A retry within this session must complete the local move
-    // instead of staging the same candidate over an existing `next` slot.
-    // Recovery sessions and their exact signed commits do not survive restart.
-    let candidate_generation = grant.candidate()?;
-    let already_committed = store
-        .state()
-        .certificates
-        .last_committed_stage
-        .as_ref()
-        .is_some_and(|committed| committed.stage_id == grant.stage_receipt.stage_id)
-        && store.state().certificates.next.as_ref() == Some(&candidate_generation);
-    if already_committed {
-        crate::certificate_renewal::promote_due(&mut store, &identities, identity, now_unix)?;
-        return Ok(RecoveryStep::Recovered {
-            generation: grant.next_generation,
-            activation_at: grant.window.activation_at,
-        });
-    }
-
+    // Before the keys: a grant the store refuses must not have overwritten
+    // those of the candidate it keeps.
+    store.check_grant_slot(&grant, now_unix)?;
     let encode = base64::engine::general_purpose::STANDARD;
     let candidate = ClientIdentityBundle {
         identity: candidate_identity_of(identity),
@@ -566,6 +572,21 @@ async fn install(
         generation: grant.next_generation,
         activation_at: grant.window.activation_at,
     })
+}
+
+/// Whether the store already holds the generation of `grant` as `next`,
+/// through the staging it names.
+fn committed_next(
+    store: &crate::certificates::TrustStore,
+    grant: &ClientCertificateRotationGrant,
+) -> Result<bool, RecoveryError> {
+    let candidate = grant.candidate()?;
+    let certificates = &store.state().certificates;
+    Ok(certificates
+        .last_committed_stage
+        .as_ref()
+        .is_some_and(|committed| committed.stage_id == grant.stage_receipt.stage_id)
+        && certificates.next.as_ref() == Some(&candidate))
 }
 
 /// Builds once and reuses the exact signed commit for this session's retry.
@@ -1579,6 +1600,7 @@ mod tests {
             bundle, client_key, domain_id, gateway_key, seconds_since_epoch, settings,
         };
         use aether::certificates::client::GatewayCertificateStageReceipt;
+        use aether::certificates::state::{ClientCertificatePendingStage, PendingStageState};
         use base64::engine::general_purpose::STANDARD;
         use rcgen::{CertificateSigningRequestParams, Issuer};
 
@@ -1665,7 +1687,7 @@ mod tests {
             stored.astra.credential_bindings.clear();
             TrustStore::new(
                 trust_store_path(&domain_id(), &client_key()).expect("trust store path"),
-                stored,
+                stored.clone(),
             )
             .save()
             .expect("trust state");
@@ -1775,7 +1797,7 @@ mod tests {
             .sign(&domain.ca_pq_private)
             .expect("grant");
 
-            let session = RecoverySession {
+            let mut session = RecoverySession {
                 base: "http://127.0.0.1:1".into(),
                 http: reqwest::Client::builder()
                     .no_proxy()
@@ -1786,14 +1808,235 @@ mod tests {
                 keys,
                 pending_commit: tokio::sync::Mutex::new(None),
             };
-            // Nothing listens: reaching the deposit means the grant and its
-            // receipt were accepted and the candidate was persisted.
-            let outcome = install(&session, &settings(&domain), grant, LATER).await;
+            // A candidate left by a commit that never arrived, keys and all.
+            let identities = ProtectedIdentityStore::for_current_user().expect("identity store");
+            let mut left = bundle(&domain);
+            left.identity = candidate_identity_of(&settings(&domain).identity);
+            identities.store(&left).expect("seal the left candidate");
+            let leftover = |expires_at: u64| {
+                let mut stored = stored.clone();
+                let mut candidate = stored.certificates.active.clone();
+                candidate.generation = grant.next_generation;
+                stored.certificates.pending = Some(ClientCertificatePendingStage {
+                    stage_id: Id16::new([4; 16]).expect("stage id"),
+                    authorization_fingerprint: Fingerprint::of(b"left"),
+                    request_fingerprint: Fingerprint::of(b"left"),
+                    candidate,
+                    state: PendingStageState::PendingCommit,
+                    stage_expires_at: expires_at,
+                    window: grant.window,
+                });
+                TrustStore::new(
+                    trust_store_path(&domain_id(), &client_key()).expect("trust store path"),
+                    stored,
+                )
+                .save()
+                .expect("leftover state");
+            };
+
+            // Still within its lease: refused, and its keys are not touched.
+            leftover(LATER + 1);
+            let refused = install(&session, &settings(&domain), grant.clone(), LATER).await;
+            assert!(
+                matches!(refused, Err(RecoveryError::Store(_))),
+                "{refused:?}"
+            );
+            assert_eq!(
+                identities
+                    .load(&left.identity)
+                    .expect("left candidate")
+                    .pq_certificate,
+                left.pq_certificate
+            );
+
+            // Lease over: the grant takes its place. Nothing listens, so
+            // reaching the deposit means the grant and its receipt were
+            // accepted and the candidate was persisted.
+            leftover(LATER);
+            let outcome = install(&session, &settings(&domain), grant.clone(), LATER).await;
             assert!(
                 matches!(outcome, Err(RecoveryError::Transport(_))),
                 "{outcome:?}"
             );
+            another_grant_meets_a_kept_commit(
+                &session,
+                &settings(&domain),
+                &grant,
+                &successor_private,
+                &domain.ca_pq_private,
+            )
+            .await;
+            lost_commit_past_the_lease(&mut session, &settings(&domain), grant).await;
             std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+        }
+
+        /// While a commit is kept, a second grant, validly signed for another
+        /// staging, is refused before any candidate key is written: within the
+        /// first lease, and past it, where the store would let it in.
+        async fn another_grant_meets_a_kept_commit(
+            session: &RecoverySession,
+            settings: &crate::KeyNegotiationSettings,
+            grant: &ClientCertificateRotationGrant,
+            gateway_private: &[u8],
+            ca_private: &[u8],
+        ) {
+            let lapsed = grant.stage_expires_at;
+            let mut receipt = grant.stage_receipt.clone();
+            receipt.stage_id = Id16::new([6; 16]).expect("stage id");
+            receipt.stage_expires_at = lapsed + 900;
+            let mut second = grant.clone();
+            second.stage_receipt = receipt.sign(gateway_private).expect("second receipt");
+            second.stage_receipt_fingerprint = second.stage_receipt.fingerprint();
+            second.stage_expires_at = lapsed + 900;
+            let second = second.sign(ca_private).expect("second grant");
+
+            // A marker under the candidate's name shows any write.
+            let identities = ProtectedIdentityStore::for_current_user().expect("identity store");
+            let name = candidate_identity_of(&settings.identity);
+            let candidate = identities.load(&name).expect("candidate keys");
+            let mut marker = identities.load(&settings.identity).expect("active keys");
+            marker.identity = name.clone();
+            identities.store(&marker).expect("marker");
+
+            for now in [LATER, lapsed] {
+                let refused = install(session, settings, second.clone(), now).await;
+                assert!(
+                    matches!(refused, Err(RecoveryError::Refused)),
+                    "{now}: {refused:?}"
+                );
+                assert_eq!(
+                    identities.load(&name).expect("marker").pq_certificate,
+                    marker.pq_certificate,
+                    "{now}"
+                );
+            }
+            identities.store(&candidate).expect("candidate keys back");
+        }
+
+        /// The deposit of the commit above got no answer and the lease is
+        /// over: only that very grant goes back to the kept commit.
+        async fn lost_commit_past_the_lease(
+            session: &mut RecoverySession,
+            settings: &crate::KeyNegotiationSettings,
+            grant: ClientCertificateRotationGrant,
+        ) {
+            let lapsed = grant.stage_expires_at;
+            let mut other = grant.clone();
+            other.server_name = "another.example".into();
+            let refused = install(session, settings, other, lapsed).await;
+            assert!(
+                matches!(refused, Err(RecoveryError::Certificate(_))),
+                "{refused:?}"
+            );
+            let unanswered = install(session, settings, grant.clone(), lapsed).await;
+            assert!(
+                matches!(unanswered, Err(RecoveryError::Transport(_))),
+                "{unanswered:?}"
+            );
+
+            let path = trust_store_path(&domain_id(), &client_key()).expect("trust store path");
+            let staged = TrustStore::load(&path)
+                .expect("readable state")
+                .expect("saved state")
+                .state()
+                .clone();
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("loopback listener");
+            session.base = format!("http://{}", listener.local_addr().expect("address"));
+            let view = ExpiredRecoveryOperationView {
+                operation_id: session.operation_id,
+                state: ExpiredRecoveryState::Committed,
+                client_wg_public_key: session.request.client_wg_public_key,
+                request_fingerprint: session.request.fingerprint(),
+                created_at: LATER,
+                expires_at: LATER + 300,
+                request: None,
+                receipt: None,
+                gateway_pq_certificate: None,
+                grant: None,
+            };
+            let server = tokio::spawn(answer_once(listener, view));
+            let recovered = install(session, settings, grant.clone(), lapsed).await;
+            assert!(
+                matches!(recovered, Ok(RecoveryStep::Recovered { .. })),
+                "{recovered:?}"
+            );
+            server.await.expect("authority");
+            let held = TrustStore::load(&path)
+                .expect("readable state")
+                .expect("saved state");
+            let next = held.state().certificates.next.as_ref().expect("next");
+            assert_eq!(next.generation, grant.next_generation);
+            let identities = ProtectedIdentityStore::for_current_user().expect("identity store");
+            assert_eq!(
+                identities
+                    .load(&settings.identity)
+                    .expect("promoted identity")
+                    .pq_certificate,
+                STANDARD.encode(serde_json::to_vec(&grant.next_pq_certificate).expect("leaf"))
+            );
+
+            // Committed locally but not promoted: finishing it needs no
+            // authority, whose operation may be gone.
+            let mut committed = staged;
+            let kept = session.pending_commit.lock().await.clone().expect("commit");
+            committed
+                .certificates
+                .commit(
+                    &kept.stage_id,
+                    &kept.fingerprint(),
+                    PendingStageState::PendingCommit,
+                    kept.committed_at,
+                )
+                .expect("local commit");
+            TrustStore::new(path, committed)
+                .save()
+                .expect("committed state");
+            session.base = "http://127.0.0.1:1".into();
+            let finished = install(session, settings, grant, lapsed).await;
+            assert!(
+                matches!(finished, Ok(RecoveryStep::Recovered { .. })),
+                "{finished:?}"
+            );
+        }
+
+        async fn answer_once(
+            listener: tokio::net::TcpListener,
+            view: ExpiredRecoveryOperationView,
+        ) {
+            use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+            let (mut stream, _) = listener.accept().await.expect("deposit");
+            let mut bytes = Vec::new();
+            loop {
+                let mut chunk = [0; 4096];
+                let read = stream.read(&mut chunk).await.expect("request");
+                assert_ne!(read, 0, "complete request");
+                bytes.extend_from_slice(&chunk[..read]);
+                let text = String::from_utf8_lossy(&bytes);
+                let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                    continue;
+                };
+                let length = head
+                    .lines()
+                    .find_map(|line| {
+                        line.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .and_then(|value| value.trim().parse::<usize>().ok())
+                    })
+                    .expect("content length");
+                if body.len() >= length {
+                    break;
+                }
+            }
+            let body = serde_json::to_vec(&view).expect("view");
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            stream.write_all(head.as_bytes()).await.expect("head");
+            stream.write_all(&body).await.expect("body");
         }
     }
 }

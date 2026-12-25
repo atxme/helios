@@ -1795,14 +1795,28 @@ peut pas antidater un commit arrivé trop tard. Il transforme atomiquement le
 candidat en `next_committed`, synchronise, puis répond de façon idempotente.
 Orion ne transforme son propre candidat en `next` activable qu'après ce succès.
 
+Si la réponse se perd, Orion redépose les octets exacts du commit signé, gardés
+en mémoire : il n'en signe pas un second, que Helios refuserait. Ce rejeu ne
+dépend plus de l'opération Astra et ne rejuge ni le grant ni le bail : un
+commit déjà pris est confirmé, même après `stage_expires_at`, tant que Helios
+n'a pas promu la génération, et Orion l'applique à la date `committed_at`. Seul
+un refus de Helios (`400` ou `403`) met fin au rejeu, sans rien promouvoir.
+Limite : le commit gardé ne survit pas au redémarrage d'Orion ; une génération
+que Helios avait prise n'est alors pas adoptée par ce poste.
+
 À `stage_expires_at`, Helios purge automatiquement un `pending_grant` non
 committé : retrait du candidat puis persistance de l'état vide sous le verrou,
 avant de notifier Astra. Orion purge de même `pending_commit` dès qu'un état
-Helios signé confirme l'expiration. Un commit tardif, un ancien grant et une
-autorisation de staging expirée sont refusés. Après la purge, une nouvelle
-demande peut réutiliser `active + 1` avec un nouveau `stage_id` ; aucun objet de
-l'ancien stage n'est valable pour ce nouvel identifiant. `revoked` domine la
-purge comme le commit.
+Helios signé confirme l'expiration. Cette confirmation est un grant vérifié :
+Helios ne signe un reçu pour un nouveau stage que s'il ne détient ni candidat ni
+`next`. Orion ne remplace donc un candidat en attente que si son bail est échu
+et que le nouveau grant part de la même génération active vers la même
+génération, et il le juge avant d'écrire les clés du nouveau candidat. Sa seule
+horloge ne purge rien. Un commit tardif, un ancien grant et une autorisation de
+staging expirée sont refusés. Après la purge, une nouvelle demande peut
+réutiliser `active + 1` avec un nouveau `stage_id` ; aucun objet de l'ancien
+stage n'est valable pour ce nouvel identifiant. `revoked` domine la purge comme
+le commit.
 
 À partir de `activation_at`, seule une génération `next_committed` peut être
 utilisée ; l'ancienne reste admise jusqu'à `not_after`. Si `activation_at` est
@@ -1898,6 +1912,11 @@ incluant les deux signatures, retourne de nouveau l’état `Committed`, sans
 nouvel envoi au gateway. Un contenu différent ou une opération expirée reste
 refusé. Orion conserve lui aussi le commit signé exact en mémoire pendant la
 session et sérialise ses tentatives, afin de le redéposer sans le resigner.
+Pour le grant même que ce commit nomme (même `stage_id`, même empreinte), la
+reprise ne rejuge ni le grant ni le bail et applique le commit à la date
+`committed_at` ; tout autre grant passe tous les contrôles. Orion lit d'abord
+l'opération Astra pour obtenir ce grant : une fois l'opération expirée, le
+commit gardé n'est plus redéposé.
 Cette reprise reste bornée par l’expiration de l’opération Astra : une réponse
 perdue suivie d’une tentative après échéance ne peut pas être confirmée par ce
 rejeu et nécessite la réconciliation de la génération installée. Elle ne

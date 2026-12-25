@@ -577,8 +577,8 @@ async fn session_reports_a_truncated_operation_response_as_transport_failure() {
     server.await.expect("scripted peer task");
 }
 
-/// A candidate is abandoned only for a terminal reason, and not while a commit
-/// that may have reached the gateway is still within its staging lease.
+/// A candidate is abandoned only for a terminal reason, and once a commit has
+/// left, only for the gateway's refusal of it.
 #[tokio::test]
 async fn only_a_terminal_failure_ends_a_renewal_and_a_sent_commit_holds_it() {
     use tokio::net::TcpListener;
@@ -614,7 +614,6 @@ async fn only_a_terminal_failure_ends_a_renewal_and_a_sent_commit_holds_it() {
         Id16::new([6; 16]).expect("id"),
     );
     let granted = grant(&domain, &session, window());
-    let lease = granted.stage_expires_at;
     let mut ready = view.clone();
     ready.state = ClientRenewalOperationState::PendingCommit;
     ready.grant = Some(Box::new(granted));
@@ -641,8 +640,17 @@ async fn only_a_terminal_failure_ends_a_renewal_and_a_sent_commit_holds_it() {
     assert!(matches!(failure, RenewalError::AuthorityUnavailable));
     server.await.expect("scripted peer task");
 
-    assert!(!session.is_over(Some(&RenewalError::OperationFailed), lease - 1));
-    assert!(session.is_over(Some(&RenewalError::OperationFailed), lease));
+    for unanswered in [
+        None,
+        Some(RenewalError::OperationFailed),
+        Some(RenewalError::AuthorityUnavailable),
+        Some(RenewalError::Refused { status: 404 }),
+    ] {
+        assert!(!session.is_over(unanswered.as_ref(), expires_at + 86_400));
+    }
+    for status in [400, 403] {
+        assert!(session.is_over(Some(&RenewalError::Refused { status }), NOW));
+    }
 }
 
 struct SealedNowhere;

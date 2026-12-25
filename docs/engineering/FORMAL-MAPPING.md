@@ -210,7 +210,7 @@ l'exploitation :
 ## 8. Écarts
 
 Les deux registres restent séparés et gardent leurs identifiants. L'état est celui de la
-branche de la campagne à `4dcd83f6`.
+branche de la campagne à `ace1554f`.
 
 | Campagne | Écart | Sujet | État côté campagne |
 | --- | --- | --- | --- |
@@ -229,23 +229,23 @@ branche de la campagne à `4dcd83f6`.
 | D-109 | ECA-41 | handshake daté du futur côté Orion | corrigé |
 | D-110 | ECA-31 | PSK gardé par le pilote d'Orion après 24 h | corrigé ; reste ECA-52 |
 | D-111 | ECA-37, ECA-43 | trafic pendant et après une connexion échouée | décidé, correction à faire |
-| D-112 | ECA-39 | plafond du PSK | corrigé ; question 24 au responsable |
+| D-112 | ECA-39 | plafond du PSK | corrigé ; livraison acceptée (question 24) |
 | D-113 | ECA-40 | épingles comparées au commit | corrigé |
 | D-114 | ECA-42 | `up` avant le commit | corrigé |
-| D-115, D-123 | ECA-38 | révocation répétée | corrigé côté Orion ; gateway : question 17 |
+| D-115, D-123 | ECA-38 | révocation répétée | corrigé côté Orion ; gateway décidée (question 17) |
 | D-125 | ECA-46 | retrait par l'API | en partie corrigé par D-147 ; le reste à faire |
-| D-126, D-131 | ECA-47 | corps d'API ancien | question 18 ; D-131 à faire |
+| D-126, D-131 | ECA-47 | corps d'API ancien | décidé (question 18) ; D-131 à faire |
 | D-127 | ECA-48 | épingles contredites | à faire |
-| D-130, D-138 | ECA-49 | révocation dont l'époque saute | questions 19 et 20 |
-| D-136, D-139 | ECA-45 | abandon d'une rotation de gateway | questions 21 et 22 |
-| D-143 | ECA-50 | clé de service d'Astra | question 23 |
-| D-153, D-154, D-155 | ECA-52 | PSK sans suivi | à faire |
+| D-130, D-138 | ECA-49 | révocation dont l'époque saute | décidé (questions 19 et 20) |
+| D-136, D-139 | ECA-45 | abandon d'une rotation de gateway | réglé par le texte (questions 21 et 22), code à faire |
+| D-143 | ECA-50 | clé de service d'Astra | reporté (question 23) |
+| D-153 | ECA-52 | PSK sans suivi | à faire ; D-154 et D-155 corrigés |
 | D-156, D-157 | ECA-44 | renouvellement bloqué | à faire |
 | D-158 | ECA-51 | alerte de redémarrage | à faire |
 
 Corrigés sans écart ouvert ici : D-116 à D-118, D-120 à D-122, D-124, D-128, D-129, D-132 à
 D-135, D-137, D-140 à D-142, D-144, D-145 et D-147 à D-151. Restent ouverts et de gravité
-faible : D-119 et D-152.
+faible : D-119 et D-152. D-159 à D-162, ouverts le 25 décembre, restent à classer.
 
 **À transmettre à la campagne** :
 
@@ -281,9 +281,37 @@ faible : D-119 et D-152.
    démarrage. Les modèles qui prennent les deux épingles pour toute l'identité
    d'admission sont à reprendre. La correction touche `static_psk.rs`, comme D-107.
 
+**Réponses du responsable, 25 décembre 2026.** Les numéros sont ceux de
+`gov-review/HEBDO-2026-12-23/PASSE.md` §3.
+
+Consigne générale : entre plusieurs solutions, la campagne choisit **la plus fiable pour la
+sécurité**, comme DEC-22 (1). Elle demande encore l'avis du responsable quand une correction
+relâche une garantie, change un format ou coupe un parc déployé.
+
+| Question | Réponse | Correction |
+| --- | --- | --- |
+| 2 | garder la règle actuelle, la plus prudente, avec la consigne ci-dessus | aucune |
+| 4 | refuser de démarrer si un registre a déjà existé (ECA-54) | à part |
+| 6 | clé aléatoire au lieu d'une clé nulle pour un pair `ml_kem` sans PSK (ECA-53) | à part |
+| 7 | essai sur un vrai poste Windows avant tout déploiement d'Orion | responsable |
+| 11 | refuser au-delà de 825 jours (ECA-04), après inventaire des certificats en service | après l'inventaire |
+| 12 | non : adresse, droit `admin`, PSK statique et plancher ne valent pas une nouvelle admission (V5 §11.1) | aucune |
+| 15, 16 | réglées par ECA-25 | faite, Helios 6.9.5 |
+| 17 | dernière révocation gardée en mémoire, rien sur disque (ECA-38) | à part |
+| 18 | jeton de version exigé par `POST /api/network` (ECA-47) | à part, après D-131 |
+| 19, 20 | révocation signée d'époque supérieure acceptée ; déjà appliquée, sans effet (ECA-49) | à part |
+| 21, 22 | ROTATION §4.2 et §6.3, ADR-008 §8 : l'époque de l'abandon est consommée, et le poste accepte l'abandon signé (ECA-45) | campagne, sur `fix/formal-D-136` |
+| 23 | reporter la rotation de la clé de service d'Astra (ECA-50) | texte seul |
+| 24 | (a) à (d) : garder ce qui est livré, puis essayer sur la gateway | aucune |
+| 25 | non : macOS est hors périmètre ([ROADMAP](../ROADMAP.md), ADR-001). D-161 et D-162 peuvent être classés sans correction | aucune |
+
+D-125, D-127 et D-131 touchent des corrections du responsable : la campagne peut les faire.
+« À part » : fait depuis `main`, hors de la campagne, comme D-93.
+
 **Corrections.** La campagne corrige elle-même ses écarts, depuis `main` (DEC-22). Tant
 qu'elle est en cours, personne d'autre ne corrige un écart de ce tableau sans se
-coordonner avec elle. D-66, D-70, D-78, D-81 et D-93 ont été confiés à part par le responsable.
+coordonner avec elle. D-66, D-70, D-78, D-81 et D-93
+ont été confiés à part par le responsable, ainsi que les lignes « à part » ci-dessus.
 
 ## 9. Accueillir les résultats
 
