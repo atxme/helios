@@ -3,6 +3,7 @@ name = "orion"
 version = "7.10.1"
 publish = false
 edition.workspace = true
+rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 description = "Client VPN Orion — IHM web embarquée (Tauri) pilotant le backend WireGuard."

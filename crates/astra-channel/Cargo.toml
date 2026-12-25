@@ -3,6 +3,7 @@ name = "astra-channel"
 version = "1.7.2"
 publish = false
 edition.workspace = true
+rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 description = "Canal privé Astra–Helios sur le veth : contrats, bornes mTLS/ALPN, client et serveur de l'API privée de cycle de vie (ROTATION-CERTIFICATS §8.3, §16)."

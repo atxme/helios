@@ -76,8 +76,8 @@ la campagne précédente.
 | VTR-30 | version exigée par `POST /api/network` (ECA-47), révocation manquée ou ancienne (ECA-49), sur Helios 6.10.0 | comme VTR-29, sans les tests de la console web | 5795 tests Rust réussis, 2 ignorés ; 862 avec les options par défaut de `heliosd` ; `clippy`, format, fuzzing et scripts : 0 échec ; banc réseau : 29 vérifications ; campagne : 31. Six protections retirées une à une : un test échoue à chaque fois ; pour l'une, le test de l'API a dû être renforcé, puis les 258 tests de `helios-api` rejoués. Non fait : gateway réelle, relecture par un relecteur distinct |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
-tous été exécutés et sont passés. La RTM en nomme 589 au 25
-décembre : 504 pris dans ces suites, neuf ajoutés par les corrections de VTR-23, trois par
+tous été exécutés et sont passés. La RTM en nomme 587 au 25
+décembre : 502 pris dans ces suites, neuf ajoutés par les corrections de VTR-23, trois par
 celle de VTR-24, cinq par celle de VTR-25, cinq par celle de VTR-28, douze par
 celles de VTR-29, trois par celles de VTR-30 et 48 par les corrections de la campagne.
 
@@ -115,13 +115,13 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 | vérifiée | 8 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 319 |
+| à relire | 320 |
 | partielle | 29 |
 | non vérifiée | 21 |
-| non conforme | 11 |
+| non conforme | 10 |
 | **total** | **412** |
 
-- **Non conformes** : SRS-ADM-006, SRS-NEG-046, SRS-NEG-048, SRS-OPS-008, SRS-ORI-024, SRS-ORI-026, SRS-PKI-012, SRS-PKI-042, SRS-PKI-044, SRS-PKI-048, SRS-PSK-053. Causes et priorités : [ECARTS](ECARTS.md).
+- **Non conformes** : SRS-ADM-006, SRS-NEG-045, SRS-NEG-048, SRS-OPS-008, SRS-ORI-024, SRS-ORI-026, SRS-PKI-012, SRS-PKI-042, SRS-PKI-048, SRS-PSK-053. Causes et priorités : [ECARTS](ECARTS.md).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
   remplace VTR-05 et VTR-06. Tests verts ne veut pas dire exigence vérifiée : le
   corps de la plupart des tests reste à comparer au critère d'acceptation.

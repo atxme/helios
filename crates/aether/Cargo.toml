@@ -3,6 +3,7 @@ name = "aether"
 version = "5.7.1"
 publish = false
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 description = "Le milieu partagé entre Helios (la gateway) et Orion (le client) : machine à états du tunnel, politiques de pare-feu, types communs. Zéro dépendance système."

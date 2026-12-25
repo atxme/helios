@@ -3,6 +3,7 @@ name = "aether-vault"
 version = "1.0.4"
 publish = false
 edition.workspace = true
+rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 description = "Conteneur AEAD unique des secrets au repos (ADR-006) — AES-256-GCM, séparation de domaine, parseur borné."

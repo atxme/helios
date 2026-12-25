@@ -2,6 +2,7 @@
 name = "xtask"
 version = "2.0.5"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 description = "Fabrique de bundles d'installation Helios. Ne tourne jamais sur une gateway."

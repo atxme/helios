@@ -3,6 +3,7 @@ name = "orion-core"
 version = "4.5.25"
 publish = false
 edition.workspace = true
+rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 description = "Logique du client VPN Orion (config, backend WireGuard, provisioning et télémétrie) — testable sans dépendance Tauri."

@@ -36,7 +36,7 @@ async fn unconfirmed_transaction_restores_the_previous_slot() {
 }
 
 #[tokio::test]
-async fn undelivered_commit_restores_the_previous_slot() {
+async fn a_rollback_after_the_commit_leaves_the_slot_alone() {
     let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
     let fixture = pq_fixture();
     let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);

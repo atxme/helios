@@ -3,6 +3,7 @@ name = "astra-operator"
 version = "3.6.6"
 publish = false
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 description = "Bibliothèque opérateur d'Astra (ADR-008 §4) : le coffre d'autorité, les gestes FIDO2 qui l'ouvrent et les objets qu'ils signent. Ni Astra, ni la gateway, ni Orion ne dépendent d'elle — seul le processus qui tient la clé."

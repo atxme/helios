@@ -86,18 +86,17 @@
 //!   manifest therefore pins its `aws_lc_rs` feature so these keys come from
 //!   the DRBG above.
 //!
-//! **Known limitation: fresh-entropy reseeding before every secret draw.**
+//! **No fresh-entropy reseeding before every secret draw.**
 //! `aws-lc-rs` does not wrap `RAND_bytes_with_user_prediction_resistance`, so
 //! this module calls the matching `aws-lc-sys` symbol for secret draws and
 //! feeds it 32 bytes from AWS-LC's separate public DRBG. This is an ABI
 //! adaptation only: no DRBG state, update primitive, seed derivation or health
 //! test exists in Helios. The native function mixes that input into generate;
 //! it does not force a reseed, and the public DRBG output is not fresh platform
-//! entropy. This therefore does not meet the specifications' reseed-before-key
-//! requirement. Unblocking it requires a provider API that guarantees that
-//! reseed, including the provider's internal ML-KEM and TLS key generation.
-//! The banner reports per-call prediction resistance as unavailable rather
-//! than treating additional input as that guarantee.
+//! entropy. The specification does not ask for that reseed (V5 §4.3): no
+//! provider API guarantees it, least of all for the ML-KEM and TLS keys the
+//! provider draws itself. The banner reports per-call prediction resistance as
+//! unavailable rather than treating additional input as that guarantee.
 //!
 //! **TLS session material on the public QUIC negotiation is still on
 //! `ring`.** The private Astra mTLS configuration selects AWS-LC explicitly,

@@ -3,6 +3,7 @@ name = "astra"
 version = "1.10.0"
 publish = false
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 description = "Astra : coordinateur de la PKI de négociation v5 (ADR-008). Registre, audit chaîné, émetteur délégué borné, statuts signés et campagnes. Co-implanté avec la gateway, dans un conteneur séparé."

@@ -3,6 +3,7 @@ name = "helios-provisioning"
 version = "1.11.12"
 publish = false
 edition.workspace = true
+rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 description = "Enrôlement des clients Orion côté gateway Helios : IPAM CGNAT déterministe sans état, échange ML-KEM, injection du PSK WireGuard. Testable sur WSL2."

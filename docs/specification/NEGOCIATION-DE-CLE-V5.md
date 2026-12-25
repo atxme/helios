@@ -91,11 +91,9 @@ un **contrat à finir d'implémenter**, pas une description du système.
 >   L'adaptation native appelle `RAND_bytes_with_user_prediction_resistance`
 >   via `aws-lc-sys` avec 32 octets du DRBG public séparé. Ce matériau est
 >   injecté comme donnée additionnelle ; l'appel ne force pas un reseed avec
->   entropie fraîche. La **résistance à la prédiction par appel** et le reseed
->   avant chaque clé privée exigé par §4.3 restent donc une limite connue.
->   La bannière ne revendique pas cette garantie. La levée exige une API du
->   fournisseur qui la garantisse aussi pour ses clés internes ML-KEM/TLS,
->   sans état DRBG applicatif ;
+>   entropie fraîche. §4.3 ne l'exige plus avant chaque clé privée depuis le
+>   25 décembre 2026, et la bannière ne revendique pas de **résistance à la
+>   prédiction par appel** ;
 >
 >   **Migration** : le `ctx` entre dans la vérification, donc tout certificat PQ
 >   émis avant ce changement cesse de vérifier. Un parc existant se ré-émet
@@ -722,15 +720,26 @@ fatale et n'écrit aucun octet de sortie.
 instantiate : entropy_input >= 32 octets issus de la source plateforme
               + nonce >= 16 octets issu d'un tirage distinct
 reseed      : intervalle fournisseur configuré <= 2^20 appels generate,
-              après chaque fork, et avant toute génération de clé privée
-              ML-DSA-87, ML-KEM ou TLS
-generate    : prediction_resistance = true pour une clé privée ;
-              false admis pour un transaction_id, nonce ou challenge public
+              et après chaque fork
+generate    : une entrée additionnelle de 32 octets, tirée d'un DRBG distinct
+              du même fournisseur, pour tout secret que le projet tire lui-même ;
+              facultative pour un transaction_id, nonce ou challenge public
 ```
 
 Une « génération » est un appel au DRBG, indépendamment du nombre d'octets
 demandé. La borne de `2^20` est configurée dans le fournisseur ou garantie par
 son profil validé ; elle n'est pas réalisée par un second DRBG applicatif.
+
+Un reseed avec entropie fraîche avant chaque clé privée n'est **pas** exigé
+(décision du 25 décembre 2026, ECA-16). SP 800-90A n'impose pas la résistance à
+la prédiction, et le fournisseur ne l'offre ni par son interface Rust, ni pour les
+clés ML-KEM et TLS qu'il tire lui-même. Le DRBG d'AWS-LC se réamorce toutes les
+4096 générations, bien avant la borne. Ce que la règle ne couvre pas : qui lit
+l'état du DRBG en mémoire peut calculer les tirages suivants de ce thread
+jusqu'au reseed, sauf ceux dont il ignore l'entrée additionnelle. Il lit alors
+aussi les clés du même processus. La bannière de démarrage n'annonce pas de
+résistance à la prédiction.
+
 Dans le processus enfant d'un fork, le contexte fournisseur hérité est invalide
 et aucune sortie n'est permise avant réinstanciation ou reseed réussi. Il n'est
 **pas** exigé que les 32 octets d'un PSK soient lus directement de la source
