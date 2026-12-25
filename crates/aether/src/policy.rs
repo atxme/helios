@@ -69,6 +69,11 @@ pub enum PolicyMode {
 /// intent, not nftables syntax.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FirewallPolicy {
+    /// Tunnel addresses of the peers whose traffic is cut, in every state.
+    ///
+    /// Runtime state of the gateway, never read from nor written to a file.
+    #[serde(skip)]
+    pub blocked_peers: Vec<std::net::IpAddr>,
     /// Interfaces towards the Internet, in order of preference.
     ///
     /// A **set**, not a choice: a gateway with a cable and a radio must keep

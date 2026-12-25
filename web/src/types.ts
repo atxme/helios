@@ -41,9 +41,10 @@ export interface PeerSummary {
    */
   handshake_fresh?: boolean
   /**
-   * The gateway did not read its static-PSK table and holds no PSK for this
-   * peer: it is posed under a key nobody holds and cannot connect. Optional:
-   * served only while the table is unread.
+   * The gateway has no usable PSK for this peer and it passes no traffic:
+   * posed under a key nobody holds (static-PSK table not read, or a sealed
+   * value that is no PSK), or cut at its PSK ceiling. Optional: served while
+   * the table is unread, and otherwise only as `true`.
    */
   psk_blocked?: boolean
   endpoint: string | null

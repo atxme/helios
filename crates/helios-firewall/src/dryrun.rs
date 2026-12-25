@@ -58,6 +58,7 @@ mod tests {
 
     fn policy() -> FirewallPolicy {
         FirewallPolicy {
+            blocked_peers: Vec::new(),
             wan_ifaces: vec!["eth0".into()],
             lan_ifaces: vec!["eth1".into()],
             wg_peers: vec!["203.0.113.10".into()],

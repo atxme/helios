@@ -31,6 +31,7 @@ fn network() -> NetworkConfig {
             key_negotiation_certificate_sha256: None,
             key_negotiation_pq_certificate_sha256: Some("aa".repeat(32)),
             minimum_key_negotiation_mode: Some(ProtectionMode::MlKem),
+            admission_id: None,
             persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
         }],
         ..NetworkConfig::default()
@@ -1413,4 +1414,49 @@ async fn an_overtaken_request_holds_no_psk_of_the_file() {
             assert!(commands.try_recv().is_err(), "{case:?}: nothing published");
         }
     }
+}
+
+/// D-141: a peer posed under a blocking key is told apart from a keyed one,
+/// although the static-PSK table was read, until another PSK is posed for it.
+/// A peer cut at its PSK ceiling is announced as blocked, like a peer posed
+/// under a key nobody holds.
+#[tokio::test]
+async fn a_peer_cut_at_its_ceiling_is_served_as_blocked() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    app.feeds.ceiling.set_applied([PEER_KEY.to_string()].into());
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    assert_eq!(response["peers"][0]["psk_blocked"], true, "{response}");
+    assert_eq!(response["peers"][0]["post_quantum"], false, "{response}");
+}
+
+#[tokio::test]
+async fn status_publishes_a_peer_blocked_by_its_sealed_value_until_a_psk_replaces_it() {
+    const BLOCKING: &str = "Hx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8=";
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    let blocking = aether::SecretString::new(BLOCKING);
+    app.feeds.blocked_psks.record(PEER_KEY, &blocking);
+    app.network.write().await.peers[0].preshared_key = Some(blocking);
+
+    let response = serde_json::to_value(status(State(app.clone())).await.0).unwrap();
+
+    assert_eq!(response["peers"][0]["psk_blocked"], true, "{response}");
+    // Nobody holds that key: the peer is protected by nothing it can use.
+    assert_eq!(response["peers"][0]["post_quantum"], false, "{response}");
+    assert!(
+        response.get("static_psk_table_unread").is_none(),
+        "{response}"
+    );
+    assert!(!response.to_string().contains("Hx8fHx8f"), "{response}");
+
+    app.network.write().await.peers[0].preshared_key =
+        Some("AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=".into());
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    assert!(
+        response["peers"][0].get("psk_blocked").is_none(),
+        "{response}"
+    );
 }

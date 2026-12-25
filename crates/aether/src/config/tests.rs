@@ -28,6 +28,7 @@ fn a_reloaded_config_keeps_the_secrets_the_file_never_held() {
             key_negotiation_certificate_sha256: Some("empreinte-tls".into()),
             key_negotiation_pq_certificate_sha256: Some("empreinte-pq".into()),
             minimum_key_negotiation_mode: Some(crate::key_negotiation::ProtectionMode::MlKem),
+            admission_id: None,
             persistent_keepalive_secs: DEFAULT_PERSISTENT_KEEPALIVE_SECS,
         }],
         ..NetworkConfig::default()
@@ -44,6 +45,7 @@ fn a_reloaded_config_keeps_the_secrets_the_file_never_held() {
                 // A file that asks for less than what was reached: the
                 // floor must not follow it down.
                 minimum_key_negotiation_mode: None,
+                admission_id: None,
                 persistent_keepalive_secs: DEFAULT_PERSISTENT_KEEPALIVE_SECS,
                 ..running.peers[0].duplicate()
             },
@@ -57,6 +59,7 @@ fn a_reloaded_config_keeps_the_secrets_the_file_never_held() {
                 key_negotiation_certificate_sha256: None,
                 key_negotiation_pq_certificate_sha256: None,
                 minimum_key_negotiation_mode: Some(crate::key_negotiation::ProtectionMode::MlKem),
+                admission_id: None,
                 persistent_keepalive_secs: DEFAULT_PERSISTENT_KEEPALIVE_SECS,
             },
         ],
@@ -118,6 +121,7 @@ fn the_debug_of_a_running_configuration_reveals_no_secret() {
         key_negotiation_certificate_sha256: None,
         key_negotiation_pq_certificate_sha256: None,
         minimum_key_negotiation_mode: Some(crate::key_negotiation::ProtectionMode::MlKem),
+        admission_id: None,
         persistent_keepalive_secs: DEFAULT_PERSISTENT_KEEPALIVE_SECS,
     });
 
@@ -151,6 +155,7 @@ fn duplicating_a_configuration_carries_the_secrets_independently() {
         key_negotiation_certificate_sha256: None,
         key_negotiation_pq_certificate_sha256: None,
         minimum_key_negotiation_mode: Some(crate::key_negotiation::ProtectionMode::MlKem),
+        admission_id: None,
         persistent_keepalive_secs: DEFAULT_PERSISTENT_KEEPALIVE_SECS,
     });
 
@@ -506,6 +511,7 @@ fn identities_require_unique_host_vips() {
         key_negotiation_certificate_sha256: None,
         key_negotiation_pq_certificate_sha256: None,
         minimum_key_negotiation_mode: None,
+        admission_id: None,
         persistent_keepalive_secs: DEFAULT_PERSISTENT_KEEPALIVE_SECS,
     };
     let mut cfg = NetworkConfig {
@@ -539,6 +545,7 @@ fn identities_require_unique_negotiation_certificates() {
         key_negotiation_certificate_sha256: Some(tls.to_string().repeat(64)),
         key_negotiation_pq_certificate_sha256: Some(pq.to_string().repeat(64)),
         minimum_key_negotiation_mode: Some(crate::key_negotiation::ProtectionMode::MlKem),
+        admission_id: None,
         persistent_keepalive_secs: DEFAULT_PERSISTENT_KEEPALIVE_SECS,
     };
     let mut cfg = NetworkConfig {
@@ -765,6 +772,7 @@ fn production_save_excludes_runtime_secrets_and_development_keeps_only_identity(
         key_negotiation_certificate_sha256: None,
         key_negotiation_pq_certificate_sha256: None,
         minimum_key_negotiation_mode: None,
+        admission_id: None,
         persistent_keepalive_secs: DEFAULT_PERSISTENT_KEEPALIVE_SECS,
     });
 

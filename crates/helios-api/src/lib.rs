@@ -56,7 +56,7 @@ pub mod throughput;
 pub mod update;
 pub mod ws;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -91,6 +91,110 @@ pub struct MtuObservation {
     pub mss: u16,
 }
 
+/// Where the gateway identity in use is held, which decides whether a write of
+/// `network.toml` may drop the `wg_private_key` the file carries (D-140).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IdentityCustody {
+    /// The sealed vault holds it, and was read back: the file needs no copy.
+    Vault,
+    /// No vault holds it, and the start took it from `network.toml`.
+    File,
+    /// No vault is known to hold it. The file is left as it is.
+    #[default]
+    Unknown,
+}
+
+/// The peers the start posed under a key nobody holds because their sealed
+/// static PSK is no PSK, with that key. A peer is blocked for as long as it
+/// runs under it: whatever PSK is posed for it next retires the entry. The keys
+/// stay in this process and are never served.
+#[derive(Clone, Default)]
+pub struct BlockedPsks(Arc<std::sync::Mutex<HashMap<String, aether::SecretString>>>);
+
+impl BlockedPsks {
+    pub fn record(&self, public_key: &str, blocking: &aether::SecretString) {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(public_key.to_string(), blocking.duplicate());
+    }
+
+    /// Whether `running`, the PSK of `public_key`, is its blocking key.
+    pub fn blocks(&self, public_key: &str, running: Option<&aether::SecretString>) -> bool {
+        let blocked = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        running.is_some_and(|running| blocked.get(public_key) == Some(running))
+    }
+}
+
+/// The peers whose PSK is past its ceiling and not withdrawn.
+///
+/// The reclaimer writes the ones to block, the orchestrator the ones whose
+/// block the firewall accepted: only the latter are announced.
+#[derive(Clone, Default)]
+pub struct CeilingBlocks(Arc<CeilingState>);
+
+#[derive(Default)]
+struct CeilingState {
+    wanted: std::sync::Mutex<BTreeSet<String>>,
+    applied: std::sync::Mutex<BTreeSet<String>>,
+    changed: tokio::sync::Notify,
+}
+
+impl CeilingBlocks {
+    /// Replaces the peers to block and wakes the orchestrator while there is
+    /// anything to apply, so that a refused application is retried.
+    pub fn want(&self, peers: BTreeSet<String>) {
+        let pending = !peers.is_empty() || !self.applied().is_empty();
+        *self
+            .0
+            .wanted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = peers;
+        if pending {
+            self.0.changed.notify_one();
+        }
+    }
+
+    pub fn wanted(&self) -> BTreeSet<String> {
+        self.0
+            .wanted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn set_applied(&self, peers: BTreeSet<String>) {
+        *self
+            .0
+            .applied
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = peers;
+    }
+
+    pub fn applied(&self) -> BTreeSet<String> {
+        self.0
+            .applied
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn is_blocked(&self, public_key: &str) -> bool {
+        self.0
+            .applied
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(public_key)
+    }
+
+    pub async fn changed(&self) {
+        self.0.changed.notified().await;
+    }
+}
+
 /// Console-facing measurements, written by the orchestrator and read by the
 /// API. Kept apart from [`AppState`] so each feed is one snapshot a daemon
 /// task publishes; the API never computes them.
@@ -114,6 +218,29 @@ pub struct ConsoleFeeds {
     /// not read at the start: peers without a PSK are then posed under a key
     /// nobody holds. Never cleared: a restart is what reads a repaired table.
     pub static_psk_table_unread: Arc<std::sync::atomic::AtomicBool>,
+    /// Set by the daemon at the start and by a rotation, from what the vault
+    /// gives back. std Mutex: never held across an await, only copied.
+    pub identity_custody: Arc<std::sync::Mutex<IdentityCustody>>,
+    /// Filled by the daemon as it adopts the static PSKs.
+    pub blocked_psks: BlockedPsks,
+    /// Written by the reclaimer and the orchestrator.
+    pub ceiling: CeilingBlocks,
+}
+
+impl ConsoleFeeds {
+    pub fn identity_custody(&self) -> IdentityCustody {
+        *self
+            .identity_custody
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub fn set_identity_custody(&self, custody: IdentityCustody) {
+        *self
+            .identity_custody
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = custody;
+    }
 }
 
 /// Admission epoch of each peer key: how many published configurations have
@@ -332,6 +459,11 @@ impl AdmissionEpochs {
     }
 }
 
+/// The peers revoked through the API that the running configuration may still
+/// hold: their public key, and its admission epoch at the revocation, which the
+/// orchestrator advances when it takes the peer out.
+pub(crate) type UnappliedRevocations = std::collections::HashMap<String, u64>;
+
 /// State shared across all Axum handlers.
 #[derive(Clone)]
 pub struct AppState {
@@ -357,6 +489,10 @@ pub struct AppState {
     /// Signed application update staging. Privileged installation stays
     /// outside the API process.
     pub updates: helios_update::UpdateStore,
+    /// Makes the revocations exclude each other (spec §11.2). A lock of
+    /// their own: the write of `network` would also wait for its readers, the
+    /// orchestrator among them while it brings the tunnel up.
+    revocations: Arc<tokio::sync::Mutex<UnappliedRevocations>>,
     /// True as soon as the API socket is actually bound. The update health
     /// check must not confirm a daemon whose UI would still be absent.
     pub api_ready: Arc<AtomicBool>,
@@ -474,6 +610,7 @@ impl AppState {
             updates: helios_update::UpdateStore::new(helios_update::UpdateLayout::for_daemon(
                 dry_run,
             )),
+            revocations: Arc::default(),
             api_ready: Arc::new(AtomicBool::new(false)),
             key_negotiation: None,
             psk_release: None,

@@ -28,6 +28,7 @@ pub async fn start(
     registry: Option<crate::certificates::SharedRegistry>,
     boot: &BootDecision,
     dry_run: bool,
+    CeilingFeed(ceiling): CeilingFeed,
 ) -> Result<Option<Arc<GatewayHandler>>> {
     let (port, gateway_private_key, static_psks) = {
         let network = network.read().await;
@@ -145,6 +146,7 @@ pub async fn start(
         transactions: Arc::new(Mutex::new(TransactionState::default())),
         slot_projection: std::sync::Mutex::new(Vec::new()),
         rotations: RotationLog::default(),
+        ceiling,
         started: std::time::Instant::now(),
     });
     match &families {
@@ -166,6 +168,16 @@ pub async fn start(
         Arc::clone(&handler) as Arc<dyn NegotiationHandler>,
     ));
     Ok(Some(handler))
+}
+
+/// Where the reclaimer names the peers to cut: always the daemon's own feed.
+/// No `Default`, so that a detached one cannot stand in for it.
+pub struct CeilingFeed(pub(super) helios_api::CeilingBlocks);
+
+impl CeilingFeed {
+    pub fn of(feeds: &helios_api::ConsoleFeeds) -> Self {
+        Self(feeds.ceiling.clone())
+    }
 }
 
 /// How often the reclaimer looks at the data plane.
@@ -205,6 +217,7 @@ pub(super) fn spawn_psk_reclaimer(
         loop {
             ticker.tick().await;
             handler.revoke_unadmitted().await;
+            handler.resume_refused_restores().await;
             let observed = peer_runtime.read().await.clone();
             for (public_key, generation, reason) in handler.reclaimable(&observed).await {
                 // The snapshot this decision came from is up to ten seconds
@@ -214,6 +227,7 @@ pub(super) fn spawn_psk_reclaimer(
                 // generation covers one between the decision and this clear.
                 handler.reclaim(&public_key, generation, reason).await;
             }
+            handler.ceiling.want(handler.past_ceiling(&observed).await);
         }
     })
 }

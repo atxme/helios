@@ -2,9 +2,9 @@
 
 use super::*;
 use aether::key_negotiation::ProtectionMode;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-const OLD_PSK: &str = "psk-of-the-old-admission";
+const OLD_PSK: &str = "cHNrLW9mLXRoZS1vbGQtYWRtaXNzaW9uLi4uLi4uLi4=";
 const SCENARIO: &str = "HELIOSD_SEALED_PSK_SCENARIO";
 
 /// The network file and the identity directory are process-wide environment
@@ -183,8 +183,13 @@ fn sealed_psk() -> Option<String> {
 fn psk_after_restart() -> Option<String> {
     let mut network = NetworkConfig::load().expect("network.toml");
     network.wg_private_key = PRIVATE_KEY.into();
-    crate::static_psk::adopt_from_config(&mut network, &table_path(), PRIVATE_KEY)
-        .expect("startup adoption");
+    crate::static_psk::adopt_from_config(
+        &mut network,
+        &table_path(),
+        PRIVATE_KEY,
+        &Default::default(),
+    )
+    .expect("startup adoption");
     network.peers[0]
         .preshared_key
         .as_ref()
@@ -246,8 +251,13 @@ fn a_start_purges_nothing_from_the_sealed_table() {
         let mut network = NetworkConfig::load().expect("network.toml");
         assert!(network.peers.is_empty(), "{file:?}");
 
-        crate::static_psk::adopt_from_config(&mut network, &table_path(), PRIVATE_KEY)
-            .expect("startup adoption");
+        crate::static_psk::adopt_from_config(
+            &mut network,
+            &table_path(),
+            PRIVATE_KEY,
+            &Default::default(),
+        )
+        .expect("startup adoption");
 
         assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "{file:?}");
     }
@@ -376,4 +386,173 @@ async fn a_failed_purge_is_reported_and_retried_after_the_readmission() {
 
     assert_eq!(sealed_psk(), None);
     assert_eq!(psk_after_restart(), None);
+}
+
+/// The file as `peer remove` then `peer add` leave it: the same key, name and
+/// certificates, admitted again.
+fn readmitted_in(network: &NetworkConfig) -> NetworkConfig {
+    let mut network = network.duplicate();
+    let peer = network.peers[0].duplicate();
+    helios_provisioning::revoke(&mut network, &peer.name).expect("revocation");
+    helios_provisioning::admit_with_key_negotiation(
+        &mut network,
+        &[],
+        &peer.name,
+        &peer.public_key,
+        peer.admin,
+        peer.key_negotiation_certificate_sha256.as_deref(),
+        peer.key_negotiation_pq_certificate_sha256.as_deref(),
+        ProtectionMode::MlKem,
+    )
+    .expect("admission");
+    network
+}
+
+/// ECA-25: nothing purged the table while heliosd was stopped, and the peer is
+/// back under the same certificates. Its old PSK is not.
+#[test]
+fn a_readmission_while_the_daemon_was_stopped_does_not_give_the_old_psk_back() {
+    if run_isolated("a_readmission_while_the_daemon_was_stopped_does_not_give_the_old_psk_back") {
+        return;
+    }
+    let gateway = Gateway::new(pinned());
+    drop(gateway);
+    assert_eq!(psk_after_restart().as_deref(), Some(OLD_PSK), "bound");
+    let network = NetworkConfig::load().expect("network.toml");
+    readmitted_in(&network)
+        .save_redacted()
+        .expect("network.toml");
+
+    let psk = psk_after_restart().expect("not posed without a PSK");
+
+    assert_ne!(psk, OLD_PSK);
+    assert_eq!(
+        sealed_psk().as_deref(),
+        Some(OLD_PSK),
+        "nothing is destroyed"
+    );
+}
+
+/// The removal and the readmission seen by one look of the watcher: the
+/// identifier tells them from a file that did not change.
+#[tokio::test]
+async fn a_removal_and_readmission_read_at_once_drop_the_old_psk() {
+    if run_isolated("a_removal_and_readmission_read_at_once_drop_the_old_psk") {
+        return;
+    }
+    let mut gateway = Gateway::new(pinned());
+    let network = NetworkConfig::load().expect("network.toml");
+    readmitted_in(&network)
+        .save_redacted()
+        .expect("network.toml");
+
+    let merged = gateway.merged_from_file().await;
+    assert!(gateway.publish(merged).await.is_empty());
+
+    assert!(gateway.running.read().await.peers[0]
+        .preshared_key
+        .is_none());
+    assert_eq!(gateway.epochs.current(PEER_KEY), 1, "a new admission");
+    assert_eq!(sealed_psk(), None);
+    assert_eq!(psk_after_restart(), None);
+}
+
+/// A file that omits the identifier says nothing about it, like one that omits
+/// a pin: redeploying an older copy retires no peer.
+#[tokio::test]
+async fn a_file_without_the_identifier_changes_no_admission() {
+    if run_isolated("a_file_without_the_identifier_changes_no_admission") {
+        return;
+    }
+    let mut network = pinned();
+    network.peers[0].admission_id = Some("0123456789abcdef".repeat(2));
+    let mut gateway = Gateway::new(network);
+    let mut file = NetworkConfig::load().expect("network.toml");
+    assert!(file.peers[0].admission_id.is_some(), "persisted");
+    file.peers[0].admission_id = None;
+    file.save_redacted().expect("network.toml");
+
+    let merged = gateway.merged_from_file().await;
+    assert!(gateway.publish(merged).await.is_empty());
+
+    let running = gateway.copy().await;
+    assert!(running.peers[0].admission_id.is_some());
+    assert_eq!(
+        running.peers[0]
+            .preshared_key
+            .as_ref()
+            .map(|psk| psk.expose()),
+        Some(OLD_PSK)
+    );
+    assert_eq!(gateway.epochs.current(PEER_KEY), 0);
+    assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK));
+}
+
+/// D-140: a rotation seals the new identity, and the API must then take the
+/// copy of the former one out of `network.toml`.
+#[tokio::test]
+async fn a_rotation_hands_the_identity_to_the_vault() {
+    if run_isolated("a_rotation_hands_the_identity_to_the_vault") {
+        return;
+    }
+    let directory = PathBuf::from(std::env::var_os("HELIOS_IDENTITY_DIR").expect("directory"));
+    std::fs::create_dir_all(&directory).expect("identity directory");
+    let inside = |name: &str| directory.join(name).to_string_lossy().into_owned();
+    let settings = helios_tpm::TpmSettings {
+        enabled: true,
+        allow_provisioning: true,
+        device: inside("no-tpm-device"),
+        sealed_blob_path: inside("tpm-sealed.key"),
+        ticket_path: inside("reseal-ticket.json"),
+        update_window_marker_path: inside("update-window.marker"),
+        simulated_counter_path: inside("simulated-nv-counter"),
+        counter_status_path: inside("anti-rollback.json"),
+        ..helios_tpm::TpmSettings::default()
+    };
+    #[cfg(feature = "tpm")]
+    let Some(emulator) = crate::swtpm::Swtpm::start().expect("start isolated software TPM") else {
+        eprintln!("[out of scope] missing swtpm or loopback for the rotation");
+        return;
+    };
+    #[cfg(feature = "tpm")]
+    let settings = helios_tpm::TpmSettings {
+        device: emulator.tcti().to_owned(),
+        ..settings
+    };
+    let boot = helios_tpm::BootController::unlock(&settings).expect("isolated TPM boot");
+    let new_key = aether::wg::generate_keypair().expect("keypair").private_key;
+    let running = Arc::new(RwLock::new(configured_network()));
+    let mut policy = running.read().await.firewall_policy();
+    let shared_policy = Arc::new(RwLock::new(policy.clone()));
+    let (events, _received) = broadcast::channel(8);
+    let (internal_tx, _internal_rx) = mpsc::channel(1);
+    let feeds = ConsoleFeeds::default();
+
+    handle_external_cmd(
+        OrchestratorCmd::UpdateGatewayKey(new_key.duplicate()),
+        &running,
+        true,
+        &helios_wireguard::DryRunBackend::new(),
+        &Arc::new(RwLock::new(TunnelState::Down)),
+        &events,
+        &DryRunBackend,
+        &mut policy,
+        &internal_tx,
+        &shared_policy,
+        &boot,
+        &settings,
+        &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &feeds,
+        &AdmissionEpochs::default(),
+        None,
+        &mut Default::default(),
+    )
+    .await
+    .expect("rotation");
+
+    assert!(
+        running.read().await.wg_private_key == new_key,
+        "not rotated"
+    );
+    assert_eq!(feeds.identity_custody(), helios_api::IdentityCustody::Vault);
 }

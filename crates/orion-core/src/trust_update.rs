@@ -88,6 +88,18 @@ pub enum TrustUpdateError {
     Store(#[from] TrustError),
 }
 
+impl TrustUpdateError {
+    /// The store moved under this request, a renewal writing it for one: the
+    /// same request against the new state is due soon.
+    pub fn base_state_moved(&self) -> bool {
+        matches!(
+            self,
+            Self::BaseStateMoved
+                | Self::Store(TrustError::Certificate(CertificateError::BaseStateMoved))
+        )
+    }
+}
+
 /// What one round of polling concluded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrustUpdateOutcome {

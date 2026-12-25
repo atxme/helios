@@ -104,11 +104,25 @@ pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
             let runtime = runtime_by_key.get(&p.public_key).copied();
             let mut summary = PeerSummary::from_config(p);
             // The rule of the data-plane guard (`static_psk::withhold_unkeyed`).
-            summary.psk_blocked = psk_table_unread.then(|| {
-                p.preshared_key
-                    .as_ref()
-                    .is_none_or(|psk| psk.expose().trim().is_empty())
-            });
+            summary.psk_blocked = if psk_table_unread {
+                Some(
+                    p.preshared_key
+                        .as_ref()
+                        .is_none_or(|psk| psk.expose().trim().is_empty()),
+                )
+            } else {
+                // A table that was read can still hold a value that is no PSK.
+                s.feeds
+                    .blocked_psks
+                    .blocks(&p.public_key, p.preshared_key.as_ref())
+                    .then_some(true)
+            };
+            // So is a peer the firewall cuts at its PSK ceiling.
+            if s.feeds.ceiling.is_blocked(&p.public_key) {
+                summary.psk_blocked = Some(true);
+            }
+            // A PSK nobody holds protects nothing.
+            summary.post_quantum &= summary.psk_blocked != Some(true);
             if let Some(status) = runtime {
                 summary = summary.with_runtime(status, now);
                 summary.handshake_fresh = verdicts.get(&status.public_key).copied();

@@ -621,6 +621,20 @@ describe('Table des PSK statiques non lue', () => {
     expect(screen.queryByLabelText('Aucun PSK négocié')).toBeNull()
   })
 
+  it('does not blame the table for a peer blocked beside a table that was read', () => {
+    const blocked: Status = {
+      ...STATUS,
+      peers: [peer({ name: 'poste-bloque', post_quantum: true, psk_blocked: true })],
+    }
+    mount(<ClientsView status={blocked} refresh={vi.fn()} admitOpen={false} onAdmitOpenChange={vi.fn()} />)
+
+    const why = screen.getByText('Bloqué').getAttribute('aria-label')
+    expect(why).toContain('clé que personne ne détient')
+    expect(why).toContain('au plafond')
+    expect(why).not.toContain('non lue')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('says nothing of it for a gateway that does not serve the fields', () => {
     mount(<ClientsView status={STATUS} refresh={vi.fn()} admitOpen={false} onAdmitOpenChange={vi.fn()} />)
 

@@ -465,16 +465,45 @@ pub struct DiskRemoval {
 /// value.
 pub type KeepFilePsk<'a> = dyn Fn(&str, &SecretString) -> bool + 'a;
 
+/// What a write of `network.toml` puts in `wg_private_key`.
+#[derive(Clone, Copy)]
+enum IdentityField {
+    /// Nothing: the identity is kept elsewhere.
+    Omitted,
+    /// The one the configuration holds.
+    Held,
+    /// The text the file already carries.
+    AsFiled { held_if_unreadable: bool },
+}
+
 impl NetworkConfigLock {
     /// [`NetworkConfig::save`] under this lock.
     pub fn save(&self, config: &NetworkConfig) -> Result<()> {
         config.refuse_runtime_secrets()?;
-        self.write(config, false, None)
+        self.write(config, IdentityField::Omitted, None)
     }
 
     /// [`NetworkConfig::save_redacted`] under this lock.
     pub fn save_redacted(&self, config: &NetworkConfig) -> Result<()> {
-        self.write(config, false, Some(&|_, _| true))
+        self.write(config, IdentityField::Omitted, Some(&|_, _| true))
+    }
+
+    /// [`Self::save_redacted`] for an identity no vault holds: the file is its
+    /// only copy, so `wg_private_key` stays as the file writes it. The one
+    /// `config` holds is never put where the file carries none.
+    ///
+    /// `taken_from_file`: the start read that identity from this file. Only
+    /// then is it written back over a file that is no longer TOML, whose own
+    /// value cannot be told.
+    pub fn save_redacted_keeping_identity(
+        &self,
+        config: &NetworkConfig,
+        taken_from_file: bool,
+    ) -> Result<()> {
+        let identity = IdentityField::AsFiled {
+            held_if_unreadable: taken_from_file,
+        };
+        self.write(config, identity, Some(&|_, _| true))
     }
 
     /// Takes out of the file every entry of that name or that key, and keeps
@@ -513,12 +542,12 @@ impl NetworkConfigLock {
 
     /// [`NetworkConfig::save_for_development`] under this lock.
     pub fn save_for_development(&self, config: &NetworkConfig) -> Result<()> {
-        self.write(config, true, Some(&|_, _| true))
+        self.write(config, IdentityField::Held, Some(&|_, _| true))
     }
 
     /// [`NetworkConfig::save_preserving_legacy_identity`] under this lock.
     pub fn save_preserving_legacy_identity(&self, config: &NetworkConfig) -> Result<()> {
-        self.write(config, true, None)
+        self.write(config, IdentityField::Held, None)
     }
 
     /// The `preshared_key` values the file holds that a write of `config` by
@@ -535,7 +564,7 @@ impl NetworkConfigLock {
         config: &NetworkConfig,
         keep: &KeepFilePsk<'_>,
     ) -> Result<()> {
-        self.write(config, true, Some(keep))
+        self.write(config, IdentityField::Held, Some(keep))
     }
 
     /// `keep_file_psks`: a `preshared_key` the file still holds may be attested
@@ -546,12 +575,22 @@ impl NetworkConfigLock {
     fn write(
         &self,
         config: &NetworkConfig,
-        include_development_identity: bool,
+        identity: IdentityField,
         keep_file_psks: Option<&KeepFilePsk<'_>>,
     ) -> Result<()> {
         config.validate()?;
         let path = &self.path;
-        let persisted = PersistedNetworkConfig::new(config, include_development_identity);
+        let filed = match identity {
+            IdentityField::AsFiled { held_if_unreadable } => {
+                Some(Self::filed_identity(path, config, held_if_unreadable)?)
+            }
+            IdentityField::Omitted | IdentityField::Held => None,
+        };
+        let mut persisted =
+            PersistedNetworkConfig::new(config, matches!(identity, IdentityField::Held));
+        if let Some(filed) = &filed {
+            persisted.wg_private_key = filed.expose();
+        }
         let serialized = |e: toml::ser::Error| HeliosError::Config(e.to_string());
         let kept = match keep_file_psks {
             Some(keep) => {
@@ -591,6 +630,26 @@ impl NetworkConfigLock {
         crate::private_file::write_private_atomic(path, raw.as_bytes())
             .map_err(|e| HeliosError::Config(format!("private atomic write: {e}")))?;
         Ok(())
+    }
+
+    /// The text of `wg_private_key` in the file, empty when it carries none.
+    fn filed_identity(
+        path: &std::path::Path,
+        config: &NetworkConfig,
+        held_if_unreadable: bool,
+    ) -> Result<SecretString> {
+        let Some(raw) = NetworkConfig::read_file(path)? else {
+            return Ok(SecretString::default());
+        };
+        Ok(match toml::from_str::<toml::Value>(&raw) {
+            Ok(document) => document
+                .get("wg_private_key")
+                .and_then(toml::Value::as_str)
+                .unwrap_or_default()
+                .into(),
+            Err(_) if held_if_unreadable => config.wg_private_key.duplicate(),
+            Err(_) => SecretString::default(),
+        })
     }
 
     /// The `preshared_key` the file holds for each peer `config` keeps under
@@ -812,6 +871,25 @@ pub struct WgPeer {
     /// signal.
     #[serde(default = "default_persistent_keepalive_secs")]
     pub persistent_keepalive_secs: u16,
+    /// Which admission of this key the entry is ([`new_admission_id`]), drawn
+    /// when the peer is admitted. Public metadata.
+    ///
+    /// Removing a peer and admitting it again under the same certificates
+    /// changes nothing else in the file. `None`: written by hand, or admitted
+    /// before this field existed.
+    #[serde(default)]
+    pub admission_id: Option<String>,
+}
+
+/// Length of [`WgPeer::admission_id`]: 128 random bits, in hexadecimal.
+const ADMISSION_ID_CHARS: usize = 32;
+
+/// A fresh [`WgPeer::admission_id`].
+pub fn new_admission_id() -> Result<String> {
+    let id = crate::random::public_bytes::<16>().map_err(|error| {
+        HeliosError::Config(format!("drawing an admission identifier: {error}"))
+    })?;
+    Ok(hex::encode(id))
 }
 
 /// Allow-listed projection of [`NetworkConfig`] for `network.toml`.
@@ -885,6 +963,9 @@ struct PersistedWgPeer<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     minimum_key_negotiation_mode: Option<crate::key_negotiation::ProtectionMode>,
     persistent_keepalive_secs: u16,
+    /// Written only when present: an older file comes back as it was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    admission_id: Option<&'a str>,
 }
 
 impl<'a> PersistedNetworkConfig<'a> {
@@ -943,6 +1024,7 @@ impl<'a> PersistedNetworkConfig<'a> {
                         .key_negotiation_pq_certificate_sha256,
                     minimum_key_negotiation_mode: peer.minimum_key_negotiation_mode,
                     persistent_keepalive_secs: peer.persistent_keepalive_secs,
+                    admission_id: peer.admission_id.as_deref(),
                 })
                 .collect(),
             static_peer_addrs: &config.static_peer_addrs,
@@ -994,17 +1076,26 @@ fn legacy_classic_peer_names(document: &toml::Value) -> Vec<String> {
 pub const DEFAULT_PERSISTENT_KEEPALIVE_SECS: u16 = 25;
 
 impl WgPeer {
-    /// Whether both carry the admission identity of `known`: the same two
-    /// pins (V5 spec §11.1).
+    /// Whether both carry the admission identity of `known`: the same
+    /// admission of the same two pins (V5 spec §11.1).
     pub fn same_admission_identity(&self, known: &Self) -> bool {
+        self.admission_id == known.admission_id && self.same_pins(known)
+    }
+
+    /// Whether both carry the same two admission pins.
+    pub fn same_pins(&self, known: &Self) -> bool {
         self.key_negotiation_certificate_sha256 == known.key_negotiation_certificate_sha256
             && self.key_negotiation_pq_certificate_sha256
                 == known.key_negotiation_pq_certificate_sha256
     }
 
     /// Takes from `known`, the same peer in a running configuration, the
-    /// admission pins this one omits and the mode floor it lacks or lowers.
+    /// admission identifier and pins this one omits and the mode floor it lacks
+    /// or lowers.
     fn adopt_negotiation_trust_from(&mut self, known: &Self) {
+        if self.admission_id.is_none() {
+            self.admission_id.clone_from(&known.admission_id);
+        }
         if self.key_negotiation_certificate_sha256.is_none() {
             self.key_negotiation_certificate_sha256
                 .clone_from(&known.key_negotiation_certificate_sha256);
@@ -1058,6 +1149,7 @@ impl WgPeer {
                 .clone(),
             minimum_key_negotiation_mode: self.minimum_key_negotiation_mode,
             persistent_keepalive_secs: self.persistent_keepalive_secs,
+            admission_id: self.admission_id.clone(),
         }
     }
 }
@@ -1716,6 +1808,15 @@ impl NetworkConfig {
                     "{entry}: duplicate WireGuard public key"
                 )));
             }
+            if peer.admission_id.as_deref().is_some_and(|id| {
+                id.len() != ADMISSION_ID_CHARS
+                    || !id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            }) {
+                return Err(HeliosError::Config(format!(
+                    "{entry}: invalid admission_id, {ADMISSION_ID_CHARS} lowercase hexadecimal \
+                     characters are required"
+                )));
+            }
             let tls_identity = peer.key_negotiation_certificate_sha256.as_deref();
             let pq_identity = peer.key_negotiation_pq_certificate_sha256.as_deref();
             if tls_identity.is_some() != pq_identity.is_some() {
@@ -2361,6 +2462,7 @@ impl NetworkConfig {
     pub fn firewall_policy(&self) -> FirewallPolicy {
         let admin_port = self.admin_iface.as_ref().map(|_| API_PORT);
         FirewallPolicy {
+            blocked_peers: Vec::new(),
             wan_ifaces: self.wan_ifaces.clone(),
             lan_ifaces: self.lan_ifaces.clone(),
             wg_peers: self.wg_peers(),

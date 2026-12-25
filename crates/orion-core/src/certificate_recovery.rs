@@ -39,8 +39,7 @@ use aether::certificates::client::{
     ClientCertificateRotationGrant, ClientCertificateStageCommit, ExpiredCertificateRecoveryRequest,
 };
 use aether::certificates::encoding::{
-    generate_ml_dsa_87_keypair, DerCertificate, Fingerprint, Id16, MlDsa87PublicKey,
-    MlDsa87Signature,
+    generate_ml_dsa_87_keypair, DerCertificate, Fingerprint, Id16, MlDsa87Signature,
 };
 use aether::certificates::transport::{
     ExpiredRecoveryCommitDeposit, ExpiredRecoveryOperationView, ExpiredRecoveryState,
@@ -448,13 +447,44 @@ async fn install(
         &bundle,
     )?;
 
+    // A commit kept for this very grant may already have been taken at both
+    // ends, its answer lost. The grant was judged before that commit was
+    // signed and its lease has run out since: judging it again would refuse
+    // the replay for good. Any other grant goes through every check below.
+    let grant_fingerprint = grant.fingerprint()?;
+    if let Some(commit) = pending_commit.as_ref().filter(|commit| {
+        commit.stage_id == grant.stage_receipt.stage_id
+            && commit.grant_fingerprint == grant_fingerprint
+    }) {
+        // Committed here already, only the promotion is left: nothing is
+        // deposited again. `resume` has still read the operation from Astra
+        // to obtain this grant.
+        if !committed_next(&store, &grant)? {
+            session.deposit_commit(commit).await?;
+            // At the instant of the commit, which was within the lease.
+            store.commit_staged_candidate(
+                &commit.stage_id,
+                &commit.fingerprint(),
+                commit.committed_at,
+            )?;
+        }
+        crate::certificate_renewal::promote_due(&mut store, &identities, identity, now_unix)?;
+        return Ok(RecoveryStep::Recovered {
+            generation: grant.next_generation,
+            activation_at: grant.window.activation_at,
+        });
+    }
+
     {
         let state = store.state();
         let gateway = &state.gateway;
         let tls_anchors = state.client_tls_ca.acceptable_anchors(now_unix);
-        let gateway_pq_public_key =
-            MlDsa87PublicKey::parse(&gateway.active_gateway_certificate.ml_dsa_87_public_key)?;
-        let gateway_fingerprint = gateway.active_pq_fingerprint()?;
+        // The receipt names the leaf that signed it: the served one, which
+        // past `activation_at` may be the installed successor.
+        let (gateway_pq_public_key, gateway_fingerprint) = gateway.receipt_signer(
+            &grant.stage_receipt.gateway_certificate_fingerprint,
+            now_unix,
+        )?;
         grant.verify_for_recovery(
             &gateway.current_ca_public_key,
             &gateway_pq_public_key,
@@ -472,35 +502,13 @@ async fn install(
         )?;
     }
 
-    let grant_fingerprint = grant.fingerprint()?;
-    if let Some(commit) = pending_commit.as_ref() {
-        if commit.stage_id != grant.stage_receipt.stage_id
-            || commit.grant_fingerprint != grant_fingerprint
-        {
-            return Err(RecoveryError::Refused);
-        }
+    if pending_commit.is_some() {
+        return Err(RecoveryError::Refused);
     }
 
-    // A protected-store failure can happen after the local commit and before
-    // promotion. A retry within this session must complete the local move
-    // instead of staging the same candidate over an existing `next` slot.
-    // Recovery sessions and their exact signed commits do not survive restart.
-    let candidate_generation = grant.candidate()?;
-    let already_committed = store
-        .state()
-        .certificates
-        .last_committed_stage
-        .as_ref()
-        .is_some_and(|committed| committed.stage_id == grant.stage_receipt.stage_id)
-        && store.state().certificates.next.as_ref() == Some(&candidate_generation);
-    if already_committed {
-        crate::certificate_renewal::promote_due(&mut store, &identities, identity, now_unix)?;
-        return Ok(RecoveryStep::Recovered {
-            generation: grant.next_generation,
-            activation_at: grant.window.activation_at,
-        });
-    }
-
+    // Before the keys: a grant the store refuses must not have overwritten
+    // those of the candidate it keeps.
+    store.check_grant_slot(&grant, now_unix)?;
     let encode = base64::engine::general_purpose::STANDARD;
     let candidate = ClientIdentityBundle {
         identity: candidate_identity_of(identity),
@@ -564,6 +572,21 @@ async fn install(
         generation: grant.next_generation,
         activation_at: grant.window.activation_at,
     })
+}
+
+/// Whether the store already holds the generation of `grant` as `next`,
+/// through the staging it names.
+fn committed_next(
+    store: &crate::certificates::TrustStore,
+    grant: &ClientCertificateRotationGrant,
+) -> Result<bool, RecoveryError> {
+    let candidate = grant.candidate()?;
+    let certificates = &store.state().certificates;
+    Ok(certificates
+        .last_committed_stage
+        .as_ref()
+        .is_some_and(|committed| committed.stage_id == grant.stage_receipt.stage_id)
+        && certificates.next.as_ref() == Some(&candidate))
 }
 
 /// Builds once and reuses the exact signed commit for this session's retry.
@@ -1562,6 +1585,459 @@ mod tests {
             decode_secret("AQID", "expired key").unwrap().as_slice(),
             &[1, 2, 3]
         );
+    }
+
+    /// A recovery whose staging the gateway receipted with the successor of a
+    /// PQ rotation, over the real sealed store. In its own child process: the
+    /// configuration and identity directories are process-wide variables, and
+    /// the test sealing is installed once per process.
+    #[cfg(any(windows, feature = "headless"))]
+    mod successor_receipt {
+        use super::*;
+        use crate::certificate_renewal::trust_store_path;
+        use crate::certificates::TrustStore;
+        use crate::test_domain::{
+            bundle, client_key, domain_id, gateway_key, seconds_since_epoch, settings,
+        };
+        use aether::certificates::client::GatewayCertificateStageReceipt;
+        use aether::certificates::state::{ClientCertificatePendingStage, PendingStageState};
+        use base64::engine::general_purpose::STANDARD;
+        use rcgen::{CertificateSigningRequestParams, Issuer};
+
+        const CHILD: &str = "ORION_RECOVERY_RECEIPT_CHILD";
+        const NAME: &str = "certificate_recovery::tests::successor_receipt::\
+                            a_receipt_of_the_successor_leaf_passes_the_recovery_verification";
+
+        #[tokio::test]
+        async fn a_receipt_of_the_successor_leaf_passes_the_recovery_verification() {
+            let Some(directory) = std::env::var_os(CHILD) else {
+                let directory = tempfile::tempdir().expect("machine directory");
+                let output = std::process::Command::new(std::env::current_exe().expect("binary"))
+                    .args(["--exact", NAME, "--nocapture"])
+                    .env(CHILD, directory.path())
+                    .env("ORION_CONFIG", directory.path().join("profiles.toml"))
+                    .env("ORION_IDENTITY_DIR", directory.path().join("identities"))
+                    .output()
+                    .expect("run the isolated test");
+                assert!(
+                    output.status.success(),
+                    "{}{}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                assert!(directory.path().join("ran").exists(), "the filter ran");
+                return;
+            };
+            let directory = std::path::PathBuf::from(directory);
+            #[cfg(not(windows))]
+            crate::identity_store::install_test_sealing(Zeroizing::new([7; 32]))
+                .expect("first installation in this process");
+            assert_eq!(
+                crate::config::ClientConfig::path().expect("config path"),
+                directory.join("profiles.toml")
+            );
+
+            let domain = domain();
+            let (expired, expired_private) = expired_leaf(&domain);
+            let mut sealed = bundle(&domain);
+            sealed.pq_certificate =
+                STANDARD.encode(serde_json::to_vec(&expired).expect("expired leaf"));
+            sealed.pq_private_key = STANDARD.encode(expired_private.as_slice()).into();
+            ProtectedIdentityStore::for_current_user()
+                .expect("identity store")
+                .store(&sealed)
+                .expect("seal the expired identity");
+
+            let (successor_private, successor_public) =
+                aether::certificates::encoding::generate_ml_dsa_87_keypair().expect("keygen");
+            let mut successor = domain.gateway_leaf.clone();
+            successor.serial = [9; 16];
+            successor.ml_dsa_87_public_key = STANDARD.encode(successor_public.as_bytes());
+            successor.not_after_unix = LATER + 86_400;
+            successor.ml_dsa_87_signature.clear();
+            let successor =
+                issue_pq_certificate(successor, &domain.ca_pq_private).expect("successor leaf");
+            let successor_fingerprint =
+                aether::certificates::gateway::pq_certificate_fingerprint(&successor)
+                    .expect("fingerprint");
+
+            let mut state = state_with(
+                &directory,
+                &domain,
+                vec![binding(CredentialState::Active)],
+                &expired,
+            );
+            state.gateway.gateway_decision_epoch = 2;
+            state.gateway.next_gateway_identity_epoch = Some(2);
+            state.gateway.next_gateway_certificate = Some(successor);
+            state.gateway.activation_at = Some(LATER - 60);
+            state.gateway.retire_active_at = Some(LATER + 3_600);
+            let (request, keys) = build_request(
+                &state,
+                expired,
+                domain.active_client_tls.clone(),
+                &expired_private,
+                [0x37; 32],
+                LATER,
+            )
+            .expect("recovery request");
+            // The request names a credential; the sealed store on disk does not
+            // need the fixture's placeholder one, which does not parse.
+            let mut stored = state.clone();
+            stored.astra.credential_bindings.clear();
+            TrustStore::new(
+                trust_store_path(&domain_id(), &client_key()).expect("trust store path"),
+                stored.clone(),
+            )
+            .save()
+            .expect("trust state");
+
+            let window = aether::certificates::window::TransitionWindow {
+                not_before: LATER - 60,
+                activation_at: LATER,
+                not_after: LATER + 30 * 86_400,
+            };
+            let csr = CertificateSigningRequestParams::from_der(
+                &request.tls_csr.as_bytes().to_vec().into(),
+            )
+            .expect("csr");
+            let mut params = csr.params.clone();
+            params.is_ca = rcgen::IsCa::NoCa;
+            params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
+            params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ClientAuth];
+            params.not_before = seconds_since_epoch(window.not_before);
+            params.not_after = seconds_since_epoch(window.not_after + 86_400);
+            let tls_leaf = CertificateSigningRequestParams {
+                params,
+                public_key: csr.public_key,
+            }
+            .signed_by(
+                &Issuer::from_ca_cert_der(domain.tls_ca.der(), &domain.tls_ca_key)
+                    .expect("CA-TLS issuer"),
+            )
+            .expect("client TLS leaf");
+            let tls_leaf = DerCertificate::new(tls_leaf.der().to_vec()).expect("der");
+            let pq_leaf = issue_pq_certificate(
+                PqCertificate {
+                    version: PQ_CERTIFICATE_VERSION,
+                    serial: [3; 16],
+                    subject: SUBJECT.into(),
+                    issuer: "CA-PQ".into(),
+                    role: PqCertificateRole::Client,
+                    wireguard_public_key: client_key().to_base64(),
+                    ml_dsa_87_public_key: request.new_ml_dsa_87_public_key.to_base64(),
+                    not_before_unix: window.not_before,
+                    not_after_unix: window.not_after + 86_400,
+                    ml_dsa_87_signature: String::new(),
+                },
+                &domain.ca_pq_private,
+            )
+            .expect("client PQ leaf");
+
+            let approval = Fingerprint::of(b"operator approval");
+            let receipt = GatewayCertificateStageReceipt {
+                format_version: CERTIFICATE_FORMAT_VERSION,
+                protocol_version: aether::certificates::CERTIFICATE_PROTOCOL_VERSION,
+                trust_domain_id: domain_id(),
+                stage_id: Id16::new([5; 16]).expect("stage id"),
+                stage_authorization_fingerprint: Fingerprint::of(b"authorization"),
+                request_fingerprint: request.fingerprint(),
+                renewal_authorization_fingerprint: approval,
+                gateway_wg_public_key: gateway_key(),
+                client_wg_public_key: client_key(),
+                active_generation: request.expired_generation,
+                staged_generation: request.requested_generation,
+                staged_tls_certificate_fingerprint: tls_leaf.fingerprint(),
+                staged_pq_certificate_fingerprint:
+                    aether::certificates::gateway::pq_certificate_fingerprint(&pq_leaf)
+                        .expect("fingerprint"),
+                persisted_at: LATER,
+                stage_expires_at: LATER + 900,
+                active_gateway_identity_epoch: 1,
+                gateway_decision_epoch: 2,
+                gateway_certificate_fingerprint: successor_fingerprint,
+                gateway_signature: MlDsa87Signature::placeholder(),
+            }
+            .sign(&successor_private)
+            .expect("receipt");
+            let grant = ClientCertificateRotationGrant {
+                format_version: CERTIFICATE_FORMAT_VERSION,
+                protocol_version: aether::certificates::CERTIFICATE_PROTOCOL_VERSION,
+                trust_domain_id: domain_id(),
+                ca_epoch: 1,
+                ca_tls_epoch: 1,
+                issuer_kind: aether::certificates::client::IssuerKind::Master,
+                issuer_epoch: 0,
+                issuer_authorization_fingerprint: Fingerprint::from_bytes([0; 32]),
+                issuer_authorization: None,
+                request_fingerprint: request.fingerprint(),
+                renewal_authorization_fingerprint: approval,
+                renewal_approval: None,
+                campaign_approval: None,
+                stage_receipt_fingerprint: receipt.fingerprint(),
+                stage_receipt: receipt,
+                gateway_wg_public_key: gateway_key(),
+                server_name: SERVER_NAME.into(),
+                client_wg_public_key: client_key(),
+                active_generation: request.expired_generation,
+                next_generation: request.requested_generation,
+                active_tls_certificate_fingerprint: request.expired_tls_certificate.fingerprint(),
+                active_pq_certificate_fingerprint: state
+                    .certificates
+                    .active
+                    .pq_certificate_fingerprint,
+                next_tls_ca_certificate_fingerprint: domain.tls_ca_der.fingerprint(),
+                next_tls_certificate: tls_leaf,
+                next_pq_certificate: pq_leaf,
+                stage_expires_at: LATER + 900,
+                window,
+                reason: aether::certificates::authority::RotationReason::ExpiredRecovery,
+                signature: MlDsa87Signature::placeholder(),
+            }
+            .sign(&domain.ca_pq_private)
+            .expect("grant");
+
+            let mut session = RecoverySession {
+                base: "http://127.0.0.1:1".into(),
+                http: reqwest::Client::builder()
+                    .no_proxy()
+                    .build()
+                    .expect("HTTP client"),
+                operation_id: Id16::new([0x42; 16]).expect("operation id"),
+                request: Box::new(request),
+                keys,
+                pending_commit: tokio::sync::Mutex::new(None),
+            };
+            // A candidate left by a commit that never arrived, keys and all.
+            let identities = ProtectedIdentityStore::for_current_user().expect("identity store");
+            let mut left = bundle(&domain);
+            left.identity = candidate_identity_of(&settings(&domain).identity);
+            identities.store(&left).expect("seal the left candidate");
+            let leftover = |expires_at: u64| {
+                let mut stored = stored.clone();
+                let mut candidate = stored.certificates.active.clone();
+                candidate.generation = grant.next_generation;
+                stored.certificates.pending = Some(ClientCertificatePendingStage {
+                    stage_id: Id16::new([4; 16]).expect("stage id"),
+                    authorization_fingerprint: Fingerprint::of(b"left"),
+                    request_fingerprint: Fingerprint::of(b"left"),
+                    candidate,
+                    state: PendingStageState::PendingCommit,
+                    stage_expires_at: expires_at,
+                    window: grant.window,
+                });
+                TrustStore::new(
+                    trust_store_path(&domain_id(), &client_key()).expect("trust store path"),
+                    stored,
+                )
+                .save()
+                .expect("leftover state");
+            };
+
+            // Still within its lease: refused, and its keys are not touched.
+            leftover(LATER + 1);
+            let refused = install(&session, &settings(&domain), grant.clone(), LATER).await;
+            assert!(
+                matches!(refused, Err(RecoveryError::Store(_))),
+                "{refused:?}"
+            );
+            assert_eq!(
+                identities
+                    .load(&left.identity)
+                    .expect("left candidate")
+                    .pq_certificate,
+                left.pq_certificate
+            );
+
+            // Lease over: the grant takes its place. Nothing listens, so
+            // reaching the deposit means the grant and its receipt were
+            // accepted and the candidate was persisted.
+            leftover(LATER);
+            let outcome = install(&session, &settings(&domain), grant.clone(), LATER).await;
+            assert!(
+                matches!(outcome, Err(RecoveryError::Transport(_))),
+                "{outcome:?}"
+            );
+            another_grant_meets_a_kept_commit(
+                &session,
+                &settings(&domain),
+                &grant,
+                &successor_private,
+                &domain.ca_pq_private,
+            )
+            .await;
+            lost_commit_past_the_lease(&mut session, &settings(&domain), grant).await;
+            std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+        }
+
+        /// While a commit is kept, a second grant, validly signed for another
+        /// staging, is refused before any candidate key is written: within the
+        /// first lease, and past it, where the store would let it in.
+        async fn another_grant_meets_a_kept_commit(
+            session: &RecoverySession,
+            settings: &crate::KeyNegotiationSettings,
+            grant: &ClientCertificateRotationGrant,
+            gateway_private: &[u8],
+            ca_private: &[u8],
+        ) {
+            let lapsed = grant.stage_expires_at;
+            let mut receipt = grant.stage_receipt.clone();
+            receipt.stage_id = Id16::new([6; 16]).expect("stage id");
+            receipt.stage_expires_at = lapsed + 900;
+            let mut second = grant.clone();
+            second.stage_receipt = receipt.sign(gateway_private).expect("second receipt");
+            second.stage_receipt_fingerprint = second.stage_receipt.fingerprint();
+            second.stage_expires_at = lapsed + 900;
+            let second = second.sign(ca_private).expect("second grant");
+
+            // A marker under the candidate's name shows any write.
+            let identities = ProtectedIdentityStore::for_current_user().expect("identity store");
+            let name = candidate_identity_of(&settings.identity);
+            let candidate = identities.load(&name).expect("candidate keys");
+            let mut marker = identities.load(&settings.identity).expect("active keys");
+            marker.identity = name.clone();
+            identities.store(&marker).expect("marker");
+
+            for now in [LATER, lapsed] {
+                let refused = install(session, settings, second.clone(), now).await;
+                assert!(
+                    matches!(refused, Err(RecoveryError::Refused)),
+                    "{now}: {refused:?}"
+                );
+                assert_eq!(
+                    identities.load(&name).expect("marker").pq_certificate,
+                    marker.pq_certificate,
+                    "{now}"
+                );
+            }
+            identities.store(&candidate).expect("candidate keys back");
+        }
+
+        /// The deposit of the commit above got no answer and the lease is
+        /// over: only that very grant goes back to the kept commit.
+        async fn lost_commit_past_the_lease(
+            session: &mut RecoverySession,
+            settings: &crate::KeyNegotiationSettings,
+            grant: ClientCertificateRotationGrant,
+        ) {
+            let lapsed = grant.stage_expires_at;
+            let mut other = grant.clone();
+            other.server_name = "another.example".into();
+            let refused = install(session, settings, other, lapsed).await;
+            assert!(
+                matches!(refused, Err(RecoveryError::Certificate(_))),
+                "{refused:?}"
+            );
+            let unanswered = install(session, settings, grant.clone(), lapsed).await;
+            assert!(
+                matches!(unanswered, Err(RecoveryError::Transport(_))),
+                "{unanswered:?}"
+            );
+
+            let path = trust_store_path(&domain_id(), &client_key()).expect("trust store path");
+            let staged = TrustStore::load(&path)
+                .expect("readable state")
+                .expect("saved state")
+                .state()
+                .clone();
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("loopback listener");
+            session.base = format!("http://{}", listener.local_addr().expect("address"));
+            let view = ExpiredRecoveryOperationView {
+                operation_id: session.operation_id,
+                state: ExpiredRecoveryState::Committed,
+                client_wg_public_key: session.request.client_wg_public_key,
+                request_fingerprint: session.request.fingerprint(),
+                created_at: LATER,
+                expires_at: LATER + 300,
+                request: None,
+                receipt: None,
+                gateway_pq_certificate: None,
+                grant: None,
+            };
+            let server = tokio::spawn(answer_once(listener, view));
+            let recovered = install(session, settings, grant.clone(), lapsed).await;
+            assert!(
+                matches!(recovered, Ok(RecoveryStep::Recovered { .. })),
+                "{recovered:?}"
+            );
+            server.await.expect("authority");
+            let held = TrustStore::load(&path)
+                .expect("readable state")
+                .expect("saved state");
+            let next = held.state().certificates.next.as_ref().expect("next");
+            assert_eq!(next.generation, grant.next_generation);
+            let identities = ProtectedIdentityStore::for_current_user().expect("identity store");
+            assert_eq!(
+                identities
+                    .load(&settings.identity)
+                    .expect("promoted identity")
+                    .pq_certificate,
+                STANDARD.encode(serde_json::to_vec(&grant.next_pq_certificate).expect("leaf"))
+            );
+
+            // Committed locally but not promoted: finishing it needs no
+            // authority, whose operation may be gone.
+            let mut committed = staged;
+            let kept = session.pending_commit.lock().await.clone().expect("commit");
+            committed
+                .certificates
+                .commit(
+                    &kept.stage_id,
+                    &kept.fingerprint(),
+                    PendingStageState::PendingCommit,
+                    kept.committed_at,
+                )
+                .expect("local commit");
+            TrustStore::new(path, committed)
+                .save()
+                .expect("committed state");
+            session.base = "http://127.0.0.1:1".into();
+            let finished = install(session, settings, grant, lapsed).await;
+            assert!(
+                matches!(finished, Ok(RecoveryStep::Recovered { .. })),
+                "{finished:?}"
+            );
+        }
+
+        async fn answer_once(
+            listener: tokio::net::TcpListener,
+            view: ExpiredRecoveryOperationView,
+        ) {
+            use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+            let (mut stream, _) = listener.accept().await.expect("deposit");
+            let mut bytes = Vec::new();
+            loop {
+                let mut chunk = [0; 4096];
+                let read = stream.read(&mut chunk).await.expect("request");
+                assert_ne!(read, 0, "complete request");
+                bytes.extend_from_slice(&chunk[..read]);
+                let text = String::from_utf8_lossy(&bytes);
+                let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                    continue;
+                };
+                let length = head
+                    .lines()
+                    .find_map(|line| {
+                        line.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .and_then(|value| value.trim().parse::<usize>().ok())
+                    })
+                    .expect("content length");
+                if body.len() >= length {
+                    break;
+                }
+            }
+            let body = serde_json::to_vec(&view).expect("view");
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            stream.write_all(head.as_bytes()).await.expect("head");
+            stream.write_all(&body).await.expect("body");
+        }
     }
 }
 

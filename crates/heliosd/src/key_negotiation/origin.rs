@@ -67,6 +67,7 @@ mod tests {
             key_negotiation_certificate_sha256: None,
             key_negotiation_pq_certificate_sha256: None,
             minimum_key_negotiation_mode: None,
+            admission_id: None,
             persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
         });
         network
@@ -120,6 +121,7 @@ mod tests {
             installed_boot: None,
             installed_wall: std::time::SystemTime::now(),
             bytes_baseline: None,
+            ceiling: Default::default(),
             handshake_seen: HandshakeSighting {
                 value: None,
                 at: std::time::Instant::now(),

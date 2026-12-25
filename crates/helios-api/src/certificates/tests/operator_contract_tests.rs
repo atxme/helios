@@ -725,6 +725,7 @@ async fn real_router_only_relays_campaign_reads_for_the_admitted_admin() {
             key_negotiation_certificate_sha256: None,
             key_negotiation_pq_certificate_sha256: None,
             minimum_key_negotiation_mode: None,
+            admission_id: None,
             persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
         },
         aether::WgPeer {
@@ -737,6 +738,7 @@ async fn real_router_only_relays_campaign_reads_for_the_admitted_admin() {
             key_negotiation_certificate_sha256: None,
             key_negotiation_pq_certificate_sha256: None,
             minimum_key_negotiation_mode: None,
+            admission_id: None,
             persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
         },
     ];

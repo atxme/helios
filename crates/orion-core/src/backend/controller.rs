@@ -14,6 +14,8 @@ const PROVISION_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Handshake polling period during the wait above.
 const PROVISION_POLL_INTERVAL: Duration = Duration::from_secs(1);
+/// How often a PSK left by a failed disconnection is asked off the driver again.
+const WITHDRAWAL_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Waits for a handshake recent enough to prove the classic tunnel carries
 /// traffic.
@@ -355,20 +357,49 @@ fn report_expiry(
     sink(ClientEvent::log("warn", message));
 }
 
-/// The peer of a receipt a connection gave up: the driver still carries its
-/// PSK, which no receipt ages any more, until that connection poses its own
-/// (§12.2).
+/// A PSK the driver may carry and no receipt ages (§12.2): the peer of a
+/// receipt a connection gave up, until that connection poses its own, or the
+/// `ml_kem` candidate of a negotiation, until it commits or its deadline.
 pub(super) struct OrphanedPsk {
-    data_plane: ClientProfile,
+    pub(super) data_plane: ClientProfile,
     /// The connection failed without posing anything: withdraw it.
-    due: bool,
+    pub(super) due: bool,
     /// A refused withdrawal has been said once.
     reported: bool,
+    /// The deadline of an `ml_kem` candidate no receipt holds yet, counted
+    /// from its pose (D-132). `None` for the PSK of a receipt given up.
+    pub(super) ageing: Option<renewal::RenewalClock>,
+    /// Left on an interface whose removal failed: says why it is withdrawn.
+    pub(super) left_by_disconnection: bool,
+}
+
+impl OrphanedPsk {
+    /// The PSK of a receipt given up, not due yet.
+    fn previous(receipt: &InstalledNegotiation) -> Self {
+        Self {
+            data_plane: receipt.data_plane.duplicate(),
+            due: false,
+            reported: false,
+            ageing: None,
+            left_by_disconnection: false,
+        }
+    }
+
+    /// The candidate about to be posed from `data_plane`.
+    pub(super) fn candidate(data_plane: ClientProfile) -> Self {
+        Self {
+            data_plane,
+            due: false,
+            reported: false,
+            ageing: Some(renewal::RenewalClock::start(Pose::now(), None)),
+            left_by_disconnection: false,
+        }
+    }
 }
 
 pub(super) type OrphanSlot = Arc<Mutex<Option<OrphanedPsk>>>;
 
-/// Takes a due orphaned PSK off the data plane, keeping it for the next tick
+/// Takes a due or aged orphaned PSK off the data plane, keeping it for the next tick
 /// if the backend refuses. The lock is held across the write, so a connection
 /// starting meanwhile poses after it, never under it.
 async fn withdraw_orphaned_psk(
@@ -377,23 +408,41 @@ async fn withdraw_orphaned_psk(
     sink: &EventSink,
 ) {
     let mut slot = orphaned.lock().await;
-    let Some(orphan) = slot.as_mut().filter(|orphan| orphan.due) else {
+    let Some(orphan) = slot.as_mut() else {
         return;
     };
+    if let Some(clock) = orphan.ageing.as_mut() {
+        let bytes = backend.transfer_bytes().await;
+        let now = renewal::Clocks::now();
+        // `due` first: it settles the byte baseline `expired` reads.
+        let _ = clock.due(now, bytes);
+        orphan.due |= clock.expired(now, bytes);
+    }
+    if !orphan.due {
+        return;
+    }
     if !backend.adapter_is_up() {
         *slot = None;
         return;
     }
     match pose_unshared_key(backend, &orphan.data_plane, sink).await {
         Ok(()) => {
-            *slot = None;
+            let cause = if orphan.left_by_disconnection {
+                "La déconnexion a échoué : le PSK resté sur l'interface est retiré"
+            } else if orphan.ageing.is_some() {
+                "Une clé négociée sans commit vérifié arrive à échéance : elle est retirée"
+            } else {
+                "La connexion a échoué sans rien poser : le PSK de la connexion précédente \
+                 est retiré"
+            };
             sink(ClientEvent::log(
                 "warn",
-                "La connexion a échoué sans rien poser : le PSK de la connexion précédente est \
-                 retiré du pilote (le pair reçoit une clé aléatoire que la gateway n'a pas), \
-                 l'adaptateur et ses routes restent montés."
-                    .to_string(),
+                format!(
+                    "{cause} du pilote (le pair reçoit une clé aléatoire que la gateway \
+                     n'a pas), l'adaptateur et ses routes restent montés."
+                ),
             ));
+            *slot = None;
         }
         Err(error) => {
             tracing::warn!(
@@ -401,11 +450,16 @@ async fn withdraw_orphaned_psk(
                 "removal of the previous PSK not confirmed, retried at the next tick"
             );
             if !std::mem::replace(&mut orphan.reported, true) {
+                let which = if orphan.ageing.is_some() {
+                    "de la clé échue"
+                } else {
+                    "du PSK de la connexion précédente"
+                };
                 sink(ClientEvent::log(
                     "warn",
                     format!(
-                        "Le retrait du PSK de la connexion précédente est non confirmé \
-                         ({error:#}). Nouvel essai à chaque sondage."
+                        "Le retrait {which} est non confirmé ({error:#}). Nouvel essai à \
+                         chaque sondage."
                     ),
                 ));
             }
@@ -413,14 +467,21 @@ async fn withdraw_orphaned_psk(
     }
 }
 
-/// A connection ended without posing anything — a pose empties the slot —: the
-/// orphaned PSK is now due for withdrawal.
+/// A connection ended without posing anything: the PSK of the receipt it gave
+/// up is now due for withdrawal. A candidate keeps its own deadline, the
+/// gateway may have committed it, unless a disconnection already asked for it
+/// to go.
 async fn give_up_orphaned_psk(
     backend: &Arc<dyn VpnBackend>,
     orphaned: &OrphanSlot,
     sink: &EventSink,
 ) {
-    if let Some(orphan) = orphaned.lock().await.as_mut() {
+    if let Some(orphan) = orphaned
+        .lock()
+        .await
+        .as_mut()
+        .filter(|orphan| orphan.ageing.is_none() || orphan.left_by_disconnection)
+    {
         orphan.due = true;
     }
     withdraw_orphaned_psk(backend, orphaned, sink).await;
@@ -486,6 +547,13 @@ impl PresentedIdentityCache {
 pub struct VpnController {
     backend: Arc<dyn VpnBackend>,
     pub(super) state: Arc<RwLock<TunnelState>>,
+    /// The connection task, and the lifecycle lock (D-134): whoever starts or
+    /// stops work on the data plane holds it throughout. A connection and a
+    /// disconnection wait for it; a poll gives up when it is taken, so that
+    /// nothing inferred before a user's gesture is acted on after it. Taken
+    /// before every other lock of the controller. A gesture waits for whoever
+    /// holds it, and for the tasks it aborts, at most as long as the backend
+    /// call they have under way (handshake read, `rekey_peer`, `up`).
     pub(super) task: Mutex<Option<JoinHandle<()>>>,
     /// Receipt for the PSK currently posed, if any.
     ///
@@ -525,6 +593,9 @@ pub struct VpnController {
     /// that is up, with no negotiation running — never by having attempted
     /// one.
     pub(super) stale_renegotiations: Arc<AtomicU32>,
+    /// The wait before the next attempt of that repair from `Failed`, counted
+    /// from the end of the previous one (D-133). Cleared by every connection.
+    repair_pause: std::sync::Mutex<Option<tokio::time::Instant>>,
     /// Negotiations running, each counted by a [`NegotiationInFlight`]. While
     /// there is one, a handshake promotes nothing: `Up` is announced by the
     /// negotiation itself, on a verified commit (spec §13 étape 9).
@@ -534,7 +605,7 @@ pub struct VpnController {
     /// What a negotiation would present now, read at most once a minute.
     presented_identity: std::sync::Mutex<PresentedIdentityCache>,
     /// The renewal in flight, so a connection or a disconnection can stop it.
-    renewal_task: Mutex<Option<JoinHandle<()>>>,
+    pub(super) renewal_task: Mutex<Option<JoinHandle<()>>>,
     /// Bumped by every connection and disconnection: see [`DataPlaneOwner`].
     data_plane_epoch: Arc<AtomicU64>,
     key_negotiation_identities: Option<Arc<dyn crate::key_negotiation::IdentityProvider>>,
@@ -661,6 +732,7 @@ impl VpnController {
             link_lost: Arc::new(AtomicBool::new(false)),
             mounted_profile: Arc::new(Mutex::new(None)),
             stale_renegotiations: Arc::new(AtomicU32::new(0)),
+            repair_pause: std::sync::Mutex::new(None),
             negotiations: Arc::new(AtomicU32::new(0)),
             renewing: Arc::new(AtomicBool::new(false)),
             presented_identity: std::sync::Mutex::new(PresentedIdentityCache::default()),
@@ -756,7 +828,22 @@ impl VpnController {
     /// at the top of the module — removing this property would reopen the
     /// clear-text leak.
     pub async fn connect(&self, profile: ClientProfile, user_sink: EventSink) {
-        self.abort_task().await;
+        let mut task = self.task.lock().await;
+        self.connect_locked(&mut task, profile, user_sink).await;
+    }
+
+    /// [`Self::connect`], for a caller already holding the lifecycle lock.
+    async fn connect_locked(
+        &self,
+        task: &mut Option<JoinHandle<()>>,
+        profile: ClientProfile,
+        user_sink: EventSink,
+    ) {
+        self.abort_task(task).await;
+        *self
+            .repair_pause
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         // No link to hang up any more. A receipt for this same Helios profile
         // stays valid until a replacement actually commits. Dropping it merely
         // because a renegotiation started lost the only signed handle able to
@@ -782,11 +869,11 @@ impl VpnController {
             // Lock and queue first, take second: see `disconnect`.
             let mut orphaned = self.orphaned.lock().await;
             let mut pending = self.to_release.lock().await;
-            *orphaned = installed.as_ref().map(|receipt| OrphanedPsk {
-                data_plane: receipt.data_plane.duplicate(),
-                due: false,
-                reported: false,
-            });
+            // A candidate tracked there was posed over that receipt's PSK:
+            // it is what the driver carries, and it stays.
+            if orphaned.is_none() {
+                *orphaned = installed.as_ref().map(OrphanedPsk::previous);
+            }
             pending.extend(installed.take());
         }
         drop(installed);
@@ -818,7 +905,9 @@ impl VpnController {
         let to_release = Arc::clone(&self.to_release);
         let link_lost = Arc::clone(&self.link_lost);
         let orphaned = Arc::clone(&self.orphaned);
-        let handle = tokio::spawn(async move {
+        // No suspension point between the spawn and the store: a caller
+        // cancelled here must not leave a task nothing can abort.
+        *task = Some(tokio::spawn(async move {
             let _negotiation = negotiation;
             // Before anything else: the previous profile's release goes out
             // through the tunnel that is still up.
@@ -867,35 +956,56 @@ impl VpnController {
                 }
             };
             // From this pose on, the previous peer is never registered again,
-            // even if the pose fails: it may have gone through in part.
-            orphaned.lock().await.take();
+            // even if the pose fails: it may have gone through in part. Only a
+            // failure that posed nothing gives its entry back. Taken out before
+            // the call, so that a cancellation leaves nothing to register, and
+            // the slot held until the answer.
+            let mut slot = orphaned.lock().await;
+            let previous = slot.take();
             if let Err(e) = backend.up(&mounted, &sink).await {
+                let nothing_posed = NothingPosed::marks(&e);
+                if nothing_posed {
+                    *slot = previous;
+                }
+                drop(slot);
                 sink(ClientEvent::state(TunnelState::Failed));
                 sink(ClientEvent::Error {
                     message: format!("échec de connexion: {e}"),
                 });
                 // Deliberately no `backend.down(...)` here.
+                if nothing_posed {
+                    give_up_orphaned_psk(&backend, &orphaned, &sink).await;
+                }
                 return;
             }
+            drop(slot);
             // Classic tunnel up: attempt the post-quantum upgrade. This step
             // is long (waiting for a handshake) but stays within the
             // connection task, so it's cleanly cancelled by `abort_task` on
             // reconnection or disconnection. It remounts from the same copy,
             // so the peer keeps the address it was given.
             upgrade_to_post_quantum(&backend, &mounted, &sink).await;
-        });
-        *self.task.lock().await = Some(handle);
+        }));
     }
 
     /// Unmounts the tunnel — **the only path allowed to remove the adapter**.
     pub async fn disconnect(&self, user_sink: EventSink) -> anyhow::Result<()> {
-        self.abort_task().await;
+        // Held until the adapter is down.
+        let mut task = self.task.lock().await;
+        self.abort_task(&mut task).await;
         // The queue is locked before the receipt is taken: a cancellation while
         // waiting for it leaves the receipt in `installed`. Lock order, here and
-        // in `connect`: `installed`, then `to_release`.
+        // in `connect`: `installed`, `orphaned`, then `to_release`.
         let mut installed = self.installed.lock().await;
+        // Its PSK stays tracked until the adapter is known to be gone: a
+        // failed or cancelled removal leaves it on the interface. A candidate
+        // already tracked is what the driver carries, and stays.
         if installed.is_some() {
+            let mut orphaned = self.orphaned.lock().await;
             let mut pending = self.to_release.lock().await;
+            if orphaned.is_none() {
+                *orphaned = installed.as_ref().map(OrphanedPsk::previous);
+            }
             pending.extend(installed.take());
         }
         drop(installed);
@@ -922,6 +1032,8 @@ impl VpnController {
             sink(ClientEvent::Error {
                 message: format!("échec de déconnexion: {error}"),
             });
+            self.withdraw_after_failed_disconnection(&mut task, &sink)
+                .await;
             return Err(error);
         }
         self.mounted_profile.lock().await.take();
@@ -932,6 +1044,34 @@ impl VpnController {
             sink(ClientEvent::state(TunnelState::Down));
         }
         Ok(())
+    }
+
+    /// The interface stayed, with whatever PSK it carries: it is taken off
+    /// under a key of its own, never posed again. Nothing may poll after a
+    /// disconnection, so the retries run here, until the next connection or
+    /// disconnection ends them.
+    async fn withdraw_after_failed_disconnection(
+        &self,
+        task: &mut Option<JoinHandle<()>>,
+        sink: &EventSink,
+    ) {
+        if let Some(orphan) = self.orphaned.lock().await.as_mut() {
+            orphan.due = true;
+            orphan.left_by_disconnection = true;
+        }
+        withdraw_orphaned_psk(&self.backend, &self.orphaned, sink).await;
+        if self.orphaned.lock().await.is_none() {
+            return;
+        }
+        let backend = Arc::clone(&self.backend);
+        let orphaned = Arc::clone(&self.orphaned);
+        let sink = Arc::clone(sink);
+        *task = Some(tokio::spawn(async move {
+            while orphaned.lock().await.is_some() {
+                tokio::time::sleep(WITHDRAWAL_RETRY_INTERVAL).await;
+                withdraw_orphaned_psk(&backend, &orphaned, &sink).await;
+            }
+        }));
     }
 
     /// Re-evaluates state from the age of the last handshake (WireGuard is
@@ -967,6 +1107,11 @@ impl VpnController {
     /// would promise a recovery that cannot happen. Neither outcome unmounts the
     /// adapter; that stays the privilege of an explicit disconnection.
     pub async fn poll_handshake(&self, user_sink: EventSink) {
+        // A connection or a disconnection under way decides instead of this
+        // poll. Held until the repair it may start has its task.
+        let Ok(mut task) = self.task.try_lock() else {
+            return;
+        };
         let link_lost = self.link_lost.load(Ordering::SeqCst);
         // Read on both sides of the handshake and the state: a negotiation
         // ending between the reads has already written its outcome, and one
@@ -1018,12 +1163,15 @@ impl VpnController {
 
         // §11.5: the driver may carry a PSK the gateway rolled back, and no
         // handshake ageing is watched from `Failed`. A new negotiation settles
-        // it, within the budget of §12.5.
+        // it, within the budget of §12.5. Once the budget is spent, one more
+        // call says so.
+        let spent = self.stale_renegotiations.load(Ordering::SeqCst);
         if receipt_proves_up == Some(false)
             && !link_lost
-            && self.stale_renegotiations.load(Ordering::SeqCst) < STALE_RENEGOTIATIONS_ALLOWED
+            && spent <= STALE_RENEGOTIATIONS_ALLOWED
+            && self.repair_is_due(spent, &sink)
         {
-            self.renegotiate(RepairCause::UnverifiedCommit, &sink, raw_sink)
+            self.renegotiate(RepairCause::UnverifiedCommit, &mut task, &sink, raw_sink)
                 .await;
             return;
         }
@@ -1059,7 +1207,7 @@ impl VpnController {
                     ),
                 ));
                 if self
-                    .renegotiate(RepairCause::StaleHandshake, &sink, raw_sink)
+                    .renegotiate(RepairCause::StaleHandshake, &mut task, &sink, raw_sink)
                     .await
                 {
                     // `connect` has already announced its own transition.
@@ -1088,6 +1236,38 @@ impl VpnController {
         Some(verified && !fate.replaced && !fate.pose_attempted)
     }
 
+    /// May the repair from `Failed` go on, `spent` attempts in? The first one
+    /// is immediate, and so is the message that follows the last. The others
+    /// wait, so that an outage of a few minutes does not spend the budget in a
+    /// few seconds (D-133): the wait starts at the first poll that finds the
+    /// previous attempt failed, and no poll sleeps through it.
+    fn repair_is_due(&self, spent: u32, sink: &EventSink) -> bool {
+        if spent == 0 || spent >= STALE_RENEGOTIATIONS_ALLOWED {
+            return true;
+        }
+        let now = tokio::time::Instant::now();
+        let mut pause = self
+            .repair_pause
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(until) = *pause {
+            return now >= until;
+        }
+        let delay = renewal::retry_delay(spent);
+        *pause = Some(deadline::after(now, delay));
+        drop(pause);
+        sink(ClientEvent::log(
+            "info",
+            format!(
+                "La renégociation n'a pas abouti : nouvel essai automatique ({}/\
+                 {STALE_RENEGOTIATIONS_ALLOWED}) dans {} s.",
+                spent.saturating_add(1),
+                delay.as_secs()
+            ),
+        ));
+        false
+    }
+
     /// Repairs a negotiated tunnel whose gateway slot is gone (spec §12.5).
     ///
     /// # The failure this exists for
@@ -1114,7 +1294,13 @@ impl VpnController {
     ///
     /// Returns whether a renegotiation was started, so the caller does not
     /// also announce a transition `connect` has just made.
-    async fn renegotiate(&self, cause: RepairCause, sink: &EventSink, raw_sink: EventSink) -> bool {
+    async fn renegotiate(
+        &self,
+        cause: RepairCause,
+        task: &mut Option<JoinHandle<()>>,
+        sink: &EventSink,
+        raw_sink: EventSink,
+    ) -> bool {
         let Some(installed) = self
             .installed
             .lock()
@@ -1133,22 +1319,27 @@ impl VpnController {
             sink(ClientEvent::log(
                 "error",
                 format!(
-                    "{STALE_RENEGOTIATIONS_ALLOWED} renégociations n'ont pas ramené de \
-                     handshake : la gateway est durablement injoignable. Se reconnecter \
-                     quand elle répond de nouveau."
+                    "{STALE_RENEGOTIATIONS_ALLOWED} renégociations n'ont pas rétabli le \
+                     tunnel : la gateway est durablement injoignable ou refuse la clé. Plus \
+                     aucun essai automatique. Se reconnecter quand elle répond de nouveau."
                 ),
             ));
             sink(ClientEvent::state(TunnelState::Failed));
             return true;
         }
+        let last = if attempt == STALE_RENEGOTIATIONS_ALLOWED {
+            " C'est le dernier essai automatique."
+        } else {
+            ""
+        };
         sink(ClientEvent::log(
             "info",
             format!(
-                "renégociation {attempt}/{STALE_RENEGOTIATIONS_ALLOWED} : {}",
+                "renégociation {attempt}/{STALE_RENEGOTIATIONS_ALLOWED} : {}{last}",
                 cause.describe()
             ),
         ));
-        self.connect(installed.profile, raw_sink).await;
+        self.connect_locked(task, installed.profile, raw_sink).await;
         true
     }
 
@@ -1186,6 +1377,12 @@ impl VpnController {
         if up {
             self.refresh_presented_identity().await;
         }
+        // Taken after the reads above, which may be slow and must not hold up
+        // a disconnection. A gesture under way skips this tick.
+        let Ok(mut task) = self.task.try_lock() else {
+            return;
+        };
+        let up = self.state() == TunnelState::Up;
         let (trigger, path) = {
             let mut installed = self.installed.lock().await;
             let Some(receipt) = installed
@@ -1244,14 +1441,16 @@ impl VpnController {
         };
         match path {
             renewal::RenewalPath::InTunnel => {
-                self.start_renewal(trigger, user_sink).await;
+                self.start_renewal(&task, trigger, user_sink).await;
             }
             renewal::RenewalPath::PublicPort {
                 tunnel_mtu,
                 required,
             } => {
-                self.renegotiate_on_narrow_link(trigger, tunnel_mtu, required, user_sink)
-                    .await;
+                self.renegotiate_on_narrow_link(
+                    &mut task, trigger, tunnel_mtu, required, user_sink,
+                )
+                .await;
             }
         }
     }
@@ -1354,6 +1553,7 @@ impl VpnController {
     /// Design: docs/superpowers/specs/2026-12-06-renouvellement-mtu-design.md.
     async fn renegotiate_on_narrow_link(
         &self,
+        task: &mut Option<JoinHandle<()>>,
         trigger: renewal::RenewalTrigger,
         tunnel_mtu: u32,
         required: u32,
@@ -1361,13 +1561,7 @@ impl VpnController {
     ) -> bool {
         // A connection still negotiating (a user one, or the §12.5 repair) owns
         // the data plane: this renewal would race it. Nothing is counted.
-        if self
-            .task
-            .lock()
-            .await
-            .as_ref()
-            .is_some_and(|task| !task.is_finished())
-        {
+        if task.as_ref().is_some_and(|task| !task.is_finished()) {
             return false;
         }
         if self.renewing.swap(true, Ordering::SeqCst) {
@@ -1465,6 +1659,7 @@ impl VpnController {
 
     /// Renews now, at the user's request (and for the V1 measurement).
     pub async fn renew_now(&self, user_sink: EventSink) -> anyhow::Result<()> {
+        let mut task = self.task.lock().await;
         if self.state() != TunnelState::Up || self.installed.lock().await.is_none() {
             anyhow::bail!("aucun tunnel ML-KEM monté : rien à renouveler");
         }
@@ -1496,6 +1691,7 @@ impl VpnController {
         {
             if !self
                 .renegotiate_on_narrow_link(
+                    &mut task,
                     renewal::RenewalTrigger::Manual,
                     tunnel_mtu,
                     required,
@@ -1512,7 +1708,7 @@ impl VpnController {
         // Said, not swallowed: a click during the wait for the renewed
         // handshake otherwise reads as "requested" and does nothing.
         if !self
-            .start_renewal(renewal::RenewalTrigger::Manual, user_sink)
+            .start_renewal(&task, renewal::RenewalTrigger::Manual, user_sink)
             .await
         {
             anyhow::bail!(
@@ -1523,7 +1719,12 @@ impl VpnController {
     }
 
     /// Starts a renewal unless one is in flight; says whether it started.
-    async fn start_renewal(&self, trigger: renewal::RenewalTrigger, user_sink: EventSink) -> bool {
+    async fn start_renewal(
+        &self,
+        _lifecycle: &Option<JoinHandle<()>>,
+        trigger: renewal::RenewalTrigger,
+        user_sink: EventSink,
+    ) -> bool {
         if self.renewing.swap(true, Ordering::SeqCst) {
             return false;
         }
@@ -1561,13 +1762,21 @@ impl VpnController {
     /// Stops the connection task and any renewal in flight, and takes the data
     /// plane over: whatever either of them was about to do to the peer, the
     /// caller — a connection or a disconnection — now decides instead.
-    async fn abort_task(&self) {
+    ///
+    /// Returns once both have ended: an aborted task runs on until its next
+    /// suspension point.
+    async fn abort_task(&self, task: &mut Option<JoinHandle<()>>) {
         self.data_plane_epoch.fetch_add(1, Ordering::SeqCst);
-        if let Some(handle) = self.renewal_task.lock().await.take() {
+        let renewal = self.renewal_task.lock().await.take();
+        let handles: Vec<_> = renewal.into_iter().chain(task.take()).collect();
+        // All aborted before the first wait: a caller cancelled while waiting
+        // leaves none of them running detached.
+        for handle in &handles {
             handle.abort();
         }
-        if let Some(handle) = self.task.lock().await.take() {
-            handle.abort();
+        for handle in handles {
+            // Cancelled is the expected outcome.
+            let _ = handle.await;
         }
     }
 }

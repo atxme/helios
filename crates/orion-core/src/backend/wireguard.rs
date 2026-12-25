@@ -150,6 +150,16 @@ impl WireGuardBackend {
         })
     }
 
+    /// The file that exists as long as the interface does.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn presence_path(&self) -> std::path::PathBuf {
+        #[cfg(target_os = "linux")]
+        let path = format!("/sys/class/net/{}", self.ifname);
+        #[cfg(target_os = "macos")]
+        let path = format!("/var/run/wireguard/{}.sock", self.ifname);
+        path.into()
+    }
+
     /// Access to the `defguard` API, poisoning included.
     ///
     /// A panic inside `wireguard-nt` — the crate asserts on some driver
@@ -272,6 +282,91 @@ impl WireGuardBackend {
         }
 
         Ok(peer)
+    }
+
+    /// Everything `up` does before it configures the interface.
+    fn prepare_up(
+        &self,
+        profile: &ClientProfile,
+        sink: &EventSink,
+    ) -> anyhow::Result<(
+        InterfaceConfiguration,
+        Peer,
+        Option<u32>,
+        std::sync::MutexGuard<'_, WgApiImpl>,
+    )> {
+        // 1. Everything that can fail without a side effect is done BEFORE
+        //    creating the interface: profile, keys, endpoint, address.
+        //
+        //    `validate_for_data_plane` and not `validate`: the second accepts
+        //    an ML-KEM profile with an empty PSK slot, because that is its
+        //    state at rest. Mounting in that state would establish the tunnel
+        //    on the static key pair alone — WireGuard would handshake, the
+        //    state would go `Up`, and the post-quantum protection the profile
+        //    announces would simply not be there.
+        profile.validate_for_data_plane()?;
+
+        let addresses = adapter_addresses(profile)?;
+
+        // Validates the private key format NOW. `defguard` expects it
+        // encoded in `InterfaceConfiguration::prvkey` and would only reject
+        // it after the interface is created — too late to fail cleanly.
+        Key::try_from(profile.private_key.expose())
+            .map_err(|_| private_key_refusal(profile.private_key.expose()))?;
+
+        let peer = Self::build_peer(profile)?;
+
+        // WireGuard's default (1420) assumes a 1500 transport. Below
+        // that threshold, encrypted packets exceed the link's MTU and
+        // are silently dropped: the handshake and short requests get
+        // through, only large ones disappear. A client interface only
+        // carries one peer, so its MTU can hug the real path.
+        let tunnel_mtu = crate::mtu::mtu_transport(peer.endpoint.map(|e| e.ip()), &self.ifname)
+            .map(aether::mtu::tunnel_mtu);
+        let config = InterfaceConfiguration {
+            name: self.ifname.clone(),
+            prvkey: profile.private_key.expose().to_owned(),
+            addresses: addresses.clone(),
+            port: CLIENT_LISTEN_PORT,
+            peers: vec![peer.clone()],
+            mtu: tunnel_mtu,
+            fwmark: None,
+        };
+
+        sink(ClientEvent::state(TunnelState::Connecting));
+
+        let mut api = self.api()?;
+
+        // 2. Interface creation — **only if it does not exist yet**. `up()` is
+        //    documented as idempotent, and the negotiation calls it again on
+        //    each attempt: on Windows, recreating an adapter already opened by
+        //    this process leaves `wireguard-nt` with a handle onto a device
+        //    that no longer answers ("Failed to connect to adapter
+        //    interface"), and its next configuration read panics inside the
+        //    crate — taking the Tokio worker and our mutexes with it.
+        //
+        //    As soon as the interface exists, `AllowedIPs` captures traffic:
+        //    WireGuard DROPS it as long as the session isn't established. From
+        //    here on, no error path must remove it.
+        if self.adapter_up.load(Ordering::SeqCst) {
+            sink(ClientEvent::log(
+                "info",
+                format!("interface {} déjà montée — reconfiguration", self.ifname),
+            ));
+        } else {
+            api.create_interface()
+                .map_err(|e| anyhow::anyhow!("création de l'interface {} : {e}", self.ifname))?;
+            self.adapter_up.store(true, Ordering::SeqCst);
+            sink(ClientEvent::log(
+                "info",
+                format!(
+                    "interface {} montée ({}) — les paquets hors tunnel sont bloqués",
+                    self.ifname, profile.allowed_ips
+                ),
+            ));
+        }
+
+        Ok((config, peer, tunnel_mtu, api))
     }
 
     /// Reads back what the adapter captures for `peer_key`, from every place
@@ -1018,80 +1113,49 @@ fn capture_events(check: &CaptureCheck) -> Vec<ClientEvent> {
     events
 }
 
+/// Only "not found" establishes absence: an unreadable path says nothing.
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+fn path_is_gone(path: &std::path::Path) -> bool {
+    matches!(
+        std::fs::symlink_metadata(path),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound
+    )
+}
+
+/// Completes a failed removal of a userspace (macOS) interface, which drops the
+/// control socket before it restores DNS: once the socket is gone, so is the
+/// interface.
+#[cfg(any(target_os = "macos", test))]
+fn finish_userspace_removal(
+    socket: &std::path::Path,
+    result: Result<(), String>,
+    sink: &EventSink,
+) -> Result<(), String> {
+    let Err(error) = result else {
+        return Ok(());
+    };
+    if !path_is_gone(socket) {
+        return Err(error);
+    }
+    sink(ClientEvent::log(
+        "warn",
+        format!("interface supprimée, DNS peut-être non rétabli ({error})"),
+    ));
+    Ok(())
+}
+
 #[async_trait]
 impl VpnBackend for WireGuardBackend {
     async fn up(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()> {
-        // 1. Everything that can fail without a side effect is done BEFORE
-        //    creating the interface: profile, keys, endpoint, address.
-        //
-        //    `validate_for_data_plane` and not `validate`: the second accepts
-        //    an ML-KEM profile with an empty PSK slot, because that is its
-        //    state at rest. Mounting in that state would establish the tunnel
-        //    on the static key pair alone — WireGuard would handshake, the
-        //    state would go `Up`, and the post-quantum protection the profile
-        //    announces would simply not be there.
-        profile.validate_for_data_plane()?;
-
-        let addresses = adapter_addresses(profile)?;
-
-        // Validates the private key format NOW. `defguard` expects it
-        // encoded in `InterfaceConfiguration::prvkey` and would only reject
-        // it after the interface is created — too late to fail cleanly.
-        Key::try_from(profile.private_key.expose())
-            .map_err(|_| private_key_refusal(profile.private_key.expose()))?;
-
-        let peer = Self::build_peer(profile)?;
+        // Up to the creation of the interface included, a failure has posed
+        // nothing and says so (§12.2): the peer the driver carried, it still
+        // carries. From the configuration on, it may have gone through in part.
+        let (config, peer, tunnel_mtu, api) = self
+            .prepare_up(profile, sink)
+            .map_err(super::NothingPosed::wrap)?;
+        // The peer now about to be posed, not before: the reads of the previous
+        // one stand until then.
         *self.peer_key() = Some(peer.public_key.clone());
-
-        // WireGuard's default (1420) assumes a 1500 transport. Below
-        // that threshold, encrypted packets exceed the link's MTU and
-        // are silently dropped: the handshake and short requests get
-        // through, only large ones disappear. A client interface only
-        // carries one peer, so its MTU can hug the real path.
-        let tunnel_mtu = crate::mtu::mtu_transport(peer.endpoint.map(|e| e.ip()), &self.ifname)
-            .map(aether::mtu::tunnel_mtu);
-        let config = InterfaceConfiguration {
-            name: self.ifname.clone(),
-            prvkey: profile.private_key.expose().to_owned(),
-            addresses: addresses.clone(),
-            port: CLIENT_LISTEN_PORT,
-            peers: vec![peer.clone()],
-            mtu: tunnel_mtu,
-            fwmark: None,
-        };
-
-        sink(ClientEvent::state(TunnelState::Connecting));
-
-        let mut api = self.api()?;
-
-        // 2. Interface creation — **only if it does not exist yet**. `up()` is
-        //    documented as idempotent, and the negotiation calls it again on
-        //    each attempt: on Windows, recreating an adapter already opened by
-        //    this process leaves `wireguard-nt` with a handle onto a device
-        //    that no longer answers ("Failed to connect to adapter
-        //    interface"), and its next configuration read panics inside the
-        //    crate — taking the Tokio worker and our mutexes with it.
-        //
-        //    As soon as the interface exists, `AllowedIPs` captures traffic:
-        //    WireGuard DROPS it as long as the session isn't established. From
-        //    here on, no error path must remove it.
-        if self.adapter_up.load(Ordering::SeqCst) {
-            sink(ClientEvent::log(
-                "info",
-                format!("interface {} déjà montée — reconfiguration", self.ifname),
-            ));
-        } else {
-            api.create_interface()
-                .map_err(|e| anyhow::anyhow!("création de l'interface {} : {e}", self.ifname))?;
-            self.adapter_up.store(true, Ordering::SeqCst);
-            sink(ClientEvent::log(
-                "info",
-                format!(
-                    "interface {} montée ({}) — les paquets hors tunnel sont bloqués",
-                    self.ifname, profile.allowed_ips
-                ),
-            ));
-        }
 
         // 3. Configuration. On failure we propagate the error WITHOUT
         //    unmounting: an interface that's mounted but misconfigured leaks
@@ -1142,7 +1206,7 @@ impl VpnBackend for WireGuardBackend {
         let capture = assess_capture(
             &RequestedCapture {
                 allowed_ips: &peer.allowed_ips,
-                addresses: &addresses,
+                addresses: &config.addresses,
             },
             &self.observe_capture(&api, &peer.public_key),
         );
@@ -1178,20 +1242,29 @@ impl VpnBackend for WireGuardBackend {
         let result = api.remove_interface().map_err(|e| e.to_string());
         #[cfg(target_os = "linux")]
         let result = linux_link::finish_removal(&self.ifname, result, dns_was_set, sink);
-        self.adapter_up.store(false, Ordering::SeqCst);
-        *self.peer_key() = None;
+        #[cfg(target_os = "macos")]
+        let result = finish_userspace_removal(&self.presence_path(), result, sink);
+        // The interface counts as gone only once its removal succeeded; on Linux
+        // and macOS, that includes a failure which left it known absent.
+        // Otherwise it stays known, with its peer, so that the PSK it carries
+        // can still be taken off. DNS and protection may be partly withdrawn:
+        // the next connection poses them again.
+        if result.is_ok() {
+            self.adapter_up.store(false, Ordering::SeqCst);
+            *self.peer_key() = None;
+        }
         *self.pose_reference() = None;
         *self.gateway_dns() = None;
         *self.dns_applied() = None;
         drop(api);
+        result.map_err(|e| anyhow::anyhow!("suppression de l'interface : {e}"))?;
 
         sink(ClientEvent::log(
             "info",
             format!("interface {} démontée", self.ifname),
         ));
         sink(ClientEvent::state(TunnelState::Down));
-
-        result.map_err(|e| anyhow::anyhow!("suppression de l'interface : {e}"))
+        Ok(())
     }
 
     async fn rekey_peer(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()> {
@@ -1203,6 +1276,25 @@ impl VpnBackend for WireGuardBackend {
                 "interface {} absente : aucun pair à réinscrire",
                 self.ifname
             );
+        }
+        // Gone behind our back, typically after a removal that failed: said
+        // once, and nothing is retried on it. On Windows no read establishes
+        // absence safely.
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if path_is_gone(&self.presence_path()) {
+            self.adapter_up.store(false, Ordering::SeqCst);
+            *self.peer_key() = None;
+            *self.pose_reference() = None;
+            *self.gateway_dns() = None;
+            *self.dns_applied() = None;
+            sink(ClientEvent::log(
+                "warn",
+                format!(
+                    "l'interface {} a disparu : elle n'est plus tenue pour montée",
+                    self.ifname
+                ),
+            ));
+            anyhow::bail!("interface {} disparue", self.ifname);
         }
         #[allow(
             unused_mut,
@@ -1355,6 +1447,114 @@ impl VpnBackend for WireGuardBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A refusal before the interface is touched says that nothing was posed
+    /// (§12.2). What fails from the configuration on needs a real interface
+    /// and is not reachable here.
+    #[tokio::test]
+    async fn a_refusal_before_the_interface_says_nothing_was_posed() {
+        let backend = WireGuardBackend::with_ifname("orion-test0").expect("backend");
+        let sink: EventSink = std::sync::Arc::new(|_| {});
+        let no_address = ClientProfile {
+            address: None,
+            ..profile()
+        };
+        let bad_peer = ClientProfile {
+            peer_public_key: "short".into(),
+            ..profile()
+        };
+        for refused in [no_address, bad_peer] {
+            let error = backend.up(&refused, &sink).await.expect_err("refused");
+            assert!(crate::backend::NothingPosed::marks(&error), "{error:#}");
+        }
+        assert!(!backend.adapter_is_up());
+    }
+
+    #[test]
+    fn a_userspace_removal_that_lost_its_socket_is_done() {
+        let lines: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+        let recorder = std::sync::Arc::clone(&lines);
+        let sink: EventSink = std::sync::Arc::new(move |event| {
+            if let ClientEvent::Log { level, message } = event {
+                recorder.lock().unwrap().push(format!("{level}: {message}"));
+            }
+        });
+        let failed = || Err("dns refused".to_string());
+        let present = std::env::current_exe().expect("test binary");
+        let gone = present.with_extension("no-such-socket");
+
+        assert!(finish_userspace_removal(&present, failed(), &sink).is_err());
+        // A path that cannot be read is not a path that is gone.
+        #[cfg(unix)]
+        assert!(finish_userspace_removal(&present.join("x"), failed(), &sink).is_err());
+        assert!(finish_userspace_removal(&gone, Ok(()), &sink).is_ok());
+        assert!(lines.lock().unwrap().is_empty());
+        assert!(finish_userspace_removal(&gone, failed(), &sink).is_ok());
+        let lines = lines.lock().unwrap();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].starts_with("warn: ") && lines[0].contains("DNS"));
+    }
+
+    /// The interface went after a removal that failed: the next
+    /// re-registration establishes it, and nothing is left to retry.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_vanished_interface_ends_the_retries() {
+        let backend =
+            std::sync::Arc::new(WireGuardBackend::with_ifname("orion-absent0").expect("backend"));
+        backend.adapter_up.store(true, Ordering::SeqCst);
+        let lines: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+        let recorder = std::sync::Arc::clone(&lines);
+        let sink: EventSink = std::sync::Arc::new(move |event| {
+            if let ClientEvent::Log { message, .. } = event {
+                recorder.lock().unwrap().push(message);
+            }
+        });
+        let ctrl = crate::backend::VpnController::new(backend.clone());
+        let mut orphan = crate::backend::OrphanedPsk::candidate(profile());
+        orphan.due = true;
+        *ctrl.orphaned.lock().await = Some(orphan);
+
+        for _ in 0..3 {
+            ctrl.poll_renewal(sink.clone()).await;
+        }
+
+        assert!(!backend.adapter_is_up());
+        assert!(ctrl.orphaned.lock().await.is_none());
+        let lines = lines.lock().unwrap();
+        let said = lines.iter().filter(|line| line.contains("a disparu"));
+        assert_eq!(said.count(), 1, "{lines:?}");
+    }
+
+    /// The kernel refuses to delete the loopback link: a removal that fails
+    /// with the link still there, on the real backend and harmless.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_refused_removal_keeps_the_adapter_known() {
+        let backend = WireGuardBackend::with_ifname("lo").expect("backend");
+        let sink: EventSink = std::sync::Arc::new(|_| {});
+        backend.adapter_up.store(true, Ordering::SeqCst);
+        *backend.pose_reference() = Some(HandshakeReading::Never);
+
+        backend.down(&sink).await.expect_err("refused");
+
+        assert!(backend.adapter_is_up());
+        assert!(backend.pose_reference().is_none());
+        assert!(backend.dns_applied().is_none());
+    }
+
+    /// An adapter believed mounted and already gone must not stay believed.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn removing_an_absent_adapter_succeeds() {
+        let backend = WireGuardBackend::with_ifname("orion-absent0").expect("backend");
+        let sink: EventSink = std::sync::Arc::new(|_| {});
+        backend.adapter_up.store(true, Ordering::SeqCst);
+
+        backend.down(&sink).await.expect("gone");
+
+        assert!(!backend.adapter_is_up());
+    }
 
     /// On Linux an empty list is skipped by defguard, so a `Leave` keeps the
     /// resolvers applied earlier on the adapter. Anywhere else it clears them.

@@ -1,16 +1,18 @@
-//! Certificate work the tunnel starts on its own: the trust refresh asked
-//! once per connection, the automatic renewal that follows it, and the
+//! Certificate work the tunnel starts on its own: the trust requests of a
+//! connection, the automatic renewal that follows the first one, and the
 //! renewal step both share. The actions the user asks for drive the same
 //! renewal map.
 
 use std::future::Future;
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use aether::certificates::approval::AstraRenewalApproval;
 use aether::TunnelState;
 use orion_core::certificate_approval::{ApprovalManifest, ApprovalMaterial, VerifiedApproval};
+use orion_core::trust_update::{TrustUpdateError, TrustUpdateOutcome};
 use orion_core::{backend::EventSink, ClientEvent, VpnController};
-use tokio::sync::Mutex;
+use tokio::sync::{oneshot, Mutex};
 
 use super::{EngineService, InFlightRecovery, InFlightRenewal};
 use crate::view::{ActionOutcome, ProfileCertificates, RenewalProgress};
@@ -28,67 +30,247 @@ pub fn now_unix() -> u64 {
         .unwrap_or_default()
 }
 
-/// Asks the gateway, once per connection, whether this profile is behind.
+/// When the gateway is asked again during a session.
+pub(super) struct TrustSchedule {
+    /// Between two answered requests.
+    period: Duration,
+    /// Taken off the period, at random, so that a fleet does not ask at once.
+    jitter: Duration,
+    /// After a `503` or a transport failure, before the period takes over.
+    retries: [Duration; 3],
+    /// How often the deadline and the tunnel are looked at.
+    tick: Duration,
+}
+
+impl Default for TrustSchedule {
+    /// A preparation lasts seven days by default and one at least (§9.2): six
+    /// hours leave about four requests in the shortest one.
+    fn default() -> Self {
+        let minutes = |count: u64| Duration::from_secs(count.saturating_mul(60));
+        Self {
+            period: minutes(360),
+            jitter: minutes(10),
+            retries: [minutes(5), minutes(15), minutes(60)],
+            tick: minutes(1),
+        }
+    }
+}
+
+/// Asks the gateway whether this profile is behind, at once and then for as
+/// long as the profile stays mounted (§8.1.1).
 ///
-/// # Why it is spawned and never awaited
+/// # Why a loop
 ///
-/// It runs from the event sink, which the tunnel's own state machine drives. A
-/// trust update that blocked there would make a gateway that accepts the
-/// connection and then stalls hold up the client's notion of being connected —
-/// the update is a convenience, the tunnel is the product.
+/// The gateway offers a rotation only when asked, while it prepares it. Asked
+/// once per connection, a machine that stayed connected through the whole
+/// preparation missed it, and nothing repairs that after the old authority
+/// expires.
 ///
-/// Every outcome is said in the log the user actually reads, including the
-/// refusals: a client that silently never catches up on a revocation is the
-/// one failure this whole path exists to prevent, and «nothing happened» is
-/// indistinguishable from «nothing was owed» unless one of them is written
-/// down.
-pub fn spawn_trust_refresh(
+/// `tunnel` answers `Some(true)` while the tunnel is up for this profile,
+/// `Some(false)` while it is not up and nothing is to be asked, `None` once the
+/// profile is no longer mounted. `first_done` fires after the first request,
+/// whatever its outcome.
+///
+/// The deadline is read on the monotonic clock **and** on the wall clock, at
+/// each tick. A timer wakes no machine: after a sleep, during which the
+/// monotonic clock may stand still, the first tick finds the wall clock past
+/// the deadline and asks once.
+pub(super) async fn follow_gateway_trust<T, TF, R, RF>(
+    schedule: TrustSchedule,
+    mut tunnel: T,
+    mut refresh: R,
+    wall: impl Fn() -> SystemTime,
+    sink: EventSink,
+    first_done: oneshot::Sender<()>,
+) where
+    T: FnMut() -> TF,
+    TF: Future<Output = Option<bool>>,
+    R: FnMut() -> RF,
+    RF: Future<Output = Result<TrustUpdateOutcome, TrustUpdateError>>,
+{
+    let mut episode = TrustEpisode::default();
+    let mut first_done = Some(first_done);
+    loop {
+        let next = episode.report(refresh().await, &schedule, &sink);
+        if let Some(done) = first_done.take() {
+            // The renewal waiting for it may already be gone.
+            let _ = done.send(());
+        }
+        let delay = match next {
+            Next::Retry(delay) => delay,
+            Next::Period => schedule
+                .period
+                .saturating_sub(jitter_up_to(schedule.jitter)),
+        };
+
+        let since = tokio::time::Instant::now();
+        let since_on_the_wall = wall();
+        loop {
+            let waited = since
+                .elapsed()
+                .max(wall().duration_since(since_on_the_wall).unwrap_or_default());
+            if waited >= delay {
+                match tunnel().await {
+                    None => return,
+                    Some(true) => break,
+                    Some(false) => {}
+                }
+            } else if tunnel().await.is_none() {
+                return;
+            }
+            let left = delay.saturating_sub(waited);
+            tokio::time::sleep(if left.is_zero() {
+                schedule.tick
+            } else {
+                left.min(schedule.tick)
+            })
+            .await;
+        }
+    }
+}
+
+/// A random duration under `bound`; none if the generator fails, which only
+/// means asking on time.
+fn jitter_up_to(bound: Duration) -> Duration {
+    let mut random = [0u8; 4];
+    let bound = u64::try_from(bound.as_millis()).unwrap_or(u64::MAX);
+    if aether::random::fill_public(&mut random).is_err() {
+        return Duration::ZERO;
+    }
+    u64::from(u32::from_le_bytes(random))
+        .checked_rem(bound)
+        .map_or(Duration::ZERO, Duration::from_millis)
+}
+
+/// When to ask next.
+enum Next {
+    Period,
+    Retry(Duration),
+}
+
+/// What has been said and tried since the last answered request.
+#[derive(Default)]
+struct TrustEpisode {
+    /// Requests to make again soon: no answer reached, a `503` included, or
+    /// a base state that moved.
+    unanswered: usize,
+    /// The last failure the user was warned of.
+    warned: Option<String>,
+}
+
+impl TrustEpisode {
+    /// Says the outcome in the log the user reads, including the refusals: a
+    /// client that silently never catches up on a revocation is the one failure
+    /// this whole path exists to prevent. A failure that comes back is warned
+    /// about once, not at every request.
+    fn report(
+        &mut self,
+        outcome: Result<TrustUpdateOutcome, TrustUpdateError>,
+        schedule: &TrustSchedule,
+        sink: &EventSink,
+    ) -> Next {
+        let error = match outcome {
+            Ok(outcome) => {
+                *self = Self::default();
+                match outcome {
+                    TrustUpdateOutcome::UpToDate => {
+                        tracing::debug!("mise à jour de confiance : rien à récupérer");
+                    }
+                    // Objects already held, such as a revocation offered again,
+                    // change nothing: not worth a line at every request.
+                    TrustUpdateOutcome::Applied { objects: 0 } => {
+                        tracing::debug!("mise à jour de confiance : aucun objet nouveau");
+                    }
+                    TrustUpdateOutcome::Applied { objects } => {
+                        tracing::info!(objects, "mise à jour de confiance appliquée");
+                        sink(ClientEvent::log(
+                            "info",
+                            format!(
+                                "confiance mise à jour : {objects} objet(s) signé(s) \
+                                 appliqué(s) depuis la gateway"
+                            ),
+                        ));
+                    }
+                }
+                return Next::Period;
+            }
+            Err(error) => error,
+        };
+
+        let unanswered = matches!(
+            error,
+            TrustUpdateError::Transport(_) | TrustUpdateError::Status { status: 503 }
+        );
+        // Another writer moved the store during the round trip, a renewal for
+        // one: the same request against the new state is due soon.
+        let moved = error.base_state_moved();
+        let what = if unanswered {
+            "sans réponse".to_string()
+        } else {
+            error.to_string()
+        };
+        if self.warned.as_ref() == Some(&what) {
+            tracing::debug!(%error, "mise à jour de confiance toujours impossible");
+        } else {
+            self.warned = Some(what);
+            tracing::warn!(%error, "mise à jour de confiance refusée");
+            sink(ClientEvent::log(
+                "warn",
+                format!(
+                    "mise à jour de confiance impossible : {error}. Le tunnel n'est pas \
+                     affecté ; Orion redemandera."
+                ),
+            ));
+        }
+        if !unanswered && !moved {
+            return Next::Period;
+        }
+        let retry = schedule.retries.get(self.unanswered);
+        self.unanswered = self.unanswered.saturating_add(1);
+        retry.map_or(Next::Period, |delay| Next::Retry(*delay))
+    }
+}
+
+/// Starts [`follow_gateway_trust`] for the profile just mounted. Returns the
+/// task, to be aborted with the connection, and one that ends with its first
+/// request: the renewal waits for it.
+///
+/// Spawned and never awaited: it starts from the event sink, which the tunnel's
+/// own state machine drives, and a gateway that accepts the connection and then
+/// stalls must not hold up the client's notion of being connected.
+pub(super) fn spawn_gateway_trust(
+    controller: Arc<VpnController>,
+    profile_name: String,
     settings: orion_core::KeyNegotiationSettings,
     heliosd_url: String,
     sink: EventSink,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        let outcome = orion_core::trust_update::refresh(&settings, &heliosd_url, now_unix()).await;
-        report_trust_refresh(outcome, &sink);
-    })
-}
-
-fn report_trust_refresh(
-    outcome: Result<
-        orion_core::trust_update::TrustUpdateOutcome,
-        orion_core::trust_update::TrustUpdateError,
-    >,
-    sink: &EventSink,
-) {
-    match outcome {
-        Ok(orion_core::trust_update::TrustUpdateOutcome::UpToDate) => {
-            tracing::debug!("mise à jour de confiance : rien à récupérer");
+) -> (tokio::task::JoinHandle<()>, tokio::task::JoinHandle<()>) {
+    let (first_done, first) = oneshot::channel();
+    let tunnel = move || {
+        let controller = Arc::clone(&controller);
+        let name = profile_name.clone();
+        async move {
+            (controller.mounted_profile().await == Some(name))
+                .then(|| controller.state() == TunnelState::Up)
         }
-        // Objects already held, such as a revocation offered again, change
-        // nothing: not worth a line at every connection.
-        Ok(orion_core::trust_update::TrustUpdateOutcome::Applied { objects: 0 }) => {
-            tracing::debug!("mise à jour de confiance : aucun objet nouveau");
-        }
-        Ok(orion_core::trust_update::TrustUpdateOutcome::Applied { objects }) => {
-            let message = format!(
-                "confiance mise à jour : {objects} objet(s) signé(s) appliqué(s) depuis la \
-                 gateway"
-            );
-            tracing::info!(objects, "mise à jour de confiance appliquée");
-            sink(ClientEvent::log("info", message));
-        }
-        Err(error) => {
-            // Not fatal, and deliberately not silent. The tunnel works;
-            // what may not is a future renewal, and that is worth a line
-            // now rather than a refusal nobody can explain later.
-            let message = format!(
-                "mise à jour de confiance impossible : {error}. Le tunnel n'est pas \
-                         affecté."
-            );
-            tracing::warn!(%error, "mise à jour de confiance refusée");
-            sink(ClientEvent::log("warn", message));
-        }
-    }
+    };
+    let refresh = move || {
+        let settings = settings.clone();
+        let heliosd_url = heliosd_url.clone();
+        async move { orion_core::trust_update::refresh(&settings, &heliosd_url, now_unix()).await }
+    };
+    let task = tokio::spawn(follow_gateway_trust(
+        TrustSchedule::default(),
+        tunnel,
+        refresh,
+        SystemTime::now,
+        sink,
+        first_done,
+    ));
+    let first = tokio::spawn(async move {
+        let _ = first.await;
+    });
+    (task, first)
 }
 
 /// Runs the ordinary client renewal at the fixed 80 % threshold.
@@ -196,45 +378,65 @@ async fn drive_renewal_in_map(
     url: String,
 ) -> Result<RenewalProgress, String> {
     let mut renewals = renewals.lock().await;
+    if renewals
+        .get(name)
+        .is_some_and(|in_flight| in_flight.session.is_over(None, now_unix()))
+    {
+        renewals.remove(name);
+    }
     if let Some(in_flight) = renewals.get_mut(name) {
-        let step = orion_core::certificate_renewal::resume(
+        let outcome = orion_core::certificate_renewal::resume(
             &mut in_flight.session,
             &mut in_flight.store,
             &in_flight.settings,
             now_unix(),
         )
-        .await
-        .map_err(|error| error.to_string())?;
-        let progress = RenewalProgress::of(&step);
-        if matches!(
-            step,
-            orion_core::certificate_renewal::RenewalStep::Committed { .. }
-        ) {
-            renewals.remove(name);
-        }
-        return Ok(progress);
+        .await;
+        return settle_renewal(&mut renewals, name, outcome, now_unix());
     }
 
-    let (session, store, step) =
+    let (session, store, outcome) =
         orion_core::certificate_renewal::begin(&settings, &url, now_unix())
             .await
             .map_err(|error| error.to_string())?;
-    let progress = RenewalProgress::of(&step);
-    if !matches!(
-        step,
-        orion_core::certificate_renewal::RenewalStep::Committed { .. }
-    ) {
-        renewals.insert(
-            name.to_string(),
-            InFlightRenewal {
-                session,
-                store,
-                settings,
-                approval: None,
-            },
-        );
+    renewals.insert(
+        name.to_string(),
+        InFlightRenewal {
+            session,
+            store,
+            settings,
+            approval: None,
+        },
+    );
+    settle_renewal(&mut renewals, name, outcome, now_unix())
+}
+
+/// Records what one step of the renewal of `name` answered, and retires the
+/// session once it has nothing left to do.
+fn settle_renewal(
+    renewals: &mut std::collections::HashMap<String, InFlightRenewal>,
+    name: &str,
+    outcome: Result<
+        orion_core::certificate_renewal::RenewalStep,
+        orion_core::certificate_renewal::RenewalError,
+    >,
+    now_unix: u64,
+) -> Result<RenewalProgress, String> {
+    let finished = match &outcome {
+        Ok(step) => matches!(
+            step,
+            orion_core::certificate_renewal::RenewalStep::Committed { .. }
+        ),
+        Err(error) => renewals
+            .get(name)
+            .is_some_and(|in_flight| in_flight.session.is_over(Some(error), now_unix)),
+    };
+    if finished {
+        renewals.remove(name);
     }
-    Ok(progress)
+    outcome
+        .map(|step| RenewalProgress::of(&step))
+        .map_err(|error| error.to_string())
 }
 
 impl EngineService {

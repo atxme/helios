@@ -1,0 +1,225 @@
+//! The trust requests of §8.1.1 over a long session, on a simulated clock.
+
+use super::super::{follow_gateway_trust, TrustSchedule};
+use orion_core::{backend::EventSink, ClientEvent};
+use std::sync::Arc;
+
+use aether::certificates::CertificateError;
+use orion_core::certificates::TrustError;
+use orion_core::trust_update::{TrustUpdateError, TrustUpdateOutcome};
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::Instant;
+
+const MINUTE: Duration = Duration::from_secs(60);
+const HOUR: Duration = Duration::from_secs(3_600);
+
+const UP: u8 = 0;
+const NOT_UP: u8 = 1;
+const GONE: u8 = 2;
+
+type Answer = fn() -> Result<TrustUpdateOutcome, TrustUpdateError>;
+
+fn nothing() -> Result<TrustUpdateOutcome, TrustUpdateError> {
+    Ok(TrustUpdateOutcome::UpToDate)
+}
+
+fn unavailable() -> Result<TrustUpdateOutcome, TrustUpdateError> {
+    Err(TrustUpdateError::Status { status: 503 })
+}
+
+fn unreachable() -> Result<TrustUpdateOutcome, TrustUpdateError> {
+    Err(TrustUpdateError::Transport("no route".into()))
+}
+
+fn refused() -> Result<TrustUpdateOutcome, TrustUpdateError> {
+    Err(TrustUpdateError::Store(TrustError::Certificate(
+        CertificateError::UnauthorizedIssuer,
+    )))
+}
+
+/// A session under the production schedule, without its jitter.
+struct Session {
+    asked: Arc<Mutex<Vec<Instant>>>,
+    tunnel: Arc<AtomicU8>,
+    /// What the wall clock has gained on the monotonic one: a suspend.
+    slept: Arc<AtomicU64>,
+    warnings: mpsc::UnboundedReceiver<ClientEvent>,
+    task: tokio::task::JoinHandle<()>,
+    start: Instant,
+}
+
+impl Session {
+    /// `answers` in order; the last one repeats.
+    async fn open(answers: Vec<Answer>) -> Self {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let tunnel = Arc::new(AtomicU8::new(UP));
+        let slept = Arc::new(AtomicU64::new(0));
+        let (sender, warnings) = mpsc::unbounded_channel();
+        let sink: EventSink = Arc::new(move |event| {
+            if matches!(&event, ClientEvent::Log { level, .. } if level == "warn") {
+                let _ = sender.send(event);
+            }
+        });
+        let start = Instant::now();
+        let (first_done, first) = oneshot::channel();
+        let (record, state, offset) = (asked.clone(), tunnel.clone(), slept.clone());
+        let task = tokio::spawn(follow_gateway_trust(
+            TrustSchedule {
+                jitter: Duration::ZERO,
+                ..TrustSchedule::default()
+            },
+            move || {
+                let state = state.load(Ordering::SeqCst);
+                async move { (state != GONE).then_some(state == UP) }
+            },
+            move || {
+                let mut asked = record.lock().unwrap();
+                let answer = answers[asked.len().min(answers.len() - 1)];
+                asked.push(Instant::now());
+                async move { answer() }
+            },
+            move || {
+                SystemTime::UNIX_EPOCH
+                    + (Instant::now() - start)
+                    + Duration::from_secs(offset.load(Ordering::SeqCst))
+            },
+            sink,
+            first_done,
+        ));
+        first.await.expect("the first request");
+        Self {
+            asked,
+            tunnel,
+            slept,
+            warnings,
+            task,
+            start,
+        }
+    }
+
+    /// Lets `time` pass, then what was asked, since the start.
+    async fn after(&self, time: Duration) -> Vec<Duration> {
+        tokio::time::sleep(time).await;
+        self.asked
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|at| *at - self.start)
+            .collect()
+    }
+
+    fn warned(&mut self) -> usize {
+        std::iter::from_fn(|| self.warnings.try_recv().ok()).count()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_seven_day_session_asks_every_six_hours() {
+    let session = Session::open(vec![nothing]).await;
+
+    let asked = session.after(7 * 24 * HOUR + MINUTE / 2).await;
+
+    assert_eq!(asked.len(), 29);
+    for (index, at) in asked.iter().enumerate() {
+        assert_eq!(*at, 6 * HOUR * u32::try_from(index).unwrap());
+    }
+}
+
+/// 5, 15 then 60 minutes, then the period, and one warning for the episode.
+#[tokio::test(start_paused = true)]
+async fn an_unavailable_gateway_is_asked_again_sooner_then_at_the_period() {
+    for failure in [unavailable as Answer, unreachable] {
+        let answers = vec![
+            failure, failure, failure, failure, failure, nothing, failure,
+        ];
+        let mut session = Session::open(answers).await;
+
+        let asked = session.after(27 * HOUR).await;
+
+        let gaps: Vec<_> = asked.windows(2).map(|pair| pair[1] - pair[0]).collect();
+        assert_eq!(
+            gaps[..6],
+            [
+                5 * MINUTE,
+                15 * MINUTE,
+                60 * MINUTE,
+                6 * HOUR,
+                6 * HOUR,
+                6 * HOUR
+            ]
+        );
+        // The answer ended the episode: the next failure starts another.
+        assert_eq!(gaps[6], 5 * MINUTE);
+        assert_eq!(session.warned(), 2);
+    }
+}
+
+fn moved() -> Result<TrustUpdateOutcome, TrustUpdateError> {
+    Err(TrustUpdateError::BaseStateMoved)
+}
+
+fn moved_at_commit() -> Result<TrustUpdateOutcome, TrustUpdateError> {
+    Err(TrustUpdateError::Store(TrustError::Certificate(
+        CertificateError::BaseStateMoved,
+    )))
+}
+
+/// Another writer moved the store during the round trip, a renewal for one:
+/// the next request is minutes away, not hours.
+#[tokio::test(start_paused = true)]
+async fn a_base_state_that_moved_is_asked_again_in_five_minutes() {
+    for failure in [moved as Answer, moved_at_commit] {
+        let session = Session::open(vec![failure, nothing]).await;
+
+        let asked = session.after(HOUR).await;
+
+        assert_eq!(asked, [Duration::ZERO, 5 * MINUTE]);
+    }
+}
+
+/// A refused batch comes back at every period: said once.
+#[tokio::test(start_paused = true)]
+async fn a_refused_batch_is_warned_about_once() {
+    let mut session = Session::open(vec![refused]).await;
+
+    let asked = session.after(25 * HOUR).await;
+
+    assert_eq!(asked.len(), 5, "at the period, never sooner");
+    assert_eq!(session.warned(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_asked_while_the_tunnel_is_not_up() {
+    let session = Session::open(vec![nothing]).await;
+    session.tunnel.store(NOT_UP, Ordering::SeqCst);
+    assert_eq!(session.after(20 * HOUR).await.len(), 1);
+
+    session.tunnel.store(UP, Ordering::SeqCst);
+
+    assert_eq!(session.after(2 * MINUTE).await.len(), 2, "overdue: at once");
+    assert!(!session.task.is_finished());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_loop_ends_with_the_profile() {
+    let session = Session::open(vec![nothing]).await;
+    session.tunnel.store(GONE, Ordering::SeqCst);
+
+    assert_eq!(session.after(20 * HOUR).await.len(), 1);
+    assert!(session.task.is_finished());
+}
+
+/// The monotonic clock stands still while the machine sleeps: the wall clock
+/// says the request is due, at the first tick after the wake.
+#[tokio::test(start_paused = true)]
+async fn a_machine_that_slept_asks_soon_after_waking() {
+    let session = Session::open(vec![nothing]).await;
+    assert_eq!(session.after(HOUR).await.len(), 1);
+
+    session.slept.store(8 * 3_600, Ordering::SeqCst);
+
+    assert_eq!(session.after(MINUTE).await.len(), 2);
+}

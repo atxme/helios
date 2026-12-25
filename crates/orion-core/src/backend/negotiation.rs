@@ -116,11 +116,13 @@ pub(super) struct NegotiationProgress {
     /// tunnel in place rather than of a fresh connection.
     renewal: bool,
     candidate_installed: AtomicBool,
+    /// Some `up` of this run may have reached the driver.
+    driver_touched: AtomicBool,
     confirmation_sent: AtomicBool,
     confirmed: std::sync::Mutex<Option<ConfirmedAttempt>>,
     /// The PSK this run's candidate is put over, if a receipt holds one.
     replaced: std::sync::Mutex<Option<SharedPskFate>>,
-    /// The PSK of a receipt given up by this connection: emptied by a pose.
+    /// The PSK no receipt ages: replaced by a pose, emptied by a commit.
     orphaned: Option<OrphanSlot>,
 }
 
@@ -362,8 +364,14 @@ pub(super) async fn negotiate_and_mount(
                 // round trip that announces the disconnection and changes
                 // nothing (spec §12.2).
                 let bytes = backend.transfer_bytes().await;
-                *installed.lock().await = (mode == aether::key_negotiation::ProtectionMode::MlKem)
-                    .then(|| {
+                {
+                    // Both under the receipt lock: the receipt, or the
+                    // operator's configuration, now answers for the PSK.
+                    let mut held = installed.lock().await;
+                    if let Some(orphaned) = &progress.orphaned {
+                        orphaned.lock().await.take();
+                    }
+                    *held = (mode == aether::key_negotiation::ProtectionMode::MlKem).then(|| {
                         InstalledNegotiation::posed(
                             transaction_id,
                             profile.duplicate(),
@@ -373,6 +381,7 @@ pub(super) async fn negotiate_and_mount(
                             Some(presented_client_pq),
                         )
                     });
+                }
                 link_lost.store(false, Ordering::SeqCst);
                 let protection = match mode {
                     aether::key_negotiation::ProtectionMode::StaticPsk => PskKind::Static,
@@ -425,7 +434,9 @@ pub(super) async fn negotiate_and_mount(
         Some(fate) => fate.lock().await.expired,
         None => false,
     };
-    let left = if !progress.renewal {
+    let left = if !progress.renewal && !progress.driver_touched.load(Ordering::SeqCst) {
+        "Aucun PSK de cette connexion n'a été posé côté client."
+    } else if !progress.renewal {
         "Le PSK du dernier essai reste posé côté client. Tant que les deux bouts ne tiennent \
          pas le même PSK, aucun handshake n'aboutira. Se déconnecter puis se reconnecter en \
          repart proprement."
@@ -649,9 +660,26 @@ pub(super) async fn pose_and_await_proof(
 ) -> anyhow::Result<Pose> {
     // Raised before the call: a failing `up` may have applied it in part.
     progress.candidate_going_up();
-    if let Some(orphaned) = &progress.orphaned {
-        orphaned.lock().await.take();
-    }
+    // Held until `up` answers, so that the entry put back after a failure that
+    // posed nothing is the one that was there.
+    let mut slot = match &progress.orphaned {
+        Some(orphaned) => Some(orphaned.lock().await),
+        None => None,
+    };
+    let previous = slot.as_mut().map(|slot| {
+        // Tracked before the call, which may fail or be cancelled with the
+        // candidate posed. A static PSK is the operator's: nothing ages it.
+        let ages = negotiated_profile
+            .key_negotiation
+            .as_ref()
+            .is_some_and(|settings| {
+                settings.mode == aether::key_negotiation::ProtectionMode::MlKem
+            });
+        std::mem::replace(
+            &mut **slot,
+            ages.then(|| OrphanedPsk::candidate(negotiated_profile.duplicate())),
+        )
+    });
     {
         let replaced = progress.replaced_fate();
         let mut replaced = match &replaced {
@@ -659,17 +687,31 @@ pub(super) async fn pose_and_await_proof(
             None => None,
         };
         // Raised before the call too: see `PskFate::pose_attempted`.
+        let attempted_before = replaced.as_ref().map(|fate| fate.pose_attempted);
         if let Some(fate) = replaced.as_mut() {
             fate.pose_attempted = true;
         }
-        backend
-            .up(negotiated_profile, sink)
-            .await
-            .context("installing the negotiated PSK on the data plane")?;
+        let posed = backend.up(negotiated_profile, sink).await;
+        let nothing_posed = posed.as_ref().is_err_and(NothingPosed::marks);
+        if !nothing_posed {
+            progress.driver_touched.store(true, Ordering::SeqCst);
+        }
+        if nothing_posed {
+            if let (Some(slot), Some(previous)) = (slot.as_mut(), previous) {
+                **slot = previous;
+            }
+            // The driver carries what it carried: an earlier attempt made in
+            // part still counts.
+            if let (Some(fate), Some(attempted)) = (replaced.as_mut(), attempted_before) {
+                fate.pose_attempted = attempted;
+            }
+        }
+        posed.context("installing the negotiated PSK on the data plane")?;
         if let Some(fate) = replaced.as_mut() {
             fate.replaced = true;
         }
     }
+    drop(slot);
     // The reference was recorded by the pose itself: `up` (re)creates the peer
     // with the candidate, or reads it in place, before any routing or DNS
     // work. No read happens here, so no handshake of an earlier PSK can stand

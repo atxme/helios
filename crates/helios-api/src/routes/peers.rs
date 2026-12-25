@@ -37,9 +37,11 @@ pub struct PeerSummary {
     /// clock step inflates; this is not. Absent when the peer was not judged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handshake_fresh: Option<bool>,
-    /// Served only while the static-PSK table is unread: whether this peer has
-    /// no PSK and is therefore posed under a key nobody holds, so that it
-    /// cannot connect. Not the same as a peer meant to have none.
+    /// Whether this peer has no usable PSK and passes no traffic. Not the same
+    /// as a peer meant to have none. Either it is posed under a key nobody
+    /// holds, or the firewall cuts it because its negotiated PSK reached its
+    /// ceiling without being withdrawn (§12.3). While the static-PSK table is
+    /// unread, served for every peer; otherwise served only as `true`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub psk_blocked: Option<bool>,
     /// The peer's current endpoint. It roams, so this value changes.
@@ -380,6 +382,7 @@ pub(super) fn admission_status(error: helios_provisioning::AdmissionError) -> (S
         // The peer table holds an address the gateway cannot read: its
         // configuration is at fault, not the request.
         E::UndeclaredAddress { .. } => StatusCode::INTERNAL_SERVER_ERROR,
+        E::AdmissionId(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
     (code, error.to_string())
 }

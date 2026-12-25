@@ -3,6 +3,7 @@ use helios_api::{AdmissionEpochs, AppState};
 use helios_firewall::FirewallCapabilities;
 use std::sync::atomic::AtomicUsize;
 
+mod ceiling;
 mod freshness;
 mod lifecycle;
 mod publication;
@@ -555,6 +556,7 @@ fn configured_network() -> NetworkConfig {
             key_negotiation_certificate_sha256: None,
             key_negotiation_pq_certificate_sha256: None,
             minimum_key_negotiation_mode: None,
+            admission_id: None,
             persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
         }],
         ..NetworkConfig::default()
@@ -2090,6 +2092,7 @@ fn two_peer_test_network() -> NetworkConfig {
         key_negotiation_certificate_sha256: None,
         key_negotiation_pq_certificate_sha256: None,
         minimum_key_negotiation_mode: None,
+        admission_id: None,
         persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
     });
     network
@@ -2132,6 +2135,7 @@ async fn an_accepted_live_reload_synchronizes_wireguard_peers() {
         key_negotiation_certificate_sha256: None,
         key_negotiation_pq_certificate_sha256: None,
         minimum_key_negotiation_mode: None,
+        admission_id: None,
         persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
     };
     incoming.peers.push(added);

@@ -1108,6 +1108,14 @@ de calendrier : il vaut obligatoirement le `not_after` de la transition exacte
 qui a créé ce slot. Il est absent avec le slot suivant et est effacé avec lui à
 l'avortement, la révocation ou la promotion.
 
+Un reçu de staging (§7.3) se vérifie sous la clé et l'empreinte d'une seule
+leaf PQ, celle qu'il nomme : Helios au commit, Orion au grant d'un
+renouvellement ou d'une récupération. Cette leaf est l'active, ou la suivante
+posée par la transition signée installée, à partir de `activation_at` et jamais
+après sa révocation ni celle de l'identité. À partir de `not_after`, une
+suivante qui remplace la leaf PQ est la seule admise, que la promotion soit
+déjà écrite ou non.
+
 ### 3.3 État client dans l'admission
 
 TLS et PQ forment une **génération indivisible** :
@@ -1717,8 +1725,10 @@ Le préfixe `Gateway` nomme ici **l'émetteur et le signataire du reçu**. L'obj
 atteste toujours le staging d'un certificat client ; ce n'est ni une demande,
 ni un reçu de rotation du certificat gateway.
 
-La signature ML-DSA-87 de la leaf gateway active couvre tous les champs sous le
-domaine `helios-gateway-certificate-stage-receipt-v5`. Un reçu n'est émis
+La signature ML-DSA-87 de la leaf gateway servie couvre tous les champs sous le
+domaine `helios-gateway-certificate-stage-receipt-v5`, et
+`gateway_certificate_fingerprint` nomme cette leaf : l'active, ou la suivante
+quand la gateway la sert en chevauchement (§3.2). Un reçu n'est émis
 qu'après écriture atomique, `fsync` du fichier et de son répertoire compris. Un
 rejeu strictement identique est idempotent ; le même `stage_id` avec d'autres
 octets est un conflit.
@@ -1790,14 +1800,28 @@ peut pas antidater un commit arrivé trop tard. Il transforme atomiquement le
 candidat en `next_committed`, synchronise, puis répond de façon idempotente.
 Orion ne transforme son propre candidat en `next` activable qu'après ce succès.
 
+Si la réponse se perd, Orion redépose les octets exacts du commit signé, gardés
+en mémoire : il n'en signe pas un second, que Helios refuserait. Ce rejeu ne
+dépend plus de l'opération Astra et ne rejuge ni le grant ni le bail : un
+commit déjà pris est confirmé, même après `stage_expires_at`, tant que Helios
+n'a pas promu la génération, et Orion l'applique à la date `committed_at`. Seul
+un refus de Helios (`400` ou `403`) met fin au rejeu, sans rien promouvoir.
+Limite : le commit gardé ne survit pas au redémarrage d'Orion ; une génération
+que Helios avait prise n'est alors pas adoptée par ce poste.
+
 À `stage_expires_at`, Helios purge automatiquement un `pending_grant` non
 committé : retrait du candidat puis persistance de l'état vide sous le verrou,
 avant de notifier Astra. Orion purge de même `pending_commit` dès qu'un état
-Helios signé confirme l'expiration. Un commit tardif, un ancien grant et une
-autorisation de staging expirée sont refusés. Après la purge, une nouvelle
-demande peut réutiliser `active + 1` avec un nouveau `stage_id` ; aucun objet de
-l'ancien stage n'est valable pour ce nouvel identifiant. `revoked` domine la
-purge comme le commit.
+Helios signé confirme l'expiration. Cette confirmation est un grant vérifié :
+Helios ne signe un reçu pour un nouveau stage que s'il ne détient ni candidat ni
+`next`. Orion ne remplace donc un candidat en attente que si son bail est échu
+et que le nouveau grant part de la même génération active vers la même
+génération, et il le juge avant d'écrire les clés du nouveau candidat. Sa seule
+horloge ne purge rien. Un commit tardif, un ancien grant et une autorisation de
+staging expirée sont refusés. Après la purge, une nouvelle demande peut
+réutiliser `active + 1` avec un nouveau `stage_id` ; aucun objet de l'ancien
+stage n'est valable pour ce nouvel identifiant. `revoked` domine la purge comme
+le commit.
 
 À partir de `activation_at`, seule une génération `next_committed` peut être
 utilisée ; l'ancienne reste admise jusqu'à `not_after`. Si `activation_at` est
@@ -1893,6 +1917,11 @@ incluant les deux signatures, retourne de nouveau l’état `Committed`, sans
 nouvel envoi au gateway. Un contenu différent ou une opération expirée reste
 refusé. Orion conserve lui aussi le commit signé exact en mémoire pendant la
 session et sérialise ses tentatives, afin de le redéposer sans le resigner.
+Pour le grant même que ce commit nomme (même `stage_id`, même empreinte), la
+reprise ne rejuge ni le grant ni le bail et applique le commit à la date
+`committed_at` ; tout autre grant passe tous les contrôles. Orion lit d'abord
+l'opération Astra pour obtenir ce grant : une fois l'opération expirée, le
+commit gardé n'est plus redéposé.
 Cette reprise reste bornée par l’expiration de l’opération Astra : une réponse
 perdue suivie d’une tentative après échéance ne peut pas être confirmée par ce
 rejeu et nécessite la réconciliation de la génération installée. Elle ne
@@ -2015,6 +2044,24 @@ quand elle sait le client en retard mais ne détient encore aucun objet Astra
 signé à distribuer. Orion n'accepte jamais pour autant un certificat expiré,
 une génération ancienne ou un repli vers un pin unique. Les messages de
 négociation PSK et leurs transcriptions signées ne changent pas.
+
+**Cadence d'Orion.** Orion interroge la gateway dès que le tunnel est `up`,
+puis toutes les six heures, moins un aléa d'au plus dix minutes, tant qu'il le
+reste. Sur un `503`, un échec de transport ou un état de base changé pendant
+l'aller-retour, il reprend après 5, 15 puis 60 minutes, puis revient à la
+période ; une réponse remet ces reprises à zéro. Tout autre refus attend la
+période. L'avertissement n'est pas répété tant que le texte de l'erreur ne
+change pas (les échecs sans réponse comptent comme un seul), pour une même
+boucle et jusqu'à la prochaine réponse : une chute du tunnel suivie d'un
+retour à `up`, ou deux erreurs qui alternent, avertissent de nouveau. Chaque
+interrogation est une requête nouvelle, de même forme et sur la même route.
+Aucune n'a lieu hors `up` ; la déconnexion et le changement de profil y
+mettent fin, et un tunnel qui redevient `up` après une chute interroge
+aussitôt. L'échéance se lit sur l'horloge monotone et sur l'horloge murale, au
+plus toutes les minutes : la tâche ne réveille pas un poste en veille et
+interroge dans la minute qui suit le réveil si l'échéance est passée. Orion
+applique chaque modification de son magasin de confiance à ce que le fichier
+contient à cet instant, une à la fois dans un même processus.
 
 Avant toute vérification ML-DSA, l'API résout l'adresse source réelle vers son
 unique pair admis, selon la même règle que les autres routes authentifiées de
@@ -2150,7 +2197,7 @@ Astra ne répond pas, refuse, ou rend une transaction inutilisable, elle est
 l'un des trois relais.
 
 **Coût :** de l'installation d'une rotation à son `activation_at`, chaque
-connexion de chaque poste à jour relaie vers Astra, au plus trois fois par
+interrogation de chaque poste à jour relaie vers Astra, au plus trois fois par
 minute et par poste, y compris pour le poste qui a déjà préparé le successeur :
 la gateway ne peut pas le savoir, et il le reçoit de nouveau sans effet.
 `revocation_epoch` ne revient jamais à zéro : après une première révocation de
@@ -2160,7 +2207,8 @@ révoquées.
 **Limite connue :** les trois relais consommés, un poste dont l'état local a
 changé reçoit une réponse calculée pour son ancien état : à jour, il peut
 s'entendre dire « à jour » alors qu'une révocation ou un successeur d'ancre lui
-manque, et ne les recevra qu'à une connexion passé la minute ; en retard, ou
+manque, et ne les recevra qu'à une interrogation passé la minute ; en retard,
+ou
 après une transaction perdue, il reçoit `503` jusque-là. Il en va de même d'un
 objet installé sur la gateway dans cette minute, hors révocation et rotation
 d'ancre. La borne est par poste : elle ne limite pas le total d'un parc.
@@ -2170,17 +2218,16 @@ sessions du même poste présentent des bases différentes, le relais le plus
 ancien peut remplacer la transaction en file entre son dépôt et sa prise par le
 plus récent ; elle est alors écartée pour base différente, et la session la
 plus récente reçoit « à jour » (poste à jour) ou `503` (poste en retard) sans
-avoir été servie, jusqu'à la connexion suivante du poste.
+avoir été servie, jusqu'à l'interrogation suivante du poste.
 
-**Limite connue :** un poste ne reçoit le successeur d'une ancre que s'il se
-connecte entre l'installation de la rotation sur la gateway et
-`activation_at`, Orion n'interrogeant qu'une fois par connexion. Un poste resté
-connecté sans interruption pendant toute cette période n'interroge pas de
-nouveau et la manque ; un poste absent pendant toute cette période aussi, de
-même que tout le parc si la gateway ne l'installe qu'à `activation_at` ou
-après. Après `not_after`, aucune réparation n'existe : le poste se connecte
-encore, mais ne vérifie plus ce que signe la nouvelle ancre (pour `CA-PQ` :
-identité gateway, révocations, délégation et donc renouvellement).
+**Limite connue :** un poste ne reçoit le successeur d'une ancre que s'il
+interroge la gateway, et en obtient réponse, entre l'installation de la
+rotation et `activation_at`. Un poste absent pendant toute cette période la
+manque, de même que tout le parc si la gateway ne l'installe qu'à
+`activation_at` ou après. Après `not_after`, aucune réparation n'existe : le
+poste se connecte encore, mais ne vérifie plus ce que signe la nouvelle ancre
+(pour `CA-PQ` : identité gateway, révocations, délégation et donc
+renouvellement).
 
 **Limite connue :** le lot est appliqué en entier ou pas du tout. Quand il porte
 une révocation de gateway dont l'époque saute, pour un poste qui n'a jamais vu

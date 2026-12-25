@@ -14,8 +14,8 @@ pub(super) fn dropped_peers(running: &NetworkConfig, published: &NetworkConfig) 
         .collect()
 }
 
-/// The peers `published` keeps under another admission identity: an admission
-/// pin differs, added pins included. Such a publication is a removal and a
+/// The peers `published` keeps under another admission identity: the admission
+/// identifier or a pin differs, added pins included. Such a publication is a removal and a
 /// readmission of the peer in one (spec §11.1).
 ///
 /// Compared on what would be published, after the runtime adoption: a file
@@ -28,6 +28,21 @@ fn reidentified_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec
             running.peers.iter().any(|known| {
                 known.public_key == peer.public_key && !peer.same_admission_identity(known)
             })
+        })
+        .map(|peer| peer.public_key.clone())
+        .collect()
+}
+
+/// The peers `published` keeps under other pins, added ones included.
+fn other_pins(running: &NetworkConfig, published: &NetworkConfig) -> Vec<String> {
+    published
+        .peers
+        .iter()
+        .filter(|peer| {
+            running
+                .peers
+                .iter()
+                .any(|known| known.public_key == peer.public_key && !peer.same_pins(known))
         })
         .map(|peer| peer.public_key.clone())
         .collect()
@@ -87,8 +102,8 @@ fn keep_running_identity(
     );
 }
 
-/// The peers `published` keeps with a modified admission pin. A pin added
-/// where there was none is not a modification.
+/// The peers `published` keeps with a modified admission pin, or admitted again.
+/// A pin added where there was none is not a modification.
 fn repinned_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec<String> {
     let modified = |known: &Option<String>, new: &Option<String>| known.is_some() && known != new;
     published
@@ -97,13 +112,15 @@ fn repinned_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec<Str
         .filter(|peer| {
             running.peers.iter().any(|known| {
                 known.public_key == peer.public_key
-                    && (modified(
-                        &known.key_negotiation_certificate_sha256,
-                        &peer.key_negotiation_certificate_sha256,
-                    ) || modified(
-                        &known.key_negotiation_pq_certificate_sha256,
-                        &peer.key_negotiation_pq_certificate_sha256,
-                    ))
+                    && (known.admission_id != peer.admission_id
+                        || modified(
+                            &known.key_negotiation_certificate_sha256,
+                            &peer.key_negotiation_certificate_sha256,
+                        )
+                        || modified(
+                            &known.key_negotiation_pq_certificate_sha256,
+                            &peer.key_negotiation_pq_certificate_sha256,
+                        ))
             })
         })
         .map(|peer| peer.public_key.clone())
@@ -411,6 +428,13 @@ pub(super) async fn handle_external_cmd(
                 tpm,
                 &table_lock,
             );
+            if rotation.is_ok() {
+                feeds.set_identity_custody(crate::gateway_key::custody(
+                    boot,
+                    new_key.expose(),
+                    false,
+                ));
+            }
             drop(table_lock);
             match rotation {
                 Err(e) => {
@@ -634,10 +658,12 @@ pub(super) async fn handle_external_cmd(
             new_cfg.adopt_negotiation_trust_from(&*shared_network.read().await);
             let mut reidentified = reidentified_peers(&*shared_network.read().await, &new_cfg);
             if let Some(negotiation) = negotiation {
-                let refused = negotiation.contradicted_pins(&new_cfg, &reidentified).await;
-                reidentified.retain(|peer| !refused.contains(peer));
+                let repinned = other_pins(&*shared_network.read().await, &new_cfg);
+                let refused = negotiation.contradicted_pins(&new_cfg, &repinned).await;
                 let running = shared_network.read().await;
                 keep_running_pins(&running, &mut new_cfg, &refused, event_tx);
+                // A peer that kept its pins may still have been admitted again.
+                reidentified = reidentified_peers(&running, &new_cfg);
             }
             let accepted_psks = settle_psks(
                 &*shared_network.read().await,
@@ -653,9 +679,9 @@ pub(super) async fn handle_external_cmd(
             // the configuration is published until the data plane agrees.
             let state = *shared_state.read().await;
             let mut candidate_policy = policy.clone();
-            if let Err(error) =
-                commit_policy(fw, &mut candidate_policy, new_cfg.firewall_policy(), state).await
-            {
+            let mut next_policy = new_cfg.firewall_policy();
+            next_policy.blocked_peers = carried_blocks(policy, &feeds.ceiling, &new_cfg);
+            if let Err(error) = commit_policy(fw, &mut candidate_policy, next_policy, state).await {
                 emit_log(
                     event_tx,
                     "error",
@@ -776,6 +802,22 @@ pub(super) async fn handle_external_cmd(
             }
             *policy = candidate_policy;
             sync_policy(shared_policy, policy).await;
+            // Now that the driver holds the new addresses, the former ones of a
+            // cut peer are freed. Only an enforced firewall ever cuts one. A
+            // refusal is journalled there, and asked again by the reclaimer.
+            if !policy.blocked_peers.is_empty() {
+                apply_ceiling_blocks(
+                    &feeds.ceiling,
+                    shared_network,
+                    state,
+                    fw,
+                    policy,
+                    shared_policy,
+                    event_tx,
+                    true,
+                )
+                .await;
+            }
             emit_log(event_tx, "info", "Network configuration applied");
         }
         // Emitted by the handshake poller on the **internal** channel, never

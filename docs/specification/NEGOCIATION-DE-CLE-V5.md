@@ -1717,12 +1717,17 @@ Les priorités sont normatives :
    le pair depuis.
    Une publication qui conserve la clé WireGuard d'un pair mais change son
    identité d'admission vaut, pour ce pair, retrait puis réadmission.
-   L'identité d'admission est le couple d'épingles
-   `key_negotiation_certificate_sha256` et
-   `key_negotiation_pq_certificate_sha256`, comparé après l'adoption du
-   point 4 : changer l'une d'elles, ou les ajouter à un pair qui n'en avait
-   pas, la change. À ce jour, seules ces deux épingles sont comparées ; le
-   nom, le keepalive, les adresses, le drapeau `admin`, le PSK statique et le
+   L'identité d'admission est l'identifiant d'admission `admission_id` et le
+   couple d'épingles `key_negotiation_certificate_sha256` et
+   `key_negotiation_pq_certificate_sha256`, comparés après l'adoption du
+   point 4 : changer l'un d'eux, ou ajouter des épingles à un pair qui n'en
+   avait pas, la change. L'identifiant est tiré à chaque admission (128 bits
+   aléatoires, publics, écrits dans `network.toml`) : un retrait suivi d'une
+   réadmission sous les mêmes certificats se distingue ainsi d'un fichier
+   inchangé. Un pair écrit à la main, ou admis avant cet ajout, n'en a pas. Un
+   fichier relu qui l'omet garde celui en cours, comme pour une épingle ; un
+   corps de `POST /api/network` ne le choisit jamais. Rien d'autre n'est
+   comparé : le nom, le keepalive, les adresses, le drapeau `admin`, le PSK statique et le
    plancher de mode ne la changent pas. Le pair est retiré du plan de données
    avant d'y être reposé sans PSK, son slot est révoqué et son cache PSK
    runtime effacé. Seule exception : un PSK statique neuf, au sens du point 4,
@@ -1746,14 +1751,27 @@ Les priorités sont normatives :
    retire le pair, ou change son identité, ne réserve rien après elle.
    La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits
    que le démon applique à chaud. À la publication, après le plan de données,
-   l'entrée d'un pair retiré, ou dont une épingle existante est modifiée, est
-   purgée ; aucune autre ne l'est, et le démarrage ne purge rien. Une écriture
+   l'entrée d'un pair retiré, réadmis, ou dont une épingle existante est
+   modifiée, est purgée ; aucune autre ne l'est, et le démarrage ne purge rien. Une écriture
    refusée maintient le retrait, est journalisée en erreur et retentée à
    chaque publication suivante, même après réadmission du pair, jusqu'à un
    succès. Ce nouvel essai est tenu en mémoire et ne survit pas à un
    redémarrage.
-   L'ajout d'une épingle à un pair ne purge pas son entrée, qui est reprise au
-   redémarrage : ce point reste ouvert.
+   Chaque entrée porte l'empreinte de l'identité d'admission pour laquelle son
+   PSK a été enregistré. Au démarrage, une entrée d'une autre admission que
+   celle en cours n'est jamais donnée au pair : retrait puis réadmission,
+   épingle changée ou ajoutée, démon arrêté ou non. Le pair est alors posé sous
+   une clé aléatoire que personne ne détient, jamais sous la clé nulle, et le
+   journal le nomme en erreur. Il reste injoignable jusqu'à un PSK négocié, ou
+   jusqu'à un `preshared_key` neuf écrit dans `network.toml` avant un
+   démarrage. L'entrée n'est pas détruite : le fichier peut être une ancienne
+   sauvegarde, et remis tel qu'il était il retrouve son PSK. La purger demande
+   un retrait appliqué par le démon.
+   Une table de l'ancien format, sans admission, reste lisible. Au premier
+   démarrage chaque entrée est liée à l'admission du pair présent, et la table
+   réécrite ; un pair qui porte déjà un `admission_id` a été admis depuis, et ne
+   reçoit pas l'ancienne entrée. Un binaire antérieur ne lit pas la table
+   réécrite : il la tient pour illisible, et bloque les pairs sans PSK.
    La table a plusieurs écrivains : `heliosd peer remove`, l'adoption des PSK
    au démarrage, la rotation d'identité (API et `init-identity --rotate`) et la
    purge du démon. Chacun tient, de sa lecture à son écriture, un verrou
@@ -1773,8 +1791,13 @@ Les priorités sont normatives :
    nulle. Il reste injoignable jusqu'à la pose d'un PSK (négocié ou fourni) ou
    jusqu'au redémarrage sur une table lisible. `GET /api/status` porte alors
    `static_psk_table_unread` et, par pair, `psk_blocked`, sans clé, chemin ni
-   texte d'erreur ; les deux champs sont absents sinon. La console et
-   `helios` montrent ces pairs comme bloqués, non comme sans PSK.
+   texte d'erreur. `psk_blocked: true` désigne aussi un pair coupé au plafond
+   de son PSK ([§12.3](#123-politique-de-renouvellement)). Une table lue peut
+   porter pour un pair une valeur qui
+   n'a pas la forme d'un PSK : ce pair seul est posé sous une telle clé, et
+   porte seul `psk_blocked: true`, jusqu'à la pose d'un autre PSK. Les deux
+   champs sont absents sinon. La console et `helios` montrent ces pairs
+   comme bloqués, non comme sans PSK.
    L'adoption au démarrage relit `network.toml` sous le verrou de la table,
    sans prendre celui du fichier : elle n'inscrit un PSK que pour un pair que
    le fichier déclare encore sous la même identité d'admission et avec la même
@@ -1801,6 +1824,13 @@ Les priorités sont normatives :
    porte pour un pair gardé sous la même identité d'admission : il peut n'être
    attesté nulle part ailleurs. Seule l'adoption au démarrage le retire, après
    avoir écrit la table. L'API n'y écrit aucun PSK tenu en mémoire.
+   De même, l'API ne retire `wg_private_key` de `network.toml` que si le
+   coffre scellé rend, relue, l'identité en service (au démarrage ou après
+   une rotation) ; la présence d'un TPM n'en est pas la preuve. Sinon la
+   valeur du fichier reste telle qu'écrite, et la clé tenue en mémoire n'est
+   jamais ajoutée à un fichier qui n'en porte pas. Seule exception : un
+   fichier qui n'est plus du TOML, réécrit par une révocation, reçoit
+   l'identité que le démarrage y avait lue.
    Ce PSK du fichier l'emporte au redémarrage sur la table, même après un autre
    PSK fourni par l'API ; retirer la ligne à la main après un tel
    remplacement.
@@ -1816,24 +1846,18 @@ Les priorités sont normatives :
    Limite connue : `init-identity --rotate` lancé démon en marche change
    l'identité scellée sous lui ; jusqu'à son redémarrage ses purges échouent,
    et ce redémarrage ne les rejoue pas.
-   Limites connues : la table ne porte ni admission ni épingle. Un retrait ou
-   un changement d'épingle fait démon arrêté n'est pas purgé, et un pair
-   réadmis retrouve son ancien PSK au démarrage ; de même si un retrait et une
-   réadmission tombent dans un même cycle de relecture du fichier, ou si le
-   démon redémarre avant qu'un nouvel essai ait réussi.
-   Limite connue : un retrait suivi d'une réadmission à identité identique,
-   réunis en une seule publication (par exemple entre deux sondages de
-   `network.toml`), est indétectable et ne révoque rien : le pair réadmis sans
-   PSK reprend l'ancien PSK statique tenu en mémoire. Il en est de même au
-   démarrage, quand le retrait et la réadmission tombent entre le chargement de
-   `network.toml` et la première relecture du veilleur : l'ancien PSK, s'il
-   était dans le fichier chargé ou encore dans la table quand l'adoption la
-   lit, est posé pour le pair réadmis, et le reste après cette relecture,
-   jusqu'à un retrait appliqué, un changement d'épingle, un nouveau PSK ou le
-   redémarrage.
-   L'adoption au démarrage ne l'inscrit pas de nouveau dans la table, mais une
-   entrée que la table tenait déjà et que `peer remove` n'a pas purgée le rend
-   encore au redémarrage suivant.
+   Limite connue : un pair retiré puis réécrit à la main tel qu'il était, sans
+   que le démon ait vu le retrait, est indétectable : le fichier est le même. Il
+   ne révoque rien et garde son PSK. De même si le fichier est réécrit sans
+   `admission_id` entre deux sondages. Réadmettre par `peer add` l'évite.
+   Limite connue : un changement fait avant le premier démarrage sur une table
+   de l'ancien format, sans `admission_id`, n'est pas vu.
+   Limite connue : quand le retrait et la réadmission tombent au démarrage, entre
+   le chargement de `network.toml` et la première relecture du veilleur, l'ancien
+   PSK, s'il était dans le fichier chargé ou encore dans la table quand
+   l'adoption la lit, est posé pour le pair réadmis jusqu'à cette relecture, qui
+   voit le nouvel identifiant et le retire. L'adoption ne l'inscrit pas de
+   nouveau dans la table.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
    un no-op : seule la garde de rollback de la transaction peut restaurer
@@ -2065,6 +2089,18 @@ l'API porte un champ `warning` en gardant son code de succès : arrêter le
 détenteur, vérifier la liste des pairs et retirer de nouveau le pair s'il y
 figure.
 
+L'écriture sans verrou peut aussi écraser ce que le détenteur a écrit entre la
+lecture et le renommage de la révocation : une admission, un plancher relevé
+(par la CLI ou un commit) ou un autre retrait, qui n'est alors plus au fichier.
+Les retraits de l'API s'excluent entre eux, avec ou sans le verrou, et chacun
+construit et envoie sa publication à son tour : la publication d'un retrait
+plus tardif ne remet pas un pair qu'un autre a retiré, y compris quand
+`network.toml` ne peut pas être appliqué à chaud ou ne se charge pas ; s'il se
+charge, elle écarte tout pair que le fichier ne déclare plus. Avec un fichier
+non applicable à chaud, un pair ôté ou re-clé à la main dans le fichier est donc
+coupé dès la première révocation. Les processus distincts (CLI, scripts,
+édition à la main) restent exposés.
+
 Le commit et l'API prennent le verrou du fichier avant celui de la
 configuration courante : l'ordre inverse tiendrait la configuration pendant
 l'attente du fichier, et un détenteur suspendu bloquerait tous ses lecteurs.
@@ -2158,7 +2194,7 @@ mémoire à la valeur d'avant la pose, puis la transaction réécrit le PSK
 précédent. Si cette restauration échoue aussi, la sortie de la connexion la
 redemande une fois ([§13](#13-déroulement-nominal), étape 4), sauf si la
 connexion est détruite quand le processus n'a plus de runtime pour l'exécuter
-(arrêt) ; si elle échoue encore, la limite connue ci-dessous s'applique.
+(arrêt) ; si elle échoue encore, le slot reste `preparing`, comme dit plus bas.
 
 La demande de restauration est marquée comme telle. Quand son écriture est
 refusée, la configuration en mémoire de la gateway porte le PSK demandé, le
@@ -2186,14 +2222,16 @@ nouveau `release` nommant la même transaction retente l'écriture. L'échéance
 la récupération sont retentées à la période d'observation suivante
 ([§12.4](#124-récupération-dun-slot-sans-client)), tant que leur motif reste dû.
 
-Limite connue : si l'écriture de restauration elle-même échoue, l'état du PSK
-au plan de données est incertain, car il peut porter le candidat ou le
-précédent. Le slot reste alors `preparing` et le pair reste réservé, en échec
-fermé : tant que le pair n'est pas libéré, le slot ne décide plus rien — ni
-pose, ni commit — et le journal nomme la cause. Au-delà de cette seconde
-demande, il n'y a pas de reprise automatique. Les sorties sont le retrait du
-pair suivi de sa réadmission ([§11.1](#111-états-gateway), priorité 1) et le
-redémarrage de `heliosd`.
+Si l'écriture de restauration elle-même échoue, l'état du PSK au plan de
+données est incertain, car il peut porter le candidat ou le précédent. Le slot
+reste alors `preparing` et le pair reste réservé, en échec fermé : aucune autre
+préparation n'est acceptée et le journal nomme la cause. La boucle de
+récupération ([§12.4](#124-récupération-dun-slot-sans-client)) redemande la
+restauration à chaque période d'observation, jusqu'à son acceptation ; une
+échéance alors due s'applique aussitôt. Les autres sorties sont le commit prouvé
+de son propriétaire avant cette acceptation, le retrait du pair suivi de sa
+réadmission ([§11.1](#111-états-gateway), priorité 1) et le redémarrage de
+`heliosd`.
 
 ### 11.4 Désynchronisation client/gateway
 
@@ -2390,8 +2428,11 @@ place. Orion n'écrit cette clé dans aucun de ses propres messages.
 - Si la réinscription n'est pas confirmée, Orion le journalise et recommence à
   chaque sondage jusqu'au succès.
 - Une clé posée depuis par une négociation ou un renouvellement n'est pas
-  écrasée.
+  écrasée, sauf si le renouvellement qui l'a posée échoue avant sa
+  confirmation.
 - Aucun retour arrière ultérieur ne repose le PSK échu.
+- Le retrait ne négocie rien : il ne dépend pas de la validité du certificat PQ
+  épinglé, qui reste exigée pour se connecter et pour renouveler.
 
 La renégociation de [§12.5](#125-redémarrage-de-la-gateway), sur le port
 public, est ensuite tentée. Elle part d'elle-même si le tunnel était `up` ;
@@ -2436,17 +2477,47 @@ plus. Orion le retire alors comme à l'échéance, sous une clé aléatoire que 
 gateway n'a pas, sans démonter l'adaptateur ni retirer ses routes, et
 recommence à chaque sondage tant que la réinscription n'est pas confirmée. Il
 ne le fait pas avant l'échec : sous Linux, l'ancien tunnel peut être le chemin
-de la nouvelle négociation. Dès qu'une pose est tentée, ou après une
-déconnexion, l'ancien pair n'est plus jamais réinscrit.
+de la nouvelle négociation. Dès qu'une pose a pu modifier le pilote, ou après
+une déconnexion réussie, l'ancien pair n'est plus jamais réinscrit.
 
-Deux restes sont connus, où le pilote garde un PSK que rien ne vieillit :
+Une déconnexion dont le retrait de l'interface échoue n'en est pas une :
+l'adaptateur reste tenu pour monté, et le PSK qu'il porte, celui du reçu rendu
+ou d'un candidat suivi, est retiré aussitôt sous une clé aléatoire, sans
+retirer d'interface ni de route. La réinscription est retentée tant qu'elle
+n'est pas confirmée, jusqu'à la connexion ou la déconnexion suivante. Une
+connexion qui n'a ensuite rien posé la reprend, candidat compris. L'ancien PSK
+n'est jamais reposé.
 
-- la pose de la nouvelle connexion échoue avant d'avoir rien modifié : Orion
-  ne sait pas le distinguer d'une pose partielle, l'ancien PSK reste ;
-- le candidat d'un essai échoué sur le même profil n'a pas de reçu propre. La
-  renégociation de [§12.5](#125-redémarrage-de-la-gateway) le remplace quand un
-  reçu non échu est détenu et que son budget n'est pas épuisé ; il reste sinon,
-  en particulier à la première connexion ou après l'échéance de l'ancien reçu.
+Si l'absence de l'interface est établie (lien disparu sous Linux, socket de
+contrôle disparue sous macOS), elle n'est plus tenue pour montée et la reprise
+cesse. Sous Windows, où aucune lecture ne l'établit, la reprise se poursuit
+jusqu'à la connexion ou la déconnexion suivante.
+
+N'ont rien posé les échecs de la validation du profil, de ses adresses, de ses
+clés, de l'accès au pilote ou de la création de l'interface. Dès la
+configuration de l'interface, la pose peut être partielle.
+
+Le candidat `ml_kem` d'une négociation qu'aucun reçu ne porte (première
+connexion échouée, budget de [§12.5](#125-redémarrage-de-la-gateway) épuisé,
+ancien reçu échu) a sa propre échéance, celle d'un PSK négocié, durée de vie ou
+plafond de volume, comptée depuis sa pose. Orion ne le retire pas plus tôt : la
+gateway a pu le valider. À l'échéance, il réinscrit le pair sous une clé
+aléatoire, comme ci-dessus. Une nouvelle pose ou un commit met fin à ce suivi.
+Un échec ultérieur qui n'a rien posé ne hâte pas cette échéance, sauf après
+une déconnexion en échec, et ne réinscrit pas à sa place le pair d'un reçu plus
+ancien. Un candidat
+`static_psk` est la clé configurée par l'opérateur et n'est pas vieilli.
+
+Un renouvellement qui échoue avant sa confirmation alors que l'ancien PSK est
+arrivé à échéance ne le remet pas en place : Orion retire aussitôt le candidat,
+que la gateway annule, sous une clé aléatoire. Si la remise en place de
+l'ancien PSK est refusée avant cette échéance, le candidat reste jusqu'à elle.
+
+Un reste est connu, où le pilote peut garder un PSK que rien ne vieillit : la
+pose de la nouvelle connexion échoue pendant ou après la configuration de
+l'interface, ou elle est annulée avant sa réponse, alors que le pilote n'a rien
+modifié. Orion ne sait pas le distinguer d'une pose partielle et ne réinscrit
+pas l'ancien pair.
 
 Si une déconnexion `ml_kem` arrive pendant `preparing`, Orion annule la tâche
 et ferme la connexion de transaction. La garde gateway rollbacke le candidat ;
@@ -2506,6 +2577,48 @@ de départ (pair recréé), le point de départ prend la valeur courante. Ces
 limites ne visent jamais un candidat `preparing`. Le journal nomme la cause :
 durée ou volume. Orion applique la même règle de point de départ ; son âge est
 défini ci-dessous.
+
+**Plafond strict (gateway Linux).** Le retrait reste demandé à 24 heures ou
+100 Gio. Si le PSK `ml_kem` committé n'est pas confirmé retiré à 25 heures ou
+120 Gio, la gateway coupe par le pare-feu tout trafic du tunnel de ce pair :
+en entrée, en relais et en sortie, sur ses adresses IPv4 et IPv6, flux établis
+compris. Les règles précèdent toute ouverture, n'en ajoutent aucune, ne
+changent pas la politique par défaut et ne visent aucun autre pair. Le port
+WireGuard et le port public de négociation restent ouverts au pair ; la
+négociation dans le tunnel est coupée avec le reste. Avant ces deux seuils, un
+pair n'est coupé que si un retrait dû pour l'âge ou le volume a été refusé et
+que deux lectures consécutives de ses compteurs ont ensuite échoué : son volume
+n'est plus borné par rien. Une lecture réussie remet ce compte à zéro. Un
+retrait refusé pour silence ne compte pas. Un retrait refusé reste redemandé,
+même si le compteur repart de zéro. Un slot `preparing` est jugé sur le PSK
+committé qu'il conserve.
+
+La coupure cesse quand le retrait est accepté, au commit d'un nouveau PSK ou au
+retrait du pair. Un candidat non committé et un rollback qui restaure l'ancien
+la conservent, comme une horloge reculée ou un compteur reparti de zéro.
+`GET /api/status` porte alors `psk_blocked: true` et `post_quantum: false` pour
+ce pair, seulement une fois les règles acceptées par le pare-feu.
+
+Limites. Le plafond est tenu par `heliosd`, non par le noyau :
+
+- il est constaté par relevé toutes les dix secondes : la coupure peut suivre le
+  seuil de deux périodes, et le volume le dépasser du trafic correspondant ;
+- rien ne coupe un pair tant que `heliosd` est arrêté ou bloqué ;
+- si le pare-feu refuse aussi les règles, la gateway journalise une erreur, le
+  signale à la console, ne déclare pas le pair bloqué et réessaie ; aucun autre
+  pair n'est coupé ;
+- seul le PSK committé est jugé : le candidat d'une première négociation dont
+  la restauration est refusée n'a aucun plafond ;
+- un compteur qui repart de zéro avant 120 Gio fait repartir le volume compté,
+  sauf retrait déjà refusé, alors redemandé ;
+- si les compteurs ne se lisent pas sans qu'aucun retrait dû ait été refusé, le
+  volume n'est pas jugé : seul l'âge borne le PSK ;
+- la coupure n'est pas persistée. Un arrêt la maintient dans les règles
+  laissées en place ; un démarrage les remplace, avant la remontée de
+  l'interface. Si cette remontée échoue alors que l'ancienne interface subsiste,
+  ses flux établis repassent ;
+- pare-feu désactivé pour maintenance : aucune coupure, et aucune n'est
+  annoncée.
 
 La gateway mesure les 24 heures depuis la pose du candidat avec une source de
 temps écoulé monotone qui inclut la suspension du système (`CLOCK_BOOTTIME`
@@ -2867,6 +2980,16 @@ Orion renégocie alors de lui-même, comme le prévoit
 [§11.5](#115-perte-du-commit--divergence-tolérée) ; `Up` reste réservé au commit
 vérifié. Ces essais sont comptés dans le même budget de trois. Le reçu sert
 encore à la libération et à l'échéance.
+
+Depuis l'erreur, les essais sont espacés, pour qu'une coupure de quelques
+minutes n'épuise pas le budget en quelques secondes. Le premier part aussitôt.
+Le suivant attend une minute s'il est le deuxième, deux minutes s'il est le
+troisième, à compter du premier sondage qui constate l'échec du précédent. Le
+journal annonce le dernier essai ; son échec est suivi d'un message qui invite
+à se reconnecter. Une connexion demandée par l'utilisateur efface l'attente.
+
+Une réparation ne s'exécute jamais en même temps qu'une connexion ou une
+déconnexion demandée par l'utilisateur : le geste l'emporte et l'annule.
 
 Restent à la main, par une reconnexion : une erreur après que le budget est
 épuisé ; un échec qui n'a rien posé avec un reçu vérifié, si son handshake ne
