@@ -124,8 +124,11 @@ impl EngineService {
         let trust_settings = profile.key_negotiation.clone();
         let trust_url = profile.heliosd_url.clone();
         // The trust requests of a previous connection end here: its profile may
-        // not be this one.
-        self.stop_trust_work();
+        // not be this one. Its inference goes first: it emits `Up` on the sink
+        // of that connection.
+        self.stop_handshake_poll().await;
+        let generation_of_trust = self.stop_trust_work();
+        let trust_generation = Arc::clone(&self.trust_generation);
         let trust_task = Arc::clone(&self.gateway_trust_task);
         // Once per connection. `Up` is re-emitted whenever the inference loop sees
         // a fresh handshake after a stall, and each of those is the same tunnel.
@@ -202,8 +205,12 @@ impl EngineService {
                                 .lock()
                                 .unwrap_or_else(std::sync::PoisonError::into_inner);
                             // One loop while the tunnel is up: a repeated `Up`
-                            // starts nothing.
-                            if trust.is_none() {
+                            // starts nothing, nor does the sink of a connection
+                            // since replaced.
+                            if trust.is_none()
+                                && trust_generation.load(std::sync::atomic::Ordering::SeqCst)
+                                    == generation_of_trust
+                            {
                                 let (requests, first) = spawn_gateway_trust(
                                     Arc::clone(&renewal_controller),
                                     negotiated_profile.clone(),
@@ -250,8 +257,17 @@ impl EngineService {
                         // The renewal first: it would otherwise take the end
                         // of the requests for the answer it waits for. A later
                         // `Up` starts the requests again.
-                        abort_slot(&renewal_task);
-                        abort_slot(&trust_task);
+                        let mut trust = trust_task
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        if trust_generation.load(std::sync::atomic::Ordering::SeqCst)
+                            == generation_of_trust
+                        {
+                            abort_slot(&renewal_task);
+                            if let Some(task) = trust.take() {
+                                task.abort();
+                            }
+                        }
                     }
                     _ => {}
                 }
@@ -268,6 +284,14 @@ impl EngineService {
                  recommandée — onglet Profils, « Générer une nouvelle clé »."
                     .to_string(),
             ));
+        }
+
+        #[cfg(test)]
+        {
+            *self
+                .last_sink
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(sink.clone());
         }
 
         #[cfg(test)]
@@ -333,14 +357,7 @@ impl EngineService {
         // The inference stops before the state moves, not after: a poll that read
         // `Up` and lands once the tunnel is down would re-announce `Connecting`
         // behind the disconnection the user just asked for.
-        let poll = self
-            .handshake_poll
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
-        if let Some(poll) = poll {
-            poll.abort();
-        }
+        self.stop_handshake_poll().await;
         // After the poll: a late `Up` from the poll would otherwise spawn a DNS
         // task that nothing aborts.
         if let Some(task) = self
@@ -359,10 +376,36 @@ impl EngineService {
     }
 
     /// Ends the automatic renewal and the trust requests of the connection,
-    /// in that order: the renewal waits for the first request.
-    fn stop_trust_work(&self) {
+    /// in that order: the renewal waits for the first request. Returns the
+    /// generation the next connection's sink acts under.
+    fn stop_trust_work(&self) -> u64 {
+        let mut trust = self
+            .gateway_trust_task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let next = self
+            .trust_generation
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            .wrapping_add(1);
         abort_slot(&self.certificate_renewal_task);
-        abort_slot(&self.gateway_trust_task);
+        if let Some(task) = trust.take() {
+            task.abort();
+        }
+        next
+    }
+
+    /// Ends the inference loop and waits until it has: nothing it was emitting
+    /// lands afterwards.
+    async fn stop_handshake_poll(&self) {
+        let poll = self
+            .handshake_poll
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(poll) = poll {
+            poll.abort();
+            let _ = poll.await;
+        }
     }
 
     /// Renews the ML-KEM PSK now, through the tunnel (design 2026-10-09).

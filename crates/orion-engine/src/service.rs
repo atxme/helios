@@ -144,6 +144,9 @@ pub struct EngineService {
     /// The trust requests of the mounted profile (§8.1.1), until it is
     /// disconnected or another connection starts.
     gateway_trust_task: Arc<StdMutex<Option<tokio::task::JoinHandle<()>>>>,
+    /// Which connection may start or end the trust work: changed, under the
+    /// lock of the slot above, each time it is stopped.
+    trust_generation: Arc<AtomicU64>,
     /// Recoveries of expired identities in progress (§7.5).
     ///
     /// A separate map, for the same reason Astra keeps a separate store: a
@@ -171,6 +174,9 @@ pub struct EngineService {
     /// lock that lands between the unlock and the mount.
     #[cfg(test)]
     before_mount: StdMutex<Option<Box<dyn Fn() + Send + Sync>>>,
+    /// Test seam: the sink of the last connection, to drive its transitions.
+    #[cfg(test)]
+    last_sink: StdMutex<Option<EventSink>>,
 }
 
 impl EngineService {
@@ -447,6 +453,7 @@ impl EngineService {
             certificate_renewal_task: Arc::new(StdMutex::new(None)),
             gateway_dns_task: Arc::new(StdMutex::new(None)),
             gateway_trust_task: Arc::new(StdMutex::new(None)),
+            trust_generation: Arc::new(AtomicU64::new(0)),
             recoveries: Arc::new(Mutex::new(std::collections::HashMap::new())),
             app_version,
             passphrases,
@@ -454,6 +461,8 @@ impl EngineService {
             session_events: StdMutex::new(None),
             #[cfg(test)]
             before_mount: StdMutex::new(None),
+            #[cfg(test)]
+            last_sink: StdMutex::new(None),
         })
     }
 
