@@ -1912,6 +1912,11 @@ incluant les deux signatures, retourne de nouveau l’état `Committed`, sans
 nouvel envoi au gateway. Un contenu différent ou une opération expirée reste
 refusé. Orion conserve lui aussi le commit signé exact en mémoire pendant la
 session et sérialise ses tentatives, afin de le redéposer sans le resigner.
+Pour le grant même que ce commit nomme (même `stage_id`, même empreinte), la
+reprise ne rejuge ni le grant ni le bail et applique le commit à la date
+`committed_at` ; tout autre grant passe tous les contrôles. Orion lit d'abord
+l'opération Astra pour obtenir ce grant : une fois l'opération expirée, le
+commit gardé n'est plus redéposé.
 Cette reprise reste bornée par l’expiration de l’opération Astra : une réponse
 perdue suivie d’une tentative après échéance ne peut pas être confirmée par ce
 rejeu et nécessite la réconciliation de la génération installée. Elle ne
