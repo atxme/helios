@@ -3625,7 +3625,7 @@ fixes:
 - id: D-117
   source: corrections/reviews/B62-vague-7.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -3641,10 +3641,21 @@ fixes:
   clauses: []
   adr: []
   batch: B62
+  branch: fix/formal-D-117
+  commits:
+  - cf8d607a
+  - 76d099c7
+  - ef4cc855
+  tests:
+  - 'aether, heliosd, helios-provisioning : essais de forme canonique, de table scellée et de doublon'
+  - 'régression complète : main 513f58f6 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.36 / Orion 7.8.30'
+  merged_in: 513f58f6
+  reexamen: 'Clés comparées par leurs octets sous une forme canonique prise à la lecture ; table des PSK et retraits sous la même forme ; un pair sous deux écritures est refusé comme doublon. Retour à un binaire antérieur dangereux si fichier et table diffèrent d’écriture (avertissement dans CORRECTIONS.md). Relecture : corrections/reviews/B62-vague-12.md.'
 - id: D-118
   source: corrections/reviews/B62-vague-7.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -3668,6 +3679,23 @@ fixes:
   clauses: []
   adr: []
   batch: B62
+  branch: fix/formal-D-117
+  commits:
+  - d4a81836
+  - 40f09ba2
+  - 5f773a8a
+  - c1b5bb51
+  - 14fbc3d2
+  - 3a027250
+  - 0f538a06
+  - 10432936
+  - 530aed13
+  tests:
+  - 'helios-api : a_network_post_naming_another_identity_is_refused_and_writes_nothing, a_network_post_without_another_identity_is_accepted, a_network_post_provisions_a_first_identity, a_hexadecimal_gateway_key_is_rotated_in_as_base64'
+  - 'régression complète : main 513f58f6 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.36 / Orion 7.8.30'
+  merged_in: 513f58f6
+  reexamen: 'Clé privée hexadécimale scellée avec TPM ; `POST /api/network` refuse (409) une autre identité que celle en service, sans rien écrire ; journal sans valeur du corps ; PSK scellé hors forme : pair bloqué, jamais posé tel quel. Restes : D-140, D-141. Relecture : corrections/reviews/B62-vague-12.md.'
 - id: D-119
   source: corrections/reviews/B62-vague-8.md
   nature: écart
@@ -3784,7 +3812,7 @@ fixes:
 - id: D-122
   source: corrections/reviews/B62-vague-8.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -3801,6 +3829,16 @@ fixes:
   clauses: []
   adr: []
   batch: B62
+  branch: fix/formal-D-122
+  commits:
+  - e72ea4b5
+  tests:
+  - 'heliosd : no_filter_opens_the_key_bearing_netlink_trace, the_netlink_answers_the_library_reads_stay_out_of_the_journal'
+  - 'orion : rust_log_does_not_open_the_key_bearing_netlink_trace et sa variante headless'
+  - 'régression complète : main 513f58f6 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.36 / Orion 7.8.30'
+  merged_in: 513f58f6
+  reexamen: 'La cible de journal netlink de la bibliothèque WireGuard est plafonnée à `debug` dans heliosd et Orion ; aucun contournement trouvé. Non vérifié : journal du pilote wireguard-nt sous Windows. Relecture : corrections/reviews/B62-vague-12.md.'
 - id: D-123
   source: corrections/reviews/B62-vague-8.md
   nature: écart
@@ -3992,7 +4030,7 @@ fixes:
 - id: D-129
   source: corrections/reviews/B62-relecture-responsable.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: contrat
   decided_by: Fable
   rationale: >-
@@ -4010,6 +4048,17 @@ fixes:
   - §11.1
   adr: []
   batch: B62
+  branch: fix/formal-D-122
+  commits:
+  - ef061aa3
+  - 923234c0
+  - a45a74f0
+  tests:
+  - 'helios-api : an_overtaken_request_holds_no_psk_of_the_file'
+  - 'régression complète : main 513f58f6 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.36 / Orion 7.8.30'
+  merged_in: 513f58f6
+  reexamen: 'Essai ajouté (il échoue sous la mutation) ; limite de la fenêtre de démarrage écrite au §11.1. Relecture : corrections/reviews/B62-vague-12.md.'
 - id: D-130
   source: corrections/reviews/B62-classement-7.md
   nature: écart
@@ -4201,5 +4250,33 @@ fixes:
     gateway suivante (limite écrite dans le code, contraire au §6.3). Gravité proposée : élevée.
   clauses:
   - ROTATION-CERTIFICATS §6.3
+  adr: []
+  batch: B62
+- id: D-140
+  source: corrections/reviews/B62-vague-12.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat antérieur, confirmé par un essai du relecteur de D-118 sur le fichier après la
+    route (redémarrage d’un démon entier non joué). En mode réel, `POST /api/network` réécrit
+    le fichier par `save_redacted` (`helios-api/src/routes/network.rs`, vers 362) : une
+    identité en clair devient `wg_private_key = ""`. Vaut pour les autres mutations qui
+    passent par `persist_over`. Une gateway dont la clé n’est pas scellée (sans TPM, ou
+    scellement échoué) n’aurait plus d’identité au redémarrage. Gravité proposée : moyenne.
+  clauses:
+  - §11.2
+  adr: []
+  batch: B62
+- id: D-141
+  source: corrections/reviews/B62-vague-12.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-118. Un pair bloqué parce que son PSK scellé n’a pas la forme d’un PSK n’est
+    visible que dans le journal : le champ `psk_blocked` de l’API ne sert que si la table n’est
+    pas lue (contrat, infobulle de la console). Le rendre visible demande de passer les pairs
+    bloqués du démon à l’API et de les retirer au remplacement du PSK. Gravité proposée : faible.
+  clauses:
+  - §11.1
   adr: []
   batch: B62

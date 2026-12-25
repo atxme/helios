@@ -109,6 +109,8 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-113 | code + contrat | `8c883c07`, `21529b84`, `ac3105af`, `9b5c01b7`, `88509010`, `c36ffdde` (`main` `ad203b51`) | Helios 6.8.31 | B62, `DEC-22`. Le commit qui relève le plancher exige dans `network.toml` les épingles sous lesquelles le pair a été authentifié ; §11.2 précisé. |
 | D-120, D-121 | code + contrat | `95d89e74`, `702cb1b9`, `21a2a224`, `211f13dd`, `a79b9b5f`, `6d62b522`, `4c1e196a`, `5c75f05d`, `52a1a0f2`, `ad0fcf4a`, `892dd0b3`, `d4283cc8` (`main` `ad203b51`) | Orion 7.8.27 | B62, `DEC-22`. Orion n’annonce plus `up` sans commit vérifié après un échec et répare de lui-même un tunnel laissé sur un PSK non prouvé ; §11.4, §12.2, §12.5 réécrits. |
 | D-124, D-128 | code + contrat | `fcecaef0`, `7d3db744`, `3474fdf2`, `f3eee021`, `b8a07bf1`, `328d00cf`, `7019a52d`, `d6e52f4f`, `7e6bd9d6` (`main` `66072580`) | Helios 6.8.33 / Orion 7.8.28 | B62, `DEC-22`. Une révocation déjà appliquée et resservie ne rejette plus le lot ; Astra n’offre plus une révocation invérifiable ; la gateway relaie une révocation de gateway aux postes à jour ; ROTATION §4.2, §8.1.1, §10.2 complétés. |
+| D-117, D-118 | code + contrat | `cf8d607a`, `76d099c7`, `ef4cc855`, `d4a81836`, `40f09ba2`, `5f773a8a`, `c1b5bb51`, `14fbc3d2`, `3a027250`, `0f538a06`, `10432936`, `530aed13` (`main` `513f58f6`) | Helios 6.8.36 | B62, `DEC-22`. Les clés WireGuard sont comparées par leurs octets ; `POST /api/network` refuse une autre identité que celle en service ; §11.1 complété. |
+| D-122, D-129 | code + contrat | `e72ea4b5`, `ef061aa3`, `923234c0`, `a45a74f0` (`main` `513f58f6`) | Helios 6.8.35 / Orion 7.8.30 | B62, `DEC-22`. Le journal netlink de la bibliothèque WireGuard, qui cite les clés à `trace`, est plafonné à `debug` ; essai et limite de démarrage pour le PSK statique. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -466,6 +468,27 @@ provoque un relais vers Astra, au plus une fois par poste et par minute, et cela
 attente du responsable). À recaler : ancres Rust des lots EXP et les lots qui citent
 ROTATION §4.2, §8.1.1 ou §10.2. Relectures :
 [`corrections/reviews/B62-vague-11.md`](corrections/reviews/B62-vague-11.md).
+
+### D-117, D-118 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ne change ; gateway et outil `helios`. Trois
+avertissements. (1) Avant la mise à jour, chercher dans `network.toml` des `public_key` en
+hexadécimal ; pour chaque pair concerné, la récrire en base64, redonner son `preshared_key`
+s’il en a un, redémarrer l’ancien démon (il scelle sous la forme base64), puis mettre à
+jour : sans cela, un retour à un binaire antérieur peut poser le pair sans PSK. (2) Un même
+pair déclaré sous deux écritures fait refuser le fichier : n’en garder qu’une avant la mise
+à jour. (3) Un `preshared_key` blanc déjà scellé bloque désormais le pair : fournir un PSK
+ou retirer puis réadmettre le pair. `POST /api/network` rend `409` quand le corps porte une
+autre `wg_private_key` que l’identité en service ; la rotation passe par
+`POST /api/gateway/wireguard-key`, ou sans TPM par le fichier puis un redémarrage. À
+recaler : ancres Rust des lots EXP et les lots qui citent §11.1 ou la forme des clés.
+Relectures : [`corrections/reviews/B62-vague-12.md`](corrections/reviews/B62-vague-12.md).
+
+### D-122, D-129 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ne change ; gateway et Orion. `RUST_LOG=trace`
+ne montre plus les lignes `trace` du seul module netlink de la bibliothèque WireGuard.
+Relectures : [`corrections/reviews/B62-vague-12.md`](corrections/reviews/B62-vague-12.md).
 
 ### D-66, D-78, D-81 (responsable, sur `main`)
 
