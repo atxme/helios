@@ -2392,6 +2392,8 @@ place. Orion n'écrit cette clé dans aucun de ses propres messages.
 - Une clé posée depuis par une négociation ou un renouvellement n'est pas
   écrasée.
 - Aucun retour arrière ultérieur ne repose le PSK échu.
+- Le retrait ne négocie rien : il ne dépend pas de la validité du certificat PQ
+  épinglé, qui reste exigée pour se connecter et pour renouveler.
 
 La renégociation de [§12.5](#125-redémarrage-de-la-gateway), sur le port
 public, est ensuite tentée. Elle part d'elle-même si le tunnel était `up` ;
@@ -2441,9 +2443,9 @@ déconnexion, l'ancien pair n'est plus jamais réinscrit.
 
 Le candidat `ml_kem` d'une négociation qu'aucun reçu ne porte (première
 connexion échouée, budget de [§12.5](#125-redémarrage-de-la-gateway) épuisé,
-ancien reçu échu) a sa propre échéance, celle d'un PSK négocié, comptée depuis
-sa pose. Orion ne le retire pas plus tôt : la gateway a pu le valider. À
-l'échéance, il réinscrit le pair sous une clé aléatoire, comme ci-dessus. Une
+ancien reçu échu) a sa propre échéance, celle d'un PSK négocié, durée de vie
+ou plafond de volume, comptée depuis sa pose. Orion ne le retire pas plus tôt :
+la gateway a pu le valider. À l'échéance, il réinscrit le pair sous une clé aléatoire, comme ci-dessus. Une
 nouvelle pose ou un commit met fin à ce suivi. Un échec ultérieur qui n'a rien
 posé ne hâte pas cette échéance et ne réinscrit pas à sa place le pair d'un
 reçu plus ancien. Un candidat `static_psk` est la clé configurée par
@@ -2455,8 +2457,12 @@ Deux restes sont connus, où le pilote garde un PSK que rien ne vieillit :
   ne sait pas le distinguer d'une pose partielle et ne réinscrit pas l'ancien
   pair, dont le PSK reste ;
 - le renouvellement par le port public pose un candidat puis échoue avant sa
-  confirmation, et la remise en place de l'ancien PSK est refusée : le candidat
-  reste.
+  confirmation alors que l'ancien PSK est arrivé à échéance : il n'est pas remis
+  en place et le candidat reste.
+
+Si, avant cette échéance, la remise en place de l'ancien PSK est refusée, le
+candidat reste jusqu'à l'échéance de l'ancien PSK, qui pose alors une clé
+aléatoire.
 
 Si une déconnexion `ml_kem` arrive pendant `preparing`, Orion annule la tâche
 et ferme la connexion de transaction. La garde gateway rollbacke le candidat ;
