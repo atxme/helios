@@ -251,7 +251,8 @@ fn a_refused_start_is_said_rather_than_a_restart() {
         (&staged, RETIRE_ACTIVE_AT, "without being promoted"),
     ] {
         let reason = due(&staged, ACTIVATION, later, now).expect("a restart would refuse");
-        assert!(reason.contains("would refuse to serve"), "{reason}");
+        // The consoles read these first words to advise no restart.
+        assert!(reason.starts_with("a restart would refuse"), "{reason}");
         assert!(reason.contains(expected), "{reason}");
     }
 }
