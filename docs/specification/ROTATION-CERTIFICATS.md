@@ -3935,9 +3935,11 @@ contournés :
   n'est plus dans le registre, la raison dit que les négociations sont
   refusées, et les renouvellements clients aussi s'il s'agit de la feuille PQ.
   Un démarrage qui *refuserait* — identité révoquée,
-  chevauchement passé `not_after` sans promotion — transmet son erreur plutôt
-  qu'un verdict : redémarrer à l'aveugle est précisément ce qu'il ne faut pas
-  faire là. **Limite connue** : rien ne redémarre le démon à la place de
+  chevauchement passé `not_after` que la promotion n'a pas pu clore — transmet
+  son erreur plutôt qu'un verdict : redémarrer à l'aveugle est précisément ce
+  qu'il ne faut pas faire là. La passe promeut avant de comparer, comme le
+  démarrage ; la vue, calculée à la demande, peut annoncer ce refus pendant au
+  plus 60 s entre `not_after` et la passe suivante. **Limite connue** : rien ne redémarre le démon à la place de
   l'opérateur, et rien ne doit le faire tant que la feuille servie est
   descellée une seule fois ;
 - la **bascule coordonnée du §13.2** d'un parc existant, depuis la leaf gateway
