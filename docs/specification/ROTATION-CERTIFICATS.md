@@ -1846,9 +1846,17 @@ Orion ne transforme son propre candidat en `next` activable qu'après ce succès
 Si la réponse se perd, Orion redépose les octets exacts du commit signé, gardés
 en mémoire : il n'en signe pas un second, que Helios refuserait. Ce rejeu ne
 dépend plus de l'opération Astra et ne rejuge ni le grant ni le bail : un
-commit déjà pris est confirmé, même après `stage_expires_at`, tant que Helios
-n'a pas promu la génération, et Orion l'applique à la date `committed_at`. Seul
-un refus de Helios (`400` ou `403`) met fin au rejeu, sans rien promouvoir.
+commit déjà pris est confirmé, même après `stage_expires_at`, et Orion
+l'applique à la date `committed_at`. Seul un refus de Helios (`400` ou `403`)
+met fin au rejeu, sans rien promouvoir.
+
+Après la promotion de la génération par Helios, le même commit reste confirmé,
+sans aucune écriture, si toutes ces conditions tiennent : pair non révoqué,
+aucune génération `next`, `stage_id` et empreinte du commit égaux à ceux du
+dernier commit pris, génération active et ses deux empreintes de certificat
+égales à celles que le commit nomme. Tout autre cas est refusé. En
+renouvellement, ce rejeu voyage dans le tunnel : il ne sert que tant que
+celui-ci le porte encore.
 Limite : le commit gardé ne survit pas au redémarrage d'Orion ; une génération
 que Helios avait prise n'est alors pas adoptée par ce poste.
 
@@ -1954,6 +1962,14 @@ attend le reçu §7.3 avant de remettre le grant. La fenêtre porte
 paire scellée sans attendre l'expiration de la demande. Si l'ancienne clé
 privée a disparu avec le stockage DPAPI/TPM, cette procédure ne s'applique pas :
 il faut une réadmission opérateur à deux YubiKeys.
+
+Si la réponse de Helios à Astra se perd, l'opération reste ouverte et Astra
+relaie de nouveau le commit. Helios ne tient alors plus de candidat ni
+l'empreinte de l'autorisation : sans rien écrire, il exige l'émetteur et le
+motif de récupération, le `stage_id` de l'autorisation, puis confirme ce seul
+commit aux conditions de §7.3, promotion faite ou non. La réconciliation
+d'Astra à son démarrage aligne son registre sur la gateway mais ne rend rien au
+poste : après un redémarrage d'Astra, celui-ci ne peut plus conclure.
 
 Pendant la durée de vie en mémoire de l’opération Astra, un commit déjà
 confirmé par Helios peut être redemandé après une réponse perdue : seul le
