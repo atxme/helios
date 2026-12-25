@@ -2454,7 +2454,14 @@ gateway n'a pas, sans démonter l'adaptateur ni retirer ses routes, et
 recommence à chaque sondage tant que la réinscription n'est pas confirmée. Il
 ne le fait pas avant l'échec : sous Linux, l'ancien tunnel peut être le chemin
 de la nouvelle négociation. Dès qu'une pose a pu modifier le pilote, ou après
-une déconnexion, l'ancien pair n'est plus jamais réinscrit.
+une déconnexion réussie, l'ancien pair n'est plus jamais réinscrit.
+
+Une déconnexion dont le retrait de l'interface échoue n'en est pas une :
+l'adaptateur reste tenu pour monté, et le PSK qu'il porte, celui du reçu rendu
+ou d'un candidat suivi, est retiré aussitôt sous une clé aléatoire, sans
+retirer d'interface ni de route. La réinscription est retentée tant qu'elle
+n'est pas confirmée, jusqu'à la connexion ou la déconnexion suivante. L'ancien
+PSK n'est jamais reposé.
 
 N'ont rien posé les échecs de la validation du profil, de ses adresses, de ses
 clés, de l'accès au pilote ou de la création de l'interface. Dès la
