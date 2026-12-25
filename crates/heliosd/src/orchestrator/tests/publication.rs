@@ -2297,3 +2297,75 @@ async fn a_peer_added_under_pins_another_keeps_is_not_admitted() {
     assert_eq!(running.allow_client_internet, internet);
     running.validate_peer_identities().expect("no shared pin");
 }
+
+/// V5 spec §11.2: past the one period it waits, the watcher reads without the
+/// lock. A file replaced between that read and the sending, by a revocation
+/// written past the kept lock, is not followed by what it held before.
+#[tokio::test(start_paused = true)]
+async fn the_watcher_does_not_send_a_file_replaced_since_it_was_read() {
+    const CHILD: &str = "HELIOS_TEST_WATCHER_STALE_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::\
+                 the_watcher_does_not_send_a_file_replaced_since_it_was_read",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .status()
+            .expect("isolated watcher test starts");
+        assert!(status.success(), "isolated watcher test must succeed");
+        return;
+    }
+
+    async fn poll() {
+        time::advance(Duration::from_secs(3)).await;
+        for _ in 0..8 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    let running = two_peer_test_network();
+    running.save_redacted().expect("running on disk");
+    let shared = Arc::new(RwLock::new(running.duplicate()));
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(
+        Arc::clone(&shared),
+        AdmissionEpochs::default(),
+        sender,
+        config_stamp(),
+    );
+    tokio::task::yield_now().await;
+
+    let mut edited = running.duplicate();
+    edited.peers[0].name = "renamed".into();
+    edited.save_redacted().expect("an edit not read yet");
+    let held = NetworkConfig::try_lock().expect("lock file").expect("free");
+    // The watcher reads, then waits for the running configuration.
+    let commit = shared.write().await;
+    poll().await;
+    poll().await;
+    edited.peers.truncate(1);
+    drop(held);
+    edited.save_redacted().expect("the revocation");
+    let held = NetworkConfig::try_lock().expect("lock file").expect("free");
+    drop(commit);
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+    assert!(received.try_recv().is_err(), "the replaced file was sent");
+
+    poll().await;
+    poll().await;
+    let Ok(OrchestratorCmd::LoadNetworkConfig(config, _)) = received.try_recv() else {
+        panic!("expected the file as it now is");
+    };
+    assert_eq!(config.peers.len(), 1);
+    drop(held);
+}
