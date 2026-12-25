@@ -1,14 +1,15 @@
 //! The signed validation on disk: written before it leaves, sent again byte
 //! for byte after a restart, and removed once it is answered or useless.
 
-use aether::certificates::encoding::{Fingerprint, Id16};
+use aether::certificates::encoding::{Fingerprint, Id16, WireGuardKey};
+use aether::certificates::state::{ClientCertificatePendingStage, PendingStageState};
 use aether::certificates::transport::{ClientRenewalOperationState, ClientRenewalOperationView};
 use tokio::net::TcpListener;
 
 use super::fixtures::{active_identity, grant, json_http_response, scripted_peer, window};
 use crate::certificate_renewal::exchange::{replay_over, CandidateIdentityWriter};
 use crate::certificate_renewal::{RenewalError, RenewalSession};
-use crate::certificates::TrustStore;
+use crate::certificates::{TrustState, TrustStore};
 use crate::commit_outbox;
 use crate::test_domain::*;
 
@@ -300,7 +301,99 @@ async fn a_file_of_an_unknown_version_is_left_alone() {
 async fn only_the_routes_own_answer_adopts_the_candidate() {
     let directory = tempfile::tempdir().expect("temp directory");
     let (store, _, outcome) = send_commit(directory.path(), Some("200 OK"), |_| {}).await;
-    assert!(matches!(outcome, Err(RenewalError::Malformed(_))), "{outcome:?}");
+    assert!(
+        matches!(outcome, Err(RenewalError::Malformed(_))),
+        "{outcome:?}"
+    );
     assert!(store.state().certificates.next.is_none());
     assert!(commit_outbox::path(&store).exists());
+}
+
+/// Each thing the file must agree on with the store's candidate, one at a
+/// time: any one of them off, and nothing is sent.
+#[tokio::test]
+async fn a_candidate_that_differs_in_anything_is_not_adopted() {
+    type Edit = fn(&mut TrustState);
+    fn pending(state: &mut TrustState) -> &mut ClientCertificatePendingStage {
+        state.certificates.pending.as_mut().expect("pending")
+    }
+    let edits: [(&str, Edit); 5] = [
+        ("state", |state| {
+            pending(state).state = PendingStageState::PendingGrant;
+        }),
+        ("generation", |state| {
+            pending(state).candidate.generation += 1
+        }),
+        ("TLS fingerprint", |state| {
+            pending(state).candidate.tls_certificate_fingerprint = Fingerprint::of(b"other");
+        }),
+        ("PQ fingerprint", |state| {
+            pending(state).candidate.pq_certificate_fingerprint = Fingerprint::of(b"other");
+        }),
+        ("client key", |state| {
+            state.client_wg_public_key = WireGuardKey::from_bytes([0x55; 32]);
+        }),
+    ];
+    for (name, edit) in edits {
+        let directory = tempfile::tempdir().expect("temp directory");
+        let (store, _, _) =
+            send_commit(directory.path(), Some("503 Service Unavailable"), |_| {}).await;
+        let mut state = store.state().clone();
+        edit(&mut state);
+        let mut store = TrustStore::new(directory.path().join("trust.json"), state);
+        store.save().expect("edited candidate");
+
+        let (replayed, received) = replay(&mut store, "204 No Content", NOW + 60).await;
+
+        assert_eq!(replayed.expect("nothing to replay"), None, "{name}");
+        assert!(received.is_none(), "{name}");
+        assert!(!commit_outbox::path(&store).exists(), "{name}");
+    }
+}
+
+/// Rewrites one field of the kept file.
+fn edit_kept(store: &TrustStore, field: &str, value: serde_json::Value) {
+    let path = commit_outbox::path(store);
+    let mut file: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("kept")).expect("JSON");
+    file[field] = value;
+    std::fs::write(path, serde_json::to_vec(&file).expect("JSON")).expect("edited");
+}
+
+#[tokio::test]
+async fn a_file_past_the_size_bound_is_removed() {
+    let directory = tempfile::tempdir().expect("temp directory");
+    let (store, _, _) =
+        send_commit(directory.path(), Some("503 Service Unavailable"), |_| {}).await;
+    let path = commit_outbox::path(&store);
+    let mut file = std::fs::read(&path).expect("kept");
+    // Still valid JSON: only the bound refuses it.
+    file.resize(1024 * 1024 + 16, b' ');
+    std::fs::write(path, file).expect("padded");
+
+    assert_dropped(store, NOW + 60).await;
+}
+
+#[tokio::test]
+async fn a_recovery_commit_is_never_sent_to_the_gateway() {
+    let directory = tempfile::tempdir().expect("temp directory");
+    let (mut store, _, _) =
+        send_commit(directory.path(), Some("503 Service Unavailable"), |_| {}).await;
+    edit_kept(
+        &store,
+        "recovery",
+        serde_json::json!({
+            "operation_id": Id16::new([7; 16]).expect("id"),
+            "request_fingerprint": Fingerprint::of(b"recovery request"),
+        }),
+    );
+
+    let (replayed, received) = replay(&mut store, "204 No Content", NOW + 60).await;
+
+    assert_eq!(replayed.expect("not a renewal's commit"), None);
+    assert!(received.is_none());
+    assert!(
+        commit_outbox::path(&store).exists(),
+        "left for the recovery"
+    );
 }

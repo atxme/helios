@@ -2167,11 +2167,10 @@ mod tests {
 
             // Returns the replay's outcome, what the authority received and
             // the state on disk, from the state the lost answer left.
-            let restart = |status: u16| {
+            let restart = |status: u16, view: ExpiredRecoveryOperationView| {
                 identities.store(&candidate).expect("candidate keys");
                 let mut state = staged.clone();
                 let path = path.clone();
-                let view = view.clone();
                 let kept_path = kept_path.clone();
                 async move {
                     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -2191,7 +2190,7 @@ mod tests {
                 }
             };
 
-            let (outcome, _, held, kept) = restart(500).await;
+            let (outcome, _, held, kept) = restart(500, view.clone()).await;
             assert!(
                 matches!(outcome, Err(RecoveryError::Status { status: 500 })),
                 "{outcome:?}"
@@ -2199,14 +2198,40 @@ mod tests {
             assert!(kept, "a passing failure keeps it");
             assert!(held.state().certificates.next.is_none());
 
-            let (outcome, _, _, kept) = restart(403).await;
+            let (outcome, _, _, kept) = restart(403, view.clone()).await;
             assert!(
                 matches!(outcome, Err(RecoveryError::Status { status: 403 })),
                 "{outcome:?}"
             );
             assert!(!kept, "a refusal is final");
 
-            let (outcome, received, held, kept) = restart(200).await;
+            // A success that does not say this operation committed this
+            // client's commit adopts nothing.
+            let mut another_operation = view.clone();
+            another_operation.operation_id = Id16::new([0x43; 16]).expect("operation id");
+            let mut another_request = view.clone();
+            another_request.request_fingerprint = Fingerprint::of(b"another request");
+            let mut another_client = view.clone();
+            another_client.client_wg_public_key =
+                aether::certificates::encoding::WireGuardKey::from_bytes([0x55; 32]);
+            let mut not_committed = view.clone();
+            not_committed.state = ExpiredRecoveryState::Granted;
+            for answer in [
+                another_operation,
+                another_request,
+                another_client,
+                not_committed,
+            ] {
+                let (outcome, _, held, kept) = restart(200, answer.clone()).await;
+                assert!(
+                    matches!(outcome, Err(RecoveryError::Refused)),
+                    "{answer:?}: {outcome:?}"
+                );
+                assert!(kept, "{answer:?}");
+                assert!(held.state().certificates.next.is_none(), "{answer:?}");
+            }
+
+            let (outcome, received, held, kept) = restart(200, view.clone()).await;
             assert!(
                 matches!(outcome, Ok(Some(RecoveryStep::Recovered { .. }))),
                 "{outcome:?}"

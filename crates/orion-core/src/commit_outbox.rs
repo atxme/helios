@@ -128,7 +128,7 @@ fn judge(store: &TrustStore, raw: &[u8], now_unix: u64) -> Option<KeptCommit> {
         return None;
     }
     let file: File = serde_json::from_slice(raw).ok()?;
-    if file.format_version != FORMAT_VERSION || now_unix >= file.expires_at {
+    if now_unix >= file.expires_at {
         return None;
     }
     let commit = serde_json::from_str::<Body>(&file.body).ok()?.commit;
