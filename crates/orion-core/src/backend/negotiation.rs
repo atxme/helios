@@ -656,7 +656,13 @@ pub(super) async fn pose_and_await_proof(
 ) -> anyhow::Result<Pose> {
     // Raised before the call: a failing `up` may have applied it in part.
     progress.candidate_going_up();
-    if let Some(orphaned) = &progress.orphaned {
+    // Held until `up` answers, so that the entry put back after a failure that
+    // posed nothing is the one that was there.
+    let mut slot = match &progress.orphaned {
+        Some(orphaned) => Some(orphaned.lock().await),
+        None => None,
+    };
+    let previous = slot.as_mut().map(|slot| {
         // Tracked before the call, which may fail or be cancelled with the
         // candidate posed. A static PSK is the operator's: nothing ages it.
         let ages = negotiated_profile
@@ -665,9 +671,11 @@ pub(super) async fn pose_and_await_proof(
             .is_some_and(|settings| {
                 settings.mode == aether::key_negotiation::ProtectionMode::MlKem
             });
-        *orphaned.lock().await =
-            ages.then(|| OrphanedPsk::candidate(negotiated_profile.duplicate()));
-    }
+        std::mem::replace(
+            &mut **slot,
+            ages.then(|| OrphanedPsk::candidate(negotiated_profile.duplicate())),
+        )
+    });
     {
         let replaced = progress.replaced_fate();
         let mut replaced = match &replaced {
@@ -678,14 +686,18 @@ pub(super) async fn pose_and_await_proof(
         if let Some(fate) = replaced.as_mut() {
             fate.pose_attempted = true;
         }
-        backend
-            .up(negotiated_profile, sink)
-            .await
-            .context("installing the negotiated PSK on the data plane")?;
+        let posed = backend.up(negotiated_profile, sink).await;
+        if posed.as_ref().is_err_and(NothingPosed::marks) {
+            if let (Some(slot), Some(previous)) = (slot.as_mut(), previous) {
+                **slot = previous;
+            }
+        }
+        posed.context("installing the negotiated PSK on the data plane")?;
         if let Some(fate) = replaced.as_mut() {
             fate.replaced = true;
         }
     }
+    drop(slot);
     // The reference was recorded by the pose itself: `up` (re)creates the peer
     // with the candidate, or reads it in place, before any routing or DNS
     // work. No read happens here, so no handshake of an earlier PSK can stand

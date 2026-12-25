@@ -942,16 +942,29 @@ impl VpnController {
                 }
             };
             // From this pose on, the previous peer is never registered again,
-            // even if the pose fails: it may have gone through in part.
-            orphaned.lock().await.take();
+            // even if the pose fails: it may have gone through in part. Only a
+            // failure that posed nothing gives its entry back. Taken out before
+            // the call, so that a cancellation leaves nothing to register, and
+            // the slot held until the answer.
+            let mut slot = orphaned.lock().await;
+            let previous = slot.take();
             if let Err(e) = backend.up(&mounted, &sink).await {
+                let nothing_posed = NothingPosed::marks(&e);
+                if nothing_posed {
+                    *slot = previous;
+                }
+                drop(slot);
                 sink(ClientEvent::state(TunnelState::Failed));
                 sink(ClientEvent::Error {
                     message: format!("échec de connexion: {e}"),
                 });
                 // Deliberately no `backend.down(...)` here.
+                if nothing_posed {
+                    give_up_orphaned_psk(&backend, &orphaned, &sink).await;
+                }
                 return;
             }
+            drop(slot);
             // Classic tunnel up: attempt the post-quantum upgrade. This step
             // is long (waiting for a handshake) but stays within the
             // connection task, so it's cleanly cancelled by `abort_task` on

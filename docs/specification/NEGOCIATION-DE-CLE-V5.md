@@ -2453,8 +2453,12 @@ plus. Orion le retire alors comme à l'échéance, sous une clé aléatoire que 
 gateway n'a pas, sans démonter l'adaptateur ni retirer ses routes, et
 recommence à chaque sondage tant que la réinscription n'est pas confirmée. Il
 ne le fait pas avant l'échec : sous Linux, l'ancien tunnel peut être le chemin
-de la nouvelle négociation. Dès qu'une pose est tentée, ou après une
-déconnexion, l'ancien pair n'est plus jamais réinscrit.
+de la nouvelle négociation. Dès qu'une pose a pu modifier le pilote, ou après
+une déconnexion, l'ancien pair n'est plus jamais réinscrit.
+
+N'ont rien posé les échecs de la validation du profil, de ses adresses, de ses
+clés, de l'accès au pilote ou de la création de l'interface. Dès la
+configuration de l'interface, la pose peut être partielle.
 
 Le candidat `ml_kem` d'une négociation qu'aucun reçu ne porte (première
 connexion échouée, budget de [§12.5](#125-redémarrage-de-la-gateway) épuisé,
@@ -2471,10 +2475,11 @@ arrivé à échéance ne le remet pas en place : Orion retire aussitôt le candi
 que la gateway annule, sous une clé aléatoire. Si la remise en place de
 l'ancien PSK est refusée avant cette échéance, le candidat reste jusqu'à elle.
 
-Un reste est connu, où le pilote garde un PSK que rien ne vieillit : la pose de
-la nouvelle connexion échoue avant d'avoir rien modifié. Orion ne sait pas le
-distinguer d'une pose partielle et ne réinscrit pas l'ancien pair, dont le PSK
-reste.
+Un reste est connu, où le pilote peut garder un PSK que rien ne vieillit : la
+pose de la nouvelle connexion échoue pendant ou après la configuration de
+l'interface, ou elle est annulée avant sa réponse, alors que le pilote n'a rien
+modifié. Orion ne sait pas le distinguer d'une pose partielle et ne réinscrit
+pas l'ancien pair.
 
 Si une déconnexion `ml_kem` arrive pendant `preparing`, Orion annule la tâche
 et ferme la connexion de transaction. La garde gateway rollbacke le candidat ;
