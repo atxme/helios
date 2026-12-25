@@ -683,6 +683,7 @@ pub(super) async fn pose_and_await_proof(
             None => None,
         };
         // Raised before the call too: see `PskFate::pose_attempted`.
+        let attempted_before = replaced.as_ref().map(|fate| fate.pose_attempted);
         if let Some(fate) = replaced.as_mut() {
             fate.pose_attempted = true;
         }
@@ -690,6 +691,11 @@ pub(super) async fn pose_and_await_proof(
         if posed.as_ref().is_err_and(NothingPosed::marks) {
             if let (Some(slot), Some(previous)) = (slot.as_mut(), previous) {
                 **slot = previous;
+            }
+            // The driver carries what it carried: an earlier attempt made in
+            // part still counts.
+            if let (Some(fate), Some(attempted)) = (replaced.as_mut(), attempted_before) {
+                fate.pose_attempted = attempted;
             }
         }
         posed.context("installing the negotiated PSK on the data plane")?;

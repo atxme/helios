@@ -495,3 +495,72 @@ async fn a_refused_reconnection_of_the_same_profile_still_ages_its_receipt() {
     ctrl.poll_renewal(sink()).await;
     assert_eq!(dry.rekeyed_psks().len(), 1, "withdrawn at its deadline");
 }
+
+// D-154: an `up` that posed nothing gives the receipt back what it could prove.
+
+/// A receipt of the gateway profile, whose negotiated reconnections stop at a
+/// pose that posed nothing once the backend is told to.
+async fn holding_a_receipt_of_the_same_profile(
+    verified: bool,
+) -> (Arc<DryRunBackend>, VpnController, ClientProfile) {
+    let (next, identities) = test_gateway::serve_a_gateway();
+    let (dry, _backend, mut receipt) = mounted().await;
+    receipt.profile.name = next.name.clone();
+    receipt.commit_verified = verified;
+    let ctrl = VpnController::new(dry.clone()).with_key_negotiation_identities(identities);
+    *ctrl.installed.lock().await = Some(receipt);
+    (dry, ctrl, next)
+}
+
+async fn poll_on_a_fresh_handshake(dry: &DryRunBackend, ctrl: &VpnController) {
+    dry.set_handshake_age(Some(Duration::ZERO));
+    ctrl.poll_handshake(sink()).await;
+}
+
+#[tokio::test]
+async fn a_reconnection_that_posed_nothing_leaves_the_tunnel_up() {
+    let (dry, ctrl, next) = holding_a_receipt_of_the_same_profile(true).await;
+    dry.refuse_before_posing();
+    ctrl.connect(next, sink()).await;
+    await_connection(&ctrl).await;
+    assert_eq!(ctrl.state(), TunnelState::Failed);
+
+    poll_on_a_fresh_handshake(&dry, &ctrl).await;
+
+    assert_eq!(ctrl.state(), TunnelState::Up);
+    assert!(ctrl
+        .task
+        .lock()
+        .await
+        .as_ref()
+        .is_none_or(|task| task.is_finished()));
+}
+
+/// The first reconnection may have posed its candidate in part: the second,
+/// which posed nothing, says nothing about what the driver carries.
+#[tokio::test]
+async fn a_pose_made_in_part_still_asks_for_a_repair() {
+    let (dry, ctrl, next) = holding_a_receipt_of_the_same_profile(true).await;
+    dry.fail_routing_after_up();
+    ctrl.connect(next.duplicate(), sink()).await;
+    await_connection(&ctrl).await;
+    dry.refuse_before_posing();
+    ctrl.connect(next, sink()).await;
+    await_connection(&ctrl).await;
+
+    poll_on_a_fresh_handshake(&dry, &ctrl).await;
+
+    assert_ne!(ctrl.state(), TunnelState::Up);
+}
+
+#[tokio::test]
+async fn a_pose_that_did_nothing_proves_no_unverified_receipt() {
+    let (dry, ctrl, next) = holding_a_receipt_of_the_same_profile(false).await;
+    dry.refuse_before_posing();
+    ctrl.connect(next, sink()).await;
+    await_connection(&ctrl).await;
+
+    poll_on_a_fresh_handshake(&dry, &ctrl).await;
+
+    assert_ne!(ctrl.state(), TunnelState::Up);
+}
