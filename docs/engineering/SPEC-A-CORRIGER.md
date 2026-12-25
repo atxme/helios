@@ -20,6 +20,11 @@ seul logiciel n'apparaissent que là-bas.
 | VIE-09, ECA-43 | V5 §11.4 et §17.1 ; catalogue formel, ligne VIE-09 | après un échec, l'adaptateur reste monté | l'échec d'une connexion demandée ou un plantage d'Orion rétablit l'accès ; un tunnel établi puis perdu reste protégé | la campagne |
 | ECA-43 | TESTING, invariant 5 ; README d'Orion, « Cycle de vie » ; ARCHITECTURE, « Orion lifecycle » | seule la déconnexion démonte l'adaptateur | la règle de l'ADR-001 §3 bis amendé | le code de SDD-MEC-19 |
 | ECA-04 | V5 §3.4, note de non-conformité D-65 | le logiciel accepte encore un certificat PQ de plus de 825 jours | retirer la note | le code du refus |
+| ECA-47 | V5 §11.2 | `POST /api/network` est refusé si la configuration a changé pendant son traitement | il l'est aussi si elle a changé depuis la lecture de l'appelant, par un jeton de version | le code |
+| ECA-49 | ROTATION §4.2 | une époque de révocation ne saute jamais | une révocation bien signée d'époque supérieure est acceptée ; sans effet si toutes ses feuilles sont déjà révoquées | le code |
+| ECA-50 | ROTATION §12.1 et §12.5 | la rotation de la clé de service d'Astra est obligatoire | elle est reportée ; une clé compromise impose un réenrôlement | rien |
+| ECA-53 | V5 §11.1, §12.2 et §12.5 | un slot vidé écrit une clé nulle | pour un pair `ml_kem`, il écrit une clé aléatoire que personne ne détient | le code |
+| ECA-54 | ROTATION §10.2 | sans registre, les empreintes de `network.toml` servent | seulement si aucun registre n'a jamais existé ; sinon la gateway refuse de démarrer | le code |
 
 ## 3. À décider : corriger le texte ou le code
 
@@ -29,9 +34,6 @@ seul logiciel n'apparaissent que là-bas.
 | ECA-16 | V5 §4.3 | réamorçage avant chaque clé privée | il ajoute une entrée, sans forcer le réamorçage | corriger le texte, avec sa justification |
 | ECA-17 | V5 §4.3 | les clés TLS viennent du générateur d'AWS-LC | celles du port public viennent de `ring` | corriger le code, ou restreindre le texte |
 | ECA-35 | ROTATION §10.1, champ `effective_at` | la fonction existe | seul Orion sait la retenir, pour une gateway | retirer la fonction du texte tant qu'elle n'est pas réalisée |
-| ECA-45 | ROTATION §6.3 | un abandon consomme son époque et est distribué aux postes | il est oublié après deux secondes et jamais distribué | corriger le code |
-| ECA-49 | ROTATION §4.2 | une époque de révocation ne saute jamais | la règle bloque un poste qui a manqué une révocation expirée | corriger le texte et le code |
-| ECA-50 | ROTATION §12.1 | la rotation de la clé de service d'Astra est obligatoire | elle n'existe pas | la reporter au §12.5 |
 | ECA-21 | ROTATION §7.5 | la demande de récupération porte deux champs de version | ils n'existent pas | corriger le texte |
 | ECA-22 | ROTATION §8.1.1 | empreinte calculée sur les objets complets | il hache leurs empreintes | corriger le texte |
 | ECA-23 | ROTATION §8.4 | document hors ligne signé en JCS | il signe une forme binaire | corriger le texte |
