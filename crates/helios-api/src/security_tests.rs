@@ -771,13 +771,17 @@ async fn every_admin_mutation_requires_an_admin_peer_a_known_source_and_a_matchi
 
 /// A gateway holding a trust domain, for the two admission refusals below.
 struct RecordingTrustHandler {
+    contradiction: certificates::PinsContradiction,
     admitted: std::sync::Mutex<Vec<String>>,
 }
 
 #[async_trait::async_trait]
 impl certificates::TrustUpdateHandler for RecordingTrustHandler {
-    async fn contradicts_pins(&self, _peer: &aether::WgPeer) -> bool {
-        true
+    async fn pins_contradiction(
+        &self,
+        _peer: &aether::WgPeer,
+    ) -> Option<certificates::PinsContradiction> {
+        Some(self.contradiction)
     }
 
     async fn trust_enrolment(
@@ -833,6 +837,7 @@ async fn admission_into_a_trust_domain_refuses_fingerprints_alone() {
     let (_lock, _path) = isolated_config().await;
     let (mut state, _cmd_rx) = state();
     state.trust_update = Some(Arc::new(RecordingTrustHandler {
+        contradiction: certificates::PinsContradiction::OtherCertificates,
         admitted: Default::default(),
     }));
 
@@ -860,6 +865,7 @@ async fn a_config_reload_with_pins_the_registry_contradicts_is_refused() {
     let (_lock, path) = isolated_config().await;
     let (mut state, mut cmd_rx) = state();
     state.trust_update = Some(Arc::new(RecordingTrustHandler {
+        contradiction: certificates::PinsContradiction::OtherCertificates,
         admitted: Default::default(),
     }));
     let pins = |digit: &str| {
@@ -900,6 +906,7 @@ async fn a_config_reload_adding_a_peer_the_registry_contradicts_is_refused() {
     let (_lock, path) = isolated_config().await;
     let (mut state, mut cmd_rx) = state();
     state.trust_update = Some(Arc::new(RecordingTrustHandler {
+        contradiction: certificates::PinsContradiction::OtherCertificates,
         admitted: Default::default(),
     }));
     let pins = |digit: &str| {
@@ -935,6 +942,37 @@ async fn a_config_reload_adding_a_peer_the_registry_contradicts_is_refused() {
     assert!(cmd_rx.try_recv().is_err(), "nothing is published");
 }
 
+/// A revoked record accepts no pins: the refusal does not ask for the former
+/// ones.
+#[tokio::test]
+async fn a_refusal_under_a_revoked_record_does_not_ask_for_pins() {
+    let (_lock, _path) = isolated_config().await;
+    let (mut state, _cmd_rx) = state();
+    state.trust_update = Some(Arc::new(RecordingTrustHandler {
+        contradiction: certificates::PinsContradiction::Revoked,
+        admitted: Default::default(),
+    }));
+    let pin = "b".repeat(64);
+    let body = format!(
+        r#"{{"wan_iface":"eth1","peers":[{{"name":"workstation",
+            "public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+            "address":"100.64.1.2/32","admin":true,
+            "key_negotiation_certificate_sha256":"{pin}",
+            "key_negotiation_pq_certificate_sha256":"{pin}",
+            "minimum_key_negotiation_mode":"ml_kem"}}]}}"#
+    );
+    let request = current_request(&state, "/api/network", &body).await;
+
+    let refused = router(state).oneshot(request).await.unwrap();
+
+    assert_eq!(refused.status(), StatusCode::CONFLICT);
+    let message = to_bytes(refused.into_body(), usize::MAX).await.unwrap();
+    let message = String::from_utf8_lossy(&message);
+    assert!(message.contains("revoked"), "{message}");
+    assert!(message.contains("new certificates"), "{message}");
+    assert!(!message.contains("send the pins"), "{message}");
+}
+
 /// The peer table pins digests and the registry records objects. If the
 /// two disagree, the gateway would hold two answers about which
 /// certificate belongs to this peer — so the admission is refused rather
@@ -945,6 +983,7 @@ async fn admission_refuses_a_certificate_that_contradicts_its_pin() {
     let (_lock, _path) = isolated_config().await;
     let (mut state, _cmd_rx) = state();
     let handler = Arc::new(RecordingTrustHandler {
+        contradiction: certificates::PinsContradiction::OtherCertificates,
         admitted: Default::default(),
     });
     state.trust_update = Some(handler.clone());

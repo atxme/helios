@@ -13,7 +13,10 @@ struct Registry {
 
 #[async_trait]
 impl TrustUpdateHandler for Registry {
-    async fn contradicts_pins(&self, _peer: &aether::WgPeer) -> bool {
+    async fn pins_contradiction(
+        &self,
+        _peer: &aether::WgPeer,
+    ) -> Option<crate::certificates::PinsContradiction> {
         panic!("read-only route compared pins")
     }
 

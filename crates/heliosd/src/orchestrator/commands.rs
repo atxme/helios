@@ -74,7 +74,8 @@ fn keep_running_pins(
                 "error",
                 &format!(
                     "New certificate pins of peer {} refused, the running ones are kept: {}. \
-                     Restore them in network.toml: until then the API refuses every change",
+                     Restore them in network.toml: until then the API refuses every change but a \
+                     revocation",
                     peer.public_key,
                     helios_api::certificates::PINS_HELD_BY_REGISTRY
                 ),
@@ -162,9 +163,10 @@ fn leave_out_refused_additions(
             event_tx,
             "error",
             &format!(
-                "Peer {} not admitted: {why}. Restore in network.toml the pins it had, or \
-                 remove it and admit it again with `heliosd peer add`; until then the API \
-                 refuses every other change",
+                "Peer {} not admitted: {why}. Put in network.toml the pins of its current \
+                 certificates, or remove it and admit it again with `heliosd peer add` (the only \
+                 way if they are revoked); until then the API refuses every change but a \
+                 revocation",
                 peer.public_key
             ),
         );

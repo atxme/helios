@@ -54,7 +54,8 @@ use anyhow::{Context, Result};
 use async_trait::async_trait;
 use helios_api::certificates::GatewayActionRefusal;
 use helios_api::certificates::{
-    StageCommitRequest, TrustUpdateHandler, TrustUpdateRefusal, TrustUpdateResponse,
+    PinsContradiction, StageCommitRequest, TrustUpdateHandler, TrustUpdateRefusal,
+    TrustUpdateResponse,
 };
 use helios_provisioning::certificates::{CertificateRegistry, RegistryError};
 use tokio::sync::Mutex;

@@ -76,8 +76,21 @@ impl TrustUpdateHandler for CertificateService {
             .await
     }
 
-    async fn contradicts_pins(&self, peer: &aether::WgPeer) -> bool {
-        self.registry.lock().await.state().contradicts_pins(peer)
+    async fn pins_contradiction(&self, peer: &aether::WgPeer) -> Option<PinsContradiction> {
+        let registry = self.registry.lock().await;
+        let state = registry.state();
+        if !state.contradicts_pins(peer) {
+            return None;
+        }
+        let revoked = state
+            .peers
+            .get(peer.public_key.trim())
+            .is_some_and(|record| record.state.revoked);
+        Some(if revoked {
+            PinsContradiction::Revoked
+        } else {
+            PinsContradiction::OtherCertificates
+        })
     }
 
     async fn trust_enrolment(

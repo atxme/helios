@@ -326,14 +326,16 @@ pub async fn network_set(
     };
     if let Some(registry) = &s.trust_update {
         for (index, peer) in new_config.peers.iter().enumerate() {
-            if checked.contains(&peer.public_key) && registry.contradicts_pins(peer).await {
+            if !checked.contains(&peer.public_key) {
+                continue;
+            }
+            if let Some(contradiction) = registry.pins_contradiction(peer).await {
                 return Err((
                     StatusCode::CONFLICT,
                     format!(
-                        "new certificate pins of {} refused: {}. To keep this record, send the \
-                         pins the peer had",
+                        "new certificate pins of {} refused: {}",
                         aether::error::entry_label("peers", index, &peer.name),
-                        crate::certificates::PINS_HELD_BY_REGISTRY
+                        contradiction.remedy()
                     ),
                 ));
             }
