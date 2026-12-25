@@ -846,6 +846,34 @@ mod trust_domain_seeding_tests {
         assert!(domain_client_tls_ca(Some(&absent), certificate(1)).is_err());
     }
 
+    /// The first start after an update leaves the witness; from then on a
+    /// deleted registry stops the start instead of handing the peers back to
+    /// the pins of `network.toml` (spec §10.2, ECA-54).
+    #[test]
+    fn a_start_refuses_a_registry_deleted_since_the_previous_one() {
+        let (_registry, directory, _) = registry_with_peer();
+        let path = directory.path().join("certificates.json");
+        assert!(matches!(
+            crate::daemon::open_startup_registry(&path),
+            Ok(Some(_))
+        ));
+        let saved = std::fs::read(&path).expect("registry");
+
+        std::fs::remove_file(&path).expect("deletion");
+
+        let Err(error) = crate::daemon::open_startup_registry(&path) else {
+            panic!("a deleted registry must never read as an absent one");
+        };
+        let report = format!("{error:#}");
+        assert!(report.contains("refusing to start"), "{report}");
+        assert!(report.contains(&path.display().to_string()), "{report}");
+        std::fs::write(&path, saved).expect("restored from a backup");
+        assert!(matches!(
+            crate::daemon::open_startup_registry(&path),
+            Ok(Some(_))
+        ));
+    }
+
     #[test]
     fn initial_registry_state_uses_the_served_identity_and_starts_closed() {
         let wg = key(9);

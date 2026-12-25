@@ -393,6 +393,10 @@ mod tests {
     async fn a_refused_release_body_is_journalled_without_its_values() {
         const WITNESS: &str = "D118+Witness/SecretMaterialDoNotPrint0123456=";
         let journal = Journal::default();
+        // While a single subscriber is registered, `tracing` asks the thread that
+        // reaches an event first whether anyone wants it: another test, with none,
+        // would switch the event off for this one too. A second one lifts that.
+        let _second = tracing::Dispatch::new(journal.clone());
         let _capture = tracing::subscriber::set_default(journal.clone());
 
         let status = release(

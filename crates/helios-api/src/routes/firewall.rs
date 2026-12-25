@@ -1,4 +1,4 @@
-//! The ruleset as applied, its reapplication, the captive portal and the split tunnel.
+//! The ruleset as applied, the captive portal and the split tunnel.
 
 use super::*;
 
@@ -7,11 +7,6 @@ pub struct FirewallRulesResponse {
     pub rules: String,
     pub default_verdict: String,
     pub dry_run: bool,
-}
-
-#[derive(Deserialize)]
-pub struct ApplyRulesRequest {
-    pub rules: String,
 }
 
 #[derive(Deserialize)]
@@ -101,22 +96,6 @@ pub async fn firewall_rules_get(
         default_verdict: verdict_str.to_string(),
         dry_run: s.dry_run,
     }))
-}
-
-pub async fn firewall_rules_apply(
-    State(s): State<AppState>,
-    SafeJson(body): SafeJson<ApplyRulesRequest>,
-) -> Json<CmdResponse> {
-    let ok = s
-        .cmd_tx
-        .send(OrchestratorCmd::ApplyFirewallRules(body.rules))
-        .await
-        .is_ok();
-    Json(if ok {
-        CmdResponse::ok()
-    } else {
-        CmdResponse::err("orchestrator unreachable")
-    })
 }
 
 pub async fn captive_portal_release(State(s): State<AppState>) -> Json<CmdResponse> {

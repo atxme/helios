@@ -84,6 +84,7 @@ pub struct IssuerInstalled {
 pub fn issuer_install(
     registry: &mut AstraRegistry,
     state_dir: &Path,
+    seal: &crate::issuer::seal::IssuerSeal,
     authorization: AstraIssuerAuthorization,
     now_unix: u64,
 ) -> Result<IssuerInstalled, DoorRefusal> {
@@ -94,6 +95,7 @@ pub fn issuer_install(
             crate::issuer::adopt(
                 registry,
                 authorization,
+                seal,
                 &crate::issuer::pq_key_path(state_dir, issuer_epoch),
                 &crate::issuer::tls_key_path(state_dir, issuer_epoch),
                 now_unix,

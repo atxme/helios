@@ -1292,6 +1292,11 @@ pas le lot. Elle est vérifiée comme à la première réception tant que son
 l'empreinte de l'objet signé entier, déjà vérifié, l'identifie. Tout autre
 objet d'époque inférieure reste un rollback.
 
+La gateway reconnaît de même, sur le canal privé d'Astra, la **dernière**
+révocation qu'elle a appliquée : elle répond par un succès, sans rien changer.
+Elle n'en garde l'empreinte qu'en mémoire. Après un redémarrage, ou si une autre
+révocation a été appliquée entre-temps, la répétition est refusée.
+
 **Limite connue :** le registre garde une décision par feuille révoquée. Il ne
 reconnaît plus une révocation dont toutes les feuilles sont renommées par une
 révocation postérieure, ou ont expiré et dont les entrées sont purgées : son
@@ -3124,6 +3129,17 @@ Un registre présent mais illisible (fichier corrompu, erreur de lecture, lien
 symbolique cassé, migration impossible à écrire) n'est pas un registre absent :
 la gateway refuse de démarrer, nomme le fichier et la cause, et ne revient
 jamais aux empreintes de `network.toml`.
+
+Un registre supprimé n'est pas non plus un registre absent : ses révocations
+seraient oubliées. À chaque démarrage avec un registre, avant de s'en servir, la
+gateway s'assure qu'un témoin durable, `certificates.json.witness`, existe à côté
+de lui. Si le témoin est là et le registre non, elle refuse de démarrer et nomme
+les deux fichiers ; `peer add` et `init-trust-domain` refusent aussi. Le remède
+est de restaurer le registre. Renoncer au domaine demande de supprimer aussi le
+témoin. Une gateway qui n'a jamais eu de registre n'a pas de témoin et démarre
+comme avant. Limites : le témoin ne protège ni contre la suppression des deux
+fichiers, ni contre le retour d'une ancienne copie du registre, ni entre la
+création du registre et le premier démarrage qui suit.
 
 La révocation bloque les nouvelles négociations. Pour couper un tunnel déjà
 ouvert, retirer le pair avec `peer remove` ou depuis Orion. Après ce retrait,

@@ -30,6 +30,9 @@ pub const DEFAULT_WG_API_URL: &str = "http://100.64.0.1:8080";
 /// Local administration socket of the gateway API (ADR-003, amendment of
 /// 3 October 2026), inside heliosd's root-owned `RuntimeDirectory`.
 pub const LOCAL_ADMIN_SOCKET: &str = "/run/helios/admin.sock";
+/// Key heliosd hands to Astra at each start, in memory-backed storage, to
+/// encrypt its delegated issuer (ADR-008 §3). Same path in Astra's container.
+pub const ASTRA_ISSUER_SEAL_KEY: &str = "/run/helios/astra/issuer-seal.key";
 /// Listen address of the HTTP server in degraded mode (no tunnel interface).
 ///
 /// Loopback only: without a tunnel, the API has no reason to be reachable

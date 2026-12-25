@@ -18,6 +18,7 @@
 )]
 
 mod astra_channel;
+mod astra_seal;
 mod certificates;
 mod clock;
 mod commands;

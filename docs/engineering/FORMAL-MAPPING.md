@@ -232,7 +232,7 @@ branche de la campagne à `ace1554f`.
 | D-112 | ECA-39 | plafond du PSK | corrigé ; livraison acceptée (question 24) |
 | D-113 | ECA-40 | épingles comparées au commit | corrigé |
 | D-114 | ECA-42 | `up` avant le commit | corrigé |
-| D-115, D-123 | ECA-38 | révocation répétée | corrigé côté Orion ; gateway décidée (question 17) |
+| D-115, D-123 | ECA-38 | révocation répétée | corrigé côté Orion (D-115) et côté gateway (question 17) |
 | D-125 | ECA-46 | retrait par l'API | en partie corrigé par D-147 ; le reste à faire |
 | D-126, D-131 | ECA-47 | corps d'API ancien | décidé (question 18) ; D-131 à faire |
 | D-127 | ECA-48 | épingles contredites | à faire |
@@ -291,19 +291,20 @@ relâche une garantie, change un format ou coupe un parc déployé.
 | Question | Réponse | Correction |
 | --- | --- | --- |
 | 2 | garder la règle actuelle, la plus prudente, avec la consigne ci-dessus | aucune |
-| 4 | refuser de démarrer si un registre a déjà existé (ECA-54) | à part |
+| 4 | refuser de démarrer si un registre a déjà existé (ECA-54) | faite, à part |
 | 6 | clé aléatoire au lieu d'une clé nulle pour un pair `ml_kem` sans PSK (ECA-53, SRS-PSK-068) ; un modèle où le slot vide vaut « clé nulle » est à reprendre | faite, à part |
 | 7 | essai sur un vrai poste Windows avant tout déploiement d'Orion | responsable |
 | 11 | refuser au-delà de 825 jours (ECA-04), après inventaire des certificats en service | après l'inventaire |
 | 12 | non : adresse, droit `admin`, PSK statique et plancher ne valent pas une nouvelle admission (V5 §11.1) | aucune |
 | 15, 16 | réglées par ECA-25 | faite, Helios 6.9.5 |
-| 17 | dernière révocation gardée en mémoire, rien sur disque (ECA-38) | à part |
+| 17 | dernière révocation gardée en mémoire, rien sur disque (ECA-38) | faite, à part |
 | 18 | jeton de version exigé par `POST /api/network` (ECA-47) | à part, après D-131 |
 | 19, 20 | révocation signée d'époque supérieure acceptée ; déjà appliquée, sans effet (ECA-49) | à part |
 | 21, 22 | ROTATION §4.2 et §6.3, ADR-008 §8 : l'époque de l'abandon est consommée, et le poste accepte l'abandon signé (ECA-45) | campagne, sur `fix/formal-D-136` |
 | 23 | reporter la rotation de la clé de service d'Astra (ECA-50) | texte seul |
 | 24 | (a) à (d) : garder ce qui est livré, puis essayer sur la gateway | aucune |
 | 25 | non : macOS est hors périmètre ([ROADMAP](../ROADMAP.md), ADR-001). D-161 et D-162 peuvent être classés sans correction | aucune |
+| 26 | oui (D-164) : Orion écrit la validation signée d'une récupération avant de l'envoyer, dans un fichier à part à côté de son coffre, sans rien demander à l'utilisateur. Il renvoie ces octets à l'identique, puis efface le fichier à la réponse ou à l'échéance de l'opération | campagne |
 
 D-125, D-127 et D-131 touchent des corrections du responsable : la campagne peut les faire.
 « À part » : fait depuis `main`, hors de la campagne, comme D-93.

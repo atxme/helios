@@ -18,17 +18,47 @@ impl CertificateRegistry {
             .unwrap_or_else(|| PathBuf::from(CERTIFICATE_REGISTRY_PATH))
     }
 
-    /// Whether nothing at all is at `path`, the only case that means this
-    /// gateway has no trust domain (spec §10.2).
+    /// Whether this gateway never had a trust domain (spec §10.2): nothing at
+    /// all is at `path`, and no witness says a registry ever was.
     ///
-    /// `Path::exists` and a `NotFound` from reading both follow links, so a
-    /// dangling link would pass for an absent registry.
-    pub fn is_absent(path: &Path) -> std::io::Result<bool> {
-        match path.symlink_metadata() {
-            Ok(_) => Ok(false),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
-            Err(error) => Err(error),
+    /// A registry that is gone is [`RegistryError::Missing`], never an absent
+    /// one: every caller would otherwise go back to the admission pins, or
+    /// start a second history, and forget the revocations it held.
+    pub fn is_absent(path: &Path) -> Result<bool, RegistryError> {
+        if !nothing_at(path)? {
+            return Ok(false);
         }
+        let witness = Self::witness_path(path);
+        if nothing_at(&witness)? {
+            return Ok(true);
+        }
+        Err(RegistryError::Missing {
+            registry: path.to_path_buf(),
+            witness,
+        })
+    }
+
+    /// The file whose presence says a registry was in use at `path`.
+    fn witness_path(path: &Path) -> PathBuf {
+        let mut name = path.as_os_str().to_owned();
+        name.push(".witness");
+        PathBuf::from(name)
+    }
+
+    /// Leaves the witness of this registry, once, on stable storage.
+    ///
+    /// The daemon calls it at each start, before serving anything from the
+    /// registry, so that an installation older than the witness gets one.
+    pub fn witness(&self) -> Result<(), RegistryError> {
+        let witness = Self::witness_path(&self.path);
+        if nothing_at(&witness)? {
+            aether::private_file::write_private_atomic(
+                &witness,
+                b"This gateway has a certificate registry. While this file is here, heliosd \
+                  refuses to start without it.\n",
+            )?;
+        }
+        Ok(())
     }
 
     pub fn new(path: PathBuf, state: RegistryState) -> Self {
@@ -115,6 +145,16 @@ impl CertificateRegistry {
         aether::private_file::write_private_atomic(&self.path, &encoded)?;
         self.state = candidate;
         Ok(())
+    }
+}
+
+/// `Path::exists` and a `NotFound` from reading both follow links, so a
+/// dangling link would pass for nothing.
+fn nothing_at(path: &Path) -> std::io::Result<bool> {
+    match path.symlink_metadata() {
+        Ok(_) => Ok(false),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(error),
     }
 }
 

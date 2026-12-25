@@ -60,63 +60,28 @@ impl AstraStageHandler for CertificateService {
 
 #[async_trait]
 impl ::astra_channel::AstraChannelHandler for CertificateService {
+    /// Applies a revocation, or answers success to the exact one applied last:
+    /// Astra repeats it when the first answer was lost (ROTATION §4.2).
+    ///
+    /// Only the same signed bytes are recognised, and only once they verified
+    /// and were persisted. The lock is held throughout, so that a repetition
+    /// racing the first delivery waits for its outcome.
     async fn revoke(
         &self,
         revocation: Box<aether::certificates::revocation::EmergencyCertificateRevocation>,
     ) -> Result<(), TrustUpdateRefusal> {
-        use aether::certificates::revocation::RevocationScope;
-
-        if revocation.scope == RevocationScope::Gateway {
-            return self.revoke_gateway_identity(&revocation).await;
-        }
-
-        let now = now_unix();
-        let mut registry = self.registry.lock().await;
-        let state = registry.state();
-        // The peer is resolved **before** the signature is checked, because the
-        // counter the signature is checked against belongs to that peer: two
-        // peers' revocation counters are independent, and comparing against a
-        // global one would let a busy peer's decisions block a quiet one's.
-        let peer = registry.peer(&revocation.identity_key).ok_or_else(|| {
-            tracing::warn!(
+        let fingerprint = revocation.fingerprint();
+        let mut last = self.last_revocation.lock().await;
+        if last.is_some_and(|applied| applied.matches(&fingerprint)) {
+            tracing::info!(
                 identity = %revocation.identity_key,
-                "revocation refused: no admitted peer holds this identity"
+                revocation_epoch = revocation.revocation_epoch,
+                "revocation already applied: nothing to do"
             );
-            TrustUpdateRefusal::Rejected
-        })?;
-        let current_epoch = peer.state.revocation_epoch;
-        // Under `CA-PQ` alone. The delegated issuer may renew a leaf; it may
-        // never withdraw one (ADR-008 §3), and the object's own `ca_epoch`
-        // pins which anchor it was signed under.
-        revocation
-            .verify(
-                &state.gateway.current_ca_public_key,
-                &state.trust_domain_id,
-                state.gateway.ca_epoch,
-                current_epoch,
-            )
-            .map_err(|error| {
-                tracing::warn!(
-                    identity = %revocation.identity_key, %error,
-                    "revocation refused"
-                );
-                classify(RegistryError::Certificate(error))
-            })?;
-
-        registry
-            .revoke(&revocation.identity_key, revocation.revocation_epoch, now)
-            .map_err(|error| {
-                tracing::warn!(
-                    identity = %revocation.identity_key, %error,
-                    "revocation could not be applied"
-                );
-                classify(error)
-            })?;
-        tracing::warn!(
-            identity = %revocation.identity_key,
-            revocation_epoch = revocation.revocation_epoch,
-            "client certificate identity revoked by the authority"
-        );
+            return Ok(());
+        }
+        self.apply_revocation(&revocation).await?;
+        *last = Some(fingerprint);
         Ok(())
     }
 
@@ -401,4 +366,66 @@ pub(super) fn assert_candidate_is_presentable(
         ));
     }
     Ok(())
+}
+
+impl CertificateService {
+    async fn apply_revocation(
+        &self,
+        revocation: &aether::certificates::revocation::EmergencyCertificateRevocation,
+    ) -> Result<(), TrustUpdateRefusal> {
+        use aether::certificates::revocation::RevocationScope;
+
+        if revocation.scope == RevocationScope::Gateway {
+            return self.revoke_gateway_identity(revocation).await;
+        }
+
+        let now = now_unix();
+        let mut registry = self.registry.lock().await;
+        let state = registry.state();
+        // The peer is resolved **before** the signature is checked, because the
+        // counter the signature is checked against belongs to that peer: two
+        // peers' revocation counters are independent, and comparing against a
+        // global one would let a busy peer's decisions block a quiet one's.
+        let peer = registry.peer(&revocation.identity_key).ok_or_else(|| {
+            tracing::warn!(
+                identity = %revocation.identity_key,
+                "revocation refused: no admitted peer holds this identity"
+            );
+            TrustUpdateRefusal::Rejected
+        })?;
+        let current_epoch = peer.state.revocation_epoch;
+        // Under `CA-PQ` alone. The delegated issuer may renew a leaf; it may
+        // never withdraw one (ADR-008 §3), and the object's own `ca_epoch`
+        // pins which anchor it was signed under.
+        revocation
+            .verify(
+                &state.gateway.current_ca_public_key,
+                &state.trust_domain_id,
+                state.gateway.ca_epoch,
+                current_epoch,
+            )
+            .map_err(|error| {
+                tracing::warn!(
+                    identity = %revocation.identity_key, %error,
+                    "revocation refused"
+                );
+                classify(RegistryError::Certificate(error))
+            })?;
+
+        registry
+            .revoke(&revocation.identity_key, revocation.revocation_epoch, now)
+            .map_err(|error| {
+                tracing::warn!(
+                    identity = %revocation.identity_key, %error,
+                    "revocation could not be applied"
+                );
+                classify(error)
+            })?;
+        tracing::warn!(
+            identity = %revocation.identity_key,
+            revocation_epoch = revocation.revocation_epoch,
+            "client certificate identity revoked by the authority"
+        );
+        Ok(())
+    }
 }

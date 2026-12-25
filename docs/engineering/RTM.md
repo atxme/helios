@@ -41,13 +41,13 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 8 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 314 |
+| à relire | 317 |
 | partielle | 29 |
 | non vérifiée | 21 |
-| non conforme | 12 |
-| **total** | **408** |
+| non conforme | 11 |
+| **total** | **410** |
 
-La matrice cite 574 tests distincts, passés les 24 et 25 décembre 2026
+La matrice cite 586 tests distincts, passés les 24 et 25 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir
 (ECA-14) : c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -390,6 +390,8 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PKI-060 | SEQ-07 | [`helios-provisioning/src/certificates/staging.rs`](../../crates/helios-provisioning/src/certificates/staging.rs) | `crates/helios-provisioning/src/certificates/tests/staging.rs::a_commit_accepts_the_successor_leaf_from_activation_until_after_retirement`<br>`crates/helios-provisioning/src/certificates/tests/staging.rs::a_commit_refuses_a_key_and_a_fingerprint_of_different_leaves`<br>`crates/helios-provisioning/src/certificates/tests/staging.rs::a_commit_refuses_any_receipt_of_a_revoked_gateway` | non relue | à relire |
 | SRS-PKI-061 | MEC-14 | [`orion-core/src/certificates.rs`](../../crates/orion-core/src/certificates.rs) | `crates/orion-core/src/certificates/tests.rs::an_identical_revocation_replay_has_no_effect`<br>`crates/orion-core/src/certificates/tests.rs::a_replayed_revocation_does_not_reject_the_rest_of_the_batch`<br>`crates/orion-core/src/certificates/tests.rs::a_revocation_differing_from_the_applied_one_is_still_refused` | non relue | à relire |
 | SRS-PKI-062 | MEC-15 | [`astra/src/distribution.rs`](../../crates/astra/src/distribution.rs) | `crates/astra/src/distribution.rs::a_client_revocation_is_not_offered_to_another_peer`<br>`crates/astra/src/distribution.rs::a_gateway_revocation_is_offered_to_every_peer` | non relue | à relire |
+| SRS-PKI-063 | MEC-14 | [`helios-provisioning/src/certificates/persistence.rs`](../../crates/helios-provisioning/src/certificates/persistence.rs) | `crates/helios-provisioning/src/certificates/tests/persistence.rs::a_registry_that_is_gone_is_refused_until_its_witness_goes_too`<br>`crates/heliosd/src/commands/trust.rs::a_start_refuses_a_registry_deleted_since_the_previous_one`<br>`crates/heliosd/src/commands/peer.rs::a_deleted_registry_refuses_an_admission_and_says_which_file_is_gone`<br>`crates/heliosd/src/commands/trust/command_tests.rs::init_trust_domain_refuses_to_replace_a_deleted_registry` | non relue | à relire |
+| SRS-PKI-064 | MEC-14 | [`heliosd/src/certificates/astra.rs`](../../crates/heliosd/src/certificates/astra.rs) | `crates/heliosd/src/certificates/tests.rs::a_revocation_repeated_byte_for_byte_succeeds_and_changes_nothing`<br>`crates/heliosd/src/certificates/tests.rs::a_refused_revocation_is_refused_again_when_repeated` | non relue | à relire |
 
 ### SEC — Secrets au repos et en mémoire
 
@@ -406,7 +408,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-SEC-009 | DON-05 | [`aether/src/locked.rs`](../../crates/aether/src/locked.rs) | `crates/aether/src/locked.rs::a_shorter_value_wipes_the_previous_tail` | non relue | à relire |
 | SRS-SEC-010 | DON-06 | [`aether/src/config.rs`](../../crates/aether/src/config.rs) | `crates/aether/src/config/tests.rs::production_save_excludes_runtime_secrets_and_development_keeps_only_identity` | non relue | à relire |
 | SRS-SEC-011 | PRO-01 | [`deploy/systemd/heliosd.service`](../../deploy/systemd/heliosd.service) | sans objet | — | à jouer sur cible |
-| SRS-SEC-012 | DON-08 MEC-07 | [`astra/src/door/issuer.rs`](../../crates/astra/src/door/issuer.rs) | sans objet | — | **non conforme** (ECA-09) |
+| SRS-SEC-012 | DON-08 MEC-07 | [`astra/src/issuer/seal.rs`](../../crates/astra/src/issuer/seal.rs)<br>[`heliosd/src/astra_seal.rs`](../../crates/heliosd/src/astra_seal.rs) | `crates/astra/src/issuer/seal.rs::a_copy_of_the_volume_opens_nothing_without_the_key_of_its_gateway`<br>`crates/astra/src/issuer/seal.rs::every_key_left_in_clear_is_encrypted_past_delegations_included`<br>`crates/astra/src/issuer/seal.rs::without_the_key_a_clear_file_is_refused_and_left_as_it_was`<br>`crates/astra/src/door/tests.rs::an_issuer_request_without_the_key_of_heliosd_draws_nothing`<br>`crates/heliosd/src/astra_seal.rs::the_key_handed_to_astra_is_stable_and_never_the_tpm_secret`<br>`crates/heliosd/src/astra_seal.rs::the_key_is_readable_by_its_group_and_by_nobody_else` | non relue | à relire |
 | SRS-SEC-013 | CTX-02 | [`heliosd/src/astra_channel.rs`](../../crates/heliosd/src/astra_channel.rs) | `crates/heliosd/src/astra_channel.rs::stored_channel_debug_redacts_private_keys_without_changing_json` | non relue | à relire |
 | SRS-SEC-014 | MEC-16 | [`aether/src/file_lock.rs`](../../crates/aether/src/file_lock.rs) | `crates/heliosd/src/commands/peer.rs::peer_add_waits_for_the_writer_that_holds_the_file`<br>`crates/aether/src/config/tests.rs::concurrent_removals_do_not_lose_each_other`<br>`crates/aether/src/file_lock.rs::flock_1_and_this_lock_exclude_each_other` | non relue | à relire |
 | SRS-SEC-015 | MEC-17 | [`heliosd/src/static_psk.rs`](../../crates/heliosd/src/static_psk.rs) | `crates/heliosd/src/static_psk.rs::an_unread_table_leaves_no_peer_posed_without_a_psk`<br>`crates/heliosd/src/static_psk.rs::an_adoption_of_a_locked_table_still_fills_every_peer` | non relue | à relire |

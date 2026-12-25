@@ -684,7 +684,7 @@ async fn every_admin_mutation_requires_an_admin_peer_a_known_source_and_a_matchi
     const ORIGINS: [Origin; 3] = [Origin::Absent, Origin::Same, Origin::Other];
     // (uri, valid JSON body, the only command an authorized call may emit)
     type Expected = fn(&OrchestratorCmd) -> bool;
-    let actions: [(&str, &str, Expected); 5] = [
+    let actions: [(&str, &str, Expected); 4] = [
         ("/api/tunnel/start", "{}", |c| {
             matches!(c, OrchestratorCmd::Connect)
         }),
@@ -698,11 +698,6 @@ async fn every_admin_mutation_requires_an_admin_peer_a_known_source_and_a_matchi
             "/api/split-tunnel",
             r#"{"cidrs":["192.0.2.0/24","2001:db8::/32"]}"#,
             |c| matches!(c, OrchestratorCmd::SetSplitTunnel(_)),
-        ),
-        (
-            "/api/firewall/rules",
-            r##"{"rules":"# synthetic matrix rule"}"##,
-            |c| matches!(c, OrchestratorCmd::ApplyFirewallRules(_)),
         ),
     ];
 
@@ -2296,4 +2291,26 @@ async fn a_delayed_publication_is_sent_in_a_turn() {
     );
     bounded(revocation).await.unwrap();
     let _ = std::fs::remove_file(&path);
+}
+
+/// The ruleset is computed from the configuration. Posting rules used to
+/// answer success and apply none: the route is gone, for an administrator too.
+#[tokio::test]
+async fn posting_firewall_rules_is_refused_rather_than_ignored() {
+    let (app_state, mut commands) = state();
+    app_state.network.write().await.peers[0].admin = true;
+    let mut request = Request::builder()
+        .method(Method::POST)
+        .uri("/api/firewall/rules")
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"rules":"add rule"}"#))
+        .unwrap();
+    request.extensions_mut().insert(ConnectInfo(
+        "100.64.1.2:50000".parse::<SocketAddr>().unwrap(),
+    ));
+
+    let response = router(app_state).oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert!(commands.try_recv().is_err());
 }

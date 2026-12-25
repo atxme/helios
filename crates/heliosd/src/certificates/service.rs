@@ -107,6 +107,9 @@ pub struct CertificateService {
     authority: Option<Arc<dyn ::astra_channel::TrustUpdatePreparer>>,
     /// One entry per admitted peer at most, keyed by its WireGuard key.
     authority_checks: Mutex<HashMap<String, AuthorityCheck>>,
+    /// Fingerprint of the last revocation Astra had applied here, signature
+    /// included. In memory: after a restart, a repetition is refused again.
+    pub(super) last_revocation: Mutex<Option<Fingerprint>>,
 }
 
 impl CertificateService {
@@ -117,6 +120,7 @@ impl CertificateService {
             gateway_identity_secret: None,
             authority: None,
             authority_checks: Mutex::default(),
+            last_revocation: Mutex::default(),
         }
     }
 

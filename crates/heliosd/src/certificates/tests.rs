@@ -1266,6 +1266,37 @@ fn gateway_revocation(
     .expect("sign gateway revocation")
 }
 
+fn client_revocation(
+    registry_state: &RegistryState,
+    ca_private: &[u8],
+    epoch: u64,
+) -> EmergencyCertificateRevocation {
+    let peer_key = key(2);
+    let active = registry_state
+        .peers
+        .get(&peer_key.to_base64())
+        .expect("peer");
+    EmergencyCertificateRevocation {
+        format_version: aether::certificates::CERTIFICATE_FORMAT_VERSION,
+        trust_domain_id: registry_state.trust_domain_id,
+        ca_epoch: registry_state.gateway.ca_epoch,
+        scope: RevocationScope::Client,
+        identity_key: peer_key,
+        server_name: None,
+        revocation_epoch: epoch,
+        revoked_tls_fingerprint: Some(active.state.active.tls_certificate_fingerprint),
+        revoked_tls_not_after: Some(active.state.active.not_after),
+        revoked_pq_fingerprint: Some(active.state.active.pq_certificate_fingerprint),
+        revoked_pq_not_after: Some(active.active_pq_certificate.not_after_unix),
+        effective_at: 0,
+        reason: RevocationReason::KeyCompromise,
+        replacement_transition_fingerprint: None,
+        ca_signature: MlDsa87Signature::placeholder(),
+    }
+    .sign(ca_private)
+    .expect("authority signs revocation")
+}
+
 #[tokio::test]
 async fn maintenance_purges_expired_stages_and_promotes_due_generations_atomically() {
     use aether::certificates::state::{ClientCertificatePendingStage, PendingStageState};
@@ -1481,29 +1512,7 @@ async fn astra_applies_a_signed_client_revocation_to_only_the_named_peer() {
     let mut registry_state = state();
     registry_state.gateway.current_ca_public_key = ca_public;
     registry_state.peers.insert(peer_key.to_base64(), peer());
-    let active = registry_state
-        .peers
-        .get(&peer_key.to_base64())
-        .expect("peer");
-    let revocation = EmergencyCertificateRevocation {
-        format_version: aether::certificates::CERTIFICATE_FORMAT_VERSION,
-        trust_domain_id: registry_state.trust_domain_id,
-        ca_epoch: registry_state.gateway.ca_epoch,
-        scope: RevocationScope::Client,
-        identity_key: peer_key,
-        server_name: None,
-        revocation_epoch: 1,
-        revoked_tls_fingerprint: Some(active.state.active.tls_certificate_fingerprint),
-        revoked_tls_not_after: Some(active.state.active.not_after),
-        revoked_pq_fingerprint: Some(active.state.active.pq_certificate_fingerprint),
-        revoked_pq_not_after: Some(active.active_pq_certificate.not_after_unix),
-        effective_at: 0,
-        reason: RevocationReason::KeyCompromise,
-        replacement_transition_fingerprint: None,
-        ca_signature: MlDsa87Signature::placeholder(),
-    }
-    .sign(&ca_private)
-    .expect("authority signs revocation");
+    let revocation = client_revocation(&registry_state, &ca_private, 1);
     let (service, _directory) = service(registry_state);
 
     service
@@ -1519,6 +1528,68 @@ async fn astra_applies_a_signed_client_revocation_to_only_the_named_peer() {
     assert!(revoked.state.revoked);
     assert!(revoked.state.pending.is_none());
     assert!(!registry.state().gateway.revoked);
+}
+
+/// Astra repeats a revocation whose answer was lost: a refusal would leave its
+/// operator approval pending for ever (D-123).
+#[tokio::test]
+async fn a_revocation_repeated_byte_for_byte_succeeds_and_changes_nothing() {
+    use ::astra_channel::AstraChannelHandler;
+
+    let (ca_private, ca_public) = generate_ml_dsa_87_keypair().expect("CA keypair");
+    let mut registry_state = state();
+    registry_state.gateway.current_ca_public_key = ca_public;
+    registry_state.peers.insert(key(2).to_base64(), peer());
+    let pq_fingerprint = aether::certificates::gateway::pq_certificate_fingerprint(
+        &registry_state.gateway.active_gateway_certificate,
+    )
+    .expect("active PQ fingerprint");
+    let revocations = [
+        client_revocation(&registry_state, &ca_private, 1),
+        gateway_revocation(&registry_state, &ca_private, 1, pq_fingerprint),
+    ];
+    let (service, _directory) = service(registry_state);
+
+    for revocation in revocations {
+        let scope = revocation.scope;
+        service
+            .revoke(Box::new(revocation.clone()))
+            .await
+            .unwrap_or_else(|refusal| panic!("{scope:?} first delivery: {refusal:?}"));
+        let applied = service.registry.lock().await.state().clone();
+
+        service
+            .revoke(Box::new(revocation.clone()))
+            .await
+            .unwrap_or_else(|refusal| panic!("{scope:?} repetition: {refusal:?}"));
+        assert_eq!(service.registry.lock().await.state(), &applied, "{scope:?}");
+
+        // Same counter, another decision: a conflict, not a repetition.
+        let mut other = revocation;
+        other.reason = RevocationReason::Superseded;
+        let other = other.sign(&ca_private).expect("another signed object");
+        assert!(service.revoke(Box::new(other)).await.is_err(), "{scope:?}");
+        assert_eq!(service.registry.lock().await.state(), &applied, "{scope:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_refused_revocation_is_refused_again_when_repeated() {
+    use ::astra_channel::AstraChannelHandler;
+
+    let (_, ca_public) = generate_ml_dsa_87_keypair().expect("CA keypair");
+    let (other_private, _) = generate_ml_dsa_87_keypair().expect("other keypair");
+    let mut registry_state = state();
+    registry_state.gateway.current_ca_public_key = ca_public;
+    registry_state.peers.insert(key(2).to_base64(), peer());
+    let forged = client_revocation(&registry_state, &other_private, 1);
+    let (service, _directory) = service(registry_state);
+
+    for _ in 0..2 {
+        assert!(service.revoke(Box::new(forged.clone())).await.is_err());
+    }
+    let registry = service.registry.lock().await;
+    assert!(!registry.peer(&key(2)).expect("peer").state.revoked);
 }
 
 #[tokio::test]

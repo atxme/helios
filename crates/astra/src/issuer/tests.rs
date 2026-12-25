@@ -396,6 +396,7 @@ fn installing_a_delegation_that_names_the_current_policy_migrates_a_superseded_d
             pinned.intermediate_der.clone(),
             automatic_policy_fingerprint(),
         ),
+        &IssuerSeal::for_tests(pinned._directory.path()),
         &pinned.pq_key,
         &pinned.tls_key,
         1_000,
@@ -438,6 +439,7 @@ fn a_delegation_naming_a_third_policy_migrates_nothing() {
                 pinned.intermediate_der.clone(),
                 widened.fingerprint().expect("widened"),
             ),
+            &IssuerSeal::for_tests(pinned._directory.path()),
             &pinned.pq_key,
             &pinned.tls_key,
             1_000,
@@ -510,11 +512,13 @@ fn a_persisted_delegation_and_its_private_keys_load_as_an_issuer_after_restart()
     let directory = domain._directory.path();
     let pq_key = super::pq_key_path(directory, authorization.issuer_epoch);
     let tls_key = super::tls_key_path(directory, authorization.issuer_epoch);
+    let seal = IssuerSeal::for_tests(directory);
     std::fs::copy(&domain.pq_key, &pq_key).expect("store the fixture PQ key for this epoch");
     std::fs::copy(&domain.tls_key, &tls_key).expect("store the fixture TLS key for this epoch");
     adopt(
         &mut domain.registry,
         authorization.clone(),
+        &seal,
         &pq_key,
         &tls_key,
         500,
@@ -526,13 +530,35 @@ fn a_persisted_delegation_and_its_private_keys_load_as_an_issuer_after_restart()
         None,
     )
     .expect("reload persisted trust");
-    let issuer = load_from_registry(directory, &restarted)
+    let issuer = load_from_registry(directory, &seal, &restarted)
         .expect("check persisted delegation")
         .expect("active ordinary-renewal issuer");
     assert_eq!(issuer.authorization, authorization);
 
+    // The fixture wrote them in clear, as an earlier version did.
+    assert_ne!(
+        std::fs::read(&pq_key).expect("sealed PQ key"),
+        std::fs::read(&domain.pq_key).expect("clear PQ key")
+    );
+    assert!(
+        load_from_registry(
+            directory,
+            &IssuerSeal::new(directory.join("absent.key")),
+            &restarted
+        )
+        .is_err(),
+        "a key heliosd has not handed over yet is retried, not forgotten"
+    );
+    let elsewhere = directory.join("elsewhere.key");
+    std::fs::write(&elsewhere, [8_u8; 32]).expect("another gateway's key");
+    assert!(
+        load_from_registry(directory, &IssuerSeal::new(&elsewhere), &restarted)
+            .expect("the service still starts, to draw a new delegation")
+            .is_none()
+    );
+
     std::fs::remove_file(&tls_key).expect("remove fixture key");
-    assert!(load_from_registry(directory, &restarted)
+    assert!(load_from_registry(directory, &seal, &restarted)
         .expect("an unavailable key disables ordinary renewals")
         .is_none());
 }

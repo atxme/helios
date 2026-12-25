@@ -134,8 +134,7 @@ local.
 | POST | `/api/peers`, `/api/peers/revoke` | admettre, révoquer |
 | POST | `/api/gateway/wireguard-key` | remplacer l'identité WireGuard de la gateway ; le corps porte la clé **privée**, que `heliosd` rescelle |
 | POST | `/api/tunnel/start`, `/api/tunnel/stop` | piloter le tunnel |
-| GET | `/api/firewall/rules` | règles calculées |
-| POST | `/api/firewall/rules` | acceptée mais **sans effet** : voir [ECA-10](ECARTS.md) |
+| GET | `/api/firewall/rules` | règles calculées depuis la configuration, en lecture seule |
 | POST | `/api/captive-portal/release`, `/api/split-tunnel` | portail, contournements |
 | GET | `/api/update` | état des mises à jour |
 | POST | `/api/update/stage`, `/chunk`, `/finalize`, `/activate` | déposer puis activer |
@@ -294,6 +293,7 @@ Sous `/var/lib/helios/` :
 | `gateway-certificate-request.json`, `gateway-bootstrap-certificate-request.json` | demandes en cours | non |
 | `gateway-identity-transition.json`, `gateway-identity-promotion.json` | transition de la gateway | non |
 | `certificates.json` | générations et révocations | non |
+| `certificates.json.witness` | témoin : un registre a servi ici | non |
 | `astra-channel.json` | identité du canal privé | **oui, en clair**, `0600` (SRS-SEC-013) |
 | `reseal-ticket.json`, `update-window.marker`, `anti-rollback.json` | état TPM | non |
 | `updates/` | dépôt des mises à jour | non |
@@ -311,13 +311,15 @@ Champs de `network.toml` : la définition fait foi dans
 | pair | `name`, `public_key`, `address`, `address_v6`, `admin`, deux empreintes de certificat, `minimum_key_negotiation_mode`, `persistent_keepalive_secs`, `admission_id` (32 caractères hexadécimaux, tiré à l'admission) |
 
 Sous `/run/helios/` : `ready` (version et mode, écrit quand la gateway est prête),
-`heliosd.<espace de noms>.lock`, `admin.sock`.
+`heliosd.<espace de noms>.lock`, `admin.sock`, et `astra/issuer-seal.key` (32 octets,
+`0640`, groupe `10001`, réécrite à chaque démarrage ; absente sans secret TPM).
+Astra la lit au même chemin, par un montage en lecture seule.
 
 Index NV du TPM : `0x01804845` (fenêtre de mise à jour), `0x01804847` (compteur).
 
 Dans le volume d'Astra (`/var/lib/astra`) : registre, journal d'audit, coffre
 d'autorité chiffré, clés de l'émetteur délégué (`issuer-pq-key-<époque>.bin`,
-`issuer-tls-key-<époque>.der`, voir [ECA-09](ECARTS.md)) et
+`issuer-tls-key-<époque>.der`, chiffrées, CRYPTO-SPEC §9.1) et
 `operator.sock`, porte locale des campagnes, `0600`.
 
 ## 14. ICD-12 — Installation

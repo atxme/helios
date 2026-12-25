@@ -163,7 +163,11 @@ pub(super) fn print_issuer_request(
 /// purpose: a file that satisfies all of them is one this authority can
 /// actually issue with, and the alternative is announcing a delegation whose
 /// first use fails at 80 % of a client's leaf.
-pub(crate) fn issuer_install(state_dir: &Path, authorization: Option<&Path>) -> Result<()> {
+pub(crate) fn issuer_install(
+    state_dir: &Path,
+    seal: &astra::issuer::seal::IssuerSeal,
+    authorization: Option<&Path>,
+) -> Result<()> {
     let encoded = read_authorization(authorization)?;
     let authorization: aether::certificates::authority::AstraIssuerAuthorization =
         serde_json::from_slice(&encoded).context("reading the issuer authorization")?;
@@ -174,8 +178,13 @@ pub(crate) fn issuer_install(state_dir: &Path, authorization: Option<&Path>) -> 
             authorization: Box::new(authorization.clone()),
         },
         |registry| {
-            let installed =
-                astra::door::write::issuer_install(registry, state_dir, authorization, now_unix())?;
+            let installed = astra::door::write::issuer_install(
+                registry,
+                state_dir,
+                seal,
+                authorization,
+                now_unix(),
+            )?;
             Ok(installed.into())
         },
     )?;

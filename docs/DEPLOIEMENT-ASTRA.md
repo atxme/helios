@@ -829,6 +829,17 @@ Trois objets, trois endroits, et aucun ne remplace un autre :
 Le coffre est chiffré : une copie hors ligne ne l'expose pas. Le volume Astra
 contient la clé de service privée : traitez-le comme un secret.
 
+Les clés de l'émetteur délégué y sont chiffrées sous une clé que `heliosd` dérive
+du TPM et dépose dans `/run/helios/astra/`. Restauré sur une autre gateway, ou
+après le remplacement du secret TPM, le volume ne permet plus d'émettre : Astra
+démarre, le dit dans son journal, et il faut tirer une nouvelle délégation. Si
+`heliosd` n'a pas encore remis la clé, Astra s'arrête et Docker le relance.
+
+**Première mise à jour.** Livrer la gateway avant Astra. Au premier démarrage,
+Astra chiffre les clés restées en clair. Une sauvegarde plus ancienne les contient
+toujours : tirer ensuite une nouvelle délégation. Une version antérieure d'Astra
+ne sait pas lire les fichiers chiffrés.
+
 La **tête de chaîne d'audit** est ce qui distingue une restauration légitime
 d'un fork, et `astra run --expected-audit-head` est ce qui refuse le second.
 `deploy.sh` la conserve dans `~/.helios/astra/audit-head`.
