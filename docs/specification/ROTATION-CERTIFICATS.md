@@ -1559,6 +1559,22 @@ d'accepter une transition à l'époque suivante. Un client qui ne l'a pas encore
 reçu refuse correctement le saut ; il peut récupérer le tombstone signé dans
 la transaction de confiance suivante.
 
+Orion qui détient la transition nommée juge l'avortement contre ce document.
+S'il ne la détient pas, il l'accepte pour la seule décision qui suit la sienne,
+après avoir vérifié la signature `CA-PQ`, le domaine, `ca_epoch`, la clé
+WireGuard et le nom de la gateway : l'époque est consommée et la transition
+suivante n'est plus un saut. Astra refuse toute autre transition à une époque
+avortée tant qu'il conserve le tombstone ; la gateway la refuse toujours.
+
+Une demande de mise à jour ne dit pas la version du client. Or un Orion
+antérieur à cette règle refuse un avortement qu'il ne peut pas appliquer, et
+toute la transaction avec lui. À un client en retard d'une décision, Astra sert
+donc ce tombstone seul, en alternance avec les autres objets qu'il lui doit.
+Un tel client continue de recevoir ces derniers ; il ne suit pas la rotation
+suivante sans mise à jour. Passé le `not_after` de la transition avortée, Astra
+ne détient plus le tombstone : un client qui ne l'a pas reçu ne peut plus
+suivre.
+
 Avant d'émettre le premier octet vers Orion ou d'exporter un document hors
 ligne, Astra persiste irréversiblement `published`; une erreur après cette
 écriture reste publiée, car le destinataire peut avoir reçu la réponse. Une
@@ -3907,11 +3923,6 @@ contournés :
   écritures. L'avortement de §6.3 est produit par
   l'ancien `astra-signer abort-gateway-transition` et appliqué par
   `heliosd abort-gateway-transition` ; il consomme l'époque.
-  **Limite connue** : un client qui n'a jamais reçu la transition reste à
-  l'époque précédente et refuse correctement le saut vers la suivante, sans
-  pouvoir récupérer ce tombstone par la distribution — lui servir un avortement
-  qu'il ne peut pas appliquer ferait échouer toute la transaction plutôt qu'une
-  partie.
   **Limite connue** : la leaf TLS candidate voyage à part. La demande de §5 ne
   porte pas de champ TLS, donc son DER se copie depuis la gateway ; une leaf
   substituée est refusée à l'installation.
