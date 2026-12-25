@@ -3477,7 +3477,7 @@ fixes:
 - id: D-112
   source: corrections/reviews/B62-vague-6.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: responsable
   rationale: >-
@@ -3494,6 +3494,24 @@ fixes:
   - §12.3
   adr: []
   batch: B62
+  branch: fix/formal-D-112
+  commits:
+  - 18ff903e
+  - c3fa1ba6
+  - e01fa8b0
+  - 2fb36b44
+  - 2e178069
+  - c096a74c
+  - 833537fc
+  - fe52c7da
+  - 0e9ea077
+  - 1ab990ed
+  tests:
+  - 'heliosd : essais ceiling (handler, orchestrateur, boucle de bout en bout), a_refused_silence_withdrawal_never_cuts_a_peer_that_came_back ; helios-firewall : blocking_adds_drops_and_nothing_else, a_blocked_peer_is_dropped_both_ways_before_any_opening'
+  - 'régression complète : main 45941063 (32 étapes, code de retour 0)'
+  version: 'Helios 6.9.0'
+  merged_in: '45941063'
+  reexamen: 'Plafond strict à 25 h et 120 Gio tenu par heliosd par des drop du pare-feu, sans changement de format ; kill-switch inchangé hors ces drop. Rien vérifié sur noyau réel. Question 24 au responsable. Reste : D-153. Relecture : corrections/reviews/B62-vague-17.md.'
 - id: D-113
   source: corrections/reviews/B62-vague-6.md
   nature: écart
@@ -4595,7 +4613,7 @@ fixes:
 - id: D-149
   source: gov-review/HEBDO-2026-12-23/PASSE.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -4614,6 +4632,16 @@ fixes:
   - §12.3
   adr: []
   batch: B62
+  branch: fix/formal-D-112
+  commits:
+  - 49f2cb70
+  - 5ed58dd4
+  tests:
+  - 'heliosd : a refused restore is resumed (key_negotiation)'
+  - 'régression complète : main 45941063 (32 étapes, code de retour 0)'
+  version: 'Helios 6.9.0'
+  merged_in: '45941063'
+  reexamen: 'La boucle reprend une restauration refusée ; le slot ne reste plus en préparation ; SRS-PSK-031 reste vrai. Relecture : corrections/reviews/B62-vague-17.md.'
 - id: D-150
   source: corrections/reviews/B62-vague-16.md
   nature: écart
@@ -4672,5 +4700,18 @@ fixes:
     prise hors verrou, et les clés d’identité ne sont pas sérialisées entre deux promoteurs.
   clauses:
   - ROTATION §8
+  adr: []
+  batch: B62
+- id: D-153
+  source: corrections/reviews/B62-vague-17.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-112, par lecture. Le plafond strict ne juge que le PSK committé : le candidat
+    d’une première négociation dont la restauration est refusée par le plan de données n’a
+    aucun plafond tant que la restauration reprise n’aboutit pas. Limite écrite au §12.3.
+    Gravité proposée : faible.
+  clauses:
+  - §12.3
   adr: []
   batch: B62

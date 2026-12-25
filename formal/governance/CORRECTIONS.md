@@ -115,6 +115,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-134, D-133, D-132 | code + contrat | `b54223d4`, `42e7603b`, `95073ac9`, `27c3450c`, `ca4eb845`, `63c61ae2`, `e6e856a5`, `f18c02b7`, `908537dc`, `88de48d1`, `0940905a`, `a2a3fed4`, `6be2a598`, `31081c45`, `a745bf6d` (`main` `5815a2ae`) | Orion 7.8.32 | B62, `DEC-22`. Un geste de l’utilisateur l’emporte sur la réparation automatique ; essais de réparation espacés ; PSK sans reçu retiré à échéance, y compris avec un certificat expiré ; §12.2 et §12.5 complétés. |
 | D-140, D-141 | code + contrat | `2ddce229`, `cc31c510`, `8dbf2fee`, `a79d1f24`, `797a4848`, `76cc8627`, `e426e17c`, `bc0c735e` (`main` `803d82e2`) | Helios 6.8.39 | B62, `DEC-22`. Les mutations de l’API n’effacent plus du fichier une identité non scellée ; un pair bloqué par un PSK scellé hors forme est visible par l’API. |
 | D-142, D-144 | code + contrat | `342974f3`, `19eea079`, `01ca54cb`, `f7e32775`, `a5b55fa0`, `ec556a17`, `fb3790c6`, `2a744e15`, `ce25adf5`, `759b055c`, `d3cea4f3`, `4d78cf57` (`main` `89185feb`) | Orion 7.8.34 | B62, `DEC-22`. Orion interroge sa gateway sur la confiance toutes les 6 heures pendant une session ; magasin de confiance sérialisé ; avis d’installation tardive à l’écran ; ROTATION §8.1.1 complété. |
+| D-112, D-149 | code + contrat | `49f2cb70`, `5ed58dd4`, `18ff903e`, `c3fa1ba6`, `e01fa8b0`, `2fb36b44`, `2e178069`, `c096a74c`, `833537fc`, `fe52c7da`, `0e9ea077`, `1ab990ed` (`main` `45941063`) | Helios 6.9.0 | B62, `DEC-22`, décision du responsable du 2026-12-24 (ECA-39). Plafond strict du PSK `ml_kem` à 25 h et 120 Gio par le pare-feu ; restauration refusée reprise par la boucle ; §11.3 et §12.3 complétés. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -540,6 +541,20 @@ sans réponse pendant toute la préparation, une gateway qui installe à `activa
 après, un lot rejeté par un saut d’époque. À recaler : ancres Rust des lots EXP et les lots
 qui citent ROTATION §8.1.1. Relectures :
 [`corrections/reviews/B62-vague-16.md`](corrections/reviews/B62-vague-16.md).
+
+### D-112, D-149 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ni fichier de configuration ne change ; gateway
+Linux seule ; version mineure (Helios 6.9.0). Un pair dont le PSK `ml_kem` atteint 25 heures
+ou 120 Gio sans avoir pu être retiré voit tout son trafic de tunnel jeté par le pare-feu,
+flux établis compris ; il apparaît `psk_blocked` et n’est plus compté `post_quantum` ; la
+console et le journal le nomment. Le blocage cesse au retrait du PSK ou au commit d’un
+nouveau ; la négociation par le port public reste ouverte. `/api/firewall` rend ces règles
+en plus. Le blocage n’est pas persisté et ne tient que tant que `heliosd` fonctionne. Rien
+n’a été vérifié sur un noyau réel : à essayer sur une gateway (VTP-SYS-04) avant de s’y
+fier. Une restauration refusée par le plan de données est maintenant redemandée à chaque
+période. Relectures :
+[`corrections/reviews/B62-vague-17.md`](corrections/reviews/B62-vague-17.md).
 
 ### D-66, D-78, D-81 (responsable, sur `main`)
 
