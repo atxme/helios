@@ -294,3 +294,204 @@ async fn a_static_candidate_is_not_aged() {
 
     assert!(ctrl.orphaned.lock().await.is_none());
 }
+
+// D-145: an `up` that posed nothing leaves the previous peer on the driver.
+
+/// The previous receipt given up by a connection still negotiating, then
+/// aborted: its PSK is tracked, not yet due.
+async fn tracking_the_previous_psk() -> (Arc<DryRunBackend>, VpnController) {
+    let (dry, ctrl) = holding_a_previous_psk().await;
+    let events: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
+    let ctrl = ctrl.with_key_negotiation_identities(Arc::new(StallingOnceIdentityProvider {
+        events: Arc::clone(&events),
+        stalled: AtomicBool::new(false),
+    }));
+    ctrl.connect(another_negotiated_profile(), sink()).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while events.lock().unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the connection task runs");
+    let task = ctrl.task.lock().await.take().expect("a connection task");
+    task.abort();
+    let _ = task.await;
+    (dry, ctrl)
+}
+
+/// A candidate of either negotiated mode, as the data plane receives it.
+fn candidate_of(mode: aether::key_negotiation::ProtectionMode) -> ClientProfile {
+    let mut candidate = ClientProfile {
+        endpoint: "127.0.0.1:51820".into(),
+        ..candidate()
+    };
+    candidate.preshared_key_is_negotiated = mode == aether::key_negotiation::ProtectionMode::MlKem;
+    if let Some(settings) = candidate.key_negotiation.as_mut() {
+        settings.mode = mode;
+        settings.minimum_mode = mode;
+    }
+    candidate
+}
+
+const NEGOTIATED_MODES: [aether::key_negotiation::ProtectionMode; 2] = [
+    aether::key_negotiation::ProtectionMode::StaticPsk,
+    aether::key_negotiation::ProtectionMode::MlKem,
+];
+
+async fn pose(
+    dry: &Arc<DryRunBackend>,
+    ctrl: &VpnController,
+    candidate: &ClientProfile,
+) -> anyhow::Result<Pose> {
+    let backend: Arc<dyn VpnBackend> = dry.clone();
+    pose_and_await_proof(
+        &backend,
+        candidate,
+        &sink(),
+        &NegotiationProgress::over(Arc::clone(&ctrl.orphaned)),
+        Duration::from_millis(10),
+    )
+    .await
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_classic_mount_that_posed_nothing_withdraws_the_previous_psk() {
+    let (dry, ctrl) = holding_a_previous_psk().await;
+    dry.refuse_before_posing();
+
+    ctrl.connect(profile(), sink()).await;
+    await_connection(&ctrl).await;
+
+    assert_eq!(ctrl.state(), TunnelState::Failed);
+    assert_previous_psk_withdrawn(&dry);
+    ctrl.poll_renewal(sink()).await;
+    assert_previous_psk_withdrawn(&dry);
+}
+
+/// The whole `ml_kem` path, up to the refusal of the pose at each attempt.
+#[tokio::test]
+async fn a_negotiated_mount_that_posed_nothing_withdraws_the_previous_psk() {
+    let (next, identities) = test_gateway::serve_a_gateway();
+    let (dry, ctrl) = holding_a_previous_psk().await;
+    let ctrl = ctrl.with_key_negotiation_identities(identities);
+    dry.refuse_before_posing();
+
+    ctrl.connect(
+        ClientProfile {
+            name: "another gateway".into(),
+            ..next
+        },
+        sink(),
+    )
+    .await;
+    await_connection(&ctrl).await;
+
+    assert_eq!(ctrl.state(), TunnelState::Failed);
+    assert_previous_psk_withdrawn(&dry);
+    assert!(ctrl.orphaned.lock().await.is_none());
+}
+
+/// A refused candidate, of either mode, leaves the previous entry as it was:
+/// not due yet, and withdrawn once the connection ends without a pose.
+#[tokio::test(start_paused = true)]
+async fn a_refused_pose_keeps_the_previous_psk_tracked() {
+    for mode in NEGOTIATED_MODES {
+        let (dry, ctrl) = tracking_the_previous_psk().await;
+        dry.refuse_before_posing();
+
+        pose(&dry, &ctrl, &candidate_of(mode))
+            .await
+            .expect_err("refused");
+
+        assert!(
+            ctrl.orphaned.lock().await.as_ref().is_some_and(|orphan| {
+                orphan.ageing.is_none() && orphan.data_plane.preshared_key == secret(OLD_PSK)
+            }),
+            "{mode:?}"
+        );
+        ctrl.poll_renewal(sink()).await;
+        assert!(
+            dry.rekeyed_psks().is_empty(),
+            "not before the connection ends"
+        );
+
+        ctrl.connect(unresolvable_classic_profile(), sink()).await;
+        await_connection(&ctrl).await;
+        assert_previous_psk_withdrawn(&dry);
+    }
+}
+
+/// Any other failure may follow a pose made in part: the previous peer is
+/// never registered again, it would take the routes of the newer one.
+#[tokio::test(start_paused = true)]
+async fn an_ordinary_failure_never_brings_the_previous_peer_back() {
+    let (dry, ctrl) = holding_a_previous_psk().await;
+    dry.fail_routing_after_up();
+    ctrl.connect(profile(), sink()).await;
+    await_connection(&ctrl).await;
+    ctrl.connect(unresolvable_classic_profile(), sink()).await;
+    await_connection(&ctrl).await;
+    ctrl.poll_renewal(sink()).await;
+    assert!(dry.rekeyed_psks().is_empty());
+
+    for mode in NEGOTIATED_MODES {
+        let (dry, ctrl) = tracking_the_previous_psk().await;
+        dry.fail_routing_after_up();
+        pose(&dry, &ctrl, &candidate_of(mode))
+            .await
+            .expect_err("refused");
+        ctrl.connect(unresolvable_classic_profile(), sink()).await;
+        await_connection(&ctrl).await;
+        ctrl.poll_renewal(sink()).await;
+        assert!(dry.rekeyed_psks().is_empty(), "{mode:?}");
+    }
+}
+
+/// Cancelled during `up`, nothing says what reached the driver: the entry was
+/// taken out of the slot, which stays held until the answer.
+#[tokio::test(start_paused = true)]
+async fn a_mount_cancelled_during_up_does_not_bring_the_previous_peer_back() {
+    let (mut dry, backend, receipt) = mounted().await;
+    drop(backend);
+    Arc::get_mut(&mut dry).expect("only handle").negotiate_delay = Duration::from_secs(3_600);
+    let ctrl = VpnController::new(dry.clone());
+    *ctrl.installed.lock().await = Some(receipt);
+    dry.refuse_before_posing();
+
+    ctrl.connect(profile(), sink()).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(ctrl.orphaned.try_lock().is_err(), "held while `up` runs");
+    ctrl.connect(unresolvable_classic_profile(), sink()).await;
+    await_connection(&ctrl).await;
+    ctrl.poll_renewal(sink()).await;
+
+    assert!(dry.rekeyed_psks().is_empty());
+}
+
+/// The same profile keeps its receipt, which ages as before.
+#[tokio::test]
+async fn a_refused_reconnection_of_the_same_profile_still_ages_its_receipt() {
+    let (next, identities) = test_gateway::serve_a_gateway();
+    let (dry, _backend, mut receipt) = mounted().await;
+    receipt.profile.name = next.name.clone();
+    let ctrl = VpnController::new(dry.clone()).with_key_negotiation_identities(identities);
+    *ctrl.installed.lock().await = Some(receipt);
+    dry.refuse_before_posing();
+
+    ctrl.connect(next, sink()).await;
+    await_connection(&ctrl).await;
+
+    assert!(ctrl.orphaned.lock().await.is_none());
+    assert!(dry.rekeyed_psks().is_empty());
+    let mut pose = Pose::now();
+    pose.wall -= Duration::from_secs(aether::key_negotiation::NEGOTIATED_PSK_LIFETIME_SECS.into());
+    ctrl.installed
+        .lock()
+        .await
+        .as_mut()
+        .expect("the receipt is kept")
+        .clock = renewal::RenewalClock::start(pose, None);
+    ctrl.poll_renewal(sink()).await;
+    assert_eq!(dry.rekeyed_psks().len(), 1, "withdrawn at its deadline");
+}

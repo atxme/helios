@@ -54,6 +54,10 @@ pub struct DryRunBackend {
     /// the pose does (tests only).
     #[cfg(test)]
     fail_up_routing: AtomicBool,
+    /// `true` = `up` fails before touching the adapter or the peer (tests
+    /// only).
+    #[cfg(test)]
+    refuse_up: AtomicBool,
     /// Simulated bytes sent plus received since the peer was registered.
     transfer: AtomicU64,
     /// Run once, right after the next transfer reading (tests only).
@@ -105,6 +109,8 @@ impl Default for DryRunBackend {
             fail_routing: AtomicBool::new(false),
             #[cfg(test)]
             fail_up_routing: AtomicBool::new(false),
+            #[cfg(test)]
+            refuse_up: AtomicBool::new(false),
             transfer: AtomicU64::new(0),
             #[cfg(test)]
             after_transfer_read: std::sync::Mutex::new(None),
@@ -271,6 +277,12 @@ impl DryRunBackend {
         self.fail_routing.store(fail, Ordering::SeqCst);
     }
 
+    /// Makes every following `up` fail with nothing posed, after its delay.
+    #[cfg(test)]
+    pub(crate) fn refuse_before_posing(&self) {
+        self.refuse_up.store(true, Ordering::SeqCst);
+    }
+
     /// Makes every following `up` pose the peer and then fail.
     #[cfg(test)]
     pub(crate) fn fail_routing_after_up(&self) {
@@ -393,6 +405,14 @@ impl VpnBackend for DryRunBackend {
         // endpoint, and a name reaching this point is a resolution skipped.
         crate::endpoint_resolution::literal_endpoint(&profile.endpoint)
             .map_err(|e| anyhow::anyhow!("endpoint `{}` invalide : {e}", profile.endpoint))?;
+
+        #[cfg(test)]
+        if self.refuse_up.load(Ordering::SeqCst) {
+            tokio::time::sleep(self.negotiate_delay).await;
+            return Err(super::NothingPosed::wrap(anyhow::anyhow!(
+                "[dry-run] création de l'interface refusée"
+            )));
+        }
 
         // 1. The adapter mounts BEFORE any network attempt: from this instant,
         //    AllowedIPs (by default 0.0.0.0/0, ::/0) captures traffic and
