@@ -3125,6 +3125,17 @@ symbolique cassé, migration impossible à écrire) n'est pas un registre absent
 la gateway refuse de démarrer, nomme le fichier et la cause, et ne revient
 jamais aux empreintes de `network.toml`.
 
+Un registre supprimé n'est pas non plus un registre absent : ses révocations
+seraient oubliées. À chaque démarrage avec un registre, avant de s'en servir, la
+gateway s'assure qu'un témoin durable, `certificates.json.witness`, existe à côté
+de lui. Si le témoin est là et le registre non, elle refuse de démarrer et nomme
+les deux fichiers ; `peer add` et `init-trust-domain` refusent aussi. Le remède
+est de restaurer le registre. Renoncer au domaine demande de supprimer aussi le
+témoin. Une gateway qui n'a jamais eu de registre n'a pas de témoin et démarre
+comme avant. Limites : le témoin ne protège ni contre la suppression des deux
+fichiers, ni contre le retour d'une ancienne copie du registre, ni entre la
+création du registre et le premier démarrage qui suit.
+
 La révocation bloque les nouvelles négociations. Pour couper un tunnel déjà
 ouvert, retirer le pair avec `peer remove` ou depuis Orion. Après ce retrait,
 une nouvelle admission avec de nouveaux certificats remplace la fiche.

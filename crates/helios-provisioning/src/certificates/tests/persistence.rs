@@ -285,3 +285,42 @@ fn a_dangling_link_is_neither_absent_nor_bootstrappable() {
     ));
     assert!(path.symlink_metadata().expect("link").is_symlink());
 }
+
+/// A deleted registry is not a gateway that never had one: neither the pins
+/// of `network.toml` nor a second history may take its place (ECA-54).
+#[test]
+fn a_registry_that_is_gone_is_refused_until_its_witness_goes_too() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let path = directory.path().join("certificates.json");
+    let state = fixture().registry.state().clone();
+    let registry =
+        CertificateRegistry::bootstrap(path.clone(), state.clone()).expect("first bootstrap");
+    registry.witness().expect("witness");
+    registry.witness().expect("a second start changes nothing");
+    let saved = std::fs::read(&path).expect("registry");
+    std::fs::remove_file(&path).expect("deletion");
+
+    for (case, refusal) in [
+        ("is_absent", CertificateRegistry::is_absent(&path).err()),
+        ("load", CertificateRegistry::load(&path).err()),
+        (
+            "bootstrap",
+            CertificateRegistry::bootstrap(path.clone(), state.clone()).err(),
+        ),
+    ] {
+        let Some(RegistryError::Missing { registry, witness }) = refusal else {
+            panic!("{case}: {refusal:?}");
+        };
+        assert_eq!(registry, path, "{case}");
+        assert!(witness.exists(), "{case}: the file it names is the one");
+    }
+    assert!(!path.exists(), "nothing took its place");
+
+    std::fs::write(&path, &saved).expect("restored from a backup");
+    let restored = CertificateRegistry::load(&path).expect("load");
+    assert_eq!(restored.expect("registry").state(), &state);
+
+    std::fs::remove_file(&path).expect("deletion");
+    std::fs::remove_file(CertificateRegistry::witness_path(&path)).expect("given up");
+    assert!(matches!(CertificateRegistry::load(&path), Ok(None)));
+}
