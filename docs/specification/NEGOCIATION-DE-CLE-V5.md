@@ -1753,11 +1753,17 @@ Les priorités sont normatives :
    laissé hors de la publication, comme un pair ajouté qui porte une épingle
    qu'un autre garde, et le reste est appliqué. Tant que `network.toml` le
    déclare autrement que la configuration courante, l'API refuse toute autre
-   modification, sauf la révocation : y remettre les épingles d'avant, ou le
-   retirer et l'admettre de nouveau par `peer add`. Le journal le dit.
-   Après un renouvellement, les épingles d'avant sont celles d'une génération
-   que la fiche n'a plus : un pair retiré puis rétabli avec sa ligne est
-   refusé, et se réadmet par `peer add`.
+   modification, sauf la révocation : y mettre les épingles de ses certificats
+   actuels (impossible si la fiche est révoquée), ou le retirer et l'admettre
+   de nouveau par `peer add`. Le journal le dit.
+   Les épingles d'avant un renouvellement promu sont celles d'une génération
+   que la fiche n'a plus : un pair retiré puis rétabli avec sa ligne est alors
+   refusé.
+   Limite : un renouvellement n'écrit pas `network.toml`. Rejouer `peer add`
+   sur un pair qu'il déclare (ajout de l'IPv6 compris) exige donc les épingles
+   de sa ligne et les certificats qu'elles nomment, non les certificats
+   renouvelés ; sans eux, `peer remove` puis `peer add` avec les certificats
+   actuels.
    Au démarrage, rien n'est comparé : les épingles d'un pair qui a une fiche
    sont ignorées, et un pair laissé hors d'une publication est alors admis. Si
    la fiche qui contredisait ses épingles n'est pas révoquée, son ancien
