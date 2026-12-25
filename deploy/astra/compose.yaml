@@ -81,10 +81,18 @@ services:
     tmpfs:
       - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
 
-    # LE seul montage. Registre, chaîne d'audit, clé de service scellée.
-    # C'est aussi tout ce qu'il faut sauvegarder.
     volumes:
+      # Registre, chaîne d'audit, clé de service, émetteur délégué chiffré.
+      # C'est aussi tout ce qu'il faut sauvegarder.
       - astra-state:/var/lib/astra
+      # La clé qui déchiffre l'émetteur, remise par `heliosd` en mémoire. Jamais
+      # sauvegardée : c'est ce qui rend une copie du volume inutilisable ailleurs.
+      - type: bind
+        source: /run/helios/astra
+        target: /run/helios/astra
+        read_only: true
+        bind:
+          create_host_path: false
 
     networks:
       # Adresse fixe ici aussi, et pour la même raison qu'en dessous : le

@@ -207,6 +207,19 @@ pub(crate) async fn run(
              was resealed on the new state — vaults intact"
         ),
     }
+    // Astra is not critical to the data plane (ADR-008): without this key it
+    // refuses to issue, and the gateway goes on.
+    if !dry_run {
+        if let Err(error) = astra_seal::hand_over(
+            boot.secret().map(|secret| secret.as_bytes()),
+            std::path::Path::new(aether::config::ASTRA_ISSUER_SEAL_KEY),
+        ) {
+            error!(
+                error = %format!("{error:#}"),
+                "the key Astra encrypts its issuer under was not handed over"
+            );
+        }
+    }
     // The WireGuard private key comes from the sealed TPM vault, not from
     // network.toml. See `gateway_key`: in the clear on disk, it would be
     // enough to impersonate the gateway. The config now only carries a

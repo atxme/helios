@@ -511,16 +511,21 @@ const WORKSTATION_NOT_AFTER: u64 = 4_000_000_000;
 struct RunningService {
     child: std::process::Child,
     log: tempfile::NamedTempFile,
+    /// What `heliosd` leaves in `/run` on a gateway.
+    _issuer_seal_key: tempfile::NamedTempFile,
 }
 
 impl RunningService {
     /// Starts the service and waits until its door socket answers.
     fn start(state_dir: &Path) -> Self {
         let log = tempfile::NamedTempFile::new().expect("service log");
+        let issuer_seal_key = tempfile::NamedTempFile::new().expect("issuer seal key");
+        std::fs::write(issuer_seal_key.path(), [7_u8; 32]).expect("issuer seal key");
         let child = Command::new(env!("CARGO_BIN_EXE_astra"))
             .arg("--state-dir")
             .arg(state_dir)
             .args(["run", "--bind", "127.0.0.1:0"])
+            .env("ASTRA_ISSUER_SEAL_KEY", issuer_seal_key.path())
             .env_remove("ASTRA_GATEWAY_CHANNEL")
             .env_remove("ASTRA_GATEWAY_CERTIFICATE")
             .env_remove("ASTRA_PRIVATE_BIND")
@@ -529,7 +534,11 @@ impl RunningService {
             .stderr(log.reopen().expect("log handle"))
             .spawn()
             .expect("running the astra binary");
-        let mut service = Self { child, log };
+        let mut service = Self {
+            child,
+            log,
+            _issuer_seal_key: issuer_seal_key,
+        };
         let socket = state_dir.join(astra::door::DOOR_SOCKET_FILE);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
         loop {

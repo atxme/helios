@@ -201,6 +201,7 @@ fn build_service(dir: &Path, now: u64) -> AstraService {
         state_dir: dir.to_path_buf(),
         registry: Mutex::new(registry),
         issuer: RwLock::new(None),
+        issuer_seal: crate::issuer::seal::IssuerSeal::for_tests(dir),
         challenges: Mutex::new(ChallengeStore::with_capacity(MAX_LIVE_CHALLENGES)),
         budgets: Mutex::new(SourceBudget::default()),
         service_private_key: keys.service_private_key.clone(),
