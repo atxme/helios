@@ -4297,7 +4297,13 @@ fixes:
 - id: D-140
   source: corrections/reviews/B62-vague-12.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Confirmé, et vaut aussi pour `POST /api/peers`. Gravité élevée pour une gateway dont l’identité n’est pas scellée ; `--dev` non touché ; au redémarrage aucune identité n’est régénérée, le démon sort, kill-switch tenu. Correction : garder telle quelle la valeur du fichier quand le coffre ne tient pas la clé, sans jamais y écrire la clé tenue en mémoire. À corriger avec D-141.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-9.md
   proposition: >-
     Constat antérieur, confirmé par un essai du relecteur de D-118 sur le fichier après la
     route (redémarrage d’un démon entier non joué). En mode réel, `POST /api/network` réécrit
@@ -4312,7 +4318,13 @@ fixes:
 - id: D-141
   source: corrections/reviews/B62-vague-12.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Confirmé ; rendre le pair bloqué visible par l’API et l’écrire au contrat ; faible ; commit séparé dans le lot de D-140.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-9.md
   proposition: >-
     Reste de D-118. Un pair bloqué parce que son PSK scellé n’a pas la forme d’un PSK n’est
     visible que dans le journal : le champ `psk_blocked` de l’API ne sert que si la table n’est
@@ -4325,7 +4337,13 @@ fixes:
 - id: D-142
   source: corrections/reviews/B62-vague-13.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Confirmé, gravité élevée. Interrogation périodique par Orion toutes les 6 h (la préparation minimale est d’un jour), reprises à 5, 15 puis 60 min sur `503`, sans changement sur le fil ; sérialiser les écritures du magasin de confiance. Lot Orion avec D-144.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-9.md
   proposition: >-
     Reste de D-135, antérieur, par lecture du relecteur. Orion n’interroge sa gateway sur la
     confiance qu’une fois par connexion (`orion-engine/src/service/connection.rs`, vers 119 et
@@ -4340,7 +4358,13 @@ fixes:
 - id: D-143
   source: corrections/reviews/B62-vague-13.md
   nature: écart
-  status: a_classer
+  status: escalade
+  disposition: escalade
+  decided_by: Fable
+  rationale: >-
+    Fonction absente et non défaut ponctuel : ROTATION §12.1 déclare cette rotation obligatoire et §12.5 ne la reporte pas ; il manque l’opérateur, la distribution, l’installation et une livraison d’urgence à concevoir. Périmètre à décider par le responsable (question 23 de PASSE.md).
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-9.md
   proposition: >-
     Constat antérieur, par lecture, non reproduit. La rotation de la clé de service d’Astra
     n’est pas livrée : `select_objects` (`astra/src/distribution.rs`) n’a aucune branche
@@ -4355,7 +4379,13 @@ fixes:
 - id: D-144
   source: corrections/reviews/B62-vague-13.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Partiellement exact : la gateway avertit déjà au journal ; ajouter l’alerte visible de l’exploitant ; faible ; avec D-142.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-9.md
   proposition: >-
     Reste de D-135. Si la gateway installe une candidate à `activation_at` ou après, le parc
     entier manque la rotation (limite écrite au contrat) ; rien n’alerte l’exploitant.

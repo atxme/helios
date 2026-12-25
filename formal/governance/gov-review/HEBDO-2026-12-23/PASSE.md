@@ -245,6 +245,13 @@ sont `classe` et confiées au batch B62 ; D-65, D-66 et D-70 sont `escalade`.
     l’abandon n’est aujourd’hui jamais servi aux postes (stocké non publié,
     confirmé par lecture), alors que le §6.3 dit qu’il est distribué.
 
+23. **D-143, rotation de la clé de service d’Astra.** ROTATION §12.1 la
+    déclare obligatoire et §12.5 ne la reporte pas, mais rien ne la produit ni
+    ne la distribue (par lecture). La rotation et le remplacement d’urgence
+    de cette clé sont-ils à construire, avec une livraison d’urgence à
+    concevoir, ou à reporter au §12.5 en écrivant qu’une clé compromise
+    impose un ré-enrôlement ?
+
 Réponses reçues le 2026-12-24 par `main` `e6029956` (`docs/engineering/`,
 FORMAL-MAPPING §8 point 7 et ECARTS) : la question sur D-66 (§3.4 vaut
 partout), la question 13 (D-78 : épingles contredites refusées) et la
