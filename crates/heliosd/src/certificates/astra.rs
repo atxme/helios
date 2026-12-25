@@ -221,14 +221,19 @@ impl ::astra_channel::AstraChannelHandler for CertificateService {
     ///
     /// # What makes this safe on a link the client is not on
     ///
-    /// Three things, and all three are needed. The peer is read off the
-    /// **signed** commit, which carries the signatures of both the expired
-    /// generation and the candidate — so the relay names nobody. The stage
-    /// being closed must be the one this presented authorization opened,
-    /// compared by the fingerprint the registry already recorded — so the
-    /// relay describes nothing. And that authorization must be a `CA-PQ`
-    /// recovery, which is a decision an operator made at a security key, in
-    /// the companion, and which no online process can produce.
+    /// The peer is read off the commit, which the registry accepts only with
+    /// the signatures of both the expired generation and the candidate, or as
+    /// the exact document it already took — so the relay names nobody. The
+    /// authorization must say `CA-PQ` recovery, a decision an operator made at
+    /// a security key, in the companion, and which no online process can
+    /// produce.
+    ///
+    /// While the stage is pending, the authorization must be the one that
+    /// opened it, compared by the fingerprint the registry recorded. Once the
+    /// commit was taken that fingerprint is gone: the authorization must then
+    /// carry a signature of the current `CA-PQ`, name the committing peer and
+    /// that stage, and nothing is written. The registry does not record
+    /// whether the commit it took was a recovery.
     ///
     /// Without the last check this route would be a way for the authority to
     /// commit an ordinary renewal in a client's place — the one operation the
@@ -275,7 +280,11 @@ impl ::astra_channel::AstraChannelHandler for CertificateService {
             // the relay may have been lost: the registry confirms that exact
             // commit without writing, and refuses any other (§7.3).
             None => {
-                commit.stage_id == authorization.stage_id
+                authorization.client_wg_public_key == peer
+                    && commit.stage_id == authorization.stage_id
+                    && authorization
+                        .verify_authority_signature(&registry.state().gateway.current_ca_public_key)
+                        .is_ok()
                     && recorded
                         .and_then(|state| state.last_committed_stage)
                         .is_some_and(|committed| committed.stage_id == authorization.stage_id)

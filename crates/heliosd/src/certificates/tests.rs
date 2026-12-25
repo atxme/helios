@@ -2801,6 +2801,31 @@ fn recovered_peer(promoted: bool) -> PeerCertificates {
     record
 }
 
+/// A gateway holding `record`, and the `CA-PQ` private key it trusts.
+fn recovery_service(
+    record: PeerCertificates,
+) -> (
+    CertificateService,
+    tempfile::TempDir,
+    zeroize::Zeroizing<Vec<u8>>,
+) {
+    let (private, public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let mut state = state();
+    state.gateway.current_ca_public_key = public;
+    state.peers.insert(key(2).to_base64(), record);
+    let (service, directory) = service(state);
+    (service, directory, private)
+}
+
+fn signed_by(
+    authority: &[u8],
+    mut relayed: ::astra_channel::RelayedStageCommit,
+) -> Box<::astra_channel::RelayedStageCommit> {
+    let signed = (*relayed.authorization).clone().sign(authority);
+    *relayed.authorization = signed.expect("signature");
+    Box::new(relayed)
+}
+
 /// ROTATION §7.3: the answer to Astra may be lost. The relay sends the same
 /// commit again, which the registry confirms without writing, the generation
 /// promoted or not.
@@ -2809,16 +2834,12 @@ async fn a_recovery_commit_already_taken_is_confirmed_to_the_relay() {
     use ::astra_channel::AstraChannelHandler;
 
     for promoted in [false, true] {
-        let mut state = state();
-        state
-            .peers
-            .insert(key(2).to_base64(), recovered_peer(promoted));
-        let (service, directory) = service(state);
+        let (service, directory, authority) = recovery_service(recovered_peer(promoted));
         let path = directory.path().join("certificates.json");
         let written = std::fs::read(&path).expect("registry");
 
         service
-            .commit_recovery(Box::new(relayed_commit()))
+            .commit_recovery(signed_by(&authority, relayed_commit()))
             .await
             .unwrap_or_else(|refusal| panic!("promoted: {promoted}: {refusal:?}"));
 
@@ -2839,6 +2860,9 @@ async fn only_the_recovery_commit_taken_is_confirmed_to_the_relay() {
         "delegated issuer",
         "ordinary renewal",
         "another stage opened since",
+        "invented authorization",
+        "authorization of another client",
+        "authority rotated since",
     ] {
         let mut record = recovered_peer(true);
         let mut relayed = relayed_commit();
@@ -2849,6 +2873,17 @@ async fn only_the_recovery_commit_taken_is_confirmed_to_the_relay() {
             }
             "delegated issuer" => relayed.authorization.issuer_kind = IssuerKind::Astra,
             "ordinary renewal" => relayed.authorization.reason = RotationReason::Scheduled,
+            "invented authorization" => {
+                relayed.authorization.trust_domain_id =
+                    TrustDomainId::new([7; 16]).expect("domain");
+                relayed.authorization.client_wg_public_key = key(3);
+                relayed.authorization.active_generation = 40;
+                relayed.authorization.next_generation = 41;
+            }
+            "authorization of another client" => {
+                relayed.authorization.client_wg_public_key = key(3);
+            }
+            "authority rotated since" => {}
             _ => {
                 record.state.pending =
                     Some(aether::certificates::state::ClientCertificatePendingStage {
@@ -2866,13 +2901,16 @@ async fn only_the_recovery_commit_taken_is_confirmed_to_the_relay() {
                     });
             }
         }
-        let mut state = state();
-        state.peers.insert(key(2).to_base64(), record);
-        let (service, _directory) = service(state);
+        let (service, _directory, authority) = recovery_service(record);
+        let relayed = match case {
+            "invented authorization" => Box::new(relayed),
+            "authority rotated since" => {
+                let (former, _) = generate_ml_dsa_87_keypair().expect("keygen");
+                signed_by(&former, relayed)
+            }
+            _ => signed_by(&authority, relayed),
+        };
 
-        assert!(
-            service.commit_recovery(Box::new(relayed)).await.is_err(),
-            "{case}"
-        );
+        assert!(service.commit_recovery(relayed).await.is_err(), "{case}");
     }
 }
