@@ -89,7 +89,7 @@ pub(crate) fn peer_command(command: PeerCommand) -> anyhow::Result<()> {
                 queued
             });
             if let Some(queued) = &queued {
-                certificates::check_queued_leaves(queued, peer).context("nothing was changed")?;
+                check_admissible(queued, peer).context("nothing was changed")?;
             }
             if admission.changed_config() {
                 refuse_file_psks(&network)?;
@@ -465,6 +465,22 @@ fn refuse_file_psks(network: &NetworkConfig) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Refuses, as the daemon will, a queued admission it could not record for
+/// `peer`. The registry is read as it stands, never written: the daemon owns it.
+fn check_admissible(
+    queued: &certificates::QueuedAdmission,
+    peer: &aether::WgPeer,
+) -> anyhow::Result<()> {
+    let (key, fingerprints) = certificates::check_queued_leaves(queued, peer)?;
+    let path = helios_provisioning::certificates::CertificateRegistry::path();
+    if let Some(registry) = helios_provisioning::certificates::CertificateRegistry::read(&path)
+        .context("reading the certificate registry")?
+    {
+        registry.fingerprints_free(&key, &fingerprints)?;
+    }
+    Ok(())
+}
+
 /// Prepares the console's half of an admission into the certificate registry.
 ///
 /// Returns `None` when this gateway has no trust domain: there is nothing to
@@ -712,6 +728,15 @@ mod tests {
         }
     }
 
+    /// An empty trust domain at `registry_path`.
+    fn trust_domain(registry_path: &Path) {
+        helios_provisioning::certificates::CertificateRegistry::bootstrap(
+            registry_path.to_path_buf(),
+            crate::certificates::tests::state(),
+        )
+        .expect("registry");
+    }
+
     /// A client's two leaves on disk, and their pins.
     struct Leaves {
         tls: std::path::PathBuf,
@@ -770,6 +795,36 @@ mod tests {
         }
     }
 
+    /// The daemon refuses a certificate another record holds: the console
+    /// refuses it before it announces the peer.
+    #[test]
+    fn peer_add_refuses_a_leaf_another_record_holds() {
+        if run_isolated_scenario("peer_add_refuses_a_leaf_another_record_holds") {
+            return;
+        }
+        let registry_path = helios_provisioning::certificates::CertificateRegistry::path();
+        let directory = registry_path.parent().expect("test registry directory");
+        let leaves = client_leaves(directory, &peer_key(34), |_| {});
+        let mut state = crate::certificates::tests::state();
+        let mut holder = crate::certificates::tests::peer();
+        holder.name = "holder".into();
+        holder.state.active.tls_certificate_fingerprint =
+            aether::certificates::encoding::Fingerprint::parse_hex(&leaves.tls_pin).expect("pin");
+        state.peers.insert(peer_key(35), holder);
+        helios_provisioning::certificates::CertificateRegistry::bootstrap(
+            registry_path.clone(),
+            state,
+        )
+        .expect("registry");
+
+        let error =
+            peer_command(add_with("alice", &peer_key(34), &leaves)).expect_err("the leaf is taken");
+
+        assert!(format!("{error:#}").contains("holder"), "{error:#}");
+        assert!(!NetworkConfig::path().exists());
+        assert!(!directory.join("admissions").exists());
+    }
+
     #[test]
     fn peer_add_persists_ipam_admission_and_the_certificate_inbox_entry() {
         use aether::certificates::encoding::Fingerprint;
@@ -781,7 +836,7 @@ mod tests {
         }
         let config_path = NetworkConfig::path();
         let registry_path = helios_provisioning::certificates::CertificateRegistry::path();
-        std::fs::write(&registry_path, b"registry marker").expect("trust domain marker");
+        trust_domain(&registry_path);
         let directory = registry_path.parent().expect("test registry directory");
         let public_key = base64::engine::general_purpose::STANDARD.encode([9u8; 32]);
         let leaves = client_leaves(directory, &public_key, |_| {});
@@ -853,7 +908,7 @@ mod tests {
             return;
         }
         let registry_path = helios_provisioning::certificates::CertificateRegistry::path();
-        std::fs::write(&registry_path, b"registry marker").expect("trust domain marker");
+        trust_domain(&registry_path);
         let directory = registry_path.parent().expect("test registry directory");
         // Where the inbox would be: nothing can be queued.
         std::fs::write(directory.join("admissions"), b"not a directory").expect("blocker");
@@ -875,7 +930,7 @@ mod tests {
             return;
         }
         let registry_path = helios_provisioning::certificates::CertificateRegistry::path();
-        std::fs::write(&registry_path, b"registry marker").expect("trust domain marker");
+        trust_domain(&registry_path);
         let directory = registry_path.parent().expect("test registry directory");
         for case in ["TLS pin", "PQ pin", "another key", "empty window"] {
             let public_key = peer_key(32);
