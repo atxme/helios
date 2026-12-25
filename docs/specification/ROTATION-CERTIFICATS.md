@@ -1597,6 +1597,27 @@ jour reçoit le tombstone à la demande suivante, et un Orion ancien, qui le
 refuse, reçoit de nouveau les autres objets une demande sur deux. Ce dernier
 ne suit pas la rotation suivante sans mise à jour.
 
+Quand plusieurs tombstones restent dus à un client (celui de chaque époque
+qu'il a atteinte, tant que la transition avortée n'a pas atteint
+`activation_at`, et celui de la décision qui suit la sienne), Astra les sert à
+tour de rôle, un par lot, à partir de l'époque la plus basse. Cette mémoire est
+perdue au redémarrage, qui fait recommencer le tour.
+
+Astra ne prend un tombstone que sous une campagne qui a gelé l'époque de la
+transition avortée, c'est-à-dire ouverte quand la gateway annonce déjà cette
+décision parce qu'elle détient la transition. L'avortement doit ensuite être
+appliqué sur la gateway avant `activation_at`. Passé cet instant elle le
+refuse, un redémarrage n'écoute plus, et à `not_after` elle promeut une
+identité qu'aucun client n'a reçue par Astra. Aucune campagne ne couvre la
+révocation des seules leaves préparées. La sortie restante est la révocation
+de l'identité en service avec son remplaçant (§10), que tous les clients
+doivent recevoir.
+
+Une transition avortée n'est jamais publiée : un client ne la détient que par
+un import hors ligne. S'il ne reçoit pas son tombstone avant `activation_at`,
+il la promeut à `not_after` et perd l'accès ; il n'accepte pas pour autant une
+autre gateway.
+
 Une limite demeure : seul le tombstone le plus haut survit au `not_after` de sa
 transition, et il ne se vérifie que sous la `CA-PQ` qui l'a signé. Un client
 absent au-delà, après deux avortements successifs ou une rotation `CA-PQ`, ne
