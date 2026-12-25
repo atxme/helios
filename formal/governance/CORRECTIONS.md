@@ -118,6 +118,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-112, D-149 | code + contrat | `49f2cb70`, `5ed58dd4`, `18ff903e`, `c3fa1ba6`, `e01fa8b0`, `2fb36b44`, `2e178069`, `c096a74c`, `833537fc`, `fe52c7da`, `0e9ea077`, `1ab990ed` (`main` `45941063`) | Helios 6.9.0 | B62, `DEC-22`, décision du responsable du 2026-12-24 (ECA-39). Plafond strict du PSK `ml_kem` à 25 h et 120 Gio par le pare-feu ; restauration refusée reprise par la boucle ; §11.3 et §12.3 complétés. |
 | D-145 | code + contrat | `4994c678`, `39f1f478` (`main` `c14a0e47`) | Orion 7.9.1 | B62, `DEC-22`. Un `up` qui échoue avant toute écriture dans le pilote laisse retirer l’ancien PSK échu ; §12.2 précisé. |
 | D-150, D-151 | code + contrat | `2570a495`, `0174397c`, `c1e02fd9`, `5a77f7da`, `a3f03b36`, `de0dd806` (`main` `45fda8a3`) | Helios 6.9.2, Orion 7.9.2 | B62, `DEC-22`. Pendant une rotation de la feuille PQ de la gateway, le reçu de renouvellement nomme la feuille qui le signe et la suivante est acceptée à partir de `activation_at` ; ROTATION §3.2 et §7.3 précisés. |
+| D-147, D-148 | code + contrat | `4e1584db`, `b846e4a1`, `b368a82f`, `e5814545`, `637f8a01`, `496f8fba`, `f2f209a7` (`main` `4df0f0bf`) | Helios 6.9.3 | B62, `DEC-22`. Deux révocations concurrentes par l’API ne remettent plus un pair retiré ; message de démarrage sans identité corrigé ; §11.2 complété. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -574,6 +575,15 @@ gateway redémarrée dans la fenêtre signe avec la feuille suivante. Après le 
 l’ancienne feuille, redémarrer `heliosd` (D-158) : une gateway non redémarrée signe encore
 avec elle et ses reçus sont maintenant refusés. Relectures :
 [`corrections/reviews/B62-vague-19.md`](corrections/reviews/B62-vague-19.md).
+
+### D-147, D-148 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ne change ; gateway seule. Une révocation par
+l’API n’est toujours ni refusée ni retardée au-delà de 2 secondes. Effet nouveau : quand
+`network.toml` ne peut pas être appliqué à chaud, un pair ôté ou re-clé à la main dans le
+fichier est coupé dès la première révocation passée par l’API. Les écritures faites par la
+CLI, des scripts ou à la main restent hors de cette exclusion. Relectures :
+[`corrections/reviews/B62-vague-20.md`](corrections/reviews/B62-vague-20.md).
 
 ### D-66, D-78, D-81 (responsable, sur `main`)
 

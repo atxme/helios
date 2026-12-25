@@ -4586,7 +4586,7 @@ fixes:
 - id: D-147
   source: corrections/reviews/B62-vague-15.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -4601,10 +4601,23 @@ fixes:
   - §11.2
   adr: []
   batch: B62
+  branch: fix/formal-D-147
+  commits:
+  - 4e1584db
+  - b846e4a1
+  - e5814545
+  - 637f8a01
+  - 496f8fba
+  tests:
+  - 'helios-api : concurrent_revocations_under_a_kept_lock_all_stand, a_revocation_over_an_inapplicable_file_publishes_no_revoked_peer, revocations_sent_out_of_order_publish_no_revoked_peer, a_revocation_does_not_wait_for_a_reader_of_the_configuration, fichier non chargeable, fichier non TOML, pair réadmis'
+  - 'régression complète : main 4df0f0bf (32 étapes, code de retour 0)'
+  version: 'Helios 6.9.3'
+  merged_in: 4df0f0bf
+  reexamen: 'Deux révocations concurrentes par l’API ne remettent plus un pair retiré, y compris quand le fichier ne se charge pas ; aucune révocation refusée ni retardée. Relecture : corrections/reviews/B62-vague-20.md.'
 - id: D-148
   source: corrections/reviews/B62-classement-10.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -4620,6 +4633,16 @@ fixes:
   - §11.2
   adr: []
   batch: B62
+  branch: fix/formal-D-147
+  commits:
+  - b368a82f
+  - f2f209a7
+  tests:
+  - 'aucun essai nouveau (message seul)'
+  - 'régression complète : main 4df0f0bf (32 étapes, code de retour 0)'
+  version: 'Helios 6.9.3'
+  merged_in: 4df0f0bf
+  reexamen: 'Le message de démarrage sans identité dit que le démon s’arrête et nomme les commandes à lancer. Relecture : corrections/reviews/B62-vague-20.md.'
 - id: D-149
   source: gov-review/HEBDO-2026-12-23/PASSE.md
   nature: écart
