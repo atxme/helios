@@ -540,9 +540,42 @@ describe('the follow-up', () => {
     shown(finished({ gesture: 'idle', remote: 'deposited' }), {
       journal: journal({ stage: 'applied', activationAt: NOW - 86_400, notAfter }),
     })
-    expect(screen.getByText(`Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}`)).toBeTruthy()
+    expect(screen.getByText(`Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}. Les postes qui n’ont pas déjà la nouvelle ancre refuseront la transition.`)).toBeTruthy()
     expect(screen.queryByText(/^À installer avant le /)).toBeNull()
     expect(screen.queryByText(/Intervention manuelle requise/)).toBeNull()
+  })
+
+  const AFTER = 'Installation constatée après la date d’activation. Si elle date d’après, les postes qui n’avaient pas déjà la nouvelle ancre refusent la transition.'
+  const then = (view: ReturnType<typeof shown>, stage: 'applied' | 'installed', activationAt: number) =>
+    view.rerender(
+      <RotationCeremony
+        status={finished({ gesture: 'idle', remote: 'deposited' })}
+        onStatus={view.onStatus}
+        onDismiss={view.onDismiss}
+        journal={journal({ stage, activationAt, notAfter: NOW + 5 * 86_400 })}
+        existingOperation={null}
+        now={NOW}
+      />,
+    )
+
+  it('a_late_install_is_still_said_once_it_is_installed', () => {
+    const activationAt = NOW - 86_400
+    const view = shown(finished({ gesture: 'idle', remote: 'deposited' }), {
+      journal: journal({ stage: 'applied', activationAt, notAfter: NOW + 5 * 86_400 }),
+    })
+    expect(screen.queryByText(AFTER)).toBeNull()
+    then(view, 'installed', activationAt)
+    expect(screen.getByText(AFTER)).toBeTruthy()
+    expect(screen.queryByText(/Installation en retard/)).toBeNull()
+  })
+
+  it('an_install_in_time_says_nothing_after_it', () => {
+    const activationAt = NOW + 86_400
+    const view = shown(finished({ gesture: 'idle', remote: 'deposited' }), {
+      journal: journal({ stage: 'applied', activationAt, notAfter: NOW + 5 * 86_400 }),
+    })
+    then(view, 'installed', activationAt)
+    expect(screen.queryByText(AFTER)).toBeNull()
   })
 
   it('a_late_signed_journal_only_asks_to_be_checked', () => {
@@ -563,7 +596,7 @@ describe('the follow-up', () => {
       }),
       { journal: null },
     )
-    expect(screen.getByText(`Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}`)).toBeTruthy()
+    expect(screen.getByText(`Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}. Les postes qui n’ont pas déjà la nouvelle ancre refuseront la transition.`)).toBeTruthy()
   })
 
   it('without_a_journal_nor_a_deposit_a_late_rotation_is_only_to_check', () => {
@@ -595,7 +628,7 @@ describe('the follow-up', () => {
       }),
       { journal: null },
     )
-    expect(screen.getByText(`Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}`)).toBeTruthy()
+    expect(screen.getByText(`Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}. Les postes qui n’ont pas déjà la nouvelle ancre refuseront la transition.`)).toBeTruthy()
     expect(screen.queryByText('Déposée')).toBeNull()
   })
 

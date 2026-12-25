@@ -608,7 +608,7 @@ describe('the journal line', () => {
     const line = journalLine({ ...journal, activationAt: NOW - DAY }, NOW)
     expect(line.blocking).toBe(false)
     expect(line.text).toBe(
-      `Rotation CA-PQ · Installation en retard : possible jusqu’au ${formatDateTime(journal.notAfter)}`,
+      `Rotation CA-PQ · Installation en retard : possible jusqu’au ${formatDateTime(journal.notAfter)}. Les postes qui n’ont pas déjà la nouvelle ancre refuseront la transition.`,
     )
   })
 
@@ -625,7 +625,7 @@ describe('the journal line', () => {
       `Rotation CA-PQ · ${installLine(journal, activationAt)}`,
     )
     expect(journalLine(journal, notAfter - 1).text).toBe(
-      `Rotation CA-PQ · Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}`,
+      `Rotation CA-PQ · Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}. Les postes qui n’ont pas déjà la nouvelle ancre refuseront la transition.`,
     )
     expect(journalLine(journal, notAfter).text).toBe(`Rotation CA-PQ · ${INSTALL_DEADLINE_TO_CHECK}`)
     expect(journalLine(journal, notAfter).blocking).toBe(false)
@@ -656,7 +656,7 @@ describe('the install line', () => {
     offline: false,
     withoutCampaign: false,
   }
-  const late = `Installation en retard : possible jusqu’au ${formatDateTime(timing.notAfter)}`
+  const late = `Installation en retard : possible jusqu’au ${formatDateTime(timing.notAfter)}. Les postes qui n’ont pas déjà la nouvelle ancre refuseront la transition.`
 
   it('is_late_from_activation_to_not_after_exclusive_for_an_accepted_or_applied_journal', () => {
     for (const stage of ['accepted', 'applied'] as const) {

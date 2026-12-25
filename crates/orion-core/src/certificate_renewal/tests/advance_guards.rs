@@ -13,6 +13,8 @@ use super::fixtures::{
 use crate::certificate_renewal::{RenewalError, RenewalSession};
 use crate::test_domain::*;
 use crate::ProtectedIdentityStore;
+use aether::key_negotiation::issue_pq_certificate;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use std::sync::{Arc, Mutex};
 
 use crate::certificate_renewal::exchange::CandidateIdentityWriter;
@@ -328,6 +330,140 @@ async fn a_verified_grant_persists_candidate_before_commit_and_commits_state_aft
         5
     );
     server.await.expect("ordered commit peer");
+}
+
+/// A renewal stays open across a rotation of the gateway identity: its
+/// store is the copy read when it was opened, and the grant now comes under the
+/// identity that took over.
+#[tokio::test]
+async fn an_open_renewal_verifies_its_grant_against_what_the_file_holds_now() {
+    use aether::certificates::encoding::{generate_ml_dsa_87_keypair, DerCertificate};
+    use tokio::net::TcpListener;
+
+    let directory = tempfile::tempdir().expect("temp directory");
+    let mut domain = domain();
+    let mut store = store(directory.path(), &domain);
+    store.save().expect("persisted");
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("loopback listener");
+    let base = format!(
+        "http://{}",
+        listener.local_addr().expect("listener address")
+    );
+    let mut session = RenewalSession::prepare(&store, SUBJECT, &base, NOW).expect("prepare");
+    session.sign(&active_identity(&domain)).expect("sign");
+
+    // Meanwhile another writer installed the next gateway identity, whose
+    // overlap has just ended.
+    let (private, public) = generate_ml_dsa_87_keypair().expect("next gateway key");
+    let mut leaf = domain.gateway_leaf.clone();
+    leaf.serial = [9; 16];
+    leaf.ml_dsa_87_public_key = STANDARD.encode(public.as_bytes());
+    leaf.ml_dsa_87_signature = String::new();
+    let leaf = issue_pq_certificate(leaf, &domain.ca_pq_private).expect("next gateway leaf");
+    let mut state = store.state().clone();
+    state.gateway.next_gateway_certificate = Some(leaf.clone());
+    state.gateway.next_gateway_tls_certificate =
+        Some(DerCertificate::new(vec![9; 64]).expect("der"));
+    state.gateway.next_gateway_identity_epoch = Some(2);
+    state.gateway.activation_at = Some(NOW - 100);
+    state.gateway.retire_active_at = Some(NOW - 1);
+    crate::certificates::TrustStore::new(directory.path().join("trust.json"), state)
+        .save()
+        .expect("the other writer");
+    domain.gateway_leaf = leaf;
+    domain.gateway_pq_private = private;
+
+    let operation_id = Id16::new([0x98; 16]).expect("operation ID");
+    let view = pending_commit_view(
+        &session,
+        operation_id,
+        Some(grant(&domain, &session, window())),
+    );
+    session.adopt(view.clone()).expect("operation is ours");
+    let server = ordered_commit_peer(
+        listener,
+        json_response("200 OK", &view),
+        json_response("200 OK", &serde_json::json!({})),
+        Arc::default(),
+    )
+    .await;
+
+    let step = session
+        .advance_with_identity_writer(
+            &mut store,
+            &FakeIdentityWriter::default(),
+            SUBJECT,
+            &active_identity(&domain),
+            NOW,
+        )
+        .await
+        .expect("the grant of the gateway identity now active");
+
+    assert_eq!(
+        step,
+        crate::certificate_renewal::RenewalStep::Committed { generation: 5 }
+    );
+    server.await.expect("ordered commit peer");
+}
+
+/// A client generation whose overlap has ended is `promote_due`'s to promote,
+/// with its keys: catching the store up for a grant must not do it alone.
+#[tokio::test]
+async fn an_open_renewal_leaves_a_due_client_generation_to_promote_due() {
+    use tokio::net::TcpListener;
+
+    let directory = tempfile::tempdir().expect("temp directory");
+    let domain = domain();
+    let mut store = store(directory.path(), &domain);
+    store.save().expect("persisted");
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("loopback listener");
+    let base = format!(
+        "http://{}",
+        listener.local_addr().expect("listener address")
+    );
+    let mut session = RenewalSession::prepare(&store, SUBJECT, &base, NOW).expect("prepare");
+    session.sign(&active_identity(&domain)).expect("sign");
+
+    let path = directory.path().join("trust.json");
+    let mut state = store.state().clone();
+    let mut next = state.certificates.active.clone();
+    next.generation += 1;
+    state.certificates.next = Some(next);
+    state.certificates.activation_at = Some(NOW - 100);
+    state.certificates.retire_active_at = Some(NOW - 1);
+    crate::certificates::TrustStore::new(path.clone(), state.clone())
+        .save()
+        .expect("the other writer");
+
+    let operation_id = Id16::new([0x99; 16]).expect("operation ID");
+    let view = pending_commit_view(
+        &session,
+        operation_id,
+        Some(grant(&domain, &session, window())),
+    );
+    session.adopt(view.clone()).expect("operation is ours");
+    let (_requests, server) = scripted_peer(listener, vec![json_response("200 OK", &view)]).await;
+    let writer = FakeIdentityWriter::default();
+
+    // Whatever becomes of the grant, the generation stays where it was.
+    let _ = session
+        .advance_with_identity_writer(&mut store, &writer, SUBJECT, &active_identity(&domain), NOW)
+        .await;
+
+    assert!(
+        !writer.identities.lock().expect("writer lock").is_empty(),
+        "the grant was judged"
+    );
+    let held = crate::certificates::TrustStore::load(&path)
+        .expect("load")
+        .expect("persisted");
+    assert_eq!(held.state().certificates.active, state.certificates.active);
+    assert_eq!(held.state().certificates.next, state.certificates.next);
+    server.abort();
 }
 
 /// A storage failure stops the transaction before the trust store stages the
