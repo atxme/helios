@@ -1,0 +1,126 @@
+//! An abort reaches a client whether or not it ever held the transition it
+//! cancels (spec §6.3): the epoch is consumed, and the next rotation follows.
+
+use super::*;
+use crate::test_domain::{domain, domain_id, gateway_key, store, Domain, NOW, SERVER_NAME};
+use aether::certificates::authority::RotationReason;
+use aether::certificates::encoding::{generate_ml_dsa_87_keypair, MlDsa87Signature};
+use aether::certificates::gateway::{AbortReason, GatewayTransitionAbort};
+use aether::certificates::window::TransitionWindow;
+use aether::certificates::{CERTIFICATE_FORMAT_VERSION, CERTIFICATE_PROTOCOL_VERSION};
+
+/// The abort of the transition at `epoch`, which the client never saw.
+fn unsigned(epoch: u64) -> GatewayTransitionAbort {
+    GatewayTransitionAbort {
+        format_version: CERTIFICATE_FORMAT_VERSION,
+        protocol_version: CERTIFICATE_PROTOCOL_VERSION,
+        trust_domain_id: domain_id(),
+        ca_epoch: 1,
+        gateway_wg_public_key: gateway_key(),
+        server_name: SERVER_NAME.into(),
+        gateway_identity_epoch: epoch,
+        gateway_transition_fingerprint: Fingerprint::of(b"never received"),
+        aborted_at: NOW,
+        reason: AbortReason::OperatorCancelled,
+        campaign_fingerprint: Fingerprint::of(b"campaign"),
+        ca_signature: MlDsa87Signature::placeholder(),
+    }
+}
+
+fn signed(domain: &Domain, abort: GatewayTransitionAbort) -> TrustUpdateObject {
+    let abort = abort.sign(&domain.ca_pq_private).expect("abort");
+    TrustUpdateObject::GatewayTransitionAbort(Box::new(abort))
+}
+
+fn next_rotation(trust: &TrustStore, domain: &Domain, epoch: u64) -> TrustUpdateObject {
+    let gateway = &trust.state().gateway;
+    let mut leaf = domain.gateway_leaf.clone();
+    leaf.serial = [7; 16];
+    leaf.ml_dsa_87_signature.clear();
+    let leaf = aether::key_negotiation::issue_pq_certificate(leaf, &domain.ca_pq_private)
+        .expect("next leaf");
+    let transition = GatewayIdentityTransition {
+        format_version: CERTIFICATE_FORMAT_VERSION,
+        protocol_version: CERTIFICATE_PROTOCOL_VERSION,
+        trust_domain_id: domain_id(),
+        ca_epoch: 1,
+        gateway_identity_epoch: epoch,
+        gateway_wg_public_key: gateway_key(),
+        server_name: SERVER_NAME.into(),
+        active_gateway_tls_certificate_fingerprint: gateway.active_tls_fingerprint(),
+        next_gateway_tls_certificate: None,
+        active_gateway_certificate_fingerprint: gateway.active_pq_fingerprint().expect("leaf"),
+        next_gateway_certificate: Some(leaf),
+        window: TransitionWindow::new(NOW - 60, NOW + 3_600, NOW + 86_400).expect("window"),
+        reason: RotationReason::Scheduled,
+        ca_signature: MlDsa87Signature::placeholder(),
+    }
+    .sign(&domain.ca_pq_private)
+    .expect("transition");
+    TrustUpdateObject::GatewayIdentityTransition(Box::new(transition))
+}
+
+#[test]
+fn an_abort_of_a_transition_never_held_consumes_its_epoch() {
+    let directory = tempfile::tempdir().expect("directory");
+    let domain = domain();
+    let mut trust = store(directory.path(), &domain);
+    trust.save().expect("persisted");
+    let abort = signed(&domain, unsigned(2));
+
+    assert_eq!(
+        trust
+            .apply(std::slice::from_ref(&abort), NOW)
+            .expect("abort"),
+        1
+    );
+    assert_eq!(trust.state().gateway.gateway_decision_epoch, 2);
+    assert_eq!(trust.state().gateway.active_gateway_identity_epoch, 1);
+    // Offered again, it changes nothing.
+    assert_eq!(trust.apply(&[abort], NOW).expect("replay"), 0);
+
+    // No transition takes the consumed epoch back; the next one follows.
+    let reused = next_rotation(&trust, &domain, 2);
+    assert!(trust.apply(&[reused], NOW).is_err());
+    let next = next_rotation(&trust, &domain, 3);
+    assert_eq!(trust.apply(&[next], NOW).expect("next rotation"), 1);
+    assert_eq!(trust.state().gateway.next_gateway_identity_epoch, Some(3));
+}
+
+#[test]
+fn an_abort_that_is_not_the_next_decision_or_not_ours_is_refused() {
+    let directory = tempfile::tempdir().expect("directory");
+    let domain = domain();
+    let mut trust = store(directory.path(), &domain);
+    trust.save().expect("persisted");
+    let (stranger, _) = generate_ml_dsa_87_keypair().expect("keygen");
+    let edited = |edit: fn(&mut GatewayTransitionAbort)| {
+        let mut abort = unsigned(2);
+        edit(&mut abort);
+        signed(&domain, abort)
+    };
+    let refused = [
+        (
+            "forged",
+            TrustUpdateObject::GatewayTransitionAbort(Box::new(
+                unsigned(2).sign(&stranger).expect("abort"),
+            )),
+        ),
+        ("current epoch", signed(&domain, unsigned(1))),
+        ("older epoch", signed(&domain, unsigned(0))),
+        ("skipped epoch", signed(&domain, unsigned(3))),
+        ("server", edited(|abort| abort.server_name = "other".into())),
+        (
+            "gateway",
+            edited(|abort| abort.gateway_wg_public_key = WireGuardKey::from_bytes([8; 32])),
+        ),
+        ("anchor", edited(|abort| abort.ca_epoch = 2)),
+        ("format", edited(|abort| abort.format_version += 1)),
+    ];
+    let before = trust.state().clone();
+
+    for (name, object) in refused {
+        assert!(trust.apply(&[object], NOW).is_err(), "{name}");
+        assert_eq!(trust.state().gateway, before.gateway, "{name}");
+    }
+}
