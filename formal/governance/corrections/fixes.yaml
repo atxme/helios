@@ -4779,7 +4779,7 @@ fixes:
 - id: D-154
   source: corrections/reviews/B62-vague-18.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -4796,10 +4796,20 @@ fixes:
   - §12.5
   adr: []
   batch: B62
+  branch: fix/formal-D-154
+  commits:
+  - 62b23a61
+  - 04bcca04
+  tests:
+  - 'orion-core : reçu sain sans réparation, essai partiel puis rien posé, reçu non vérifié'
+  - 'régression complète : main b3cba032 (32 étapes, code de retour 0)'
+  version: 'Orion 7.9.3'
+  merged_in: b3cba032
+  reexamen: 'Après un up qui n’a rien posé, le drapeau de pose retrouve sa valeur précédente ; aucune réparation inutile, aucun up sans commit vérifié. Relecture : corrections/reviews/B62-vague-21.md.'
 - id: D-155
   source: corrections/reviews/B62-vague-18.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -4815,6 +4825,22 @@ fixes:
   - §12.2
   adr: []
   batch: B62
+  branch: fix/formal-D-154
+  commits:
+  - 59ecc40f
+  - e7dd9c2c
+  - df2ceb07
+  - 4901b5fe
+  - 69131f23
+  - c55314d9
+  - 59ce3498
+  - 052dbf60
+  tests:
+  - 'orion-core : tests/failed_disconnect.rs, tests/orphaned_psk.rs, wireguard::tests (suppression refusée et interface absente sur le vrai backend Linux, a_userspace_removal_that_lost_its_socket_is_done)'
+  - 'régression complète : main b3cba032 (32 étapes, code de retour 0)'
+  version: 'Orion 7.9.3'
+  merged_in: b3cba032
+  reexamen: 'Une déconnexion dont la suppression de l’interface échoue garde le suivi du PSK et le remplace par une clé aléatoire, avec reprise ; l’ancien PSK n’est jamais reposé. Windows et macOS non compilés. Restes : D-159 à D-162. Relecture : corrections/reviews/B62-vague-21.md.'
 - id: D-156
   source: corrections/reviews/B62-vague-19.md
   nature: écart
@@ -4875,5 +4901,58 @@ fixes:
     reproduire ; dire ce que le contrat prévoit (redémarrage exigé ou bascule à chaud).
   clauses:
   - ROTATION §6.3
+  adr: []
+  batch: B62
+- id: D-159
+  source: corrections/reviews/B62-vague-21.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Restes de D-155, par lecture, côté Orion. Après une déconnexion en échec : sous Windows,
+    la protection DNS et la NRPT sont partiellement retirées et l’interface « Trafic bloqué »
+    ne le dit pas ; sous Linux, si le retrait du DNS et la suppression netlink échouent, le DNS
+    peut rester et la seconde déconnexion ne le signale plus. Gravité proposée : faible.
+  clauses:
+  - §12.2
+  adr: []
+  batch: B62
+- id: D-160
+  source: corrections/reviews/B62-vague-21.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par lecture du relecteur de D-155. Quand l’interface disparaît pendant un tunnel `up` et
+    que l’absence est découverte par un rekey, Orion marque l’adaptateur démonté sans émettre
+    d’événement d’état, et le sondage dit ensuite « L’adaptateur reste monté et bloque les
+    paquets », ce qui est faux avant la renégociation. Gravité proposée : faible.
+  clauses:
+  - §12.2
+  adr: []
+  batch: B62
+- id: D-161
+  source: corrections/reviews/B62-vague-21.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par lecture du relecteur de D-155, non vérifié. Sous macOS, Orion nomme son interface
+    `orion0` (`net_pin.rs`, `TUNNEL_IFNAME`) alors que la bibliothèque WireGuard userspace
+    n’accepterait que des noms `utunN` sous Darwin : le backend réel ne pourrait pas créer
+    l’interface. Le code d’Orion ne contient aucun nom `utun`. À vérifier en premier ; gravité
+    élevée si c’est confirmé et si macOS est une plateforme livrée (question au responsable).
+  clauses:
+  - §17.1
+  adr: []
+  batch: B62
+- id: D-162
+  source: corrections/reviews/B62-vague-21.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par lecture du relecteur de D-155, non vérifié. Sous macOS, la suppression de l’interface
+    par la bibliothèque ne lâche pas le périphérique : l’utun et ses routes peuvent subsister
+    sans processus derrière (trafic perdu, interface dite exposée), en succès comme en échec.
+    Gravité proposée : moyenne si macOS est une plateforme livrée.
+  clauses:
+  - §12.2
   adr: []
   batch: B62
