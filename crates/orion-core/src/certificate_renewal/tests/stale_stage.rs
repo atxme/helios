@@ -87,3 +87,34 @@ fn a_leftover_of_another_generation_is_kept() {
 fn a_grant_from_another_active_generation_replaces_nothing() {
     assert_kept(|state| state.certificates.active.generation += 1);
 }
+
+/// Another writer filled the slot since this copy was read: the grant is judged
+/// on the file, before any key is written.
+#[test]
+fn the_slot_is_judged_on_what_the_file_holds() {
+    let directory = tempfile::tempdir().expect("directory");
+    let domain = domain();
+    let mut trust = store(directory.path(), &domain);
+    trust.save().expect("persisted");
+    let grant = grant(&domain, &session(&trust, &domain), window());
+
+    let mut state = trust.state().clone();
+    let mut next = state.certificates.active.clone();
+    next.generation += 1;
+    state.certificates.next = Some(next);
+    TrustStore::new(directory.path().join("trust.json"), state)
+        .save()
+        .expect("the other writer");
+
+    let outcome = trust.check_grant_slot(&grant, NOW);
+
+    assert!(
+        matches!(
+            outcome,
+            Err(TrustError::Certificate(
+                CertificateError::StageAlreadyPresent
+            ))
+        ),
+        "{outcome:?}"
+    );
+}

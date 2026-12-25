@@ -659,12 +659,13 @@ impl TrustStore {
     }
 
     /// Refuses a grant [`Self::stage_verified_grant`] would refuse, before the
-    /// caller writes the candidate's keys.
+    /// caller writes the candidate's keys. Judged on what the file holds now.
     pub fn check_grant_slot(
-        &self,
+        &mut self,
         grant: &ClientCertificateRotationGrant,
         now_unix: u64,
     ) -> Result<(), TrustError> {
+        self.reload()?;
         self.state
             .certificates
             .grant_slot(grant, &self.state.ledger, now_unix)?;
