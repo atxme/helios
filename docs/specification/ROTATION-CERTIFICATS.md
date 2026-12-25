@@ -2013,18 +2013,21 @@ négociation PSK et leurs transcriptions signées ne changent pas.
 
 **Cadence d'Orion.** Orion interroge la gateway dès que le tunnel est `up`,
 puis toutes les six heures, moins un aléa d'au plus dix minutes, tant qu'il le
-reste. Sur un `503` ou un échec de transport, il reprend après 5, 15 puis
-60 minutes, puis revient à la période ; une réponse remet ces reprises à zéro.
-Tout autre refus attend la période. Un même échec n'est signalé qu'une fois en
-avertissement jusqu'à la prochaine réponse. Chaque interrogation est une
-requête nouvelle, de même forme et sur la même route. Aucune n'a lieu hors
-`up` ; la déconnexion et le changement de profil y mettent fin, et un tunnel
-qui redevient `up` après une chute interroge aussitôt. L'échéance se lit sur
-l'horloge monotone et sur l'horloge murale, au plus toutes les minutes : la
-tâche ne réveille pas un poste en veille et interroge dans la minute qui suit
-le réveil si l'échéance est passée. Orion applique chaque modification de son
-magasin de confiance à ce que le fichier contient à cet instant, une à la fois
-dans un même processus.
+reste. Sur un `503`, un échec de transport ou un état de base changé pendant
+l'aller-retour, il reprend après 5, 15 puis 60 minutes, puis revient à la
+période ; une réponse remet ces reprises à zéro. Tout autre refus attend la
+période. L'avertissement n'est pas répété tant que le texte de l'erreur ne
+change pas (les échecs sans réponse comptent comme un seul), pour une même
+boucle et jusqu'à la prochaine réponse : une chute du tunnel suivie d'un
+retour à `up`, ou deux erreurs qui alternent, avertissent de nouveau. Chaque
+interrogation est une requête nouvelle, de même forme et sur la même route.
+Aucune n'a lieu hors `up` ; la déconnexion et le changement de profil y
+mettent fin, et un tunnel qui redevient `up` après une chute interroge
+aussitôt. L'échéance se lit sur l'horloge monotone et sur l'horloge murale, au
+plus toutes les minutes : la tâche ne réveille pas un poste en veille et
+interroge dans la minute qui suit le réveil si l'échéance est passée. Orion
+applique chaque modification de son magasin de confiance à ce que le fichier
+contient à cet instant, une à la fois dans un même processus.
 
 Avant toute vérification ML-DSA, l'API résout l'adresse source réelle vers son
 unique pair admis, selon la même règle que les autres routes authentifiées de

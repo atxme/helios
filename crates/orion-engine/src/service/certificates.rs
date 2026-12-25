@@ -8,8 +8,10 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use aether::certificates::approval::AstraRenewalApproval;
+use aether::certificates::CertificateError;
 use aether::TunnelState;
 use orion_core::certificate_approval::{ApprovalManifest, ApprovalMaterial, VerifiedApproval};
+use orion_core::certificates::TrustError;
 use orion_core::trust_update::{TrustUpdateError, TrustUpdateOutcome};
 use orion_core::{backend::EventSink, ClientEvent, VpnController};
 use tokio::sync::{oneshot, Mutex};
@@ -151,7 +153,8 @@ enum Next {
 /// What has been said and tried since the last answered request.
 #[derive(Default)]
 struct TrustEpisode {
-    /// Requests that did not reach an answer, a `503` included.
+    /// Requests to make again soon: no answer reached, a `503` included, or
+    /// a base state that moved.
     unanswered: usize,
     /// The last failure the user was warned of.
     warned: Option<String>,
@@ -200,6 +203,15 @@ impl TrustEpisode {
             error,
             TrustUpdateError::Transport(_) | TrustUpdateError::Status { status: 503 }
         );
+        // Another writer moved the store during the round trip, a renewal for
+        // one: the same request against the new state is due soon.
+        let moved = matches!(
+            error,
+            TrustUpdateError::BaseStateMoved
+                | TrustUpdateError::Store(TrustError::Certificate(
+                    CertificateError::InvalidTransaction("base state moved")
+                ))
+        );
         let what = if unanswered {
             "sans réponse".to_string()
         } else {
@@ -218,7 +230,7 @@ impl TrustEpisode {
                 ),
             ));
         }
-        if !unanswered {
+        if !unanswered && !moved {
             return Next::Period;
         }
         let retry = schedule.retries.get(self.unanswered);

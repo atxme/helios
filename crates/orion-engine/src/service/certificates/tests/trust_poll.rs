@@ -157,6 +157,29 @@ async fn an_unavailable_gateway_is_asked_again_sooner_then_at_the_period() {
     }
 }
 
+fn moved() -> Result<TrustUpdateOutcome, TrustUpdateError> {
+    Err(TrustUpdateError::BaseStateMoved)
+}
+
+fn moved_at_commit() -> Result<TrustUpdateOutcome, TrustUpdateError> {
+    Err(TrustUpdateError::Store(TrustError::Certificate(
+        CertificateError::InvalidTransaction("base state moved"),
+    )))
+}
+
+/// Another writer moved the store during the round trip, a renewal for one:
+/// the next request is minutes away, not hours.
+#[tokio::test(start_paused = true)]
+async fn a_base_state_that_moved_is_asked_again_in_five_minutes() {
+    for failure in [moved as Answer, moved_at_commit] {
+        let session = Session::open(vec![failure, nothing]).await;
+
+        let asked = session.after(HOUR).await;
+
+        assert_eq!(asked, [Duration::ZERO, 5 * MINUTE]);
+    }
+}
+
 /// A refused batch comes back at every period: said once.
 #[tokio::test(start_paused = true)]
 async fn a_refused_batch_is_warned_about_once() {
