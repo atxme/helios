@@ -56,7 +56,7 @@ pub mod throughput;
 pub mod update;
 pub mod ws;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -129,6 +129,72 @@ impl BlockedPsks {
     }
 }
 
+/// The peers whose PSK is past its ceiling and not withdrawn.
+///
+/// The reclaimer writes the ones to block, the orchestrator the ones whose
+/// block the firewall accepted: only the latter are announced.
+#[derive(Clone, Default)]
+pub struct CeilingBlocks(Arc<CeilingState>);
+
+#[derive(Default)]
+struct CeilingState {
+    wanted: std::sync::Mutex<BTreeSet<String>>,
+    applied: std::sync::Mutex<BTreeSet<String>>,
+    changed: tokio::sync::Notify,
+}
+
+impl CeilingBlocks {
+    /// Replaces the peers to block and wakes the orchestrator while there is
+    /// anything to apply, so that a refused application is retried.
+    pub fn want(&self, peers: BTreeSet<String>) {
+        let pending = !peers.is_empty() || !self.applied().is_empty();
+        *self
+            .0
+            .wanted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = peers;
+        if pending {
+            self.0.changed.notify_one();
+        }
+    }
+
+    pub fn wanted(&self) -> BTreeSet<String> {
+        self.0
+            .wanted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn set_applied(&self, peers: BTreeSet<String>) {
+        *self
+            .0
+            .applied
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = peers;
+    }
+
+    pub fn applied(&self) -> BTreeSet<String> {
+        self.0
+            .applied
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn is_blocked(&self, public_key: &str) -> bool {
+        self.0
+            .applied
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(public_key)
+    }
+
+    pub async fn changed(&self) {
+        self.0.changed.notified().await;
+    }
+}
+
 /// Console-facing measurements, written by the orchestrator and read by the
 /// API. Kept apart from [`AppState`] so each feed is one snapshot a daemon
 /// task publishes; the API never computes them.
@@ -157,6 +223,8 @@ pub struct ConsoleFeeds {
     pub identity_custody: Arc<std::sync::Mutex<IdentityCustody>>,
     /// Filled by the daemon as it adopts the static PSKs.
     pub blocked_psks: BlockedPsks,
+    /// Written by the reclaimer and the orchestrator.
+    pub ceiling: CeilingBlocks,
 }
 
 impl ConsoleFeeds {

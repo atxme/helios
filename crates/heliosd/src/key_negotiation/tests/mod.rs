@@ -1,6 +1,7 @@
 //! Tests of the gateway key-negotiation integration, one file per capability.
 
 mod admission_generation;
+mod ceiling;
 mod fixtures;
 mod generation_limits;
 mod identity;

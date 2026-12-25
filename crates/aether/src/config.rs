@@ -2420,6 +2420,7 @@ impl NetworkConfig {
     pub fn firewall_policy(&self) -> FirewallPolicy {
         let admin_port = self.admin_iface.as_ref().map(|_| API_PORT);
         FirewallPolicy {
+            blocked_peers: Vec::new(),
             wan_ifaces: self.wan_ifaces.clone(),
             lan_ifaces: self.lan_ifaces.clone(),
             wg_peers: self.wg_peers(),

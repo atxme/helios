@@ -68,6 +68,7 @@ impl FirewallMode {
     }
 }
 
+mod ceiling;
 mod commands;
 mod data_plane;
 mod observation;
@@ -80,7 +81,14 @@ mod uplinks;
 // What `run`, the sibling modules and the tests name of each other, through
 // `use super::*`.
 use self::{
-    commands::*, data_plane::*, observation::*, probes::*, reload::*, telemetry::*, uplinks::*,
+    ceiling::{apply_ceiling_blocks, carried_blocks},
+    commands::*,
+    data_plane::*,
+    observation::*,
+    probes::*,
+    reload::*,
+    telemetry::*,
+    uplinks::*,
 };
 
 pub(crate) use self::reload::{behind_stamp, ConfigStamp};
@@ -407,6 +415,15 @@ pub async fn run(
                 if let Some(request) = handshake_request {
                     observe_peer_handshake(request, wg.as_ref()).await;
                 }
+            }
+
+            () = feeds.ceiling.changed() => {
+                let state = *shared_state.read().await;
+                apply_ceiling_blocks(
+                    &feeds.ceiling, &shared_network, state, fw.as_ref(), &mut policy,
+                    &shared_policy, &event_tx, firewall_mode.enforced(),
+                )
+                .await;
             }
 
             internal = internal_rx.recv() => {

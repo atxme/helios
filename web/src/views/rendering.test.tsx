@@ -630,6 +630,7 @@ describe('Table des PSK statiques non lue', () => {
 
     const why = screen.getByText('Bloqué').getAttribute('aria-label')
     expect(why).toContain('clé que personne ne détient')
+    expect(why).toContain('au plafond')
     expect(why).not.toContain('non lue')
     expect(screen.queryByRole('alert')).toBeNull()
   })

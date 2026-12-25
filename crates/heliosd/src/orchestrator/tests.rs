@@ -3,6 +3,7 @@ use helios_api::{AdmissionEpochs, AppState};
 use helios_firewall::FirewallCapabilities;
 use std::sync::atomic::AtomicUsize;
 
+mod ceiling;
 mod freshness;
 mod lifecycle;
 mod publication;
