@@ -1,6 +1,6 @@
 [package]
 name = "orion-engine"
-version = "1.16.4"
+version = "1.16.5"
 publish = false
 edition.workspace = true
 authors.workspace = true
