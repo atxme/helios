@@ -259,25 +259,18 @@ impl ClientCertificateState {
         Ok(InstallOutcome::Installed)
     }
 
-    /// Persists a candidate from the **grant**, as Orion does (spec §8.1.2).
+    /// What [`Self::stage_from_grant`] would do with `grant`, without doing it:
+    /// a client asks before it writes the candidate's keys, which replace
+    /// those of the candidate it already holds.
     ///
-    /// The two ends stage from different documents, and that asymmetry is the
-    /// §0.5 amendment rather than an accident: `ClientCertificateStageAuthorization`
-    /// travels Astra → Helios on the veth and Orion never carries it. What
-    /// Orion holds is the grant, and the grant embeds the receipt the gateway
-    /// signed over that authorization — so the stage identifier, the
-    /// authorization fingerprint and the lease are all attested here, none of
-    /// them taken on the client's word.
-    ///
-    /// The candidate lands directly in [`PendingStageState::PendingCommit`]:
-    /// on this end there is no earlier moment. A client holds no candidate at
-    /// all until the grant exists, and `pending_grant` would describe a state
-    /// Orion is never in.
-    ///
-    /// The caller must have verified the grant first. This installs; it does
-    /// not authenticate.
-    pub fn stage_from_grant(
-        &mut self,
+    /// A candidate of another staging gives way only once its lease is over,
+    /// to a grant leaving the same active generation for the same one. The
+    /// gateway signs a receipt for a new staging only while it holds no
+    /// candidate and no `next`, so that grant is its confirmation that the
+    /// earlier commit never landed (spec §7.3). The clock alone purges
+    /// nothing.
+    pub fn grant_slot(
+        &self,
         grant: &ClientCertificateRotationGrant,
         ledger: &TrustLedger,
         now_unix: u64,
@@ -306,7 +299,12 @@ impl ClientCertificateState {
                     generation: candidate.generation,
                 });
             }
-            return Err(CertificateError::StageAlreadyPresent);
+            let superseded = now_unix >= pending.stage_expires_at
+                && grant.active_generation == self.active.generation
+                && candidate.generation == pending.candidate.generation;
+            if !superseded {
+                return Err(CertificateError::StageAlreadyPresent);
+            }
         }
         if self.next.is_some() {
             return Err(CertificateError::StageAlreadyPresent);
@@ -314,6 +312,38 @@ impl ClientCertificateState {
         if now_unix >= receipt.stage_expires_at {
             return Err(CertificateError::StageExpired);
         }
+        Ok(InstallOutcome::Installed)
+    }
+
+    /// Persists a candidate from the **grant**, as Orion does (spec §8.1.2).
+    ///
+    /// The two ends stage from different documents, and that asymmetry is the
+    /// §0.5 amendment rather than an accident: `ClientCertificateStageAuthorization`
+    /// travels Astra → Helios on the veth and Orion never carries it. What
+    /// Orion holds is the grant, and the grant embeds the receipt the gateway
+    /// signed over that authorization — so the stage identifier, the
+    /// authorization fingerprint and the lease are all attested here, none of
+    /// them taken on the client's word.
+    ///
+    /// The candidate lands directly in [`PendingStageState::PendingCommit`]:
+    /// on this end there is no earlier moment. A client holds no candidate at
+    /// all until the grant exists, and `pending_grant` would describe a state
+    /// Orion is never in.
+    ///
+    /// The caller must have verified the grant first. This installs; it does
+    /// not authenticate.
+    pub fn stage_from_grant(
+        &mut self,
+        grant: &ClientCertificateRotationGrant,
+        ledger: &TrustLedger,
+        now_unix: u64,
+    ) -> Result<InstallOutcome, CertificateError> {
+        let outcome = self.grant_slot(grant, ledger, now_unix)?;
+        if matches!(outcome, InstallOutcome::AlreadyPresent) {
+            return Ok(outcome);
+        }
+        let candidate = grant.candidate()?;
+        let receipt = &grant.stage_receipt;
 
         self.pending = Some(ClientCertificatePendingStage {
             stage_id: receipt.stage_id,

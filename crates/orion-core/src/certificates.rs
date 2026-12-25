@@ -658,6 +658,19 @@ impl TrustStore {
         })
     }
 
+    /// Refuses a grant [`Self::stage_verified_grant`] would refuse, before the
+    /// caller writes the candidate's keys.
+    pub fn check_grant_slot(
+        &self,
+        grant: &ClientCertificateRotationGrant,
+        now_unix: u64,
+    ) -> Result<(), TrustError> {
+        self.state
+            .certificates
+            .grant_slot(grant, &self.state.ledger, now_unix)?;
+        Ok(())
+    }
+
     /// Turns the pending candidate into `next`, once the gateway confirmed.
     ///
     /// `PendingCommit` is passed explicitly rather than accepted from whatever

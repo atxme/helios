@@ -4,7 +4,7 @@
 use super::*;
 
 use helios_provisioning::certificates::RegistryError;
-use orion_core::certificate_renewal::RenewalError;
+use orion_core::certificate_renewal::{candidate_identity_of, RenewalError};
 
 const OPENED: u64 = ACTIVATION - 86_400;
 /// Within the 900-second staging lease, then past it.
@@ -285,4 +285,90 @@ async fn a_commit_that_never_arrived_is_refused_after_the_lease() {
     );
     assert!(opened.session.is_over(Some(&refused), AFTER_LEASE));
     assert_eq!(world.client_next(), None);
+}
+
+impl World {
+    /// The leaf sealed for the candidate, and the stage the client holds.
+    fn held(&self) -> (String, Option<Id16>) {
+        let sealed = self
+            .identities
+            .load(&candidate_identity_of(SUBJECT))
+            .expect("candidate keys");
+        let pending = self.store.state().certificates.pending.as_ref();
+        (sealed.pq_certificate, pending.map(|stage| stage.stage_id))
+    }
+}
+
+/// A commit is lost and Orion restarts: the next grant, which the gateway only
+/// issues once it holds nothing, takes the place of the expired candidate.
+#[tokio::test]
+async fn the_next_grant_replaces_the_candidate_of_a_lost_commit() {
+    let mut world = World::new();
+    let mut first = world.open(OPENED, 5).await.unwrap();
+    let lost = world
+        .advance(&mut first, OPENED, Link::CommitLost, false)
+        .await;
+    assert!(matches!(lost, Err(RenewalError::Transport(_))), "{lost:?}");
+    let left = world.held();
+    world.restart_client();
+    // The clock alone purges nothing.
+    assert_eq!(world.held(), left);
+
+    world.registry.purge_expired(AFTER_LEASE).unwrap();
+    let mut second = world.open(AFTER_LEASE, 6).await.unwrap();
+    let step = world
+        .advance(&mut second, AFTER_LEASE, Link::Up, false)
+        .await;
+
+    assert!(
+        matches!(step, Ok(RenewalStep::Committed { generation: 5 })),
+        "{step:?}"
+    );
+    assert_eq!(world.client_next(), Some(5));
+    assert_ne!(world.held().0, left.0);
+}
+
+/// A grant the client's store refuses must not overwrite the keys of the
+/// candidate it keeps. Here the client's clock is behind the gateway's, so the
+/// lease it holds is not over yet.
+#[tokio::test]
+async fn a_refused_grant_leaves_the_pending_keys_intact() {
+    let mut world = World::new();
+    let mut first = world.open(OPENED, 5).await.unwrap();
+    let lost = world
+        .advance(&mut first, OPENED, Link::CommitLost, false)
+        .await;
+    assert!(matches!(lost, Err(RenewalError::Transport(_))), "{lost:?}");
+    let left = world.held();
+    world.restart_client();
+
+    world.registry.purge_expired(AFTER_LEASE).unwrap();
+    let mut second = world.open(AFTER_LEASE, 6).await.unwrap();
+    let refused = world
+        .advance(&mut second, WITHIN_LEASE, Link::Up, false)
+        .await;
+
+    assert!(
+        matches!(refused, Err(RenewalError::Trust(_))),
+        "{refused:?}"
+    );
+    assert_eq!(world.held(), left);
+}
+
+/// The gateway took the commit: it issues no further grant, so the candidate
+/// and its keys stay.
+#[tokio::test]
+async fn a_gateway_that_committed_issues_no_replacement() {
+    let mut world = World::new();
+    let mut first = world.open(OPENED, 5).await.unwrap();
+    let lost = world
+        .advance(&mut first, OPENED, Link::AnswerLost, false)
+        .await;
+    assert!(matches!(lost, Err(RenewalError::Transport(_))), "{lost:?}");
+    let left = world.held();
+    world.restart_client();
+
+    world.registry.purge_expired(AFTER_LEASE).unwrap();
+    assert!(world.open(AFTER_LEASE, 6).await.is_err());
+    assert_eq!(world.held(), left);
 }

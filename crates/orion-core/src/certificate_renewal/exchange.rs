@@ -554,6 +554,9 @@ impl RenewalSession {
         // slot is about to name a certificate they belong to: committing
         // before sealing would leave a `next` generation whose private half a
         // crash had just lost, with no way to notice until activation.
+        // Judged before that: a grant the store refuses must not have
+        // overwritten the keys of the candidate it keeps.
+        store.check_grant_slot(&grant, now_unix)?;
         let candidate_identity = candidate_identity_of(identity);
         let bundle = self.candidate_bundle(&candidate_identity, &grant)?;
         identities

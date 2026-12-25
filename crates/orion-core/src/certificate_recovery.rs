@@ -503,6 +503,9 @@ async fn install(
         });
     }
 
+    // Before the keys: a grant the store refuses must not have overwritten
+    // those of the candidate it keeps.
+    store.check_grant_slot(&grant, now_unix)?;
     let encode = base64::engine::general_purpose::STANDARD;
     let candidate = ClientIdentityBundle {
         identity: candidate_identity_of(identity),
@@ -1579,6 +1582,7 @@ mod tests {
             bundle, client_key, domain_id, gateway_key, seconds_since_epoch, settings,
         };
         use aether::certificates::client::GatewayCertificateStageReceipt;
+        use aether::certificates::state::{ClientCertificatePendingStage, PendingStageState};
         use base64::engine::general_purpose::STANDARD;
         use rcgen::{CertificateSigningRequestParams, Issuer};
 
@@ -1665,7 +1669,7 @@ mod tests {
             stored.astra.credential_bindings.clear();
             TrustStore::new(
                 trust_store_path(&domain_id(), &client_key()).expect("trust store path"),
-                stored,
+                stored.clone(),
             )
             .save()
             .expect("trust state");
@@ -1786,8 +1790,51 @@ mod tests {
                 keys,
                 pending_commit: tokio::sync::Mutex::new(None),
             };
-            // Nothing listens: reaching the deposit means the grant and its
-            // receipt were accepted and the candidate was persisted.
+            // A candidate left by a commit that never arrived, keys and all.
+            let identities = ProtectedIdentityStore::for_current_user().expect("identity store");
+            let mut left = bundle(&domain);
+            left.identity = candidate_identity_of(&settings(&domain).identity);
+            identities.store(&left).expect("seal the left candidate");
+            let leftover = |expires_at: u64| {
+                let mut stored = stored.clone();
+                let mut candidate = stored.certificates.active.clone();
+                candidate.generation = grant.next_generation;
+                stored.certificates.pending = Some(ClientCertificatePendingStage {
+                    stage_id: Id16::new([4; 16]).expect("stage id"),
+                    authorization_fingerprint: Fingerprint::of(b"left"),
+                    request_fingerprint: Fingerprint::of(b"left"),
+                    candidate,
+                    state: PendingStageState::PendingCommit,
+                    stage_expires_at: expires_at,
+                    window: grant.window,
+                });
+                TrustStore::new(
+                    trust_store_path(&domain_id(), &client_key()).expect("trust store path"),
+                    stored,
+                )
+                .save()
+                .expect("leftover state");
+            };
+
+            // Still within its lease: refused, and its keys are not touched.
+            leftover(LATER + 1);
+            let refused = install(&session, &settings(&domain), grant.clone(), LATER).await;
+            assert!(
+                matches!(refused, Err(RecoveryError::Store(_))),
+                "{refused:?}"
+            );
+            assert_eq!(
+                identities
+                    .load(&left.identity)
+                    .expect("left candidate")
+                    .pq_certificate,
+                left.pq_certificate
+            );
+
+            // Lease over: the grant takes its place. Nothing listens, so
+            // reaching the deposit means the grant and its receipt were
+            // accepted and the candidate was persisted.
+            leftover(LATER);
             let outcome = install(&session, &settings(&domain), grant, LATER).await;
             assert!(
                 matches!(outcome, Err(RecoveryError::Transport(_))),
