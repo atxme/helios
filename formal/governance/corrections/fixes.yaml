@@ -4490,7 +4490,13 @@ fixes:
 - id: D-145
   source: corrections/reviews/B62-vague-14.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. Erreur interne typée « rien posé » rendue par le backend (signature et formats inchangés) ; à cette erreur seulement, remettre l’ancienne entrée échue et la retirer ; toute autre erreur garde la règle actuelle ; la limite « connue » du §12.2 est à retirer.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-10.md
   proposition: >-
     Reste de D-132. Quand le `up` de la connexion suivante échoue sans rien modifier, l’ancien
     PSK peut rester dans le pilote sans échéance : le backend ne distingue pas ce cas d’une
@@ -4505,7 +4511,13 @@ fixes:
 - id: D-146
   source: corrections/reviews/B62-vague-15.md
   nature: écart
-  status: a_classer
+  status: clos
+  disposition: retire
+  decided_by: Fable
+  rationale: >-
+    Inatteignable hors démarrage : sans identité, `heliosd run` s’arrête (`--dev` compris) ; seule la socket locale peut répondre quelques millisecondes avant l’arrêt, sans rien perdre ni ouvrir. Reste : D-148.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-10.md
   proposition: >-
     Constat antérieur, par lecture du relecteur de D-140, non reproduit. En mode réel, une
     première identité fournie par `POST /api/network` à une gateway qui n’en a pas est acceptée
@@ -4518,11 +4530,30 @@ fixes:
 - id: D-147
   source: corrections/reviews/B62-vague-15.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. Passer sans le verrou après 2 s est voulu (D-96, §11.2) : refuser une révocation serait plus dangereux qu’une écriture non atomique. Sous-cas évitable : deux révocations par l’API ne tiennent que la lecture de la configuration, la seconde peut remettre le premier pair ; `apply_revocation` doit prendre l’écriture. Le contrat doit dire que l’écriture sans verrou peut écraser celle du détenteur.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-10.md
   proposition: >-
     Constat antérieur, par lecture. Une révocation par l’API qui n’obtient pas le verrou de
     `network.toml` (verrou tenu trop longtemps par un autre) passe sans lui : la lecture puis
     l’écriture du fichier ne sont alors pas atomiques. Gravité proposée : faible à moyenne.
+  clauses:
+  - §11.2
+  adr: []
+  batch: B62
+- id: D-148
+  source: corrections/reviews/B62-classement-10.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé par lecture pendant le classement de D-146. Quand la gateway n’a pas d’identité,
+    `daemon.rs` annonce un démarrage fermé et propose `POST /api/gateway/wireguard-key`, alors
+    que le démon s’arrête ; la socket locale peut répondre `200` quelques millisecondes avant
+    l’arrêt. Message trompeur ; gravité proposée : faible.
   clauses:
   - §11.2
   adr: []
