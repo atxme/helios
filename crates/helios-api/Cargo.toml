@@ -1,6 +1,6 @@
 [package]
 name = "helios-api"
-version = "2.3.27"
+version = "2.4.0"
 publish = false
 edition.workspace = true
 rust-version.workspace = true

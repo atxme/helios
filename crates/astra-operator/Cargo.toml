@@ -1,6 +1,6 @@
 [package]
 name = "astra-operator"
-version = "3.6.6"
+version = "3.7.0"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
