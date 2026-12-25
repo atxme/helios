@@ -150,6 +150,16 @@ impl WireGuardBackend {
         })
     }
 
+    /// The file that exists as long as the interface does.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn presence_path(&self) -> std::path::PathBuf {
+        #[cfg(target_os = "linux")]
+        let path = format!("/sys/class/net/{}", self.ifname);
+        #[cfg(target_os = "macos")]
+        let path = format!("/var/run/wireguard/{}.sock", self.ifname);
+        path.into()
+    }
+
     /// Access to the `defguard` API, poisoning included.
     ///
     /// A panic inside `wireguard-nt` — the crate asserts on some driver
@@ -1103,6 +1113,37 @@ fn capture_events(check: &CaptureCheck) -> Vec<ClientEvent> {
     events
 }
 
+/// Only "not found" establishes absence: an unreadable path says nothing.
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+fn path_is_gone(path: &std::path::Path) -> bool {
+    matches!(
+        std::fs::symlink_metadata(path),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound
+    )
+}
+
+/// Completes a failed removal of a userspace (macOS) interface, which drops the
+/// control socket before it restores DNS: once the socket is gone, so is the
+/// interface.
+#[cfg(any(target_os = "macos", test))]
+fn finish_userspace_removal(
+    socket: &std::path::Path,
+    result: Result<(), String>,
+    sink: &EventSink,
+) -> Result<(), String> {
+    let Err(error) = result else {
+        return Ok(());
+    };
+    if !path_is_gone(socket) {
+        return Err(error);
+    }
+    sink(ClientEvent::log(
+        "warn",
+        format!("interface supprimée, DNS peut-être non rétabli ({error})"),
+    ));
+    Ok(())
+}
+
 #[async_trait]
 impl VpnBackend for WireGuardBackend {
     async fn up(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()> {
@@ -1201,20 +1242,29 @@ impl VpnBackend for WireGuardBackend {
         let result = api.remove_interface().map_err(|e| e.to_string());
         #[cfg(target_os = "linux")]
         let result = linux_link::finish_removal(&self.ifname, result, dns_was_set, sink);
-        self.adapter_up.store(false, Ordering::SeqCst);
-        *self.peer_key() = None;
+        #[cfg(target_os = "macos")]
+        let result = finish_userspace_removal(&self.presence_path(), result, sink);
+        // The interface counts as gone only once its removal succeeded; on Linux
+        // and macOS, that includes a failure which left it known absent.
+        // Otherwise it stays known, with its peer, so that the PSK it carries
+        // can still be taken off. DNS and protection may be partly withdrawn:
+        // the next connection poses them again.
+        if result.is_ok() {
+            self.adapter_up.store(false, Ordering::SeqCst);
+            *self.peer_key() = None;
+        }
         *self.pose_reference() = None;
         *self.gateway_dns() = None;
         *self.dns_applied() = None;
         drop(api);
+        result.map_err(|e| anyhow::anyhow!("suppression de l'interface : {e}"))?;
 
         sink(ClientEvent::log(
             "info",
             format!("interface {} démontée", self.ifname),
         ));
         sink(ClientEvent::state(TunnelState::Down));
-
-        result.map_err(|e| anyhow::anyhow!("suppression de l'interface : {e}"))
+        Ok(())
     }
 
     async fn rekey_peer(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()> {
@@ -1226,6 +1276,25 @@ impl VpnBackend for WireGuardBackend {
                 "interface {} absente : aucun pair à réinscrire",
                 self.ifname
             );
+        }
+        // Gone behind our back, typically after a removal that failed: said
+        // once, and nothing is retried on it. On Windows no read establishes
+        // absence safely.
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if path_is_gone(&self.presence_path()) {
+            self.adapter_up.store(false, Ordering::SeqCst);
+            *self.peer_key() = None;
+            *self.pose_reference() = None;
+            *self.gateway_dns() = None;
+            *self.dns_applied() = None;
+            sink(ClientEvent::log(
+                "warn",
+                format!(
+                    "l'interface {} a disparu : elle n'est plus tenue pour montée",
+                    self.ifname
+                ),
+            ));
+            anyhow::bail!("interface {} disparue", self.ifname);
         }
         #[allow(
             unused_mut,
@@ -1398,6 +1467,92 @@ mod tests {
             let error = backend.up(&refused, &sink).await.expect_err("refused");
             assert!(crate::backend::NothingPosed::marks(&error), "{error:#}");
         }
+        assert!(!backend.adapter_is_up());
+    }
+
+    #[test]
+    fn a_userspace_removal_that_lost_its_socket_is_done() {
+        let lines: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+        let recorder = std::sync::Arc::clone(&lines);
+        let sink: EventSink = std::sync::Arc::new(move |event| {
+            if let ClientEvent::Log { level, message } = event {
+                recorder.lock().unwrap().push(format!("{level}: {message}"));
+            }
+        });
+        let failed = || Err("dns refused".to_string());
+        let present = std::env::current_exe().expect("test binary");
+        let gone = present.with_extension("no-such-socket");
+
+        assert!(finish_userspace_removal(&present, failed(), &sink).is_err());
+        // A path that cannot be read is not a path that is gone.
+        #[cfg(unix)]
+        assert!(finish_userspace_removal(&present.join("x"), failed(), &sink).is_err());
+        assert!(finish_userspace_removal(&gone, Ok(()), &sink).is_ok());
+        assert!(lines.lock().unwrap().is_empty());
+        assert!(finish_userspace_removal(&gone, failed(), &sink).is_ok());
+        let lines = lines.lock().unwrap();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].starts_with("warn: ") && lines[0].contains("DNS"));
+    }
+
+    /// The interface went after a removal that failed: the next
+    /// re-registration establishes it, and nothing is left to retry.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_vanished_interface_ends_the_retries() {
+        let backend =
+            std::sync::Arc::new(WireGuardBackend::with_ifname("orion-absent0").expect("backend"));
+        backend.adapter_up.store(true, Ordering::SeqCst);
+        let lines: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+        let recorder = std::sync::Arc::clone(&lines);
+        let sink: EventSink = std::sync::Arc::new(move |event| {
+            if let ClientEvent::Log { message, .. } = event {
+                recorder.lock().unwrap().push(message);
+            }
+        });
+        let ctrl = crate::backend::VpnController::new(backend.clone());
+        let mut orphan = crate::backend::OrphanedPsk::candidate(profile());
+        orphan.due = true;
+        *ctrl.orphaned.lock().await = Some(orphan);
+
+        for _ in 0..3 {
+            ctrl.poll_renewal(sink.clone()).await;
+        }
+
+        assert!(!backend.adapter_is_up());
+        assert!(ctrl.orphaned.lock().await.is_none());
+        let lines = lines.lock().unwrap();
+        let said = lines.iter().filter(|line| line.contains("a disparu"));
+        assert_eq!(said.count(), 1, "{lines:?}");
+    }
+
+    /// The kernel refuses to delete the loopback link: a removal that fails
+    /// with the link still there, on the real backend and harmless.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_refused_removal_keeps_the_adapter_known() {
+        let backend = WireGuardBackend::with_ifname("lo").expect("backend");
+        let sink: EventSink = std::sync::Arc::new(|_| {});
+        backend.adapter_up.store(true, Ordering::SeqCst);
+        *backend.pose_reference() = Some(HandshakeReading::Never);
+
+        backend.down(&sink).await.expect_err("refused");
+
+        assert!(backend.adapter_is_up());
+        assert!(backend.pose_reference().is_none());
+        assert!(backend.dns_applied().is_none());
+    }
+
+    /// An adapter believed mounted and already gone must not stay believed.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn removing_an_absent_adapter_succeeds() {
+        let backend = WireGuardBackend::with_ifname("orion-absent0").expect("backend");
+        let sink: EventSink = std::sync::Arc::new(|_| {});
+        backend.adapter_up.store(true, Ordering::SeqCst);
+
+        backend.down(&sink).await.expect("gone");
+
         assert!(!backend.adapter_is_up());
     }
 
