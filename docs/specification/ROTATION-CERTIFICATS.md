@@ -1539,7 +1539,8 @@ seule écriture atomique.
 Astra conserve le tombstone accepté aussi longtemps que la transition qu'il
 nomme, soit jusqu'au `not_after` de celle-ci : c'est lui qui interdit de la
 publier. Les deux enregistrements occupent chacun une place dans le magasin
-borné des transitions et le quittent ensemble.
+borné des transitions et le quittent ensemble, sauf le tombstone de l'époque la
+plus haute, conservé ensuite hors de ces places.
 
 ```text
 "helios-gateway-identity-transition-abort-v5"
@@ -1560,20 +1561,34 @@ reçu refuse correctement le saut ; il peut récupérer le tombstone signé dans
 la transaction de confiance suivante.
 
 Orion qui détient la transition nommée juge l'avortement contre ce document.
-S'il ne la détient pas, il l'accepte pour la seule décision qui suit la sienne,
-après avoir vérifié la signature `CA-PQ`, le domaine, `ca_epoch`, la clé
-WireGuard et le nom de la gateway : l'époque est consommée et la transition
-suivante n'est plus un saut. Astra refuse toute autre transition à une époque
-avortée tant qu'il conserve le tombstone ; la gateway la refuse toujours.
+S'il ne la détient pas, il vérifie la signature `CA-PQ`, le domaine,
+`ca_epoch`, la clé WireGuard et le nom de la gateway, puis :
+
+- pour la décision qui suit la sienne, l'époque est consommée et la transition
+  suivante n'est plus un saut, y compris sur une identité `revoked`, qui le
+  reste ;
+- pour une décision qu'il a déjà atteinte, il n'écrit rien : un poste enrôlé ou
+  réensemencé après l'avortement n'en garde aucune trace.
+
+Astra garde sans limite de durée, hors des places du magasin, le tombstone de
+l'époque avortée la plus haute, et refuse toute autre transition jusqu'à cette
+époque comprise. La gateway qui a appliqué l'avortement la refuse aussi.
 
 Une demande de mise à jour ne dit pas la version du client. Or un Orion
 antérieur à cette règle refuse un avortement qu'il ne peut pas appliquer, et
-toute la transaction avec lui. À un client en retard d'une décision, Astra sert
-donc ce tombstone seul, en alternance avec les autres objets qu'il lui doit.
-Un tel client continue de recevoir ces derniers ; il ne suit pas la rotation
-suivante sans mise à jour. Passé le `not_after` de la transition avortée, Astra
-ne détient plus le tombstone : un client qui ne l'a pas reçu ne peut plus
-suivre.
+toute la transaction avec lui. Astra sert donc ce tombstone toujours seul : au
+client en retard d'une décision, et à celui qui est à son époque tant que la
+transition avortée n'a pas atteint `activation_at`. Les autres objets dus
+partent d'abord ; le tombstone part seul quand il n'y en a aucun, ou quand ce
+même lot vient d'être servi. Un lot nouveau n'attend donc jamais ; un Orion à
+jour reçoit le tombstone à la demande suivante, et un Orion ancien, qui le
+refuse, reçoit de nouveau les autres objets une demande sur deux. Ce dernier
+ne suit pas la rotation suivante sans mise à jour.
+
+Une limite demeure : seul le tombstone le plus haut survit au `not_after` de sa
+transition, et il ne se vérifie que sous la `CA-PQ` qui l'a signé. Un client
+absent au-delà, après deux avortements successifs ou une rotation `CA-PQ`, ne
+peut plus suivre.
 
 Avant d'émettre le premier octet vers Orion ou d'exporter un document hors
 ligne, Astra persiste irréversiblement `published`; une erreur après cette
