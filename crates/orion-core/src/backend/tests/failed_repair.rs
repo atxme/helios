@@ -148,6 +148,10 @@ async fn a_lost_confirmation_is_repaired_up_to_a_verified_commit() {
         assert_ne!(receipt.transaction_id, [9; 16]);
         assert!(receipt.commit_verified);
     }
+    assert!(
+        ctrl.orphaned.lock().await.is_none(),
+        "the receipt ages the committed PSK"
+    );
     ctrl.poll_handshake(log).await;
     assert_eq!(ctrl.state(), TunnelState::Up);
     assert_eq!(ctrl.stale_renegotiations.load(Ordering::SeqCst), 0);

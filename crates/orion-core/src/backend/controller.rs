@@ -355,20 +355,35 @@ fn report_expiry(
     sink(ClientEvent::log("warn", message));
 }
 
-/// The peer of a receipt a connection gave up: the driver still carries its
-/// PSK, which no receipt ages any more, until that connection poses its own
-/// (§12.2).
+/// A PSK the driver may carry and no receipt ages (§12.2): the peer of a
+/// receipt a connection gave up, until that connection poses its own, or the
+/// `ml_kem` candidate of a negotiation, until it commits or its deadline.
 pub(super) struct OrphanedPsk {
     data_plane: ClientProfile,
     /// The connection failed without posing anything: withdraw it.
     due: bool,
     /// A refused withdrawal has been said once.
     reported: bool,
+    /// The deadline of an `ml_kem` candidate no receipt holds yet, counted
+    /// from its pose (D-132). `None` for the PSK of a receipt given up.
+    pub(super) ageing: Option<renewal::RenewalClock>,
+}
+
+impl OrphanedPsk {
+    /// The candidate about to be posed from `data_plane`.
+    pub(super) fn candidate(data_plane: ClientProfile) -> Self {
+        Self {
+            data_plane,
+            due: false,
+            reported: false,
+            ageing: Some(renewal::RenewalClock::start(Pose::now(), None)),
+        }
+    }
 }
 
 pub(super) type OrphanSlot = Arc<Mutex<Option<OrphanedPsk>>>;
 
-/// Takes a due orphaned PSK off the data plane, keeping it for the next tick
+/// Takes a due or aged orphaned PSK off the data plane, keeping it for the next tick
 /// if the backend refuses. The lock is held across the write, so a connection
 /// starting meanwhile poses after it, never under it.
 async fn withdraw_orphaned_psk(
@@ -377,23 +392,38 @@ async fn withdraw_orphaned_psk(
     sink: &EventSink,
 ) {
     let mut slot = orphaned.lock().await;
-    let Some(orphan) = slot.as_mut().filter(|orphan| orphan.due) else {
+    let Some(orphan) = slot.as_mut() else {
         return;
     };
+    if let Some(clock) = orphan.ageing.as_mut() {
+        let bytes = backend.transfer_bytes().await;
+        let now = renewal::Clocks::now();
+        // `due` first: it settles the byte baseline `expired` reads.
+        let _ = clock.due(now, bytes);
+        orphan.due |= clock.expired(now, bytes);
+    }
+    if !orphan.due {
+        return;
+    }
     if !backend.adapter_is_up() {
         *slot = None;
         return;
     }
     match pose_unshared_key(backend, &orphan.data_plane, sink).await {
         Ok(()) => {
-            *slot = None;
+            let cause = if orphan.ageing.is_some() {
+                "Une clé négociée sans commit vérifié arrive à échéance : elle est"
+            } else {
+                "La connexion a échoué sans rien poser : le PSK de la connexion précédente est"
+            };
             sink(ClientEvent::log(
                 "warn",
-                "La connexion a échoué sans rien poser : le PSK de la connexion précédente est \
-                 retiré du pilote (le pair reçoit une clé aléatoire que la gateway n'a pas), \
-                 l'adaptateur et ses routes restent montés."
-                    .to_string(),
+                format!(
+                    "{cause} retiré du pilote (le pair reçoit une clé aléatoire que la gateway \
+                     n'a pas), l'adaptateur et ses routes restent montés."
+                ),
             ));
+            *slot = None;
         }
         Err(error) => {
             tracing::warn!(
@@ -401,11 +431,16 @@ async fn withdraw_orphaned_psk(
                 "removal of the previous PSK not confirmed, retried at the next tick"
             );
             if !std::mem::replace(&mut orphan.reported, true) {
+                let which = if orphan.ageing.is_some() {
+                    "de la clé échue"
+                } else {
+                    "du PSK de la connexion précédente"
+                };
                 sink(ClientEvent::log(
                     "warn",
                     format!(
-                        "Le retrait du PSK de la connexion précédente est non confirmé \
-                         ({error:#}). Nouvel essai à chaque sondage."
+                        "Le retrait {which} est non confirmé ({error:#}). Nouvel essai à \
+                         chaque sondage."
                     ),
                 ));
             }
@@ -413,14 +448,20 @@ async fn withdraw_orphaned_psk(
     }
 }
 
-/// A connection ended without posing anything — a pose empties the slot —: the
-/// orphaned PSK is now due for withdrawal.
+/// A connection ended without posing anything: the PSK of the receipt it gave
+/// up is now due for withdrawal. A candidate keeps its own deadline: the
+/// gateway may have committed it.
 async fn give_up_orphaned_psk(
     backend: &Arc<dyn VpnBackend>,
     orphaned: &OrphanSlot,
     sink: &EventSink,
 ) {
-    if let Some(orphan) = orphaned.lock().await.as_mut() {
+    if let Some(orphan) = orphaned
+        .lock()
+        .await
+        .as_mut()
+        .filter(|orphan| orphan.ageing.is_none())
+    {
         orphan.due = true;
     }
     withdraw_orphaned_psk(backend, orphaned, sink).await;
@@ -806,11 +847,16 @@ impl VpnController {
             // Lock and queue first, take second: see `disconnect`.
             let mut orphaned = self.orphaned.lock().await;
             let mut pending = self.to_release.lock().await;
-            *orphaned = installed.as_ref().map(|receipt| OrphanedPsk {
-                data_plane: receipt.data_plane.duplicate(),
-                due: false,
-                reported: false,
-            });
+            // A candidate tracked there was posed over that receipt's PSK:
+            // it is what the driver carries, and it stays.
+            if orphaned.is_none() {
+                *orphaned = installed.as_ref().map(|receipt| OrphanedPsk {
+                    data_plane: receipt.data_plane.duplicate(),
+                    due: false,
+                    reported: false,
+                    ageing: None,
+                });
+            }
             pending.extend(installed.take());
         }
         drop(installed);
