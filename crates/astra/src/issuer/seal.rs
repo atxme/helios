@@ -191,7 +191,7 @@ impl IssuerSeal {
     }
 
     /// A seal whose key lives beside the state directory of a test.
-    #[cfg(any(test, feature = "fuzzing"))]
+    #[cfg(test)]
     pub fn for_tests(directory: &Path) -> Self {
         let key_file = directory.join("test-issuer-seal.key");
         std::fs::write(&key_file, [7_u8; KEY_LEN]).expect("issuer seal key");

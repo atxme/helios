@@ -845,6 +845,7 @@ impl AstraService {
                 let installed = write::issuer_install(
                     &mut registry,
                     &self.state_dir,
+                    &self.issuer_seal,
                     *authorization,
                     now_unix,
                 )?;

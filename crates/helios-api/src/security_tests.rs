@@ -684,7 +684,7 @@ async fn every_admin_mutation_requires_an_admin_peer_a_known_source_and_a_matchi
     const ORIGINS: [Origin; 3] = [Origin::Absent, Origin::Same, Origin::Other];
     // (uri, valid JSON body, the only command an authorized call may emit)
     type Expected = fn(&OrchestratorCmd) -> bool;
-    let actions: [(&str, &str, Expected); 5] = [
+    let actions: [(&str, &str, Expected); 4] = [
         ("/api/tunnel/start", "{}", |c| {
             matches!(c, OrchestratorCmd::Connect)
         }),

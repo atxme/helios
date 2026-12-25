@@ -866,9 +866,10 @@ mod tests {
         let registry_path = directory.path().join("certificates.json");
         std::fs::write(directory.path().join("certificates.json.witness"), b"").expect("witness");
 
-        let refused = queue_console_admission(&registry_path, "alice", "key", None, None)
-            .err()
-            .expect("a deleted registry is not an absent one");
+        let Err(refused) = queue_console_admission(&registry_path, "alice", "key", None, None)
+        else {
+            panic!("a deleted registry is not an absent one");
+        };
 
         let message = format!("{refused:#}");
         assert!(message.contains("it is gone"), "{message}");

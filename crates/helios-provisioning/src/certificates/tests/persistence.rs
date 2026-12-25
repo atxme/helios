@@ -321,6 +321,6 @@ fn a_registry_that_is_gone_is_refused_until_its_witness_goes_too() {
     assert_eq!(restored.expect("registry").state(), &state);
 
     std::fs::remove_file(&path).expect("deletion");
-    std::fs::remove_file(CertificateRegistry::witness_path(&path)).expect("given up");
+    std::fs::remove_file(directory.path().join("certificates.json.witness")).expect("given up");
     assert!(matches!(CertificateRegistry::load(&path), Ok(None)));
 }

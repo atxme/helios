@@ -18,7 +18,9 @@ use tracing::{error, info, warn};
 
 use crate::commands::wan::resolve_uplink;
 use crate::process_guards::forbid_core_dumps;
-use crate::{astra_channel, certificates, gateway_key, gateway_rotation, key_negotiation};
+use crate::{
+    astra_channel, astra_seal, certificates, gateway_key, gateway_rotation, key_negotiation,
+};
 use crate::{orchestrator, static_psk};
 
 /// Number of API listen attempts before giving up.

@@ -55,6 +55,10 @@ const TRANSITION_SWEEP_INTERVAL_SECS: u64 = 2;
 /// revocation is also the only thing that must not wait for an operator.
 const PEER_SWEEP_INTERVAL_SECS: u64 = 60;
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the arguments are the options of `astra run`, passed one by one"
+)]
 pub(crate) fn run(
     state_dir: &Path,
     issuer_seal: astra::issuer::seal::IssuerSeal,
