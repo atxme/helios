@@ -2,6 +2,7 @@
 //! selection of what a restart loads.
 
 use super::*;
+use aether::certificates::{encoding::Fingerprint, gateway::pq_certificate_fingerprint};
 
 pub struct InitializedIdentity {
     pub certificate_path: std::path::PathBuf,
@@ -219,14 +220,62 @@ pub(super) enum ServedIdentitySlot {
     Candidate { epoch: u64 },
 }
 
-/// The slot this process selected at start-up.
+/// The two public leaves of an identity, by fingerprint.
+///
+/// Leaves and not slots: a promotion moves the candidate into the active slot
+/// without changing what a running process serves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct ServedLeaves {
+    tls: Fingerprint,
+    pq: Fingerprint,
+}
+
+impl ServedLeaves {
+    /// The leaves of the identity this process loaded.
+    pub(super) fn loaded(identity: &LoadedIdentity) -> Result<Self> {
+        let tls = identity
+            .tls
+            .certificate_chain
+            .first()
+            .context("the key-negotiation identity has no TLS leaf")?;
+        Ok(Self {
+            tls: Fingerprint::of(tls),
+            pq: pq_certificate_fingerprint(&identity.pq_certificate)?,
+        })
+    }
+
+    /// The leaves a start on `slot` would load from `gateway`.
+    pub(super) fn of_slot(
+        gateway: &aether::certificates::state::GatewayCertificateState,
+        slot: ServedIdentitySlot,
+    ) -> Result<Self> {
+        let candidate = matches!(slot, ServedIdentitySlot::Candidate { .. });
+        let tls = gateway
+            .next_gateway_tls_certificate
+            .as_ref()
+            .filter(|_| candidate)
+            .unwrap_or(&gateway.active_gateway_tls_certificate);
+        let pq = gateway
+            .next_gateway_certificate
+            .as_ref()
+            .filter(|_| candidate)
+            .unwrap_or(&gateway.active_gateway_certificate);
+        Ok(Self {
+            tls: tls.fingerprint(),
+            pq: pq_certificate_fingerprint(pq)?,
+        })
+    }
+}
+
+/// The leaves this process loaded at start-up.
 ///
 /// Set once, when the negotiation listener is built, and read by the lifecycle
-/// sweep to answer one question the daemon could not answer before: has the
-/// registry moved past what this process is serving? See [`restart_due`].
-pub(super) static SERVED_SLOT: std::sync::OnceLock<ServedIdentitySlot> = std::sync::OnceLock::new();
+/// sweep to answer one question: would a fresh start serve something else? See
+/// [`restart_due`].
+pub(super) static SERVED_LEAVES: std::sync::OnceLock<ServedLeaves> = std::sync::OnceLock::new();
 
-/// Why a restart is due, or `None` while the served leaf is still the right one.
+/// Why a restart is due, or `None` while the served leaves are still the right
+/// ones.
 ///
 /// # Why a signal and not a hot swap
 ///
@@ -239,39 +288,66 @@ pub(super) static SERVED_SLOT: std::sync::OnceLock<ServedIdentitySlot> = std::sy
 /// What was missing is not the swap, it is the **notice**. A rollback expires
 /// by the clock (§4.4) and nothing restarts the daemon when it does, so the
 /// gateway went on presenting the outgoing leaf with no trace of why. This
-/// compares, on every sweep, the slot this process chose against the one a
-/// fresh start would choose, and says so in the log and on the console.
+/// compares, on every sweep, the leaves this process serves with those a fresh
+/// start would serve, and says so in the log and on the console.
 pub fn restart_due(
     gateway: Option<&aether::certificates::state::GatewayCertificateState>,
     now_unix: u64,
 ) -> Option<String> {
-    let selected = SERVED_SLOT.get()?;
-    restart_reason(*selected, served_identity_slot(gateway, now_unix))
+    restart_reason(SERVED_LEAVES.get()?, gateway?, now_unix)
 }
 
 /// The comparison [`restart_due`] makes, without the process-wide selection.
 pub(super) fn restart_reason(
-    selected: ServedIdentitySlot,
-    fresh: Result<ServedIdentitySlot>,
+    served: &ServedLeaves,
+    gateway: &aether::certificates::state::GatewayCertificateState,
+    now_unix: u64,
 ) -> Option<String> {
-    match fresh {
-        Ok(fresh) if fresh == selected => None,
-        Ok(ServedIdentitySlot::Active) => Some(
-            "a service rollback is in force and this process is serving the staged \
-             identity; restart to present the outgoing leaf"
-                .to_string(),
-        ),
-        Ok(ServedIdentitySlot::Candidate { epoch }) => Some(format!(
-            "gateway identity epoch {epoch} is due and this process is serving the \
-             outgoing leaf; restart to present it"
-        )),
+    let compared = served_identity_slot(Some(gateway), now_unix).and_then(|slot| {
+        Ok((
+            slot,
+            ServedLeaves::of_slot(gateway, slot)?,
+            ServedLeaves::of_slot(gateway, ServedIdentitySlot::Active)?,
+            // The successor, staged or not: without one, the active leaves.
+            ServedLeaves::of_slot(gateway, ServedIdentitySlot::Candidate { epoch: 0 })?,
+        ))
+    });
+    let (slot, fresh, active, next) = match compared {
+        Ok(compared) => compared,
         // A fresh start would refuse outright — the identity is revoked, or an
         // overlap ran past `not_after` unpromoted. Restarting is exactly what
         // must not be done blind, so the reason travels rather than the verdict.
-        Err(error) => Some(format!(
-            "a restart would refuse to serve this identity: {error}"
-        )),
+        Err(error) => {
+            return Some(format!(
+                "a restart would refuse to serve this identity: {error}"
+            ))
+        }
+    };
+    if fresh == *served {
+        return None;
     }
+    // A leaf the registry holds in neither slot: nobody accepts it any more.
+    let pq_retired = served.pq != active.pq && served.pq != next.pq;
+    if pq_retired || served.tls != active.tls && served.tls != next.tls {
+        let refused = if pq_retired {
+            "negotiations and client certificate renewals are refused"
+        } else {
+            "negotiations are refused"
+        };
+        return Some(format!(
+            "this process is serving a gateway leaf that the registry has retired: \
+             {refused} until heliosd is restarted"
+        ));
+    }
+    Some(match slot {
+        ServedIdentitySlot::Active => "a service rollback is in force and this process is \
+             serving the staged identity; restart to present the outgoing leaf"
+            .to_string(),
+        ServedIdentitySlot::Candidate { epoch } => format!(
+            "gateway identity epoch {epoch} is due and this process is serving the \
+             outgoing leaf; restart to present it"
+        ),
+    })
 }
 
 /// Selects the private slot a fresh daemon may serve.

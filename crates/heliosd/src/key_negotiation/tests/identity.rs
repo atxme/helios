@@ -249,24 +249,6 @@ fn a_restart_rejects_revocation_and_publication_after_the_activation_boundary() 
     assert!(format!("{retired:#}").contains("reached not_after"));
 }
 
-#[test]
-fn restart_reason_surfaces_invalid_fresh_start_and_candidate_epoch_changes() {
-    let invalid = restart_reason(
-        ServedIdentitySlot::Active,
-        select_served_identity_slot(true, None, None, None, false, false, 10),
-    )
-    .expect("the operator needs the refusal reason before restarting");
-    assert!(invalid.contains("would refuse to serve"));
-    assert!(invalid.contains("identity is revoked"));
-
-    let changed_epoch = restart_reason(
-        ServedIdentitySlot::Candidate { epoch: 2 },
-        select_served_identity_slot(false, Some(3), Some(10), Some(20), true, false, 10),
-    )
-    .expect("a new candidate requires a restart to select its leaf");
-    assert!(changed_epoch.contains("epoch 3 is due"));
-}
-
 /// A rollback puts the overlap back on the outgoing leaf without moving
 /// the end of the decision it lives in (spec §4.4, §11.1 step 8).
 #[test]
@@ -285,49 +267,6 @@ fn a_service_rollback_returns_the_restart_to_the_outgoing_leaf() {
         select_served_identity_slot(true, Some(2), Some(200), Some(300), true, true, 250,).is_err(),
         "a revoked identity serves nothing, rolled back or not"
     );
-}
-
-/// The bounded rollback of §4.4 ends by the clock, and nothing in this
-/// daemon restarts it when it does. The served leaf is unsealed once and
-/// held for the life of the process, deliberately — so what was missing
-/// was never the swap, it was saying that the swap is due.
-#[test]
-fn an_expired_rollback_says_a_restart_is_due_rather_than_going_quiet() {
-    // Serving the outgoing leaf under a rollback that has since expired:
-    // a fresh start would present the staged identity.
-    assert!(restart_reason(
-        ServedIdentitySlot::Active,
-        select_served_identity_slot(false, Some(2), Some(200), Some(300), true, false, 250),
-    )
-    .expect("a restart is due")
-    .contains("epoch 2 is due"));
-
-    // The other direction: a rollback installed after this process chose
-    // the candidate. Installing it records the decision; a restart applies
-    // it.
-    assert!(restart_reason(
-        ServedIdentitySlot::Candidate { epoch: 2 },
-        select_served_identity_slot(false, Some(2), Some(200), Some(300), true, true, 250),
-    )
-    .expect("a restart is due")
-    .contains("service rollback"));
-
-    // Unchanged is silent: a warning on every sweep of a healthy gateway
-    // is a warning nobody reads when it matters.
-    assert!(restart_reason(
-        ServedIdentitySlot::Candidate { epoch: 2 },
-        select_served_identity_slot(false, Some(2), Some(200), Some(300), true, false, 250),
-    )
-    .is_none());
-
-    // A start that would refuse carries its reason rather than a verdict:
-    // restarting blind is exactly what must not happen here.
-    assert!(restart_reason(
-        ServedIdentitySlot::Active,
-        select_served_identity_slot(true, Some(2), Some(200), Some(300), true, false, 250),
-    )
-    .expect("a restart would refuse")
-    .contains("would refuse"));
 }
 
 #[test]

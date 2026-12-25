@@ -119,7 +119,7 @@ pub async fn start(
     // Recorded so the lifecycle sweep can tell when the registry has moved
     // past it. Set once: a second listener in one process would be two
     // identities, which nothing here builds.
-    let _ = SERVED_SLOT.set(slot);
+    let _ = SERVED_LEAVES.set(ServedLeaves::loaded(&identity)?);
     // One dual-stack `[::]` socket: an Orion whose only uplink is IPv6, or
     // whose profile names a `[v6]:port` endpoint, must reach the same port as
     // an IPv4 one. A host without IPv6 keeps serving IPv4 and says so below;

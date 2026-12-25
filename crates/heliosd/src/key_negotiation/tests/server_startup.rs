@@ -3,8 +3,8 @@
 use super::super::*;
 use super::fixtures::*;
 use aether::certificates::{
-    encoding::{DerCertificate, TrustDomainId, WireGuardKey},
-    state::GatewayCertificateState,
+    encoding::{DerCertificate, Fingerprint, TrustDomainId, WireGuardKey},
+    state::{GatewayCertificateState, GatewayServiceRollback},
 };
 
 const BEFORE_ACTIVATION: u64 = 199;
@@ -152,5 +152,156 @@ async fn invalid_gateway_key_refuses_start_with_an_identity_error() {
     assert!(
         format!("{error:#}").contains("gateway WireGuard identity is unavailable"),
         "the refusal must identify the invalid gateway key: {error:#}"
+    );
+}
+
+/// A published transition that rotates the TLS leaf, the PQ leaf, or both.
+fn rotating(tls: bool, pq: bool) -> GatewayCertificateState {
+    let mut gateway = gateway_state();
+    gateway.next_gateway_identity_epoch = Some(2);
+    gateway.activation_at = Some(ACTIVATION);
+    gateway.retire_active_at = Some(RETIRE_ACTIVE_AT);
+    gateway.published = true;
+    if tls {
+        gateway.next_gateway_tls_certificate =
+            Some(DerCertificate::new(vec![2; 64]).expect("next TLS leaf"));
+    }
+    if pq {
+        let mut next = gateway.active_gateway_certificate.clone();
+        next.not_after_unix += 1;
+        gateway.next_gateway_certificate = Some(next);
+    }
+    gateway
+}
+
+fn promoted(mut gateway: GatewayCertificateState) -> GatewayCertificateState {
+    assert!(gateway.promote_if_due(RETIRE_ACTIVE_AT).expect("promotion"));
+    gateway
+}
+
+/// What the sweep says at `now` to a daemon started at `start` on `at_start`.
+fn due(
+    at_start: &GatewayCertificateState,
+    start: u64,
+    later: &GatewayCertificateState,
+    now: u64,
+) -> Option<String> {
+    let slot = served_identity_slot(Some(at_start), start).expect("a start");
+    let served = ServedLeaves::of_slot(at_start, slot).expect("served leaves");
+    restart_reason(&served, later, now)
+}
+
+/// The promotion does not make the leaves this process serves current again:
+/// every later sweep still says that a restart is due.
+#[test]
+fn a_daemon_started_before_activation_stays_due_after_the_promotion() {
+    for (tls, pq, refused) in [
+        (
+            true,
+            true,
+            "negotiations and client certificate renewals are refused",
+        ),
+        (
+            false,
+            true,
+            "negotiations and client certificate renewals are refused",
+        ),
+        (true, false, "negotiations are refused"),
+    ] {
+        let staged = rotating(tls, pq);
+        let after = promoted(staged.clone());
+        for sweep in [RETIRE_ACTIVE_AT + 60, RETIRE_ACTIVE_AT + 120] {
+            let reason = due(&staged, BEFORE_ACTIVATION, &after, sweep)
+                .unwrap_or_else(|| panic!("silent at {sweep} (tls {tls}, pq {pq})"));
+            assert!(reason.contains(refused), "{reason}");
+            assert!(reason.contains("restart"), "{reason}");
+        }
+    }
+}
+
+#[test]
+fn a_daemon_started_inside_the_overlap_is_not_due_after_the_promotion() {
+    for (tls, pq) in [(true, true), (false, true), (true, false)] {
+        let staged = rotating(tls, pq);
+        let after = promoted(staged.clone());
+        assert_eq!(due(&staged, ACTIVATION, &staged, ACTIVATION + 1), None);
+        assert_eq!(
+            due(&staged, ACTIVATION, &after, RETIRE_ACTIVE_AT + 60),
+            None
+        );
+    }
+}
+
+/// A transition that rotates no leaf this process serves asks for nothing.
+#[test]
+fn a_transition_that_changes_no_served_leaf_asks_for_no_restart() {
+    let staged = rotating(false, false);
+    assert_eq!(due(&staged, BEFORE_ACTIVATION, &staged, ACTIVATION), None);
+}
+
+/// A rollback installed after the start, then expired after a restart under it:
+/// both directions ask for a restart, and neither says a leaf is retired.
+#[test]
+fn a_service_rollback_and_its_expiry_each_ask_for_a_restart() {
+    for (tls, pq) in [(true, true), (false, true), (true, false)] {
+        let staged = rotating(tls, pq);
+        let mut rolled_back = staged.clone();
+        rolled_back.service_rollback = Some(GatewayServiceRollback {
+            authorization_fingerprint: Fingerprint::of(b"authorization"),
+            selected_certificate_fingerprint: rolled_back
+                .active_pq_fingerprint()
+                .expect("active leaf"),
+            expires_at: ACTIVATION + 50,
+        });
+
+        let reason = due(&staged, ACTIVATION, &rolled_back, ACTIVATION + 1).expect("rolled back");
+        assert!(reason.contains("service rollback"), "{reason}");
+        assert_eq!(
+            due(&rolled_back, ACTIVATION + 1, &rolled_back, ACTIVATION + 2),
+            None
+        );
+        let reason = due(&rolled_back, ACTIVATION + 1, &rolled_back, ACTIVATION + 50)
+            .expect("the rollback expired");
+        assert!(reason.contains("epoch 2 is due"), "{reason}");
+    }
+}
+
+/// A start that would refuse carries its reason: restarting blind is exactly
+/// what must not happen there.
+#[test]
+fn a_refused_start_is_said_rather_than_a_restart() {
+    let staged = rotating(true, true);
+    let mut revoked = staged.clone();
+    revoked.revoked = true;
+    for (later, now, expected) in [
+        (&revoked, ACTIVATION, "identity is revoked"),
+        (&staged, RETIRE_ACTIVE_AT, "without being promoted"),
+    ] {
+        let reason = due(&staged, ACTIVATION, later, now).expect("a restart would refuse");
+        assert!(reason.contains("would refuse to serve"), "{reason}");
+        assert!(reason.contains(expected), "{reason}");
+    }
+}
+
+/// What a start records is what the comparison derives from the registry for
+/// the same leaves: otherwise every sweep would ask for a restart.
+#[test]
+fn the_leaves_a_start_records_are_those_the_registry_names() {
+    let gateway = gateway_state();
+    let stored = StoredPrivateIdentity {
+        tls_private_key: "dGxz".into(),
+        pq_private_key: "cHE=".into(),
+    };
+    let identity = decode_loaded_identity(
+        stored,
+        gateway.active_gateway_tls_certificate.as_bytes().to_vec(),
+        gateway.active_gateway_certificate.clone(),
+        false,
+    )
+    .expect("an identity");
+
+    assert_eq!(
+        ServedLeaves::loaded(&identity).expect("served leaves"),
+        ServedLeaves::of_slot(&gateway, ServedIdentitySlot::Active).expect("registry leaves")
     );
 }
