@@ -422,25 +422,22 @@ fn select_objects(
         if !stored.published {
             continue;
         }
-        match &stored.object {
-            TrustUpdateObject::GatewayIdentityTransition(transition) => {
-                let follows_the_clients_decision = request
-                    .request
-                    .gateway_decision_epoch
-                    .checked_add(1)
-                    .is_some_and(|next| next == transition.gateway_identity_epoch);
-                let names_the_clients_leaf = request
-                    .request
-                    .active_gateway_certificate_fingerprint
-                    .matches(&transition.active_gateway_certificate_fingerprint);
-                if follows_the_clients_decision
-                    && names_the_clients_leaf
-                    && now_unix < transition.window.not_after
-                {
-                    objects.push(stored.object.clone());
-                }
+        if let TrustUpdateObject::GatewayIdentityTransition(transition) = &stored.object {
+            let follows_the_clients_decision = request
+                .request
+                .gateway_decision_epoch
+                .checked_add(1)
+                .is_some_and(|next| next == transition.gateway_identity_epoch);
+            let names_the_clients_leaf = request
+                .request
+                .active_gateway_certificate_fingerprint
+                .matches(&transition.active_gateway_certificate_fingerprint);
+            if follows_the_clients_decision
+                && names_the_clients_leaf
+                && now_unix < transition.window.not_after
+            {
+                objects.push(stored.object.clone());
             }
-            _ => {}
         }
     }
     // The delegation. A client whose `issuer_epoch` is behind cannot build the
