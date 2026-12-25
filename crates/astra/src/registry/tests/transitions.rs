@@ -8,6 +8,7 @@ use super::*;
 
 mod fixtures;
 use fixtures::{anchor_campaign, anchored, campaign, Anchored};
+mod abort_follow;
 mod ca_pq;
 use ca_pq::transition;
 mod client_tls_ca;

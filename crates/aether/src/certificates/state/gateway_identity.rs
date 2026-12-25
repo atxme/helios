@@ -367,6 +367,44 @@ impl GatewayCertificateState {
         Ok(InstallOutcome::Installed)
     }
 
+    /// Records the abort of a transition this client does not hold (spec §6.3).
+    ///
+    /// The very next decision is consumed, so the transition after it is no
+    /// longer a skip. A decision this client has already reached changes
+    /// nothing: one enrolled or reseeded after an abort holds no record of it.
+    /// Nothing staged or served moves, on a revoked identity either.
+    pub fn apply_unheld_abort(
+        &mut self,
+        abort: &GatewayTransitionAbort,
+    ) -> Result<InstallOutcome, CertificateError> {
+        if let Some(tombstone) = &self.last_aborted_transition {
+            if tombstone.abort_fingerprint.matches(&abort.fingerprint()) {
+                return Ok(InstallOutcome::AlreadyPresent);
+            }
+        }
+        let taken = abort.gateway_identity_epoch <= self.gateway_decision_epoch;
+        if !taken
+            && self.gateway_decision_epoch.checked_add(1) != Some(abort.gateway_identity_epoch)
+        {
+            return Err(CertificateError::GenerationConflict {
+                generation: abort.gateway_identity_epoch,
+            });
+        }
+        abort.verify_unheld(
+            &self.current_ca_public_key,
+            &self.trust_domain_id,
+            self.ca_epoch,
+            &self.gateway_wg_public_key,
+            &self.server_name,
+        )?;
+        if taken {
+            return Ok(InstallOutcome::AlreadyPresent);
+        }
+        self.gateway_decision_epoch = abort.gateway_identity_epoch;
+        self.last_aborted_transition = Some(abort.tombstone());
+        Ok(InstallOutcome::Installed)
+    }
+
     /// Promotes the staged identity at `not_after`, deleting the outgoing one.
     ///
     /// Returns whether anything moved. Promotion is definitive even for a
