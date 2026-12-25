@@ -1597,6 +1597,43 @@ jour reçoit le tombstone à la demande suivante, et un Orion ancien, qui le
 refuse, reçoit de nouveau les autres objets une demande sur deux. Ce dernier
 ne suit pas la rotation suivante sans mise à jour.
 
+Quand plusieurs tombstones restent dus à un client (celui de chaque époque
+qu'il a atteinte, tant que la transition avortée n'a pas atteint
+`activation_at`, et celui de la décision qui suit la sienne), Astra les sert à
+tour de rôle, un par lot, à partir de l'époque la plus basse. Cette mémoire est
+perdue au redémarrage, qui fait recommencer le tour.
+
+Astra ne prend un tombstone que sous une campagne qui a gelé l'époque de la
+transition avortée, c'est-à-dire ouverte quand la gateway annonce déjà cette
+décision parce qu'elle détient la transition.
+
+Consigne d'exploitation : appliquer l'avortement sur la gateway avant
+`activation_at`. Orion dépose le tombstone chez Astra, qui le sert aussitôt,
+puis l'applique sur la gateway. Avant le dépôt il relit la gateway et ne dépose
+rien si elle ne répond pas, ou si elle détient encore la transition et que son
+horloge est à moins d'une minute de `activation_at`, ou au-delà. Une gateway
+qui ne détient plus la transition ne bloque pas le dépôt. Un avortement déposé
+et non appliqué reste à reprendre sur le poste de l'opérateur ; à moins d'une
+minute de `activation_at`, la reprise d'un dépôt resté sans réponse est refusée
+elle aussi, même si Astra détient déjà le tombstone. Un avortement appliqué à
+la main sur la gateway n'est plus déposable chez Astra après `activation_at`
+ni après l'expiration de sa campagne.
+
+Passé `activation_at` la gateway refuse l'avortement. Jusqu'à `not_after` un
+redémarrage n'écoute plus, et à `not_after` elle promeut une identité qu'aucun
+client n'a reçue par Astra. Aucune campagne ne couvre la révocation des seules
+leaves préparées. La révocation de l'identité en service avec son remplaçant
+(§10) n'est une sortie qu'avant `not_after` ; Astra ne distribue pas ce
+remplaçant, car le parcours de révocation ne le publie pas, et Astra ne sert
+qu'une transition publiée. Après la promotion, les postes, qui n'ont pas reçu
+la transition avortée, ne détiennent pas la feuille révoquée et refusent le
+remplaçant : aucune sortie automatique n'est connue.
+
+Une transition avortée n'est jamais publiée : un client ne la détient que par
+un import hors ligne. S'il ne reçoit pas son tombstone avant `activation_at`,
+il la promeut à `not_after` et perd l'accès ; il n'accepte pas pour autant une
+autre gateway.
+
 Une limite demeure : seul le tombstone le plus haut survit au `not_after` de sa
 transition, et il ne se vérifie que sous la `CA-PQ` qui l'a signé. Un client
 absent au-delà, après deux avortements successifs ou une rotation `CA-PQ`, ne
