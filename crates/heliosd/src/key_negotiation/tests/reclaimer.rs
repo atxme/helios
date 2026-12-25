@@ -993,3 +993,49 @@ async fn an_unreadable_boot_clock_makes_the_psk_due() {
         Some(ReclaimReason::Lifetime)
     );
 }
+
+/// A restore the data plane refused used to stay owed for ever: the slot kept
+/// `preparing`, which no withdrawal looks at, and every later negotiation of
+/// the peer was refused until the daemon restarted.
+#[tokio::test(start_paused = true)]
+async fn a_refused_restore_is_resumed_once_the_data_plane_accepts_writes() {
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(
+        &fixture,
+        &base64::engine::general_purpose::STANDARD.encode([7u8; 32]),
+        ProtectionMode::MlKem,
+    );
+    commit(&handler, &plane, &fixture, [66; 16], PUBLIC_SOURCE).await;
+    let committed_psk = plane.writes().await[0].clone();
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([67; 16], &fixture),
+        )
+        .await
+        .expect("renewal prepared");
+    plane.start_failing().await;
+    handler
+        .rollback([67; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
+    plane.stop_failing().await;
+
+    let handler = Arc::new(handler);
+    let task = server::spawn_psk_reclaimer(Arc::clone(&handler), Arc::new(RwLock::new(Vec::new())));
+    tokio::time::sleep(Duration::from_secs(25)).await;
+    task.abort();
+    assert!(task.await.is_err());
+
+    assert_eq!(
+        plane.writes().await.last(),
+        Some(&committed_psk),
+        "the displaced PSK is posed again"
+    );
+    let mut transactions = handler.transactions.lock().await;
+    assert!(matches!(
+        transactions.slot(CLIENT_KEY).state,
+        SlotState::Committed(_)
+    ));
+    assert!(!transactions.peers.contains(CLIENT_KEY));
+}
