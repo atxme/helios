@@ -1820,8 +1820,10 @@ active et candidate, les deux nouvelles empreintes, `stage_expires_at` et
 active et une de la clé PQ candidate. En renouvellement ordinaire, le commit
 voyage dans WireGuard et Helios exige la source exacte du pair. En récupération
 expirée, Orion le remet à Astra avec l'opération YubiKey encore valide ; Astra
-le relaie par le veth et Helios exige en plus l'autorisation de récupération
-signée. Ce repli précis n'est accepté pour aucun stage ordinaire.
+le relaie par le veth et Helios exige en plus une autorisation de récupération :
+celle qui a ouvert le candidat en attente, ou, une fois le commit pris, les
+contrôles du §7.5. Aucun candidat ordinaire en attente n'est validé par ce
+repli.
 
 ```text
 "helios-client-certificate-stage-commit-v5"
@@ -1965,9 +1967,14 @@ il faut une réadmission opérateur à deux YubiKeys.
 
 Si la réponse de Helios à Astra se perd, l'opération reste ouverte et Astra
 relaie de nouveau le commit. Helios ne tient alors plus de candidat ni
-l'empreinte de l'autorisation : sans rien écrire, il exige l'émetteur et le
-motif de récupération, le `stage_id` de l'autorisation, puis confirme ce seul
-commit aux conditions de §7.3, promotion faite ou non. La réconciliation
+l'empreinte de l'autorisation. Il exige l'émetteur et le motif de récupération,
+la signature de la `CA-PQ` courante, la clé WireGuard du pair et le `stage_id`
+du commit, puis confirme sans écriture ce seul commit, aux conditions de §7.3,
+promotion faite ou non. Les générations, le domaine, le bail et les leaves que
+l'autorisation décrit ne sont pas rejugés. Le registre ne garde pas si le commit
+pris était une récupération : une autorisation de récupération réellement signée
+pour ce pair et ce `stage_id` suffit. Après une rotation de `CA-PQ`,
+l'autorisation de l'ancienne ancre est refusée, et ce volontairement. La réconciliation
 d'Astra à son démarrage aligne son registre sur la gateway mais ne rend rien au
 poste : après un redémarrage d'Astra, celui-ci ne peut plus conclure.
 
