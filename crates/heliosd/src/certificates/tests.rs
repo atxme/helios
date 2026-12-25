@@ -2215,13 +2215,24 @@ async fn poll_current(
     service: &CertificateService,
     session: u8,
 ) -> Result<TrustUpdateResponse, TrustUpdateRefusal> {
+    poll_current_at(service, session, 0).await
+}
+
+/// [`poll_current`] at a chosen instant.
+async fn poll_current_at(
+    service: &CertificateService,
+    session: u8,
+    now: u64,
+) -> Result<TrustUpdateResponse, TrustUpdateRefusal> {
     let mut request = authenticated_request(&key(2));
     let registry = service.registry.lock().await;
     let peer = registry.peer(&key(2)).expect("peer");
     request.request = self::request(registry.state(), peer);
     request.request.request_id = Id16::new([session; 16]).expect("id");
     assert!(caller_is_current(registry.state(), peer, &request.request).expect("comparison"));
-    service.answer_verified(registry, key(2), &request, 0).await
+    service
+        .answer_verified(registry, key(2), &request, now)
+        .await
 }
 
 #[tokio::test]
@@ -2251,13 +2262,13 @@ async fn a_current_peer_is_up_to_date_when_the_authority_has_nothing() {
 async fn a_current_peer_is_not_told_so_when_the_authority_does_not_answer() {
     let (service, authority, _directory) = revoking_gateway(1, Err(TrustUpdateRefusal::Internal));
 
-    for session in [1, 2] {
+    for session in 1..=8 {
         assert!(matches!(
             poll_current(&service, session).await,
             Err(TrustUpdateRefusal::Unavailable)
         ));
     }
-    assert_eq!(authority.asked(), 1, "the failure is not retried at once");
+    assert_eq!(authority.asked(), 3, "failures count against the bound");
 }
 
 /// A transaction this gateway refuses to queue is a failure of the authority,
@@ -2280,13 +2291,13 @@ async fn a_current_peer_is_not_told_so_when_the_transaction_is_refused() {
         }),
     );
 
-    for session in [1, 2] {
+    for session in 1..=8 {
         assert!(matches!(
             poll_current(&service, session).await,
             Err(TrustUpdateRefusal::Unavailable)
         ));
     }
-    assert_eq!(authority.asked(), 1);
+    assert_eq!(authority.asked(), 3);
 }
 
 #[tokio::test]
@@ -2300,26 +2311,29 @@ async fn a_gateway_that_revoked_nothing_asks_no_one_for_a_current_peer() {
 }
 
 /// Each poll is a signature, a relay and a disk write: a peer repeating them
-/// costs the authority one relay per interval, whatever it is answered.
+/// costs the authority three relays per interval, whatever it is answered.
 #[tokio::test(start_paused = true)]
-async fn a_current_peer_reaches_the_authority_once_per_interval() {
+async fn a_current_peer_reaches_the_authority_three_times_per_interval() {
     for answer in [nothing_to_give(), one_transaction()] {
         let (service, authority, _directory) = revoking_gateway(1, answer);
         for session in 1..=8 {
             poll_current(&service, session).await.expect("answer");
         }
-        assert_eq!(authority.asked(), 1);
+        assert_eq!(authority.asked(), 3);
 
         tokio::time::advance(std::time::Duration::from_secs(61)).await;
         poll_current(&service, 9).await.expect("answer");
-        assert_eq!(authority.asked(), 2);
+        assert_eq!(authority.asked(), 4);
     }
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_new_gateway_revocation_is_asked_about_at_once() {
     let (service, authority, _directory) = revoking_gateway(1, nothing_to_give());
-    poll_current(&service, 1).await.expect("answer");
+    for session in 1..=4 {
+        poll_current(&service, session).await.expect("answer");
+    }
+    assert_eq!(authority.asked(), 3);
     service
         .registry
         .lock()
@@ -2327,7 +2341,369 @@ async fn a_new_gateway_revocation_is_asked_about_at_once() {
         .revoke_gateway(Some(&Fingerprint::of(b"never held")), None, 2, None)
         .expect("revoked");
 
-    poll_current(&service, 2).await.expect("answer");
+    poll_current(&service, 5).await.expect("answer");
+
+    assert_eq!(authority.asked(), 4);
+}
+
+/// A gateway that revoked nothing and whose anchor the test holds, so that a
+/// rotation can be installed on it the way the console does.
+fn anchored_gateway(
+    answer: Result<::astra_channel::PreparedTrustUpdate, TrustUpdateRefusal>,
+) -> (
+    CertificateService,
+    Arc<CountingAuthority>,
+    tempfile::TempDir,
+    zeroize::Zeroizing<Vec<u8>>,
+) {
+    let (private, public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let mut state = state();
+    state.gateway.current_ca_public_key = public;
+    state.peers.insert(key(2).to_base64(), peer());
+    let (service, directory) = service(state);
+    let authority = Arc::new(CountingAuthority {
+        asked: Default::default(),
+        answer,
+    });
+    (
+        service.with_authority(authority.clone()),
+        authority,
+        directory,
+        private,
+    )
+}
+
+/// Prepares a CA-PQ rotation on the gateway; returns its activation instant.
+async fn prepare_ca_rotation(service: &CertificateService, signer: &[u8]) -> u64 {
+    use helios_api::certificates::GatewayIdentityHandler;
+
+    let now = now_unix();
+    let window = aether::certificates::window::TransitionWindow::new(now, now + 600, now + 900)
+        .expect("window");
+    let transition = ca_pq_transition_within(service, signer, window);
+    service
+        .install_ca_transition(Box::new(transition))
+        .await
+        .expect("installed");
+    window.activation_at
+}
+
+/// Prepares a client CA-TLS rotation on the gateway; returns its activation
+/// instant.
+async fn prepare_client_tls_ca_rotation(service: &CertificateService, signer: &[u8]) -> u64 {
+    use helios_api::certificates::GatewayIdentityHandler;
+
+    let transition = client_tls_ca_transition(service, signer);
+    let activation_at = transition.window.activation_at;
+    service
+        .install_client_tls_ca_transition(Box::new(transition))
+        .await
+        .expect("installed");
+    activation_at
+}
+
+/// The epoch of an anchor moves at retirement only, so a peer is current for
+/// the whole preparation of its successor — the one time it can receive it.
+#[tokio::test]
+async fn a_current_peer_is_given_a_ca_rotation_in_preparation() {
+    let (service, authority, _directory, private) = anchored_gateway(one_transaction());
+    prepare_ca_rotation(&service, &private).await;
+
+    let answer = poll_current(&service, 1).await.expect("answer");
+
+    assert_eq!(authority.asked(), 1);
+    assert!(answer.manifest.is_some() && answer.chunk.is_some());
+}
+
+#[tokio::test]
+async fn a_current_peer_is_given_a_client_tls_ca_rotation_in_preparation() {
+    let (service, authority, _directory, private) = anchored_gateway(one_transaction());
+    prepare_client_tls_ca_rotation(&service, &private).await;
+
+    let answer = poll_current(&service, 1).await.expect("answer");
+
+    assert_eq!(authority.asked(), 1);
+    assert!(answer.manifest.is_some() && answer.chunk.is_some());
+}
+
+/// From `activation_at` the authority offers the rotation to no one.
+#[tokio::test]
+async fn an_activated_rotation_sends_no_current_peer_to_the_authority() {
+    for tls in [false, true] {
+        let (service, authority, _directory, private) = anchored_gateway(one_transaction());
+        let activation_at = if tls {
+            prepare_client_tls_ca_rotation(&service, &private).await
+        } else {
+            prepare_ca_rotation(&service, &private).await
+        };
+
+        let answer = poll_current_at(&service, 1, activation_at)
+            .await
+            .expect("up to date");
+
+        assert_eq!(authority.asked(), 0);
+        assert!(answer.manifest.is_none() && answer.chunk.is_none());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rotation_in_preparation_costs_three_relays_per_interval() {
+    let (service, authority, _directory, private) =
+        anchored_gateway(Err(TrustUpdateRefusal::Internal));
+    prepare_ca_rotation(&service, &private).await;
+
+    for session in 1..=8 {
+        assert!(matches!(
+            poll_current(&service, session).await,
+            Err(TrustUpdateRefusal::Unavailable)
+        ));
+    }
+    assert_eq!(authority.asked(), 3);
+}
+
+/// A rotation installed within the interval does not wait for its end.
+#[tokio::test(start_paused = true)]
+async fn a_newly_installed_rotation_is_asked_about_at_once() {
+    let (service, authority, _directory, private) = anchored_gateway(nothing_to_give());
+    prepare_ca_rotation(&service, &private).await;
+    for session in 1..=4 {
+        poll_current(&service, session).await.expect("answer");
+    }
+    assert_eq!(authority.asked(), 3);
+
+    prepare_client_tls_ca_rotation(&service, &private).await;
+    poll_current(&service, 5).await.expect("answer");
+
+    assert_eq!(authority.asked(), 4);
+}
+
+/// A second admitted peer, and requests behind on the client CA-TLS.
+fn lagging_gateway(
+    answer: Result<::astra_channel::PreparedTrustUpdate, TrustUpdateRefusal>,
+) -> (
+    CertificateService,
+    Arc<CountingAuthority>,
+    tempfile::TempDir,
+) {
+    let mut state = state();
+    state.peers.insert(key(2).to_base64(), peer());
+    state.peers.insert(key(3).to_base64(), peer());
+    let (service, directory) = service(state);
+    let authority = Arc::new(CountingAuthority {
+        asked: Default::default(),
+        answer,
+    });
+    (
+        service.with_authority(authority.clone()),
+        authority,
+        directory,
+    )
+}
+
+/// One poll of `caller`, declaring an outdated client CA-TLS epoch.
+async fn poll_lagging(
+    service: &CertificateService,
+    caller: u8,
+    session: u8,
+) -> Result<TrustUpdateResponse, TrustUpdateRefusal> {
+    let mut request = authenticated_request(&key(caller));
+    let registry = service.registry.lock().await;
+    let peer = registry.peer(&key(caller)).expect("peer");
+    request.request = self::request(registry.state(), peer);
+    request.request.client_wg_public_key = key(caller);
+    request.request.ca_tls_epoch -= 1;
+    request.request.request_id = Id16::new([session; 16]).expect("id");
+    service
+        .answer_verified(registry, key(caller), &request, 0)
+        .await
+}
+
+/// A peer signs the values it declares, so it can declare itself behind at
+/// every request.
+#[tokio::test(start_paused = true)]
+async fn a_lagging_peer_reaches_the_authority_three_times_per_interval() {
+    let (service, authority, _directory) = lagging_gateway(nothing_to_give());
+
+    for session in 1..=8 {
+        assert!(matches!(
+            poll_lagging(&service, 2, session).await,
+            Err(TrustUpdateRefusal::Unavailable)
+        ));
+    }
+    assert_eq!(authority.asked(), 3);
+
+    tokio::time::advance(std::time::Duration::from_secs(61)).await;
+    assert!(poll_lagging(&service, 2, 9).await.is_err());
+    assert_eq!(authority.asked(), 4);
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_lagging_peer_has_its_own_bound() {
+    let (service, authority, _directory) = lagging_gateway(nothing_to_give());
+
+    for session in 1..=8 {
+        assert!(poll_lagging(&service, 2, session).await.is_err());
+        assert!(poll_lagging(&service, 3, session).await.is_err());
+    }
+
+    assert_eq!(authority.asked(), 6);
+}
+
+/// The first request is relayed, and the fragments it queued are served
+/// without counting against the bound.
+#[tokio::test(start_paused = true)]
+async fn a_lagging_peer_collects_its_whole_transaction_within_the_interval() {
+    let prepared = distribution(0, 2);
+    let (service, authority, _directory) =
+        lagging_gateway(Ok(::astra_channel::PreparedTrustUpdate {
+            transaction: Some(::astra_channel::PreparedTrustUpdateTransaction {
+                manifest: prepared.manifest,
+                chunks: prepared.chunks,
+            }),
+        }));
+
+    for (session, index) in [(1, 0), (2, 1)] {
+        let answer = poll_lagging(&service, 2, session).await.expect("served");
+        assert_eq!(answer.chunk.expect("fragment").chunk_index, index);
+    }
+    assert_eq!(authority.asked(), 1);
+}
+
+/// The answer that carried a transaction is lost and the peer reconnects
+/// within the interval: the queue is drained, so the authority is asked again.
+#[tokio::test(start_paused = true)]
+async fn a_lost_transaction_is_prepared_again_within_the_interval() {
+    let (service, authority, _directory) = lagging_gateway(one_transaction());
+
+    for session in [1, 2] {
+        let answer = poll_lagging(&service, 2, session).await.expect("served");
+        assert!(answer.chunk.is_some());
+    }
 
     assert_eq!(authority.asked(), 2);
+}
+
+/// The answer computed for a lagging state says nothing of the current one.
+#[tokio::test(start_paused = true)]
+async fn a_peer_that_caught_up_is_asked_about_again_within_the_interval() {
+    let (service, authority, _directory) = revoking_gateway(1, one_transaction());
+    let mut lagging = authenticated_request(&key(2));
+    {
+        let registry = service.registry.lock().await;
+        let peer = registry.peer(&key(2)).expect("peer");
+        lagging.request = request(registry.state(), peer);
+        lagging.request.ca_tls_epoch -= 1;
+        service
+            .answer_verified(registry, key(2), &lagging, 0)
+            .await
+            .expect("served");
+    }
+
+    let answer = poll_current(&service, 2).await.expect("answer");
+
+    assert_eq!(authority.asked(), 2);
+    assert!(answer.chunk.is_some());
+}
+
+/// Holds its first two answers until released, and fails every later one.
+struct HeldAuthority {
+    asked: std::sync::atomic::AtomicUsize,
+    release: tokio::sync::Notify,
+}
+
+#[async_trait::async_trait]
+impl ::astra_channel::TrustUpdatePreparer for HeldAuthority {
+    async fn prepare(
+        &self,
+        _relayed: &::astra_channel::RelayedTrustUpdatePreparation,
+    ) -> Result<::astra_channel::PreparedTrustUpdate, TrustUpdateRefusal> {
+        if self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 2 {
+            return Err(TrustUpdateRefusal::Internal);
+        }
+        self.release.notified().await;
+        nothing_to_give()
+    }
+}
+
+/// Once the bound is reached the outcome of the last relay stands: an older one
+/// answering after it failed does not turn it into "up to date".
+#[tokio::test]
+async fn an_older_relay_answering_late_does_not_replace_the_last_outcome() {
+    let mut state = state();
+    state.gateway.revocation_epoch = 1;
+    state.peers.insert(key(2).to_base64(), peer());
+    let (service, _directory) = service(state);
+    let authority = Arc::new(HeldAuthority {
+        asked: Default::default(),
+        release: Default::default(),
+    });
+    let service = service.with_authority(authority.clone());
+
+    let (first, second, third) = tokio::join!(
+        poll_current(&service, 1),
+        poll_current(&service, 2),
+        async {
+            let third = poll_current(&service, 3).await;
+            authority.release.notify_waiters();
+            third
+        }
+    );
+    assert!(first.is_ok() && second.is_ok());
+    assert!(third.is_err());
+
+    assert!(matches!(
+        poll_current(&service, 4).await,
+        Err(TrustUpdateRefusal::Unavailable)
+    ));
+}
+
+/// The window opens at its first relay: neither a later relay nor a refused
+/// request pushes its end back.
+#[tokio::test(start_paused = true)]
+async fn the_window_runs_from_the_first_relay_and_does_not_slide() {
+    let (service, authority, _directory) = lagging_gateway(nothing_to_give());
+    for session in 1..=3 {
+        assert!(poll_lagging(&service, 2, session).await.is_err());
+        tokio::time::advance(std::time::Duration::from_secs(25)).await;
+    }
+
+    assert!(poll_lagging(&service, 2, 4).await.is_err());
+
+    assert_eq!(authority.asked(), 4);
+}
+
+/// Answers the first two relays and fails every later one.
+struct FailsOnTheThird(std::sync::atomic::AtomicUsize);
+
+#[async_trait::async_trait]
+impl ::astra_channel::TrustUpdatePreparer for FailsOnTheThird {
+    async fn prepare(
+        &self,
+        _relayed: &::astra_channel::RelayedTrustUpdatePreparation,
+    ) -> Result<::astra_channel::PreparedTrustUpdate, TrustUpdateRefusal> {
+        if self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 2 {
+            return Err(TrustUpdateRefusal::Internal);
+        }
+        nothing_to_give()
+    }
+}
+
+/// A success earlier in the window says nothing once the last relay failed.
+#[tokio::test(start_paused = true)]
+async fn an_earlier_success_does_not_cover_a_failed_last_relay() {
+    let mut state = state();
+    state.gateway.revocation_epoch = 1;
+    state.peers.insert(key(2).to_base64(), peer());
+    let (service, _directory) = service(state);
+    let service = service.with_authority(Arc::new(FailsOnTheThird(Default::default())));
+    for session in [1, 2] {
+        poll_current(&service, session).await.expect("answer");
+    }
+
+    for session in [3, 4] {
+        assert!(matches!(
+            poll_current(&service, session).await,
+            Err(TrustUpdateRefusal::Unavailable)
+        ));
+    }
 }
