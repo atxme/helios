@@ -4558,3 +4558,19 @@ fixes:
   - §11.2
   adr: []
   batch: B62
+- id: D-149
+  source: gov-review/HEBDO-2026-12-23/PASSE.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé par lecture pendant l’étude de conception de D-112, non reproduit à ce stade. Si un
+    renouvellement est tenté pendant que le plan de données refuse les écritures, la
+    restauration du retour arrière échoue aussi et le slot reste en préparation : il est alors
+    ignoré par le retrait à l’âge et au volume (contraire à SRS-PSK-052) et toute négociation
+    du pair est refusée jusqu’au redémarrage de la gateway. À reproduire et à corriger avec
+    D-112, qui touche le même chemin.
+  clauses:
+  - §11.3
+  - §12.3
+  adr: []
+  batch: B62

@@ -252,6 +252,19 @@ sont `classe` et confiées au batch B62 ; D-65, D-66 et D-70 sont `escalade`.
     concevoir, ou à reporter au §12.5 en écrivant qu’une clé compromise
     impose un ré-enrôlement ?
 
+24. **D-112, plafond strict (ECA-39, SRS-PSK-058).** Conception retenue par
+    la campagne, en cours d’écriture : `heliosd` pose dans la table du
+    pare-feu un `drop` par adresse de tunnel du pair, avant la règle des flux
+    établis ; aucun format ne change. Trois points sont au responsable.
+    (a) Le plafond tenu par `heliosd` peut être dépassé du trafic de deux
+    PAR-07 et ne tient pas si le démon est mort : cela suffit-il, ou faut-il
+    une échéance et un quota dans le noyau (extension de `vendor/rustables`,
+    table persistante) ? (b) Si nftables refuse aussi, ou si une remontée
+    échoue alors que l’ancienne interface subsiste, peut-on couper tous les
+    pairs ? Le lot ne le fait pas : il réessaie et alerte. (c) `psk_blocked`
+    peut-il signifier aussi « trafic bloqué au plafond » ? Le lot le
+    réutilise, sans champ nouveau.
+
 Réponses reçues le 2026-12-24 par `main` `e6029956` (`docs/engineering/`,
 FORMAL-MAPPING §8 point 7 et ECARTS) : la question sur D-66 (§3.4 vaut
 partout), la question 13 (D-78 : épingles contredites refusées) et la
