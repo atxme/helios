@@ -923,10 +923,9 @@ async fn a_config_reload_adding_a_peer_the_registry_contradicts_is_refused() {
             {{"name":"returning","public_key":"{NEW_KEY}","address":"100.64.1.9/32",{new}}}]}}"#
     );
 
-    let added = router(state)
-        .oneshot(admin_request("/api/network", &body))
-        .await
-        .unwrap();
+    let request = current_request(&state, "/api/network", &body).await;
+
+    let added = router(state).oneshot(request).await.unwrap();
 
     assert_eq!(added.status(), StatusCode::CONFLICT);
     let message = to_bytes(added.into_body(), usize::MAX).await.unwrap();
