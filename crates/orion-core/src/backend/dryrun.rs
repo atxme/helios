@@ -68,6 +68,9 @@ pub struct DryRunBackend {
     /// The profile of the last peer re-registration (tests only).
     #[cfg(test)]
     last_rekeyed: std::sync::Mutex<Option<ClientProfile>>,
+    /// The profile of the last `up` that was accepted (tests only).
+    #[cfg(test)]
+    last_upped: std::sync::Mutex<Option<ClientProfile>>,
     /// The tunnel MTU the simulation reports, `None` until a test sets one.
     tunnel_mtu: std::sync::Mutex<Option<u32>>,
     /// The resolver proposal the gateway sent, with the name of the profile it
@@ -111,6 +114,8 @@ impl Default for DryRunBackend {
             down_gate: Arc::default(),
             #[cfg(test)]
             last_rekeyed: std::sync::Mutex::new(None),
+            #[cfg(test)]
+            last_upped: std::sync::Mutex::new(None),
             tunnel_mtu: std::sync::Mutex::new(None),
             gateway_dns: std::sync::Mutex::new(None),
             dns_applied: std::sync::Mutex::new(None),
@@ -171,6 +176,16 @@ impl DryRunBackend {
     #[cfg(test)]
     pub(crate) fn last_rekeyed(&self) -> Option<ClientProfile> {
         self.last_rekeyed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .map(ClientProfile::duplicate)
+    }
+
+    /// The profile `up` last accepted.
+    #[cfg(test)]
+    pub(crate) fn last_upped(&self) -> Option<ClientProfile> {
+        self.last_upped
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .as_ref()
@@ -367,6 +382,13 @@ impl VpnBackend for DryRunBackend {
         // backend on purpose — a check the dry run skipped would be a check
         // nobody exercises in the regression.
         profile.validate_for_data_plane()?;
+        #[cfg(test)]
+        {
+            *self
+                .last_upped
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(profile.duplicate());
+        }
         // Same rule as the real backend: the controller hands over a literal
         // endpoint, and a name reaching this point is a resolution skipped.
         crate::endpoint_resolution::literal_endpoint(&profile.endpoint)

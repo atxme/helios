@@ -125,6 +125,37 @@ async fn an_expired_certificate_still_refuses_every_pose() {
     assert!(ctrl.installed.lock().await.is_none());
 }
 
+/// A negotiation hands `up` its profile whole, so that the pinned certificate
+/// is judged at the pose: only a withdrawal strips the block.
+#[tokio::test(start_paused = true)]
+async fn a_negotiated_pose_keeps_the_negotiation_block() {
+    let (dry, backend, _receipt) = mounted().await;
+    let pose = |data_plane: ClientProfile| {
+        let backend = Arc::clone(&backend);
+        async move {
+            pose_and_await_proof(
+                &backend,
+                &data_plane,
+                &sink(),
+                &NegotiationProgress::default(),
+                Duration::from_millis(10),
+            )
+            .await
+        }
+    };
+
+    pose(pinned_for(3_600)).await.expect("the pose is proven");
+    let posed = dry.last_upped().expect("the posed profile");
+    assert!(posed.key_negotiation.is_some());
+    assert!(posed.negotiates());
+
+    let refusal = pose(expired()).await.expect_err("refused");
+    assert!(
+        format!("{refusal:#}").contains("validity period"),
+        "{refusal:#}"
+    );
+}
+
 /// A narrow-link candidate whose restore is refused stays only until the
 /// previous PSK expires.
 #[tokio::test(start_paused = true)]
