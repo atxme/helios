@@ -7,6 +7,8 @@
 
 use super::*;
 
+use crate::serve::Engine as _;
+
 use aether::certificates::client::ClientCertificateStageCommit;
 use aether::certificates::encoding::{Fingerprint, Id16, MlDsa87Signature, TrustDomainId};
 use aether::certificates::state::{ClientCertificatePendingStage, PendingStageState};
@@ -49,6 +51,11 @@ fn in_child(name: &str) -> Option<PathBuf> {
 
 /// Answers one call with `body`.
 async fn answer_once(listener: TcpListener, status: u16, body: Vec<u8>) {
+    answer(&listener, status, body).await;
+}
+
+/// Answers the next call on `listener`.
+async fn answer(listener: &TcpListener, status: u16, body: Vec<u8>) {
     let (mut stream, _) = listener.accept().await.expect("accept");
     let mut request = Vec::new();
     loop {
@@ -83,6 +90,7 @@ fn left_on_disk(
     directory: &Path,
     authority_url: &str,
     recovery: serde_json::Value,
+    expires_in: i64,
 ) -> (orion_core::KeyNegotiationSettings, PathBuf) {
     #[cfg(not(windows))]
     orion_core::identity_store::install_test_sealing(zeroize::Zeroizing::new([7; 32]))
@@ -161,7 +169,7 @@ fn left_on_disk(
         &kept,
         serde_json::to_vec(&serde_json::json!({
             "format_version": 1,
-            "expires_at": now + 300,
+            "expires_at": now.saturating_add_signed(expires_in),
             "body": serde_json::json!({ "commit": commit }).to_string(),
             "recovery": recovery,
         }))
@@ -190,6 +198,14 @@ fn left_on_disk(
     (settings, kept)
 }
 
+/// A call that never comes fails the test instead of hanging it.
+async fn served<T>(server: tokio::task::JoinHandle<T>) -> T {
+    tokio::time::timeout(std::time::Duration::from_secs(10), server)
+        .await
+        .expect("the call was made")
+        .expect("server")
+}
+
 async fn loopback() -> (TcpListener, String) {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let url = format!("http://{}", listener.local_addr().expect("address"));
@@ -203,7 +219,7 @@ async fn a_renewal_sends_the_kept_commit_before_opening_anything() {
         return;
     };
     let (listener, url) = loopback().await;
-    let (settings, kept) = left_on_disk(&directory, &url, serde_json::Value::Null);
+    let (settings, kept) = left_on_disk(&directory, &url, serde_json::Value::Null, 300);
     let server = tokio::spawn(answer_once(listener, 204, Vec::new()));
     let renewals = Arc::new(Mutex::new(std::collections::HashMap::new()));
 
@@ -214,7 +230,7 @@ async fn a_renewal_sends_the_kept_commit_before_opening_anything() {
     assert_eq!(progress, RenewalProgress::Committed { generation: 5 });
     assert!(renewals.lock().await.is_empty());
     assert!(!kept.exists());
-    server.await.expect("gateway");
+    served(server).await;
     std::fs::write(directory.join("ran"), b"").expect("proof of the run");
 }
 
@@ -231,6 +247,7 @@ async fn a_recovery_sends_the_kept_commit_before_opening_anything() {
         &directory,
         &url,
         serde_json::json!({ "operation_id": operation, "request_fingerprint": request }),
+        300,
     );
     let view = ExpiredRecoveryOperationView {
         operation_id: operation,
@@ -263,6 +280,217 @@ async fn a_recovery_sends_the_kept_commit_before_opening_anything() {
     );
     assert!(service.recoveries.lock().await.is_empty());
     assert!(!kept.exists());
-    server.await.expect("authority");
+    served(server).await;
+    std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+}
+
+/// A recovery commit left on disk by a process that stopped, and the answer of
+/// an authority that took it.
+fn kept_recovery(
+    directory: &Path,
+    url: &str,
+    expires_in: i64,
+) -> (orion_core::KeyNegotiationSettings, PathBuf, Vec<u8>) {
+    let request = Fingerprint::of(b"recovery request");
+    let operation = Id16::new(OPERATION).expect("operation");
+    let (settings, kept) = left_on_disk(
+        directory,
+        url,
+        serde_json::json!({ "operation_id": operation, "request_fingerprint": request }),
+        expires_in,
+    );
+    let view = serde_json::to_vec(&ExpiredRecoveryOperationView {
+        operation_id: operation,
+        state: ExpiredRecoveryState::Committed,
+        client_wg_public_key: aether::certificates::encoding::WireGuardKey::from_bytes([3; 32]),
+        request_fingerprint: request,
+        created_at: 1,
+        expires_at: u64::MAX,
+        request: None,
+        receipt: None,
+        gateway_pq_certificate: None,
+        grant: None,
+    })
+    .expect("view");
+    (settings, kept, view)
+}
+
+/// An engine that has just started on a profile «bureau».
+async fn started(
+    scratch: &Scratch,
+    settings: orion_core::KeyNegotiationSettings,
+) -> Arc<EngineService> {
+    let service = service(scratch);
+    let mut bureau = profile("bureau", ProfileKind::HeliosKeyNegotiation);
+    bureau.key_negotiation = Some(settings);
+    service.config.lock().await.profiles.push(bureau);
+    service
+}
+
+/// Waits for the background task to have done with the file.
+async fn gone(kept: &Path) {
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while kept.exists() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the kept commit is dealt with");
+}
+
+fn adopted(kept: &Path) -> Option<u64> {
+    let state = kept.to_string_lossy().replace(".commit.json", ".json");
+    TrustStore::load(Path::new(&state))
+        .expect("readable state")
+        .expect("saved state")
+        .state()
+        .certificates
+        .next
+        .as_ref()
+        .map(|next| next.generation)
+}
+
+#[tokio::test]
+async fn the_engine_replays_a_kept_recovery_commit_when_it_starts() {
+    let Some(directory) = in_child("the_engine_replays_a_kept_recovery_commit_when_it_starts")
+    else {
+        return;
+    };
+    let (listener, url) = loopback().await;
+    let (settings, kept, view) = kept_recovery(&directory, &url, 300);
+    let server = tokio::spawn(answer_once(listener, 200, view));
+    let scratch = Scratch::new("restart-startup");
+    let service = started(&scratch, settings).await;
+
+    let (queue, _events) = crate::events::EventQueue::new();
+    service.session_opened(&queue);
+
+    served(server).await;
+    gone(&kept).await;
+    assert_eq!(adopted(&kept), Some(5));
+    std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+}
+
+#[tokio::test]
+async fn a_passing_failure_at_start_is_tried_again() {
+    let Some(directory) = in_child("a_passing_failure_at_start_is_tried_again") else {
+        return;
+    };
+    let (listener, url) = loopback().await;
+    let (settings, kept, view) = kept_recovery(&directory, &url, 300);
+    let server = tokio::spawn(async move {
+        answer(&listener, 500, Vec::new()).await;
+        answer(&listener, 429, Vec::new()).await;
+        answer(&listener, 200, view).await;
+    });
+    let scratch = Scratch::new("restart-retry");
+    let service = started(&scratch, settings).await;
+
+    tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        replay_kept_recoveries(
+            Arc::clone(&service.config),
+            Arc::clone(&service.recoveries),
+            std::time::Duration::from_millis(10),
+        ),
+    )
+    .await
+    .expect("ends once nothing is left to try");
+
+    served(server).await;
+    assert!(!kept.exists());
+    assert_eq!(adopted(&kept), Some(5));
+    std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+}
+
+#[tokio::test]
+async fn an_expired_kept_commit_is_removed_at_start_and_nothing_is_adopted() {
+    let Some(directory) =
+        in_child("an_expired_kept_commit_is_removed_at_start_and_nothing_is_adopted")
+    else {
+        return;
+    };
+    let (listener, url) = loopback().await;
+    let (settings, kept, _) = kept_recovery(&directory, &url, -1);
+    let scratch = Scratch::new("restart-expired");
+    let service = started(&scratch, settings).await;
+
+    let (queue, _events) = crate::events::EventQueue::new();
+    service.session_opened(&queue);
+
+    gone(&kept).await;
+    assert_eq!(adopted(&kept), None);
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(200), listener.accept())
+            .await
+            .is_err(),
+        "nothing is sent"
+    );
+    std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+}
+
+/// A start with nothing kept opens no identity and seeds no trust store.
+#[tokio::test]
+async fn a_start_with_nothing_kept_does_nothing() {
+    let Some(directory) = in_child("a_start_with_nothing_kept_does_nothing") else {
+        return;
+    };
+    let (settings, kept, _) = kept_recovery(&directory, "http://127.0.0.1:1", 300);
+    let state = PathBuf::from(kept.to_string_lossy().replace(".commit.json", ".json"));
+    std::fs::remove_file(&kept).expect("no kept commit");
+    std::fs::remove_file(&state).expect("no trust store");
+    let scratch = Scratch::new("restart-nothing");
+    let service = started(&scratch, settings).await;
+
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        replay_kept_recoveries(
+            Arc::clone(&service.config),
+            Arc::clone(&service.recoveries),
+            std::time::Duration::from_millis(10),
+        ),
+    )
+    .await
+    .expect("nothing to try again");
+
+    assert!(!state.exists());
+    std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+}
+
+#[tokio::test]
+async fn closing_the_engine_stops_the_retries() {
+    let Some(directory) = in_child("closing_the_engine_stops_the_retries") else {
+        return;
+    };
+    let (listener, url) = loopback().await;
+    let (settings, kept, _) = kept_recovery(&directory, &url, 300);
+    let server = tokio::spawn(async move {
+        answer(&listener, 500, Vec::new()).await;
+        listener
+    });
+    let scratch = Scratch::new("restart-closing");
+    let service = started(&scratch, settings).await;
+
+    let (queue, _events) = crate::events::EventQueue::new();
+    service.session_opened(&queue);
+    let task = service
+        .recovery_replay_task
+        .lock()
+        .expect("slot")
+        .as_ref()
+        .expect("a replay task")
+        .abort_handle();
+    let _listener = served(server).await;
+
+    service.teardown().await;
+
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !task.is_finished() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the retries are cancelled");
+    assert!(kept.exists(), "kept for the next start");
     std::fs::write(directory.join("ran"), b"").expect("proof of the run");
 }

@@ -352,19 +352,19 @@ pub async fn replay_kept_commit(
     if identity.is_empty() || settings.trust.is_none() {
         return Ok(None);
     }
+    let config = crate::config::ClientConfig::path()
+        .map_err(|error| RecoveryError::Identity(error.to_string()))?;
+    let directory = config.parent().unwrap_or_else(|| Path::new("."));
+    if !crate::commit_outbox::any_kept(directory) {
+        return Ok(None);
+    }
     let identities = ProtectedIdentityStore::for_current_user()
         .map_err(|error| RecoveryError::Identity(error.to_string()))?;
     // `begin` reports an unreadable identity itself.
     let Ok(bundle) = identities.load(identity) else {
         return Ok(None);
     };
-    let config = crate::config::ClientConfig::path()
-        .map_err(|error| RecoveryError::Identity(error.to_string()))?;
-    let mut store = crate::certificate_renewal::open_identity_store(
-        config.parent().unwrap_or_else(|| Path::new(".")),
-        settings,
-        &bundle,
-    )?;
+    let mut store = crate::certificate_renewal::open_identity_store(directory, settings, &bundle)?;
     store.reload()?;
     let Some(kept) = crate::commit_outbox::load(&store, now_unix) else {
         return Ok(None);

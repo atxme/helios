@@ -9,7 +9,7 @@
 //! key and no token. An Orion that does not know the file ignores it.
 
 use std::io::Read as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use aether::certificates::client::ClientCertificateStageCommit;
 use aether::certificates::encoding::{Fingerprint, Id16};
@@ -63,6 +63,19 @@ pub(crate) struct KeptCommit {
 
 pub(crate) fn path(store: &TrustStore) -> PathBuf {
     store.path().with_extension("commit.json")
+}
+
+/// Whether any store of `directory` has a commit kept beside it. Asked before
+/// an identity is opened or a trust store seeded for the sake of a replay.
+pub(crate) fn any_kept(directory: &Path) -> bool {
+    std::fs::read_dir(directory).is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".commit.json")
+        })
+    })
 }
 
 /// Writes `body` before it is sent. A failure here must stop the send.

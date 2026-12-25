@@ -460,6 +460,58 @@ async fn drive_renewal_in_map(
     settle_renewal(&mut renewals, name, outcome, now_unix())
 }
 
+/// Between two attempts at a kept recovery commit that got no decision.
+const RECOVERY_REPLAY_RETRY: Duration = Duration::from_secs(10);
+
+/// Sends again the recovery commits an earlier process kept, without waiting
+/// for the user: the operation they belong to lives five minutes at most.
+///
+/// A passing failure is tried again every `retry` until that time has gone by,
+/// so the last attempt finds an expired file and removes it.
+async fn replay_kept_recoveries(
+    config: Arc<Mutex<orion_core::ClientConfig>>,
+    recoveries: Arc<Mutex<std::collections::HashMap<String, InFlightRecovery>>>,
+    retry: Duration,
+) {
+    let mut pending: Vec<(String, orion_core::KeyNegotiationSettings)> = config
+        .lock()
+        .await
+        .profiles
+        .iter()
+        .filter_map(|profile| Some((profile.name.clone(), profile.key_negotiation.clone()?)))
+        .collect();
+    let until = tokio::time::Instant::now()
+        + Duration::from_secs(aether::certificates::approval::MAX_APPROVAL_LIFETIME_SECS)
+        + retry;
+
+    loop {
+        let mut failed = Vec::new();
+        for (name, settings) in pending {
+            // Held across the call, as `drive_recovery` does: one sender.
+            let recoveries = recoveries.lock().await;
+            if recoveries.contains_key(&name) {
+                continue;
+            }
+            match orion_core::certificate_recovery::replay_kept_commit(&settings, now_unix()).await
+            {
+                Ok(Some(step)) => {
+                    tracing::info!(profile = %name, ?step, "récupération §7.5 : validation gardée confirmée");
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    tracing::warn!(profile = %name, %error, "récupération §7.5 : validation gardée non confirmée");
+                    failed.push((name, settings));
+                }
+            }
+        }
+        if failed.is_empty() || tokio::time::Instant::now() >= until {
+            return;
+        }
+        pending = failed;
+        tokio::time::sleep(retry).await;
+    }
+}
+
 /// Records what one step of the renewal of `name` answered, and retires the
 /// session once it has nothing left to do.
 fn settle_renewal(
@@ -489,6 +541,32 @@ fn settle_renewal(
 }
 
 impl EngineService {
+    /// Starts sending the kept recovery commits, in place of any earlier task.
+    pub(super) fn start_recovery_replay(&self) {
+        let task = tokio::spawn(replay_kept_recoveries(
+            Arc::clone(&self.config),
+            Arc::clone(&self.recoveries),
+            RECOVERY_REPLAY_RETRY,
+        ));
+        let mut slot = self
+            .recovery_replay_task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(previous) = slot.replace(task) {
+            previous.abort();
+        }
+    }
+
+    pub(super) fn stop_recovery_replay(&self) {
+        let mut slot = self
+            .recovery_replay_task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(task) = slot.take() {
+            task.abort();
+        }
+    }
+
     /// The four certificates a connection depends on, with their dates.
     ///
     /// # Why the engine reads them rather than the screen
