@@ -4795,7 +4795,13 @@ fixes:
 - id: D-156
   source: corrections/reviews/B62-vague-19.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Gravité élevée, plus large que le constat : la récupération expirée échoue par le même chemin, et les clés du nouveau candidat écrasent celles de l’ancien avant le refus. Pas de purge sur la seule horloge (ROTATION §7.3 ne l’autorise que sur un état signé) : remplacer le candidat en attente seulement si le bail est échu et qu’un grant vérifié part de la même active vers la même génération ; emplacement jugé avant d’écrire les clés ; aucun format ; §7.3 nomme le grant comme confirmation.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-13.md
   proposition: >-
     Constat antérieur, REPRODUIT par un essai temporaire du relecteur de D-150 le 2026-12-25.
     Côté Orion, le certificat client candidat en attente n’est jamais purgé à la fin de son
@@ -4812,7 +4818,13 @@ fixes:
 - id: D-157
   source: corrections/reviews/B62-vague-19.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Gravité moyenne. L’empreinte couvre `committed_at` et les deux signatures, la gateway n’est idempotente que sur elle : garder en mémoire le commit signé exact et le redéposer ; aucun format. La survie à un redémarrage d’Orion demanderait un champ sur disque : limite à écrire au §7.3. À traiter avant D-156, dans le même lot.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-13.md
   proposition: >-
     Constat antérieur, par lecture du relecteur de D-150. Quand le commit d’un renouvellement
     de certificat atteint la gateway mais que la réponse est perdue, le rejeu d’Orion change
@@ -4826,7 +4838,13 @@ fixes:
 - id: D-158
   source: corrections/reviews/B62-vague-19.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité moyenne. Le contrat exige le redémarrage (ROTATION §6.3, §12.3) : pas de bascule à chaud. Défaut retenu : après la promotion, l’alerte `restart_due` disparaît pour un démon lancé avant `activation_at`, qui signe avec la feuille retirée ; un démon lancé dans la fenêtre reçoit une fausse alerte de retour arrière. Comparer les empreintes servies à celles d’un démarrage ; aucun arrêt ni rechargement nouveau.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-13.md
   proposition: >-
     Constat antérieur, par lecture du relecteur de D-150. Un `heliosd` non redémarré continue
     de signer avec l’ancienne feuille PQ après son `not_after` (seul `restart_due` est levé) :
