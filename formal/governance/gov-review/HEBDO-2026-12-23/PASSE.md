@@ -229,6 +229,22 @@ sont `classe` et confiées au batch B62 ; D-65, D-66 et D-70 sont `escalade`.
     (amendement du §6.3 de ROTATION), ou faut-il interdire l’abandon tant que
     ce chemin n’existe pas ?
 
+22. **D-136, garde d’une transition abandonnée.** Aujourd’hui Astra efface
+    l’enregistrement d’abandon au bout de 2 s : la transition annulée, encore
+    stockée, redevient publiable (reproduit). La correction écrite
+    (`fix/formal-D-136`, non fusionnée) garde l’abandon jusqu’au `not_after`
+    de la transition ; mais le refus de publier porte sur l’ÉPOQUE : si la
+    gateway n’avait jamais installé la transition abandonnée, sa remplaçante
+    porte la même époque et reste impubliable jusqu’à ce `not_after`
+    (reproduit par le relecteur), sans commande pour lever la garde. Deux
+    options : (a) refuser seulement l’empreinte abandonnée, ce qui admet une
+    remplaçante à la même époque, contre la lecture « l’abandon est la
+    décision de cette époque » du §6.3 ; (b) garder le refus par époque et
+    faire consommer l’époque (la remplaçante prend l’époque suivante), ce qui
+    touche la gateway et l’opérateur. Laquelle ? À lire avec la question 21 :
+    l’abandon n’est aujourd’hui jamais servi aux postes (stocké non publié,
+    confirmé par lecture), alors que le §6.3 dit qu’il est distribué.
+
 Réponses reçues le 2026-12-24 par `main` `e6029956` (`docs/engineering/`,
 FORMAL-MAPPING §8 point 7 et ECARTS) : la question sur D-66 (§3.4 vaut
 partout), la question 13 (D-78 : épingles contredites refusées) et la

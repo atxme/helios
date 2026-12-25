@@ -4203,7 +4203,7 @@ fixes:
   disposition: code
   decided_by: Fable
   rationale: >-
-    Constat corrigé par la relecture : aucun poste ne garde d’ancre préparée ; le défaut réel du point (1) est que le balayage efface la garde qui interdit de publier la transition abandonnée. Lot Astra court. Le point (2) est une décision du responsable : fiche D-139.
+    Constat corrigé par la relecture : aucun poste ne garde d’ancre préparée ; le défaut réel du point (1) est que le balayage efface la garde qui interdit de publier la transition abandonnée. Lot Astra court. Le point (2) est une décision du responsable : fiche D-139. Correction écrite sur `fix/formal-D-136` (`734114a7`, `96e794b4`), relue, NON fusionnée : garder la garde rend impubliable, jusqu’au `not_after` de la transition abandonnée, une remplaçante de même époque (cas d’une gateway qui n’avait jamais installé la transition abandonnée) ; restreindre le refus à l’empreinte toucherait la règle « décision séquentielle de l’époque » de ROTATION §6.3 : question 22 de PASSE.md.
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-8.md
   proposition: >-
