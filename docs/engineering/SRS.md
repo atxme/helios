@@ -384,10 +384,11 @@ certificat PQ.
 | SRS-PKI-058 | **Interrogation régulière.** Orion doit demander les mises à jour de confiance à la connexion, puis toutes les PAR-58 tant que le tunnel est `up`. | Une rotation préparée pendant la session est reçue sans reconnexion. | ROT §8.1.1 | T |
 | SRS-PKI-059 | **Relais borné.** Les demandes d'un poste ne doivent pas provoquer plus de PAR-59 relais vers Astra par minute. | Au-delà, le poste reçoit l'issue du dernier relais. | ROT §8.1.1 | T |
 | SRS-PKI-060 | **Reçu et feuille.** Un reçu de renouvellement doit être vérifié sous la clé et l'empreinte de la seule feuille qu'il nomme. | Feuille active, ou suivante dès `activation_at`. Un couple mêlé et une identité révoquée sont refusés. | ROT §3.2, §7.3 | T |
-| SRS-PKI-061 | **Révocation déjà appliquée.** Une révocation identique à une révocation déjà appliquée par Orion doit être sans effet. | Le reste de la mise à jour s'applique. Un objet différent au même compteur est refusé. | ROT §4.2 | T |
+| SRS-PKI-061 | **Révocation déjà appliquée.** Une révocation identique à une révocation déjà appliquée par Orion doit être sans effet. | Le reste de la mise à jour s'applique. Un objet différent au même compteur est refusé. Une révocation plus ancienne, bien signée et dont toutes les feuilles sont déjà révoquées, est aussi sans effet. | ROT §4.2 | T |
 | SRS-PKI-062 | **Révocation de poste.** Astra ne doit offrir la révocation d'un poste qu'à ce poste. | Celle d'une gateway est offerte à tous. | ROT §10.2 | T |
 | SRS-PKI-063 | **Registre supprimé.** La gateway ne doit pas démarrer sans son registre de certificats si elle en a déjà utilisé un. | L'erreur nomme le registre et son témoin. Une gateway qui n'en a jamais eu démarre. `peer add` et `init-trust-domain` refusent de même. | ROT §10.2 | T |
 | SRS-PKI-064 | **Révocation répétée par Astra.** La gateway doit répondre par un succès sans effet à une révocation identique à la dernière qu'elle a appliquée. | L'état du registre est inchangé. D'autres octets au même compteur sont refusés, et une révocation refusée l'est encore à la répétition. Après un redémarrage, la répétition est refusée. | ROT §4.2 | T |
+| SRS-PKI-065 | **Révocation manquée.** Orion doit appliquer une révocation bien signée même s'il n'a pas reçu les précédentes. | Son compteur prend l'époque reçue. Une signature étrangère est refusée sans changer l'état. Une révocation plus ancienne qui nomme une feuille non révoquée reste refusée. | ROT §4.2 | T |
 
 ### 4.8 SEC — Secrets au repos et en mémoire
 

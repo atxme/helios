@@ -75,7 +75,7 @@ la campagne précédente.
 | VTR-29 | registre supprimé (ECA-54), route de pare-feu retirée (ECA-10), émetteur d'Astra chiffré (ECA-09), révocation répétée (ECA-38), réunis à Helios 6.9.6 | @@CMD@@ | @@RES@@ |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
-tous été exécutés et sont passés. La RTM en nomme 586 au 25
+tous été exécutés et sont passés. La RTM en nomme 588 au 25
 décembre : 504 pris dans ces suites, neuf ajoutés par les corrections de VTR-23, trois par
 celle de VTR-24, cinq par celle de VTR-25, cinq par celle de VTR-28 et 48 par les corrections de la
 campagne.
@@ -114,11 +114,11 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 | vérifiée | 8 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 317 |
+| à relire | 318 |
 | partielle | 29 |
 | non vérifiée | 21 |
 | non conforme | 11 |
-| **total** | **410** |
+| **total** | **411** |
 
 - **Non conformes** : SRS-ADM-006, SRS-NEG-046, SRS-NEG-048, SRS-OPS-008, SRS-ORI-024, SRS-ORI-026, SRS-PKI-012, SRS-PKI-042, SRS-PKI-044, SRS-PKI-048, SRS-PSK-053. Causes et priorités : [ECARTS](ECARTS.md).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle

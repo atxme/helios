@@ -21,8 +21,6 @@ seul logiciel n'apparaissent que là-bas.
 | ECA-43 | TESTING, invariant 5 ; README d'Orion, « Cycle de vie » ; ARCHITECTURE, « Orion lifecycle » | seule la déconnexion démonte l'adaptateur | la règle de l'ADR-001 §3 bis amendé | le code de SDD-MEC-19 |
 | ECA-04 | V5 §3.4, note de non-conformité D-65 | le logiciel accepte encore un certificat PQ de plus de 825 jours | retirer la note | le code du refus |
 | ECA-47 | V5 §11.2 | `POST /api/network` est refusé si la configuration a changé pendant son traitement | il l'est aussi si elle a changé depuis la lecture de l'appelant, par un jeton de version | le code |
-| ECA-49 | ROTATION §4.2 | une époque de révocation ne saute jamais | une révocation bien signée d'époque supérieure est acceptée ; sans effet si toutes ses feuilles sont déjà révoquées | le code |
-| ECA-50 | ROTATION §12.1 et §12.5 | la rotation de la clé de service d'Astra est obligatoire | elle est reportée ; une clé compromise impose un réenrôlement | rien |
 
 ## 3. À décider : corriger le texte ou le code
 
@@ -55,3 +53,5 @@ effet sur le logiciel, restent dans [REPRISE §4](REPRISE.md#4-contradictions-en
 | ECA-38 | ROTATION §4.2 : une révocation déjà appliquée est sans effet. Côté gateway, la dernière appliquée depuis le démarrage | 24 décembre 2026 |
 | ECA-54 | ROTATION §10.2 : les empreintes de `network.toml` ne servent que si aucun registre n'a jamais servi | 25 décembre 2026 |
 | ECA-09 | ADR-008 §3 : clé d'émission chiffrée sous une clé remise par `heliosd` | 25 décembre 2026 |
+| ECA-49 | ROTATION §4.2 : le poste accepte une révocation bien signée d'époque supérieure, et ignore celle dont toutes les feuilles sont déjà révoquées | 25 décembre 2026 |
+| ECA-50 | ROTATION §12.1 et §12.5 : rotation de la clé de service d'Astra reportée | 25 décembre 2026 |

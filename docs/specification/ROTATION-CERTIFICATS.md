@@ -1285,28 +1285,33 @@ sauf pour une révocation déjà appliquée (ci-dessous). Une valeur supérieure
 `current + 1` est un saut refusé : les transitions intermédiaires doivent être
 validées dans l'ordre.
 
+**Exception, pour le poste seul :** il accepte une révocation d'époque
+supérieure à `current + 1` si elle est signée par l'ancre épinglée. Il a pu
+manquer la précédente, qu'Astra ne ressert plus une fois ses feuilles expirées
+ou son ancre remplacée. Son compteur prend l'époque reçue. Il n'apprend pas les
+empreintes manquées. Astra et la gateway, qui voient toutes les révocations de
+leur domaine, refusent toujours le saut.
+
 Une révocation aux octets signés identiques à une décision déjà au registre
 local, d'époque inférieure ou égale au compteur, est sans effet et ne rejette
 pas le lot. Elle est vérifiée comme à la première réception tant que son
 `ca_epoch` est celui de l'ancre épinglée ; après une rotation `CA-PQ`, seule
-l'empreinte de l'objet signé entier, déjà vérifié, l'identifie. Tout autre
-objet d'époque inférieure reste un rollback.
+l'empreinte de l'objet signé entier, déjà vérifié, l'identifie.
+
+Une révocation d'époque inférieure que le registre du poste ne reconnaît pas est
+sans effet elle aussi si l'ancre épinglée la signe et si **toutes** les feuilles
+qu'elle nomme sont déjà révoquées dans ce registre. Tout autre objet d'époque
+inférieure reste un rollback.
 
 La gateway reconnaît de même, sur le canal privé d'Astra, la **dernière**
 révocation qu'elle a appliquée : elle répond par un succès, sans rien changer.
 Elle n'en garde l'empreinte qu'en mémoire. Après un redémarrage, ou si une autre
 révocation a été appliquée entre-temps, la répétition est refusée.
 
-**Limite connue :** le registre garde une décision par feuille révoquée. Il ne
-reconnaît plus une révocation dont toutes les feuilles sont renommées par une
-révocation postérieure, ou ont expiré et dont les entrées sont purgées : son
-rejeu est alors un rollback, ou un conflit à époque égale, et rejette le lot.
-Ce rejet se répète à chaque mise à jour tant qu'Astra ressert la révocation,
-c'est-à-dire jusqu'à l'expiration des feuilles qu'elle nomme ; pour une
-révocation de gateway, il touche tout le parc.
-
-**Limite connue, décision en attente :** un poste qui n'a jamais vu l'époque 1
-et reçoit la seule époque 2 la refuse comme un saut et rejette le lot.
+**Limite connue :** une fois les feuilles expirées et leurs entrées purgées, le
+registre du poste ne reconnaît plus la révocation : son rejeu est un rollback, ou
+un conflit à époque égale, et rejette le lot. Astra cesse de la servir à cette
+même échéance ; seul un écart d'horloge entre les deux laisse ce rejet possible.
 
 `current` désigne ici le plus grand numéro de décision persisté, pas
 nécessairement celui de la leaf encore active. Un avortement signé consomme
@@ -3349,7 +3354,8 @@ YubiKeys ; aucune formulation courte ne l'assimile à un renouvellement banal.
 - états `active + next` bornés pour gateway, client et CA ;
 - association atomique des empreintes TLS/PQ clientes ;
 - formats signés des §§3.4 à 10 et parseurs stricts ;
-- rotation planifiée et remplacement d'urgence de la clé de service Astra ;
+- rotation planifiée et remplacement d'urgence de la clé de service Astra
+  (reportés, §12.5) ;
 - requête de statut authentifiée, sans lecture publique par empreinte ;
 - route interne authentifiée `POST /api/key-negotiation/trust-update` ;
 - routes typées de renouvellement dans WireGuard et relais Helios–Astra sur le
@@ -4172,6 +4178,12 @@ dit quel environnement prouve quoi. Cette note ne porte aucune revendication
 de validation matérielle : le cycle est implémenté et testé au-dessus du
 matériel, sa preuve sur les machines cibles est une campagne d'essais, pas un
 chantier de développement.
+
+**Report du 25 décembre 2026, décidé par le responsable (ECA-50).** La rotation
+planifiée et le remplacement d'urgence de la clé de service d'Astra sont
+reportés : rien ne les produit ni ne les distribue. Jusqu'à leur livraison, une
+clé de service compromise ou perdue impose de réenrôler les postes. Le compteur
+`astra_service_key_epoch` et sa place dans les formats signés restent réservés.
 
 ## 13. Migration depuis la v5 actuellement servie
 

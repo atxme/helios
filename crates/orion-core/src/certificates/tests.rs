@@ -1650,31 +1650,97 @@ fn an_applied_revocation_of_the_outgoing_anchor_has_no_effect() {
     }
 }
 
-/// Known limitation: the ledger keeps one decision per leaf. A later
-/// revocation naming every leaf of an earlier one replaces its record, so the
-/// earlier object is no longer recognised.
+/// The ledger keeps one decision per leaf: a later revocation naming every leaf
+/// of an earlier one replaces its record. The earlier object, still served, is
+/// ignored as long as the pinned anchor signed it (ROTATION §4.2).
 #[cfg(feature = "certificate-signing")]
 #[test]
-fn a_revocation_superseded_on_the_same_leaf_is_no_longer_recognised() {
+fn a_revocation_superseded_on_every_leaf_has_no_effect() {
     use aether::certificates::encoding::generate_ml_dsa_87_keypair;
 
     let directory = tempfile::tempdir().expect("temp dir");
     let (anchor_private, anchor_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (stranger_private, _) = generate_ml_dsa_87_keypair().expect("keygen");
     let (_, service_public) = generate_ml_dsa_87_keypair().expect("keygen");
     let mut store = store(
         directory.path().join("trust.json"),
         anchor_public,
         service_public,
     );
-    let first = revocation_object(&gateway_revocation_in_force(&anchor_private, 1, b"leaf"));
+    let superseded = gateway_revocation_in_force(&anchor_private, 1, b"leaf");
+    let first = revocation_object(&superseded);
     let second = revocation_object(&gateway_revocation_in_force(&anchor_private, 2, b"leaf"));
     store
         .apply(std::slice::from_ref(&first), 1_000)
         .expect("epoch 1");
     store.apply(&[second], 1_000).expect("epoch 2");
 
+    assert_replay_without_effect(&mut store, std::slice::from_ref(&first), 1_100);
+    let client = revocation_object(&signed_revocation(&anchor_private, 9_000));
+    assert_eq!(store.apply(&[first, client], 1_200).expect("batch"), 1);
+
+    let before = store.state().clone();
+    // No record vouches for it any more: its signature must.
+    let forged = superseded.clone().sign(&stranger_private).expect("sign");
     assert!(matches!(
-        store.apply(&[first], 1_100),
+        store.apply(&[revocation_object(&forged)], 1_300),
+        Err(TrustError::Certificate(CertificateError::InvalidSignature))
+    ));
+    // One more leaf, not withdrawn here: the object still decides something.
+    let mut wider = superseded;
+    wider.revoked_pq_fingerprint = Some(Fingerprint::of(b"another leaf"));
+    wider.revoked_pq_not_after = wider.revoked_tls_not_after;
+    let wider = wider.sign(&anchor_private).expect("sign");
+    assert!(matches!(
+        store.apply(&[revocation_object(&wider)], 1_300),
+        Err(TrustError::Certificate(
+            CertificateError::GenerationRollback { .. }
+        ))
+    ));
+    assert_eq!(store.state(), &before);
+}
+
+/// Astra stops serving a revocation once its leaves have expired. A device that
+/// was away, or enrolled since, only receives the later ones (ROTATION §4.2).
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn a_device_that_missed_a_revocation_applies_the_next_one() {
+    use aether::certificates::encoding::generate_ml_dsa_87_keypair;
+
+    let directory = tempfile::tempdir().expect("temp dir");
+    let (anchor_private, anchor_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (stranger_private, _) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (_, service_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let mut store = store(
+        directory.path().join("trust.json"),
+        anchor_public,
+        service_public,
+    );
+    let ahead = gateway_revocation_in_force(&anchor_private, 2, b"leaf 2");
+    let before = store.state().clone();
+    let forged = ahead.clone().sign(&stranger_private).expect("sign");
+    assert!(matches!(
+        store.apply(&[revocation_object(&forged)], 1_000),
+        Err(TrustError::Certificate(CertificateError::InvalidSignature))
+    ));
+    assert_eq!(store.state(), &before);
+
+    let mut own = signed_revocation(&anchor_private, 900);
+    own.revocation_epoch = 3;
+    let own = own.sign(&anchor_private).expect("sign");
+    let batch = [revocation_object(&ahead), revocation_object(&own)];
+    assert_eq!(store.apply(&batch, 1_000).expect("both apply"), 2);
+    let state = store.state();
+    assert_eq!(state.ledger.gateway_revocation_epoch, 2);
+    assert!(state.ledger.is_revoked(&Fingerprint::of(b"leaf 2")));
+    assert_eq!(state.certificates.revocation_epoch, 3);
+    assert!(state.certificates.revoked);
+
+    assert_replay_without_effect(&mut store, &batch, 1_100);
+    // The one it missed names a leaf still unknown here: never applied late.
+    let missed = gateway_revocation_in_force(&anchor_private, 1, b"leaf 1");
+    assert!(matches!(
+        store.apply(&[revocation_object(&missed)], 1_100),
         Err(TrustError::Certificate(
             CertificateError::GenerationRollback { .. }
         ))

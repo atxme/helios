@@ -41,13 +41,13 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 8 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 317 |
+| à relire | 318 |
 | partielle | 29 |
 | non vérifiée | 21 |
 | non conforme | 11 |
-| **total** | **410** |
+| **total** | **411** |
 
-La matrice cite 586 tests distincts, passés les 24 et 25 décembre 2026
+La matrice cite 588 tests distincts, passés les 24 et 25 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir
 (ECA-14) : c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -388,10 +388,11 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PKI-058 | MEC-15 | [`orion-engine/src/service/certificates.rs`](../../crates/orion-engine/src/service/certificates.rs) | `crates/orion-engine/src/service/certificates/tests/trust_poll.rs::a_seven_day_session_asks_every_six_hours`<br>`crates/orion-core/src/trust_update/http_tests.rs::a_rotation_prepared_during_the_session_is_staged_by_the_next_interrogation` | non relue | à relire |
 | SRS-PKI-059 | MEC-15 | [`heliosd/src/certificates/service.rs`](../../crates/heliosd/src/certificates/service.rs) | `crates/heliosd/src/certificates/tests.rs::a_current_peer_reaches_the_authority_three_times_per_interval`<br>`crates/heliosd/src/certificates/tests.rs::a_lagging_peer_reaches_the_authority_three_times_per_interval` | non relue | à relire |
 | SRS-PKI-060 | SEQ-07 | [`helios-provisioning/src/certificates/staging.rs`](../../crates/helios-provisioning/src/certificates/staging.rs) | `crates/helios-provisioning/src/certificates/tests/staging.rs::a_commit_accepts_the_successor_leaf_from_activation_until_after_retirement`<br>`crates/helios-provisioning/src/certificates/tests/staging.rs::a_commit_refuses_a_key_and_a_fingerprint_of_different_leaves`<br>`crates/helios-provisioning/src/certificates/tests/staging.rs::a_commit_refuses_any_receipt_of_a_revoked_gateway` | non relue | à relire |
-| SRS-PKI-061 | MEC-14 | [`orion-core/src/certificates.rs`](../../crates/orion-core/src/certificates.rs) | `crates/orion-core/src/certificates/tests.rs::an_identical_revocation_replay_has_no_effect`<br>`crates/orion-core/src/certificates/tests.rs::a_replayed_revocation_does_not_reject_the_rest_of_the_batch`<br>`crates/orion-core/src/certificates/tests.rs::a_revocation_differing_from_the_applied_one_is_still_refused` | non relue | à relire |
+| SRS-PKI-061 | MEC-14 | [`orion-core/src/certificates.rs`](../../crates/orion-core/src/certificates.rs) | `crates/orion-core/src/certificates/tests.rs::an_identical_revocation_replay_has_no_effect`<br>`crates/orion-core/src/certificates/tests.rs::a_replayed_revocation_does_not_reject_the_rest_of_the_batch`<br>`crates/orion-core/src/certificates/tests.rs::a_revocation_differing_from_the_applied_one_is_still_refused`<br>`crates/orion-core/src/certificates/tests.rs::a_revocation_superseded_on_every_leaf_has_no_effect` | non relue | à relire |
 | SRS-PKI-062 | MEC-15 | [`astra/src/distribution.rs`](../../crates/astra/src/distribution.rs) | `crates/astra/src/distribution.rs::a_client_revocation_is_not_offered_to_another_peer`<br>`crates/astra/src/distribution.rs::a_gateway_revocation_is_offered_to_every_peer` | non relue | à relire |
 | SRS-PKI-063 | MEC-14 | [`helios-provisioning/src/certificates/persistence.rs`](../../crates/helios-provisioning/src/certificates/persistence.rs) | `crates/helios-provisioning/src/certificates/tests/persistence.rs::a_registry_that_is_gone_is_refused_until_its_witness_goes_too`<br>`crates/heliosd/src/commands/trust.rs::a_start_refuses_a_registry_deleted_since_the_previous_one`<br>`crates/heliosd/src/commands/peer.rs::a_deleted_registry_refuses_an_admission_and_says_which_file_is_gone`<br>`crates/heliosd/src/commands/trust/command_tests.rs::init_trust_domain_refuses_to_replace_a_deleted_registry` | non relue | à relire |
 | SRS-PKI-064 | MEC-14 | [`heliosd/src/certificates/astra.rs`](../../crates/heliosd/src/certificates/astra.rs) | `crates/heliosd/src/certificates/tests.rs::a_revocation_repeated_byte_for_byte_succeeds_and_changes_nothing`<br>`crates/heliosd/src/certificates/tests.rs::a_refused_revocation_is_refused_again_when_repeated` | non relue | à relire |
+| SRS-PKI-065 | MEC-14 | [`orion-core/src/certificates.rs`](../../crates/orion-core/src/certificates.rs) | `crates/orion-core/src/certificates/tests.rs::a_device_that_missed_a_revocation_applies_the_next_one` | non relue | à relire |
 
 ### SEC — Secrets au repos et en mémoire
 
