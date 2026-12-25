@@ -6,6 +6,8 @@
 //! actually testable without hardware or privileges.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(test)]
+use std::sync::Arc;
 use std::time::Duration;
 
 use aether::client_dns::ClientDnsProposal;
@@ -60,6 +62,12 @@ pub struct DryRunBackend {
     /// Run once, right after the next handshake reading (tests only).
     #[cfg(test)]
     after_handshake_read: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Held by a test to suspend `down` (tests only).
+    #[cfg(test)]
+    down_gate: Arc<tokio::sync::Mutex<()>>,
+    /// The profile of the last peer re-registration (tests only).
+    #[cfg(test)]
+    last_rekeyed: std::sync::Mutex<Option<ClientProfile>>,
     /// The tunnel MTU the simulation reports, `None` until a test sets one.
     tunnel_mtu: std::sync::Mutex<Option<u32>>,
     /// The resolver proposal the gateway sent, with the name of the profile it
@@ -99,6 +107,10 @@ impl Default for DryRunBackend {
             after_transfer_read: std::sync::Mutex::new(None),
             #[cfg(test)]
             after_handshake_read: std::sync::Mutex::new(None),
+            #[cfg(test)]
+            down_gate: Arc::default(),
+            #[cfg(test)]
+            last_rekeyed: std::sync::Mutex::new(None),
             tunnel_mtu: std::sync::Mutex::new(None),
             gateway_dns: std::sync::Mutex::new(None),
             dns_applied: std::sync::Mutex::new(None),
@@ -145,6 +157,24 @@ impl DryRunBackend {
             .after_transfer_read
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(hook));
+    }
+
+    /// Suspends `down` until the guard is dropped.
+    #[cfg(test)]
+    pub(crate) fn hold_down(&self) -> tokio::sync::OwnedMutexGuard<()> {
+        Arc::clone(&self.down_gate)
+            .try_lock_owned()
+            .expect("no other holder")
+    }
+
+    /// The profile the peer was last re-registered from.
+    #[cfg(test)]
+    pub(crate) fn last_rekeyed(&self) -> Option<ClientProfile> {
+        self.last_rekeyed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .map(ClientProfile::duplicate)
     }
 
     /// Runs `hook` between the next handshake reading and its use.
@@ -421,6 +451,8 @@ impl VpnBackend for DryRunBackend {
     }
 
     async fn down(&self, sink: &EventSink) -> anyhow::Result<()> {
+        #[cfg(test)]
+        let _gate = self.down_gate.lock().await;
         let mut retained = self
             .gateway_dns
             .lock()
@@ -449,6 +481,13 @@ impl VpnBackend for DryRunBackend {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(profile.preshared_key.as_ref().map(SecretString::duplicate));
         self.transfer.store(0, Ordering::SeqCst);
+        #[cfg(test)]
+        {
+            *self
+                .last_rekeyed
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(profile.duplicate());
+        }
         // Re-registering the peer drops its session: the new peer has no
         // handshake until one is made with the renewed PSK.
         *self.handshake_slot() = None;
