@@ -576,3 +576,79 @@ async fn session_reports_a_truncated_operation_response_as_transport_failure() {
         .starts_with("POST /api/key-negotiation/certificate-renewal/request"));
     server.await.expect("scripted peer task");
 }
+
+/// A candidate is abandoned only for a terminal reason, and not while a commit
+/// that may have reached the gateway is still within its staging lease.
+#[tokio::test]
+async fn only_a_terminal_failure_ends_a_renewal_and_a_sent_commit_holds_it() {
+    use tokio::net::TcpListener;
+
+    let directory = tempfile::tempdir().expect("temp directory");
+    let domain = domain();
+    let mut store = store(directory.path(), &domain);
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("loopback listener");
+    let base = format!(
+        "http://{}",
+        listener.local_addr().expect("listener address")
+    );
+    let mut session = RenewalSession::prepare(&store, SUBJECT, &base, NOW).expect("prepare");
+    session.sign(&active_identity(&domain)).expect("sign");
+    let expires_at = session.request().expires_at;
+
+    for passing in [
+        RenewalError::Transport("reset".into()),
+        RenewalError::AuthorityUnavailable,
+        RenewalError::Refused { status: 503 },
+    ] {
+        assert!(!session.is_over(Some(&passing), expires_at - 1));
+    }
+    assert!(!session.is_over(None, expires_at - 1));
+    assert!(session.is_over(Some(&RenewalError::OperationFailed), NOW));
+    assert!(session.is_over(None, expires_at));
+
+    // The commit leaves and its answer is an unavailable authority.
+    let view = operation_view(
+        session.request_fingerprint(),
+        Id16::new([6; 16]).expect("id"),
+    );
+    let granted = grant(&domain, &session, window());
+    let lease = granted.stage_expires_at;
+    let mut ready = view.clone();
+    ready.state = ClientRenewalOperationState::PendingCommit;
+    ready.grant = Some(Box::new(granted));
+    let (_requests, server) = scripted_peer(
+        listener,
+        vec![
+            json_http_response("200 OK", &view),
+            json_http_response("200 OK", &ready),
+            json_http_response("503 Service Unavailable", &view),
+        ],
+    )
+    .await;
+    session.open().await.expect("open");
+    let failure = session
+        .advance_with_identity_writer(
+            &mut store,
+            &SealedNowhere,
+            SUBJECT,
+            &active_identity(&domain),
+            NOW,
+        )
+        .await
+        .expect_err("the commit is not confirmed");
+    assert!(matches!(failure, RenewalError::AuthorityUnavailable));
+    server.await.expect("scripted peer task");
+
+    assert!(!session.is_over(Some(&RenewalError::OperationFailed), lease - 1));
+    assert!(session.is_over(Some(&RenewalError::OperationFailed), lease));
+}
+
+struct SealedNowhere;
+
+impl crate::certificate_renewal::exchange::CandidateIdentityWriter for SealedNowhere {
+    fn persist_candidate(&self, _bundle: &crate::ClientIdentityBundle) -> anyhow::Result<()> {
+        Ok(())
+    }
+}

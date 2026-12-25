@@ -351,11 +351,18 @@ pub(super) fn select_served_identity_slot(
 impl crate::certificates::StageReceiptSigner for GatewayHandler {
     fn sign_stage_receipt(
         &self,
-        receipt: aether::certificates::client::GatewayCertificateStageReceipt,
+        mut receipt: aether::certificates::client::GatewayCertificateStageReceipt,
     ) -> Result<
         aether::certificates::client::GatewayCertificateStageReceipt,
         aether::certificates::CertificateError,
     > {
+        // The receipt names the leaf that signs it. After a restart inside a
+        // rotation that is the successor, which the registry does not yet
+        // call active (spec §7.3).
+        receipt.gateway_certificate_fingerprint =
+            aether::certificates::gateway::pq_certificate_fingerprint(
+                &self.gateway_pq_certificate,
+            )?;
         receipt.sign(&self.gateway_pq_private_key)
     }
 

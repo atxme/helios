@@ -1,6 +1,6 @@
 [package]
 name = "heliosd"
-version = "6.9.1"
+version = "6.9.2"
 publish = false
 edition.workspace = true
 license.workspace = true
@@ -69,7 +69,9 @@ log = "0.4"
 # things no unit test on either side can show: that both ends derive the same
 # PSK (`key_negotiation.rs`), and that the enrolment block this gateway serves
 # is one Orion accepts (`certificates.rs`).
-orion-core = { workspace = true }
+# `headless` only for its test sealing: the renewal chain drives the client up to
+# the commit, which seals the candidate keys.
+orion-core = { workspace = true, features = ["headless"] }
 rcgen = { workspace = true }
 # `StatusCode` for `ChannelError::Status`, to test how statuses are relayed.
 axum = { workspace = true }

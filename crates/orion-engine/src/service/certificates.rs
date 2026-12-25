@@ -378,45 +378,65 @@ async fn drive_renewal_in_map(
     url: String,
 ) -> Result<RenewalProgress, String> {
     let mut renewals = renewals.lock().await;
+    if renewals
+        .get(name)
+        .is_some_and(|in_flight| in_flight.session.is_over(None, now_unix()))
+    {
+        renewals.remove(name);
+    }
     if let Some(in_flight) = renewals.get_mut(name) {
-        let step = orion_core::certificate_renewal::resume(
+        let outcome = orion_core::certificate_renewal::resume(
             &mut in_flight.session,
             &mut in_flight.store,
             &in_flight.settings,
             now_unix(),
         )
-        .await
-        .map_err(|error| error.to_string())?;
-        let progress = RenewalProgress::of(&step);
-        if matches!(
-            step,
-            orion_core::certificate_renewal::RenewalStep::Committed { .. }
-        ) {
-            renewals.remove(name);
-        }
-        return Ok(progress);
+        .await;
+        return settle_renewal(&mut renewals, name, outcome, now_unix());
     }
 
-    let (session, store, step) =
+    let (session, store, outcome) =
         orion_core::certificate_renewal::begin(&settings, &url, now_unix())
             .await
             .map_err(|error| error.to_string())?;
-    let progress = RenewalProgress::of(&step);
-    if !matches!(
-        step,
-        orion_core::certificate_renewal::RenewalStep::Committed { .. }
-    ) {
-        renewals.insert(
-            name.to_string(),
-            InFlightRenewal {
-                session,
-                store,
-                settings,
-                approval: None,
-            },
-        );
+    renewals.insert(
+        name.to_string(),
+        InFlightRenewal {
+            session,
+            store,
+            settings,
+            approval: None,
+        },
+    );
+    settle_renewal(&mut renewals, name, outcome, now_unix())
+}
+
+/// Records what one step of the renewal of `name` answered, and retires the
+/// session once it has nothing left to do.
+fn settle_renewal(
+    renewals: &mut std::collections::HashMap<String, InFlightRenewal>,
+    name: &str,
+    outcome: Result<
+        orion_core::certificate_renewal::RenewalStep,
+        orion_core::certificate_renewal::RenewalError,
+    >,
+    now_unix: u64,
+) -> Result<RenewalProgress, String> {
+    let finished = match &outcome {
+        Ok(step) => matches!(
+            step,
+            orion_core::certificate_renewal::RenewalStep::Committed { .. }
+        ),
+        Err(error) => renewals
+            .get(name)
+            .is_some_and(|in_flight| in_flight.session.is_over(Some(error), now_unix)),
+    };
+    if finished {
+        renewals.remove(name);
     }
-    Ok(progress)
+    outcome
+        .map(|step| RenewalProgress::of(&step))
+        .map_err(|error| error.to_string())
 }
 
 impl EngineService {
