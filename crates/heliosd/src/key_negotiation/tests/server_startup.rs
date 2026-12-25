@@ -3,15 +3,15 @@
 use super::super::*;
 use super::fixtures::*;
 use aether::certificates::{
-    encoding::{DerCertificate, Fingerprint, TrustDomainId, WireGuardKey},
-    state::{GatewayCertificateState, GatewayServiceRollback},
+    encoding::{DerCertificate, TrustDomainId, WireGuardKey},
+    state::GatewayCertificateState,
 };
 
 const BEFORE_ACTIVATION: u64 = 199;
-const ACTIVATION: u64 = 200;
+pub(super) const ACTIVATION: u64 = 200;
 const RETIRE_ACTIVE_AT: u64 = 300;
 
-fn gateway_state() -> GatewayCertificateState {
+pub(super) fn gateway_state() -> GatewayCertificateState {
     let (_, ca_public_key) = generate_ml_dsa_87_keypair().expect("CA key");
     let fixture = pq_fixture();
     GatewayCertificateState {
@@ -156,7 +156,7 @@ async fn invalid_gateway_key_refuses_start_with_an_identity_error() {
 }
 
 /// A published transition that rotates the TLS leaf, the PQ leaf, or both.
-fn rotating(tls: bool, pq: bool) -> GatewayCertificateState {
+pub(super) fn rotating(tls: bool, pq: bool) -> GatewayCertificateState {
     let mut gateway = gateway_state();
     gateway.next_gateway_identity_epoch = Some(2);
     gateway.activation_at = Some(ACTIVATION);
@@ -180,7 +180,7 @@ fn promoted(mut gateway: GatewayCertificateState) -> GatewayCertificateState {
 }
 
 /// What the sweep says at `now` to a daemon started at `start` on `at_start`.
-fn due(
+pub(super) fn due(
     at_start: &GatewayCertificateState,
     start: u64,
     later: &GatewayCertificateState,
@@ -237,33 +237,6 @@ fn a_daemon_started_inside_the_overlap_is_not_due_after_the_promotion() {
 fn a_transition_that_changes_no_served_leaf_asks_for_no_restart() {
     let staged = rotating(false, false);
     assert_eq!(due(&staged, BEFORE_ACTIVATION, &staged, ACTIVATION), None);
-}
-
-/// A rollback installed after the start, then expired after a restart under it:
-/// both directions ask for a restart, and neither says a leaf is retired.
-#[test]
-fn a_service_rollback_and_its_expiry_each_ask_for_a_restart() {
-    for (tls, pq) in [(true, true), (false, true), (true, false)] {
-        let staged = rotating(tls, pq);
-        let mut rolled_back = staged.clone();
-        rolled_back.service_rollback = Some(GatewayServiceRollback {
-            authorization_fingerprint: Fingerprint::of(b"authorization"),
-            selected_certificate_fingerprint: rolled_back
-                .active_pq_fingerprint()
-                .expect("active leaf"),
-            expires_at: ACTIVATION + 50,
-        });
-
-        let reason = due(&staged, ACTIVATION, &rolled_back, ACTIVATION + 1).expect("rolled back");
-        assert!(reason.contains("service rollback"), "{reason}");
-        assert_eq!(
-            due(&rolled_back, ACTIVATION + 1, &rolled_back, ACTIVATION + 2),
-            None
-        );
-        let reason = due(&rolled_back, ACTIVATION + 1, &rolled_back, ACTIVATION + 50)
-            .expect("the rollback expired");
-        assert!(reason.contains("epoch 2 is due"), "{reason}");
-    }
 }
 
 /// A start that would refuse carries its reason: restarting blind is exactly

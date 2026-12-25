@@ -2,6 +2,8 @@
 
 use super::super::*;
 use super::fixtures::*;
+use super::server_startup::{due, rotating, ACTIVATION};
+use aether::certificates::{encoding::Fingerprint, state::GatewayServiceRollback};
 
 fn bootstrap_fixture() -> (
     aether::certificates::gateway::GatewayBootstrapRequest,
@@ -267,6 +269,33 @@ fn a_service_rollback_returns_the_restart_to_the_outgoing_leaf() {
         select_served_identity_slot(true, Some(2), Some(200), Some(300), true, true, 250,).is_err(),
         "a revoked identity serves nothing, rolled back or not"
     );
+}
+
+/// A rollback installed after the start, then expired after a restart under it:
+/// both directions ask for a restart, and neither says a leaf is retired.
+#[test]
+fn an_expired_rollback_says_a_restart_is_due_rather_than_going_quiet() {
+    for (tls, pq) in [(true, true), (false, true), (true, false)] {
+        let staged = rotating(tls, pq);
+        let mut rolled_back = staged.clone();
+        rolled_back.service_rollback = Some(GatewayServiceRollback {
+            authorization_fingerprint: Fingerprint::of(b"authorization"),
+            selected_certificate_fingerprint: rolled_back
+                .active_pq_fingerprint()
+                .expect("active leaf"),
+            expires_at: ACTIVATION + 50,
+        });
+
+        let reason = due(&staged, ACTIVATION, &rolled_back, ACTIVATION + 1).expect("rolled back");
+        assert!(reason.contains("service rollback"), "{reason}");
+        assert_eq!(
+            due(&rolled_back, ACTIVATION + 1, &rolled_back, ACTIVATION + 2),
+            None
+        );
+        let reason = due(&rolled_back, ACTIVATION + 1, &rolled_back, ACTIVATION + 50)
+            .expect("the rollback expired");
+        assert!(reason.contains("epoch 2 is due"), "{reason}");
+    }
 }
 
 #[test]
