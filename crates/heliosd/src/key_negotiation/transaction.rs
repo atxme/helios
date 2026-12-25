@@ -182,8 +182,12 @@ pub struct InstalledPsk {
 /// Where a committed PSK stands against its ceiling. It dies with the PSK.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Ceiling {
-    /// A withdrawal that was due has been refused by the data plane.
+    /// A withdrawal due for age or volume has been refused by the data
+    /// plane. It stays owed whatever the counters do next. A refused
+    /// withdrawal for silence is not one: the peer may come back.
     withdrawal_refused: bool,
+    /// Consecutive failed reads of the counters since that refusal.
+    failed_reads: u8,
     /// Latched: neither a clock stepped back nor a reset counter lifts it.
     cause: Option<CeilingCause>,
 }
@@ -198,7 +202,7 @@ pub(super) enum CeilingCause {
 
 impl InstalledPsk {
     /// Whether the peer is to be cut. `total` is its counter, `blind` a
-    /// refused withdrawal with no counter to read.
+    /// refused withdrawal whose counters stopped answering.
     fn hold_ceiling(&mut self, total: Option<u64>, blind: bool, clocks: Clocks) -> bool {
         // Sets the baseline of a PSK no reclamation check has looked at yet.
         if let Some(total) = total {
@@ -264,8 +268,8 @@ pub(super) enum ReclaimReason {
     Lifetime,
     /// The PSK carried the byte ceiling without a renewal.
     Bytes { carried_gib: u64 },
-    /// The peer was cut at the ceiling and the withdrawal is still owed.
-    Ceiling,
+    /// A withdrawal refused earlier, or past the ceiling, and still owed.
+    Owed,
     /// No handshake since the commit for this many seconds: the peer left.
     Stale { silent_seconds: u64 },
 }
@@ -284,7 +288,7 @@ impl std::fmt::Display for ReclaimReason {
                 carried_gib,
                 aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT >> 30
             ),
-            Self::Ceiling => write!(formatter, "PSK past its ceiling, not yet withdrawn"),
+            Self::Owed => write!(formatter, "PSK whose refused withdrawal is still owed"),
             Self::Stale { silent_seconds } => write!(
                 formatter,
                 "no WireGuard handshake for {} s, past the {} s reclamation threshold",
@@ -336,8 +340,8 @@ impl InstalledPsk {
         if age >= MAX_PSK_LIFETIME {
             return Some(ReclaimReason::Lifetime);
         }
-        if self.ceiling.cause.is_some() {
-            return Some(ReclaimReason::Ceiling);
+        if self.ceiling.cause.is_some() || self.ceiling.withdrawal_refused {
+            return Some(ReclaimReason::Owed);
         }
         // A peer the data plane has never reported is not stale — it is one
         // the snapshot has not caught up with, typically right after the
@@ -926,11 +930,13 @@ impl GatewayHandler {
     /// reserved: the gateway could not put back what it displaced, so it
     /// refuses to let anything else pose on top of a data plane it no longer
     /// describes. The peer stays fail-closed: no other preparation can pose on
-    /// the slot until one of three things happens. An operator acts
-    /// (removal or readmission). The owner rolls back again and that restore
-    /// succeeds. Or the owner's confirm proves the handshake with the
-    /// candidate the data plane still holds; the test
-    /// `a_fail_closed_peer_is_committed_by_its_owners_proven_confirm` pins
+    /// the slot until one of these happens. The restore succeeds, asked again
+    /// by the owner or, at each poll, by
+    /// [`Self::resume_refused_restores`]. An operator acts (removal or
+    /// readmission). Or, before the restore succeeds, the owner's confirm
+    /// proves the handshake with the candidate the data plane still holds;
+    /// the test `a_fail_closed_peer_is_committed_by_its_owners_proven_confirm`
+    /// pins
     /// it. The configuration in memory holds the previous PSK since the
     /// refused restore, and a confirm writes nothing: a later write of the
     /// peer from memory poses the previous PSK over the committed candidate,
@@ -1062,7 +1068,7 @@ impl GatewayHandler {
             tracing::error!(
                 peer = %public_key,
                 ?error,
-                "key-negotiation rollback failed; peer remains fail-closed until its owner confirms or rolls back, or an operator acts"
+                "key-negotiation rollback failed; peer remains fail-closed, the restore is asked again at the next poll"
             );
         }
     }
@@ -1427,9 +1433,20 @@ impl GatewayHandler {
             .iter_mut()
             .filter_map(|(public_key, slot)| {
                 let installed = slot.state.in_service()?;
+                let last = snapshot.get(public_key).copied();
                 let (total, blind) = match live.get(public_key) {
-                    Some(total) => (*total, total.is_none()),
-                    None => (snapshot.get(public_key).copied(), false),
+                    Some(Some(total)) => {
+                        installed.ceiling.failed_reads = 0;
+                        (Some(*total), false)
+                    }
+                    // One failed read cuts nobody. The snapshot still says
+                    // what the peer had carried by then.
+                    Some(None) => {
+                        let failed = installed.ceiling.failed_reads.saturating_add(1);
+                        installed.ceiling.failed_reads = failed;
+                        (last, failed >= BLIND_AFTER_FAILED_READS)
+                    }
+                    None => (last, false),
                 };
                 installed
                     .hold_ceiling(total, blind, now)
@@ -1503,7 +1520,8 @@ impl GatewayHandler {
                 let slot = state.slot(public_key);
                 if slot.generation == generation {
                     if let SlotState::Committed(installed) = &mut slot.state {
-                        installed.ceiling.withdrawal_refused = true;
+                        installed.ceiling.withdrawal_refused |=
+                            !matches!(reason, ReclaimReason::Stale { .. });
                     }
                 }
             }
@@ -1731,7 +1749,7 @@ fn journal_reclamation(public_key: &str, reason: ReclaimReason) {
 fn record_expiry(rotations: &RotationLog, reason: ReclaimReason) {
     if matches!(
         reason,
-        ReclaimReason::Lifetime | ReclaimReason::Bytes { .. } | ReclaimReason::Ceiling
+        ReclaimReason::Lifetime | ReclaimReason::Bytes { .. } | ReclaimReason::Owed
     ) {
         rotations.record(RotationEvent::Expired, std::time::Instant::now());
     }
@@ -1805,7 +1823,8 @@ impl RestoredSlotCheck {
         .is_err()
         {
             if let SlotState::Committed(installed) = &mut state.slot(public_key).state {
-                installed.ceiling.withdrawal_refused = true;
+                installed.ceiling.withdrawal_refused |=
+                    !matches!(reason, ReclaimReason::Stale { .. });
             }
             if self.admission_epochs.current(public_key) != admission_epoch {
                 tracing::info!(

@@ -28,7 +28,7 @@ pub async fn start(
     registry: Option<crate::certificates::SharedRegistry>,
     boot: &BootDecision,
     dry_run: bool,
-    ceiling: helios_api::CeilingBlocks,
+    CeilingFeed(ceiling): CeilingFeed,
 ) -> Result<Option<Arc<GatewayHandler>>> {
     let (port, gateway_private_key, static_psks) = {
         let network = network.read().await;
@@ -168,6 +168,16 @@ pub async fn start(
         Arc::clone(&handler) as Arc<dyn NegotiationHandler>,
     ));
     Ok(Some(handler))
+}
+
+/// Where the reclaimer names the peers to cut: always the daemon's own feed.
+/// No `Default`, so that a detached one cannot stand in for it.
+pub struct CeilingFeed(pub(super) helios_api::CeilingBlocks);
+
+impl CeilingFeed {
+    pub fn of(feeds: &helios_api::ConsoleFeeds) -> Self {
+        Self(feeds.ceiling.clone())
+    }
 }
 
 /// How often the reclaimer looks at the data plane.

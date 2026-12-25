@@ -118,13 +118,152 @@ async fn an_accepted_withdrawal_at_the_ceiling_blocks_nobody() {
 }
 
 #[tokio::test]
-async fn unreadable_counters_block_a_refused_withdrawal_at_once() {
+async fn a_refused_due_withdrawal_blocks_after_two_unreadable_counters() {
     let (handler, plane, _) = committed(75).await;
     plane.fail_observations().await;
     assert!(pass(&handler, 10 * GIB).await.is_empty(), "nothing is due");
+    assert!(pass(&handler, 10 * GIB).await.is_empty(), "nothing is due");
     plane.start_failing().await;
     posed_ago(&handler, Duration::from_secs(24 * HOUR)).await;
-    assert_eq!(pass(&handler, 10 * GIB).await, blocked());
+    assert!(pass(&handler, 10 * GIB).await.is_empty(), "one failed read");
+    plane.restore_observations().await;
+    assert!(pass(&handler, 10 * GIB).await.is_empty(), "read again");
+    plane.fail_observations().await;
+    assert!(
+        pass(&handler, 10 * GIB).await.is_empty(),
+        "the count of failed reads started over"
+    );
+    assert_eq!(pass(&handler, 10 * GIB).await, blocked(), "two in a row");
+}
+
+/// One pass where the peer's last handshake is `at`.
+async fn pass_seen(handler: &GatewayHandler, at: SystemTime) -> Vec<String> {
+    let mut seen = status(10 * GIB);
+    seen.last_handshake = Some(at);
+    let observed = [seen];
+    for (public_key, generation, reason) in handler.reclaimable(&observed).await {
+        handler.reclaim(&public_key, generation, reason).await;
+    }
+    handler.past_ceiling(&observed).await.into_iter().collect()
+}
+
+#[tokio::test]
+async fn a_refused_silence_withdrawal_never_cuts_a_peer_that_came_back() {
+    let (handler, plane, _) = committed(82).await;
+    let silence = Duration::from_secs(400);
+    let gone = SystemTime::now() - silence;
+    {
+        let mut transactions = handler.transactions.lock().await;
+        let SlotState::Committed(installed) = &mut transactions.slot(CLIENT_KEY).state else {
+            panic!("committed");
+        };
+        installed.handshake_seen = HandshakeSighting {
+            value: Some(gone),
+            at: std::time::Instant::now()
+                .checked_sub(silence)
+                .expect("the clock is older than the silence"),
+        };
+    }
+    plane.start_failing().await;
+    let writes = plane.writes().await.len();
+    assert!(pass_seen(&handler, gone).await.is_empty());
+    assert_eq!(plane.writes().await.len(), writes + 1, "silence: refused");
+
+    plane.fail_observations().await;
+    for _ in 0..3 {
+        assert!(pass_seen(&handler, SystemTime::now()).await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_refused_volume_withdrawal_is_asked_again_after_a_counter_reset() {
+    let (handler, plane, _) = committed(83).await;
+    plane.start_failing().await;
+    plane.report_transfer(115 * GIB).await;
+    assert!(pass(&handler, 115 * GIB).await.is_empty());
+    assert_eq!(handler.reclaimable(&[status(0)]).await.len(), 1);
+    plane.stop_failing().await;
+    plane.report_transfer(0).await;
+    assert!(pass(&handler, 0).await.is_empty());
+    let mut transactions = handler.transactions.lock().await;
+    assert!(matches!(
+        transactions.slot(CLIENT_KEY).state,
+        SlotState::Empty
+    ));
+}
+
+#[tokio::test]
+async fn a_new_commit_starts_without_the_memory_of_a_refusal() {
+    let (handler, plane, fixture) = committed(84).await;
+    plane.start_failing().await;
+    posed_ago(&handler, Duration::from_secs(24 * HOUR)).await;
+    assert!(pass(&handler, 10 * GIB).await.is_empty());
+    plane.stop_failing().await;
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([85; 16], &fixture),
+        )
+        .await
+        .expect("renewal prepared");
+    plane.handshake_happens().await;
+    handler
+        .confirm(
+            authenticate_confirmation(TEST_CHALLENGE, [85; 16], &fixture.client_private_key)
+                .expect("confirmation"),
+        )
+        .await
+        .expect("renewal committed");
+    assert!(handler.reclaimable(&[status(10 * GIB)]).await.is_empty());
+    plane.fail_observations().await;
+    for _ in 0..3 {
+        assert!(handler.past_ceiling(&[status(10 * GIB)]).await.is_empty());
+    }
+}
+
+/// The withdrawal a restore owes at once is refused: nothing but that refusal
+/// marks the PSK, which is 24 hours old and below the ceiling.
+#[tokio::test]
+async fn a_withdrawal_refused_right_after_a_restore_counts_as_refused() {
+    let (handler, plane, fixture) = committed(86).await;
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([87; 16], &fixture),
+        )
+        .await
+        .expect("renewal prepared");
+    posed_ago(&handler, Duration::from_secs(24 * HOUR)).await;
+    // Commit, candidate, then the restore: refuse everything after it.
+    let withdrawal = plane.pause_before_write(4).await;
+    let handler = Arc::new(handler);
+    let rollback = {
+        let handler = Arc::clone(&handler);
+        tokio::spawn(async move {
+            handler
+                .rollback([87; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+                .await;
+        })
+    };
+    withdrawal.wait_until_entered().await;
+    plane.start_failing().await;
+    withdrawal.open();
+    rollback.await.expect("rollback");
+    assert_eq!(plane.writes().await.len(), 4, "the withdrawal was asked");
+
+    plane.fail_observations().await;
+    assert!(handler.past_ceiling(&[status(10 * GIB)]).await.is_empty());
+    assert_eq!(handler.past_ceiling(&[status(10 * GIB)]).await.len(), 1);
+}
+
+#[test]
+fn the_reclaimer_writes_to_the_feed_the_orchestrator_reads() {
+    let feeds = helios_api::ConsoleFeeds::default();
+    let CeilingFeed(sink) = CeilingFeed::of(&feeds);
+    sink.want([CLIENT_KEY.to_string()].into());
+    assert!(feeds.ceiling.wanted().contains(CLIENT_KEY));
 }
 
 #[tokio::test]

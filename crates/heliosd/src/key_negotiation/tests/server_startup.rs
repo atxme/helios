@@ -116,7 +116,7 @@ async fn start_with_network(network: NetworkConfig) -> Result<Option<Arc<Gateway
         None,
         &BootDecision::Disabled,
         false,
-        helios_api::CeilingBlocks::default(),
+        CeilingFeed::of(&helios_api::ConsoleFeeds::default()),
     )
     .await
 }

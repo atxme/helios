@@ -367,7 +367,7 @@ pub(crate) async fn run(
         registry.clone(),
         &boot,
         dry_run,
-        state.feeds.ceiling.clone(),
+        key_negotiation::CeilingFeed::of(&state.feeds),
     )
     .await?
     {

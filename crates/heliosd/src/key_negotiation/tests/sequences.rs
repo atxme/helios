@@ -1084,7 +1084,7 @@ impl Harness {
                 ReclaimReason::Lifetime => "reclaim.lifetime",
                 ReclaimReason::Bytes { .. } => "reclaim.bytes",
                 ReclaimReason::Stale { .. } => "reclaim.stale",
-                ReclaimReason::Ceiling => "reclaim.ceiling",
+                ReclaimReason::Owed => "reclaim.owed",
             };
             self.count(key);
             self.count("reclaim.decided");

@@ -50,6 +50,10 @@ const PSK_CEILING_AGE: std::time::Duration = std::time::Duration::from_secs(25 *
 /// [`NEGOTIATED_PSK_BYTE_LIMIT`](aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT).
 const PSK_CEILING_BYTES: u64 = 120 * 1024 * 1024 * 1024;
 
+/// How many reads of a peer's counters fail in a row, after a refused
+/// withdrawal, before its volume is taken as unbounded.
+const BLIND_AFTER_FAILED_READS: u8 = 2;
+
 /// First pause between two reads of the data plane while a confirmation
 /// waits for the gateway to record the handshake the client already saw.
 ///
@@ -126,7 +130,7 @@ pub use identity::{
     gateway_bootstrap_request, initialize, install_gateway_bootstrap_certificate, public_material,
     restart_due, served_identity,
 };
-pub use server::start;
+pub use server::{start, CeilingFeed};
 pub use transaction::{GatewayHandler, InstalledPsk};
 
 // What the sibling modules name of each other, through `use super::*`.
