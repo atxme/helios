@@ -1773,7 +1773,9 @@ Les priorités sont normatives :
    nulle. Il reste injoignable jusqu'à la pose d'un PSK (négocié ou fourni) ou
    jusqu'au redémarrage sur une table lisible. `GET /api/status` porte alors
    `static_psk_table_unread` et, par pair, `psk_blocked`, sans clé, chemin ni
-   texte d'erreur. Une table lue peut porter pour un pair une valeur qui
+   texte d'erreur. `psk_blocked: true` désigne aussi un pair coupé au plafond
+   de son PSK ([§12.3](#123-politique-de-renouvellement)). Une table lue peut
+   porter pour un pair une valeur qui
    n'a pas la forme d'un PSK : ce pair seul est posé sous une telle clé, et
    porte seul `psk_blocked: true`, jusqu'à la pose d'un autre PSK. Les deux
    champs sont absents sinon. La console et `helios` montrent ces pairs
@@ -2168,7 +2170,7 @@ mémoire à la valeur d'avant la pose, puis la transaction réécrit le PSK
 précédent. Si cette restauration échoue aussi, la sortie de la connexion la
 redemande une fois ([§13](#13-déroulement-nominal), étape 4), sauf si la
 connexion est détruite quand le processus n'a plus de runtime pour l'exécuter
-(arrêt) ; si elle échoue encore, la limite connue ci-dessous s'applique.
+(arrêt) ; si elle échoue encore, le slot reste `preparing`, comme dit plus bas.
 
 La demande de restauration est marquée comme telle. Quand son écriture est
 refusée, la configuration en mémoire de la gateway porte le PSK demandé, le
@@ -2196,14 +2198,16 @@ nouveau `release` nommant la même transaction retente l'écriture. L'échéance
 la récupération sont retentées à la période d'observation suivante
 ([§12.4](#124-récupération-dun-slot-sans-client)), tant que leur motif reste dû.
 
-Limite connue : si l'écriture de restauration elle-même échoue, l'état du PSK
-au plan de données est incertain, car il peut porter le candidat ou le
-précédent. Le slot reste alors `preparing` et le pair reste réservé, en échec
-fermé : tant que le pair n'est pas libéré, le slot ne décide plus rien — ni
-pose, ni commit — et le journal nomme la cause. Au-delà de cette seconde
-demande, il n'y a pas de reprise automatique. Les sorties sont le retrait du
-pair suivi de sa réadmission ([§11.1](#111-états-gateway), priorité 1) et le
-redémarrage de `heliosd`.
+Si l'écriture de restauration elle-même échoue, l'état du PSK au plan de
+données est incertain, car il peut porter le candidat ou le précédent. Le slot
+reste alors `preparing` et le pair reste réservé, en échec fermé : aucune autre
+préparation n'est acceptée et le journal nomme la cause. La boucle de
+récupération ([§12.4](#124-récupération-dun-slot-sans-client)) redemande la
+restauration à chaque période d'observation, jusqu'à son acceptation ; une
+échéance alors due s'applique aussitôt. Les autres sorties sont le commit prouvé
+de son propriétaire avant cette acceptation, le retrait du pair suivi de sa
+réadmission ([§11.1](#111-états-gateway), priorité 1) et le redémarrage de
+`heliosd`.
 
 ### 11.4 Désynchronisation client/gateway
 
@@ -2530,6 +2534,39 @@ de départ (pair recréé), le point de départ prend la valeur courante. Ces
 limites ne visent jamais un candidat `preparing`. Le journal nomme la cause :
 durée ou volume. Orion applique la même règle de point de départ ; son âge est
 défini ci-dessous.
+
+**Plafond strict (gateway Linux).** Le retrait reste demandé à 24 heures ou
+100 Gio. Si le PSK `ml_kem` committé n'est pas confirmé retiré à 25 heures ou
+120 Gio, la gateway coupe par le pare-feu tout trafic du tunnel de ce pair :
+en entrée, en relais et en sortie, sur ses adresses IPv4 et IPv6, flux établis
+compris. Les règles précèdent toute ouverture, n'en ajoutent aucune, ne
+changent pas la politique par défaut et ne visent aucun autre pair. Le port
+WireGuard et le port public de négociation restent ouverts au pair ; la
+négociation dans le tunnel est coupée avec le reste. Un retrait dû, refusé et
+dont les compteurs ne se lisent pas coupe le pair sans attendre : son volume
+n'est plus borné par rien. Un slot `preparing` est jugé sur le PSK committé
+qu'il conserve.
+
+La coupure cesse quand le retrait est accepté, au commit d'un nouveau PSK ou au
+retrait du pair. Un candidat non committé et un rollback qui restaure l'ancien
+la conservent, comme une horloge reculée ou un compteur reparti de zéro.
+`GET /api/status` porte alors `psk_blocked: true` et `post_quantum: false` pour
+ce pair, seulement une fois les règles acceptées par le pare-feu.
+
+Limites. Le plafond est tenu par `heliosd`, non par le noyau :
+
+- il est constaté par relevé toutes les dix secondes : la coupure peut suivre le
+  seuil de deux périodes, et le volume le dépasser du trafic correspondant ;
+- rien ne coupe un pair tant que `heliosd` est arrêté ou bloqué ;
+- si le pare-feu refuse aussi les règles, la gateway journalise une erreur, le
+  signale à la console, ne déclare pas le pair bloqué et réessaie ; aucun autre
+  pair n'est coupé ;
+- la coupure n'est pas persistée. Un arrêt la maintient dans les règles
+  laissées en place ; un démarrage les remplace, avant la remontée de
+  l'interface. Si cette remontée échoue alors que l'ancienne interface subsiste,
+  ses flux établis repassent ;
+- pare-feu désactivé pour maintenance : aucune coupure, et aucune n'est
+  annoncée.
 
 La gateway mesure les 24 heures depuis la pose du candidat avec une source de
 temps écoulé monotone qui inclut la suspension du système (`CLOCK_BOOTTIME`
