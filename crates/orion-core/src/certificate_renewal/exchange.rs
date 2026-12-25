@@ -489,9 +489,12 @@ impl RenewalSession {
         let state = store.state();
         let gateway = &state.gateway;
         let tls_anchors = state.client_tls_ca.acceptable_anchors(now_unix);
-        let gateway_pq_public_key =
-            MlDsa87PublicKey::parse(&gateway.active_gateway_certificate.ml_dsa_87_public_key)?;
-        let gateway_fingerprint = gateway.active_pq_fingerprint()?;
+        // The receipt names the leaf that signed it: the served one, which
+        // past `activation_at` may be the installed successor.
+        let (gateway_pq_public_key, gateway_fingerprint) = gateway.receipt_signer(
+            &grant.stage_receipt.gateway_certificate_fingerprint,
+            now_unix,
+        )?;
 
         grant.verify(
             &gateway.current_ca_public_key,

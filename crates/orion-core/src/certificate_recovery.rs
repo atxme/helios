@@ -39,8 +39,7 @@ use aether::certificates::client::{
     ClientCertificateRotationGrant, ClientCertificateStageCommit, ExpiredCertificateRecoveryRequest,
 };
 use aether::certificates::encoding::{
-    generate_ml_dsa_87_keypair, DerCertificate, Fingerprint, Id16, MlDsa87PublicKey,
-    MlDsa87Signature,
+    generate_ml_dsa_87_keypair, DerCertificate, Fingerprint, Id16, MlDsa87Signature,
 };
 use aether::certificates::transport::{
     ExpiredRecoveryCommitDeposit, ExpiredRecoveryOperationView, ExpiredRecoveryState,
@@ -452,9 +451,12 @@ async fn install(
         let state = store.state();
         let gateway = &state.gateway;
         let tls_anchors = state.client_tls_ca.acceptable_anchors(now_unix);
-        let gateway_pq_public_key =
-            MlDsa87PublicKey::parse(&gateway.active_gateway_certificate.ml_dsa_87_public_key)?;
-        let gateway_fingerprint = gateway.active_pq_fingerprint()?;
+        // The receipt names the leaf that signed it: the served one, which
+        // past `activation_at` may be the installed successor.
+        let (gateway_pq_public_key, gateway_fingerprint) = gateway.receipt_signer(
+            &grant.stage_receipt.gateway_certificate_fingerprint,
+            now_unix,
+        )?;
         grant.verify_for_recovery(
             &gateway.current_ca_public_key,
             &gateway_pq_public_key,

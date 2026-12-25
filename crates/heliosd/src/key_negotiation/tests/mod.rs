@@ -8,6 +8,7 @@ mod interop;
 mod reclaimer;
 mod registry;
 mod renewal;
+mod renewal_chain;
 mod sequences;
 mod server_startup;
 mod transaction;
