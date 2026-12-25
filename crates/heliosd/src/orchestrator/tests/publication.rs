@@ -38,11 +38,13 @@ async fn brought_up(shared_network: &Arc<RwLock<NetworkConfig>>) -> RecordingWir
     let wireguard = RecordingWireguard::default();
     // The interface of a complete configuration, the peers under test: the
     // negotiation fixtures declare no interface of their own.
-    let (iface, _) = wg_config(&configured_network(), &Ipv6TunnelStatus::NotConfigured);
+    let (iface, _) =
+        wg_config(&configured_network(), &Ipv6TunnelStatus::NotConfigured).expect("projection");
     let (_, peers) = wg_config(
         &*shared_network.read().await,
         &Ipv6TunnelStatus::NotConfigured,
-    );
+    )
+    .expect("projection");
     wireguard
         .up(&iface, &peers)
         .await
@@ -82,6 +84,24 @@ async fn running_psk(shared_network: &Arc<RwLock<NetworkConfig>>) -> Option<Stri
         .preshared_key
         .as_ref()
         .map(|psk| psk.expose().to_string())
+}
+
+/// The data plane carries the running PSK or, for a peer whose floor is
+/// `ml_kem` and that holds none, a key nobody holds (ECA-53).
+async fn assert_posed(
+    posed: &(String, Option<String>),
+    shared_network: &Arc<RwLock<NetworkConfig>>,
+    case: &str,
+) {
+    let network = shared_network.read().await;
+    let peer = &network.peers[0];
+    assert_eq!(posed.0, peer.public_key, "{case}");
+    let running = peer.preshared_key.as_ref().map(|psk| psk.expose());
+    if running.is_none() && peer.minimum_key_negotiation_mode == Some(ProtectionMode::MlKem) {
+        keyless::assert_withheld(posed.1.as_deref(), case);
+    } else {
+        assert_eq!(posed.1.as_deref(), running, "{case}");
+    }
 }
 
 /// A removal and a readmission still queued behind it: the readmission was
@@ -537,8 +557,10 @@ impl ServedGateway {
 
     /// Brings the interface up, then publishes a change unrelated to PSKs.
     async fn reload_another_setting(&self) {
-        let (iface, _) = wg_config(&configured_network(), &Ipv6TunnelStatus::NotConfigured);
-        let (_, peers) = wg_config(&*self.shared.read().await, &Ipv6TunnelStatus::NotConfigured);
+        let (iface, _) =
+            wg_config(&configured_network(), &Ipv6TunnelStatus::NotConfigured).expect("projection");
+        let (_, peers) = wg_config(&*self.shared.read().await, &Ipv6TunnelStatus::NotConfigured)
+            .expect("projection");
         self.wireguard
             .up(&iface, &peers)
             .await
@@ -1056,11 +1078,13 @@ async fn built_from_source(
 /// Applies `publication` to a served gateway and returns the running PSK,
 /// which the data plane must have been given too.
 async fn apply_served(served: &ServedGateway, publication: Publication) -> Option<String> {
-    let (iface, _) = wg_config(&configured_network(), &Ipv6TunnelStatus::NotConfigured);
+    let (iface, _) =
+        wg_config(&configured_network(), &Ipv6TunnelStatus::NotConfigured).expect("projection");
     let (_, peers) = wg_config(
         &*served.shared.read().await,
         &Ipv6TunnelStatus::NotConfigured,
-    );
+    )
+    .expect("projection");
     served
         .wireguard
         .up(&iface, &peers)
@@ -1076,7 +1100,7 @@ async fn apply_served(served: &ServedGateway, publication: Publication) -> Optio
     .await;
     let running = running_psk(&served.shared).await;
     let synced = synced(&served.wireguard).pop().expect("a synchronization");
-    assert_eq!(synced[0].1, running, "memory and data plane agree");
+    assert_posed(&synced[0], &served.shared, "memory and data plane agree").await;
     running
 }
 
@@ -1372,14 +1396,9 @@ async fn a_replaced_static_psk_supplied_again_is_not_applied() {
             };
             let case = format!("{supplied}, reidentified: {reidentified}");
             assert_eq!(running_psk(&served.shared).await, expected, "{case}");
-            assert_eq!(
-                synced(&wireguard).last(),
-                Some(&vec![(
-                    crate::key_negotiation::tests::client_key().to_string(),
-                    expected
-                )]),
-                "{case}"
-            );
+            let posed = synced(&wireguard).pop().expect("a synchronization");
+            assert_eq!(posed.len(), 1, "{case}");
+            assert_posed(&posed[0], &served.shared, &case).await;
             let refusals: Vec<_> = warnings
                 .iter()
                 .filter(|warning| warning.contains("held before"))
@@ -1523,7 +1542,8 @@ async fn a_floor_raise_editing_the_file_does_not_repose_the_static_psk() {
     let (iface, peers) = wg_config(
         &*served.shared.read().await,
         &Ipv6TunnelStatus::NotConfigured,
-    );
+    )
+    .expect("projection");
     served
         .wireguard
         .up(&iface, &peers)
@@ -1594,11 +1614,13 @@ async fn supply(
         peer.preshared_key = Some(psk.into());
     })
     .await;
-    let (iface, _) = wg_config(&configured_network(), &Ipv6TunnelStatus::NotConfigured);
+    let (iface, _) =
+        wg_config(&configured_network(), &Ipv6TunnelStatus::NotConfigured).expect("projection");
     let (_, peers) = wg_config(
         &*served.shared.read().await,
         &Ipv6TunnelStatus::NotConfigured,
-    );
+    )
+    .expect("projection");
     served
         .wireguard
         .up(&iface, &peers)
@@ -1613,7 +1635,7 @@ async fn supply(
     .await;
     let running = running_psk(&served.shared).await;
     let posed = synced(&served.wireguard).pop().expect("a synchronization");
-    assert_eq!(posed[0].1, running, "memory and data plane agree");
+    assert_posed(&posed[0], &served.shared, "memory and data plane agree").await;
     (running, warnings)
 }
 

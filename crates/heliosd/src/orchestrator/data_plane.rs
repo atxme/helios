@@ -2,6 +2,7 @@
 //! clamp they apply, the PSKs installed on peers and the VIPs pinned for them.
 
 use super::*;
+use aether::key_negotiation::ProtectionMode;
 
 /// Selects the WireGuard data plane. Like for the firewall: dry-run by
 /// default, real kernel backend behind the `wireguard` feature.
@@ -33,10 +34,12 @@ pub(super) fn wireguard_backend(
 /// `ipv6` says the bring-up installed it: `<prefix>::1/64` after
 /// `wg_address`, and each peer's `/128` after its `/32`. In every other case
 /// the projection is exactly the IPv4 one of a gateway without IPv6 (§2.2).
+///
+/// Fails only when no blocking key could be drawn (see [`peer_config`]).
 pub(super) fn wg_config(
     network: &NetworkConfig,
     ipv6: &Ipv6TunnelStatus,
-) -> (InterfaceConfig, Vec<PeerConfig>) {
+) -> helios_wireguard::Result<(InterfaceConfig, Vec<PeerConfig>)> {
     let prefix = installed_prefix(network, ipv6);
     let mut addresses = vec![network.wg_address.clone()];
     addresses.extend(prefix.map(|prefix| prefix.to_string()));
@@ -56,23 +59,38 @@ pub(super) fn wg_config(
         .peers
         .iter()
         .map(|p| peer_config(p, prefix.is_some()))
-        .collect();
-    (iface, peers)
+        .collect::<helios_wireguard::Result<_>>()?;
+    Ok((iface, peers))
 }
 
 /// One declared peer as the data plane installs it. `prefix_installed` says
 /// whether the bring-up installed the IPv6 tunnel prefix, hence whether the
 /// peer's `/128` belongs in its `AllowedIPs`.
-fn peer_config(p: &aether::WgPeer, prefix_installed: bool) -> PeerConfig {
-    PeerConfig {
+///
+/// A peer whose floor is `ml_kem` and that holds no PSK is posed under a
+/// random key nobody holds, never under the null one: its WireGuard key alone
+/// would otherwise open a tunnel after a restart, a withdrawal or a first
+/// admission. It negotiates on the public port, so it still comes back. The
+/// configuration keeps saying "no PSK": only the data plane carries the key,
+/// drawn again at each write.
+fn peer_config(p: &aether::WgPeer, prefix_installed: bool) -> helios_wireguard::Result<PeerConfig> {
+    let held = p
+        .preshared_key
+        .as_ref()
+        .filter(|psk| !psk.expose().trim().is_empty())
+        .map(|psk| Zeroizing::new(psk.expose().to_owned()));
+    let preshared_key = match held {
+        None if p.minimum_key_negotiation_mode == Some(ProtectionMode::MlKem) => {
+            Some(crate::static_psk::withholding_key()?)
+        }
+        held => held,
+    };
+    Ok(PeerConfig {
         public_key: p.public_key.clone(),
         allowed_ips: peer_allowed_ips(p, prefix_installed),
-        preshared_key: p
-            .preshared_key
-            .as_ref()
-            .map(|psk| Zeroizing::new(psk.expose().to_owned())),
+        preshared_key,
         persistent_keepalive_secs: p.persistent_keepalive_secs,
-    }
+    })
 }
 
 /// The tunnel prefix, when the bring-up installed it.
@@ -390,13 +408,13 @@ pub(super) async fn install_peer_psk(
             .find(|p| p.public_key == public_key)
             .map(|p| peer_config(p, prefix_installed))
     };
-    let applied = match &peer {
-        Some(peer) => wg.configure_peer(peer).await,
+    let applied = match peer {
+        Some(Ok(peer)) => wg.configure_peer(&peer).await,
+        Some(Err(error)) => Err(error),
         None => Err(WgError::Unavailable(format!(
             "peer {public_key} left the configuration during the installation"
         ))),
     };
-    drop(peer);
 
     match applied {
         Ok(()) => {
@@ -559,7 +577,7 @@ pub(super) async fn connect_with_ipv6(
     }
 
     let mut ipv6 = candidate;
-    let (mut iface, mut peers) = wg_config(network, &ipv6);
+    let (mut iface, mut peers) = wg_config(network, &ipv6)?;
 
     // Kill-switch engaged throughout the bring-up.
     let mut state = *shared.read().await;
@@ -600,7 +618,7 @@ pub(super) async fn connect_with_ipv6(
                 address,
                 detail: refusal.clone(),
             });
-            (iface, peers) = wg_config(network, &ipv6);
+            (iface, peers) = wg_config(network, &ipv6)?;
             wg.up(&iface, &peers).await.with_context(|| {
                 format!(
                     "bringing up the WireGuard interface without IPv6, after the attempt \
