@@ -87,6 +87,7 @@ impl World {
                 state,
             )),
             issuer: RwLock::new(None),
+            issuer_seal: crate::issuer::seal::IssuerSeal::for_tests(directory.path()),
             challenges: Mutex::new(crate::registry::ChallengeStore::with_capacity(4)),
             budgets: Mutex::new(Default::default()),
             service_private_key: service_private,
