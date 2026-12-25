@@ -495,6 +495,11 @@ pub enum DoorRefusal {
     )]
     PublicationChannelUnavailable,
     #[error(
+        "la clé que heliosd remet à Astra est absente : démarrer heliosd sur une gateway au TPM \
+         provisionné. Aucune clé n'a été tirée"
+    )]
+    IssuerSealUnavailable,
+    #[error(
         "cette copie n'est pas celle d'un coffre de ce domaine, ou son document de credentials ne \
          se vérifie pas sous l'ancre en service : rien n'a été écrit"
     )]
@@ -577,6 +582,7 @@ impl DoorRefusal {
             Self::Store(_)
             | Self::GatewayChannelUnavailable
             | Self::PublicationChannelUnavailable
+            | Self::IssuerSealUnavailable
             | Self::NotRecorded
             | Self::NotPublished
             | Self::Internal => ServiceError::Internal,

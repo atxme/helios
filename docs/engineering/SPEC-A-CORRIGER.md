@@ -29,7 +29,6 @@ seul logiciel n'apparaissent que là-bas.
 
 | Écart | Texte | Il dit | Le logiciel fait | Proposition |
 | --- | --- | --- | --- | --- |
-| ECA-09 | ADR-008 §3 | la clé d'émission d'Astra est scellée | il l'écrit en clair dans un fichier privé | corriger le code |
 | ECA-16 | V5 §4.3 | réamorçage avant chaque clé privée | il ajoute une entrée, sans forcer le réamorçage | corriger le texte, avec sa justification |
 | ECA-17 | V5 §4.3 | les clés TLS viennent du générateur d'AWS-LC | celles du port public viennent de `ring` | corriger le code, ou restreindre le texte |
 | ECA-35 | ROTATION §10.1, champ `effective_at` | la fonction existe | seul Orion sait la retenir, pour une gateway | retirer la fonction du texte tant qu'elle n'est pas réalisée |
