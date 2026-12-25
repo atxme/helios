@@ -1384,15 +1384,17 @@ async fn a_network_body_prepared_from_an_older_configuration_is_refused() {
     state.network.write().await.peers[0].preshared_key = None;
     assert_eq!(read(&state).await, first);
 
-    // An uplink, then a removal: each makes the earlier version too old.
+    // An uplink, then a removal: each alone makes the version read before it
+    // too old.
     state.network.write().await.wan_ifaces = vec!["eth9".into()];
+    let (status, message) = post(&state, Some(first)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{message}");
+    assert!(message.contains("has changed"), "{message}");
     let second = read(&state).await;
     state.network.write().await.peers.truncate(1);
-    for older in [first, second] {
-        let (status, message) = post(&state, Some(older)).await;
-        assert_eq!(status, StatusCode::CONFLICT, "{message}");
-        assert!(message.contains("has changed"), "{message}");
-    }
+    let (status, message) = post(&state, Some(second)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{message}");
+    assert!(message.contains("has changed"), "{message}");
     assert!(!path.exists(), "nothing is written");
     assert!(cmd_rx.try_recv().is_err(), "nothing is published");
 

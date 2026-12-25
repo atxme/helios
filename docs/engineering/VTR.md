@@ -73,16 +73,17 @@ la campagne précédente.
 | VTR-27 | D-93 réunie à Helios 6.9.4 et Orion 7.9.3 (D-154, D-155), commit `93e141c3` ; livrée en Helios 6.9.5 et Orion 7.9.4, commit `b11ca307` | `cargo test --workspace --all-features`, `cargo fmt --check`, tests des scripts ; CI « Régression » sur `main` | 5755 tests Rust réussis, 2 ignorés ; scripts : 0 échec ; CI : réussie ; sur un push, elle ne lance pas les tests Rust sous Linux. `clippy`, les tests par défaut de `heliosd` et la campagne simulée n'ont pas été rejoués sur ce poste : cache de compilation au-delà de son budget |
 | VTR-28 | pair `ml_kem` sans PSK posé sous une clé aléatoire (ECA-53), sur Helios 6.9.5 | `cargo test --workspace --all-features`, tests par défaut de `heliosd`, `cargo clippy` (toutes options, puis `heliosd` par défaut), `cargo fmt --check`, tests des scripts, `netns-bench.sh`, `campaign.sh` | 5760 tests Rust réussis, 2 ignorés ; 842 avec les options par défaut de `heliosd` ; `clippy`, format et scripts : 0 échec ; banc réseau : 29 vérifications, dont le refus d'un pair qui n'a que sa clé WireGuard ; campagne : 31 vérifications. Rejoué en entier après réunion avec Helios 6.9.6 (D-156, D-157) : 5773 et 849 tests, mêmes résultats ailleurs. Correction désactivée : 10 tests et le banc échouent. Non fait : gateway réelle |
 | VTR-29 | registre supprimé (ECA-54), route de pare-feu retirée (ECA-10), émetteur d'Astra chiffré (ECA-09), révocation répétée (ECA-38), réunis à Helios 6.9.8 | `cargo test --workspace --all-features`, tests par défaut de `heliosd`, `cargo clippy` (toutes options, puis `heliosd` par défaut), `cargo fmt --check`, compilation des cibles de fuzzing, tests des scripts et de la console web, `netns-bench.sh`, `campaign.sh`, protections retirées une à une | 5793 tests Rust réussis, 2 ignorés ; 862 avec les options par défaut de `heliosd` ; `clippy`, format, fuzzing et scripts : 0 échec ; console web : 257 ; banc réseau : 29 vérifications ; campagne : 31. Au premier passage, `a_refused_certificate_body_is_journalled_without_its_values` a échoué : défaut du test, corrigé (10 échecs sur 60 avant, 0 sur 200 après). `heliosd` par défaut, le banc et la campagne datent d'avant cette réparation, qui ne touche que des tests et le fuzzing. Six protections retirées une à une : un test échoue à chaque fois. Non fait : gateway réelle, `deploy.sh`, relecture par un relecteur distinct |
+| VTR-30 | version exigée par `POST /api/network` (ECA-47), révocation manquée ou ancienne (ECA-49), sur Helios 6.10.0 | comme VTR-29, sans les tests de la console web | 5795 tests Rust réussis, 2 ignorés ; 862 avec les options par défaut de `heliosd` ; `clippy`, format, fuzzing et scripts : 0 échec ; banc réseau : 29 vérifications ; campagne : 31. Six protections retirées une à une : un test échoue à chaque fois ; pour l'une, le test de l'API a dû être renforcé, puis les 258 tests de `helios-api` rejoués. Non fait : gateway réelle, relecture par un relecteur distinct |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
 tous été exécutés et sont passés. La RTM en nomme 589 au 25
 décembre : 504 pris dans ces suites, neuf ajoutés par les corrections de VTR-23, trois par
-celle de VTR-24, cinq par celle de VTR-25, cinq par celle de VTR-28 et 48 par les corrections de la
-campagne.
+celle de VTR-24, cinq par celle de VTR-25, cinq par celle de VTR-28, douze par
+celles de VTR-29, trois par celles de VTR-30 et 48 par les corrections de la campagne.
 
 N'ont pas été joués : les contrôles de construction en `release`, l'audit des
 dépendances et `cargo deny`. La campagne de provisioning simulée ne l'a été que
-pour VTR-23 à VTR-25 et VTR-28, le verrou de `fuzz/` que pour VTR-23.
+pour VTR-23 à VTR-25 et VTR-28 à VTR-30, le verrou de `fuzz/` que pour VTR-23.
 
 ## 4. Essais sur cible
 
