@@ -109,7 +109,9 @@ pub(super) async fn pose_unshared_key(
 /// restores only when a candidate reached the data plane and its confirmation
 /// never left (nothing to put back before; possibly committed after).
 ///
-/// Never once the previous PSK has expired (§12.2): the candidate stays.
+/// Once the previous PSK has expired (§12.2) it is never put back. The
+/// candidate, which the gateway rolls back since no confirmation left, is then
+/// taken off the driver under an unshared key: nothing else would age it.
 pub(super) struct RestorePrevious {
     backend: Arc<dyn VpnBackend>,
     previous: Option<ClientProfile>,
@@ -199,11 +201,24 @@ impl Drop for RestorePrevious {
                         None => None,
                     };
                     if fate.as_ref().is_some_and(|fate| fate.expired) {
+                        let posed = pose_unshared_key(&backend, &previous, &sink).await;
+                        // Refused: the expiry retries it at every tick.
+                        if let Some(fate) = fate.as_mut() {
+                            fate.replaced = posed.is_ok();
+                        }
+                        let candidate = match posed {
+                            Ok(()) => "le candidat est retiré du pilote".to_string(),
+                            Err(error) => format!(
+                                "le retrait du candidat est non confirmé ({error:#}), nouvel essai \
+                                 à chaque sondage"
+                            ),
+                        };
                         sink(ClientEvent::log(
                             "warn",
-                            "renouvellement non abouti : l'ancienne clé post-quantique est arrivée \
-                             à échéance, elle n'est pas remise en place"
-                                .to_string(),
+                            format!(
+                                "renouvellement non abouti : l'ancienne clé post-quantique est \
+                                 arrivée à échéance, elle n'est pas remise en place ; {candidate}."
+                            ),
                         ));
                         return;
                     }
