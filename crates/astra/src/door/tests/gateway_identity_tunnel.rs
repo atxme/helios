@@ -840,6 +840,10 @@ async fn an_abort_applied_too_late_is_lifted_only_by_revoking_the_served_identit
         .gateway
         .with(|state| state.apply_abort(&abort, &transition, STAGED.1))
         .is_err());
+    // Left there, it is promoted at `not_after`, though no client was offered it.
+    let mut left = fixture.gateway.with(|state| state.clone());
+    assert!(!left.published);
+    assert!(left.promote_if_due(STAGED.2).expect("promotes"));
 
     let round = fixture.open(OperatorOpenAction::GatewayRevocation).await;
     let expiries = round
