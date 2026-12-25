@@ -512,7 +512,11 @@ pub(super) async fn apply_network(
         .map_err(|e| internal(e.to_string()))?;
     {
         let running = s.network.read().await;
-        if !basis.seen.declares_the_same_as(&running) {
+        // The uplinks are compared apart: `declares_the_same_as` leaves them
+        // out, for a file that names them as they once were. Here both sides
+        // were read from the running configuration.
+        if !basis.seen.declares_the_same_as(&running) || basis.seen.wan_ifaces != running.wan_ifaces
+        {
             return Err((
                 StatusCode::CONFLICT,
                 "the network configuration changed while this request was handled; nothing was \

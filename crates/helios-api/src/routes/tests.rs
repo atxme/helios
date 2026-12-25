@@ -1460,3 +1460,23 @@ async fn status_publishes_a_peer_blocked_by_its_sealed_value_until_a_psk_replace
         "{response}"
     );
 }
+
+/// V5 spec §11.2: a request built before the uplinks changed would write the
+/// former ones back: it is refused, and writes nothing.
+#[tokio::test]
+async fn a_publication_built_before_an_uplink_change_is_refused() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands) = negotiating_state().await;
+    let (updated, basis) = edit_of(&state).await;
+    // What another request, or the uplink follower, does in between.
+    state.network.write().await.wan_ifaces = vec!["wan-new".into()];
+
+    let refused = network::apply_network(&state, updated, basis).await;
+
+    assert!(
+        matches!(refused, Err((StatusCode::CONFLICT, _))),
+        "{refused:?}"
+    );
+    assert!(!path.exists(), "a refused request writes nothing");
+    assert!(commands.try_recv().is_err());
+}
