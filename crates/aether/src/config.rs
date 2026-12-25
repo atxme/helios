@@ -1748,6 +1748,17 @@ impl NetworkConfig {
         declared == *running
     }
 
+    /// A digest of everything this configuration declares, the gateway
+    /// identity and the PSKs left out: it is taken over what the file would
+    /// hold, so a field added later counts as soon as it is persisted.
+    pub fn declared_fingerprint(&self) -> Result<crate::certificates::encoding::Fingerprint> {
+        let declared = toml::to_string(&PersistedNetworkConfig::new(self, false))
+            .map_err(|e| HeliosError::Config(e.to_string()))?;
+        Ok(crate::certificates::encoding::Fingerprint::of(
+            declared.as_bytes(),
+        ))
+    }
+
     /// A copy without the gateway identity nor any PSK.
     #[must_use]
     pub fn without_secrets(&self) -> Self {

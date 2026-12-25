@@ -2,7 +2,6 @@
 
 use std::{net::Ipv4Addr, time::Duration};
 
-use aether::certificates::encoding::Fingerprint;
 use axum::http::{header, HeaderMap, HeaderName};
 
 use super::*;
@@ -196,11 +195,11 @@ pub async fn network_get(
 /// uplinks, floors and admission identifiers included, secrets left out. A
 /// negotiated PSK changes every few minutes and is not the operator's.
 pub(crate) fn version_of(network: &aether::NetworkConfig) -> Result<String, (StatusCode, String)> {
-    let declared = serde_json::to_vec(&network.without_secrets()).map_err(|error| {
+    let declared = network.declared_fingerprint().map_err(|error| {
         tracing::error!(%error, "the network configuration has no version");
         internal("the network configuration has no version".to_string())
     })?;
-    Ok(format!("\"{}\"", Fingerprint::of(&declared).to_hex()))
+    Ok(format!("\"{}\"", declared.to_hex()))
 }
 
 /// Hot-reloads the network configuration (JSON).

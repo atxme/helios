@@ -1339,11 +1339,20 @@ async fn a_config_reload_cannot_change_the_tunnel_prefix() {
 /// requires the version `GET` gave when the body was prepared (V5 §11.2).
 #[tokio::test]
 async fn a_network_body_prepared_from_an_older_configuration_is_refused() {
-    const BODY: &str = r#"{"wan_iface":"eth0","peers":[{"name":"workstation",
-        "public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
-        "address":"100.64.1.2/32","admin":true}]}"#;
+    const BODY: &str = r#"{"wan_iface":"eth0","peers":[
+        {"name":"workstation","public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+         "address":"100.64.1.2/32","admin":true},
+        {"name":"laptop","public_key":"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+         "address":"100.64.1.3/32"}]}"#;
     let (_lock, path) = isolated_config().await;
     let (state, mut cmd_rx) = state();
+    let laptop = serde_json::from_str::<NetworkConfig>(BODY).unwrap().peers;
+    state
+        .network
+        .write()
+        .await
+        .peers
+        .extend(laptop.into_iter().skip(1));
     async fn read(state: &AppState) -> axum::http::HeaderValue {
         let request = Request::builder().uri("/api/network").body(Body::empty());
         let response = router(state.clone()).oneshot(request.unwrap()).await;
@@ -1378,7 +1387,7 @@ async fn a_network_body_prepared_from_an_older_configuration_is_refused() {
     // An uplink, then a removal: each makes the earlier version too old.
     state.network.write().await.wan_ifaces = vec!["eth9".into()];
     let second = read(&state).await;
-    state.network.write().await.peers.clear();
+    state.network.write().await.peers.truncate(1);
     for older in [first, second] {
         let (status, message) = post(&state, Some(older)).await;
         assert_eq!(status, StatusCode::CONFLICT, "{message}");
