@@ -2390,7 +2390,8 @@ place. Orion n'écrit cette clé dans aucun de ses propres messages.
 - Si la réinscription n'est pas confirmée, Orion le journalise et recommence à
   chaque sondage jusqu'au succès.
 - Une clé posée depuis par une négociation ou un renouvellement n'est pas
-  écrasée tant que son issue est ouverte.
+  écrasée, sauf si le renouvellement qui l'a posée échoue avant sa
+  confirmation.
 - Aucun retour arrière ultérieur ne repose le PSK échu.
 - Le retrait ne négocie rien : il ne dépend pas de la validité du certificat PQ
   épinglé, qui reste exigée pour se connecter et pour renouveler.
