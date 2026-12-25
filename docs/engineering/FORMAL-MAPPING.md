@@ -304,6 +304,7 @@ relâche une garantie, change un format ou coupe un parc déployé.
 | 23 | reporter la rotation de la clé de service d'Astra (ECA-50) | texte seul |
 | 24 | (a) à (d) : garder ce qui est livré, puis essayer sur la gateway | aucune |
 | 25 | non : macOS est hors périmètre ([ROADMAP](../ROADMAP.md), ADR-001). D-161 et D-162 peuvent être classés sans correction | aucune |
+| 26 | oui (D-164) : Orion écrit la validation signée d'une récupération avant de l'envoyer, dans un fichier à part à côté de son coffre, sans rien demander à l'utilisateur. Il renvoie ces octets à l'identique, puis efface le fichier à la réponse ou à l'échéance de l'opération | campagne |
 
 D-125, D-127 et D-131 touchent des corrections du responsable : la campagne peut les faire.
 « À part » : fait depuis `main`, hors de la campagne, comme D-93.
