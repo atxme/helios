@@ -219,7 +219,7 @@ pas une reprise après échec.
 Orion réinscrit le pair avec le candidat, ce qui force un handshake. Une garde
 remet l'ancien PSK si la tâche échoue ou est annulée avant la preuve ; dès la
 preuve, elle est désarmée et le candidat reste. Un échec programme l'essai
-suivant selon PAR-36. À la limite du PSK, Orion l'efface et cesse d'essayer.
+suivant selon PAR-36. À la limite du PSK, Orion l'efface, le retire du pilote sous une clé aléatoire, et cesse d'essayer.
 
 ### SDD-SEQ-05 — Fin de vie d'un PSK
 
@@ -231,6 +231,10 @@ suivant selon PAR-36. À la limite du PSK, Orion l'efface et cesse d'essayer.
 | révocation | gateway | retrait du pair |
 
 La gateway ne dépend jamais du client pour retirer un secret.
+
+Côté Orion, un PSK `ml_kem` posé sans reçu a sa propre échéance, comptée depuis sa pose.
+Si une connexion échoue avant toute pose, l'ancien PSK est retiré de la même façon. Trois
+cas rares échappent encore à ce suivi (ECA-52).
 
 Au changement de profil, Orion libère d'abord l'ancien slot par l'ancien tunnel.
 Il garde le reçu à part jusqu'à la fin de cette tentative : succès, échec ou
@@ -321,6 +325,17 @@ Un tunnel établi puis perdu garde son adaptateur et ses routes, même quand la 
 automatique échoue : le trafic part dans un tunnel muet et n'est pas envoyé en clair.
 Quand c'est une connexion demandée par l'utilisateur qui échoue, ou Orion qui plante, le
 poste retrouve son accès normal (SRS-ORI-026, SRS-ORI-023).
+
+Depuis l'échec, Orion répare seul un tunnel dont le reçu ne prouve plus le PSK du pilote :
+
+| Tentative | Départ |
+| --- | --- |
+| 1 | aussitôt |
+| 2 | 1 minute après l'échec constaté |
+| 3, annoncée comme la dernière | 2 minutes après l'échec constaté |
+
+Ensuite, il invite à se reconnecter. Un geste de l'utilisateur annule la réparation. `up`
+n'est affiché qu'après un commit vérifié dont le PSK est encore sur le pilote.
 
 Deux points de cette règle ne sont pas encore réalisés (SDD-MEC-19) :
 
@@ -478,8 +493,8 @@ Règles d'exécution :
 3. **Libération, échéance et silence ignorent `preparing`.** Ce qui était dû
    pendant la préparation s'applique dès la fin de la restauration.
 4. **Une restauration ratée ne libère pas le slot.** La sortie de la connexion la
-   redemande une fois. Si elle échoue encore, il reste `preparing`, fermé à toute
-   autre transaction. La configuration en mémoire porte déjà le PSK précédent :
+   redemande une fois, puis la boucle de récupération à chaque période PAR-07. Tant
+   qu'elle est refusée, il reste `preparing`, fermé à toute autre transaction. La configuration en mémoire porte déjà le PSK précédent :
    une réécriture ultérieure du pair pose celui-là, pas le candidat.
 5. **Une écriture de retrait ratée ne change rien.** Une libération renvoie une
    erreur ; une échéance ou un silence est repris à la période PAR-07 suivante.
@@ -550,10 +565,15 @@ que la clé ne doit jamais dépasser. L'écart entre les deux absorbe le délai 
 | 1 heure | PAR-07, puis de nouveaux essais pendant une heure si le retrait est refusé |
 | 20 Gio | deux fois PAR-07 à environ 4 Gbit/s dans chaque sens, en même temps |
 
-Tant que le retrait est accepté, le logiciel actuel tient donc le plafond. Il ne le tient
-pas si le plan de données refuse tous les retraits (ECA-39) : le blocage de SRS-PSK-058
-**n'est pas conçu**. Piste : une échéance et un quota d'octets par pair dans nftables,
-qui agissent sans `heliosd`.
+Tant que le retrait est accepté, le plafond est donc tenu. S'il est refusé jusqu'au
+plafond, `heliosd` ajoute au pare-feu un rejet par adresse de tunnel du pair (SRS-PSK-058,
+MEC-13 rang 2). La coupure cesse au retrait du PSK, au commit d'un nouveau ou au retrait du
+pair. Elle vient aussi avant le plafond si un retrait dû a été refusé et que deux lectures
+de suite des compteurs échouent.
+
+Limites : la coupure peut suivre le seuil de deux périodes PAR-07 ; rien ne coupe quand
+`heliosd` est arrêté ; elle n'est pas gardée après un redémarrage. Si le pare-feu refuse
+aussi, une erreur est affichée et l'essai reprend.
 
 La **fraîcheur** d'un pair (PAR-06), qui décide de l'état `up`, se compte avec
 l'horloge qui inclut la veille, depuis le dernier changement observé. Une valeur
@@ -567,22 +587,23 @@ Les règles sont évaluées dans cet ordre ; la première qui correspond décide
 | Rang | Chaînes | Règle | État |
 | --- | --- | --- | --- |
 | 1 | entrée, relais, sortie | paquet `invalid` : rejet | tous |
-| 2 | entrée | API : accepté depuis le tunnel, rejeté depuis toute autre origine | tous |
-| 3 | entrée, relais, sortie | boucle locale, puis flux établis | tous |
-| 4 | entrée, sortie | canal privé et origine publique d'Astra | tous |
-| 5 | sortie | services locaux déclarés | tous |
-| 6 | entrée, sortie | WireGuard sur chaque WAN ; négociation sur chaque WAN et dans le tunnel | tous |
-| 7 | sortie | pairs site à site | tous |
-| 8 | entrée, sortie | DHCPv4 et DHCPv6 du WAN, si déclaré | tous |
-| 9 | sortie | DNS, HTTP, HTTPS et NTP de la gateway, si déclaré | tous |
-| 10 | entrée, sortie | contrôle IPv6 du lien | tous |
-| 11 | entrée, relais, sortie | overlay Meshnet déclaré | tous |
-| 12 | entrée, sortie | ICMP, SSH et mesure de débit dans le tunnel | tous |
-| 13 | entrée | SSH par source, puis par interface hors bande | tous |
-| 14 | sortie, relais | portail HTTP/HTTPS, pour la gateway et les LAN | `captive_portal` |
-| 15 | relais | LAN vers les réseaux hors tunnel et vers les WAN ; clients IPv4 vers les WAN, si activé | `up` |
-| 16 | relais | IPv6 d'un client vers un WAN : refus ICMPv6 explicite | tous |
-| 17 | entrée, relais, sortie | politique de chaîne : rejet | tous |
+| 2 | entrée, relais, sortie | pair coupé au plafond de son PSK : rejet de ses adresses de tunnel ; WireGuard et négociation publique restent ouverts | tous |
+| 3 | entrée | API : accepté depuis le tunnel, rejeté depuis toute autre origine | tous |
+| 4 | entrée, relais, sortie | boucle locale, puis flux établis | tous |
+| 5 | entrée, sortie | canal privé et origine publique d'Astra | tous |
+| 6 | sortie | services locaux déclarés | tous |
+| 7 | entrée, sortie | WireGuard sur chaque WAN ; négociation sur chaque WAN et dans le tunnel | tous |
+| 8 | sortie | pairs site à site | tous |
+| 9 | entrée, sortie | DHCPv4 et DHCPv6 du WAN, si déclaré | tous |
+| 10 | sortie | DNS, HTTP, HTTPS et NTP de la gateway, si déclaré | tous |
+| 11 | entrée, sortie | contrôle IPv6 du lien | tous |
+| 12 | entrée, relais, sortie | overlay Meshnet déclaré | tous |
+| 13 | entrée, sortie | ICMP, SSH et mesure de débit dans le tunnel | tous |
+| 14 | entrée | SSH par source, puis par interface hors bande | tous |
+| 15 | sortie, relais | portail HTTP/HTTPS, pour la gateway et les LAN | `captive_portal` |
+| 16 | relais | LAN vers les réseaux hors tunnel et vers les WAN ; clients IPv4 vers les WAN, si activé | `up` |
+| 17 | relais | IPv6 d'un client vers un WAN : refus ICMPv6 explicite | tous |
+| 18 | entrée, relais, sortie | politique de chaîne : rejet | tous |
 
 Le rang 2 précède le rang 3 : un flux déjà établi vers l'API depuis une autre
 interface est donc coupé. Dans l'état `up`, le même lot ajoute la réécriture MSS
@@ -629,7 +650,8 @@ Répétition d'une décision au compteur courant :
 | retour de service temporaire | succès sans effet | refus |
 | registre des clés matérielles | succès sans effet | refus : conflit |
 | tout objet déposé une seconde fois chez Astra, révocation comprise | succès sans effet | refus |
-| révocation reçue par la gateway ou par Orion | **refus** : l'identité est déjà révoquée, l'état ne change pas (ECA-38) | refus : conflit |
+| révocation reçue par Orion, compteur antérieur compris | succès sans effet | refus : conflit |
+| révocation reçue par la gateway | **refus** : l'identité est déjà révoquée, l'état ne change pas (ECA-38) | refus : conflit |
 
 Le refus d'une révocation répétée ne bloque pas Astra : avant de renvoyer une
 révocation, elle lit l'état de la gateway et n'envoie que celle qui manque.
@@ -677,6 +699,12 @@ gateway précède la fin du bail.
 Un manifeste n'accorde aucun droit : il ordonne des objets qui se vérifient
 seuls. Le document hors ligne suit les étapes 5 à 7 sous la signature de `CA-PQ`,
 prise dans le profil local et jamais dans le document.
+
+Orion interroge à la connexion, puis toutes les PAR-58. Après une erreur, il reprend au bout
+de 5, 15 puis 60 minutes. La gateway relaie à Astra une demande d'un poste à jour dans deux
+cas seulement : une rotation d'autorité est en préparation, ou la gateway a connu une
+révocation. PAR-59 borne ces relais. Un poste absent pendant toute la préparation d'une
+rotation la manque, et aucune réparation n'existe ensuite.
 
 ### SDD-MEC-16 — Fichiers partagés et verrous
 
@@ -758,10 +786,10 @@ flowchart LR
 | Commande | Un succès veut dire | L'application se constate par |
 | --- | --- | --- |
 | modification ou retrait par l'API | enregistrée et mise en file | l'état de la gateway, relu ensuite |
-| `heliosd peer add`, `heliosd peer remove` | enregistrée ; le démon la relit en PAR-49 | l'état de la gateway ; un refus du démon n'est qu'au journal (ECA-29) |
+| `heliosd peer add`, `heliosd peer remove` | enregistrée ; le démon la relit en PAR-49 | la commande de retrait échoue si le démon en marche refuse le fichier ; sinon l'état de la gateway |
 | `POST /api/firewall/rules` | rien (ECA-10) | impossible |
 
-**Conception visée, non disponible** (ECA-29) : la réponse distingue « enregistrée »
+**Conception visée, non disponible par l'API** (ECA-46) : la réponse distingue « enregistrée »
 et « appliquée », et un refus à l'application remonte à l'appelant. Tant qu'elle
 manque, une interface ne doit pas présenter un retrait comme effectif avant d'avoir
 relu l'état.

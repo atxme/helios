@@ -125,8 +125,8 @@ local.
 
 | Méthode | Route | Effet |
 | --- | --- | --- |
-| GET | `/api/status`, `/api/health`, `/api/trust` | état, santé, trousseau éditeur |
-| GET, POST | `/api/network` | configuration expurgée ; remplacement validé |
+| GET | `/api/status`, `/api/health`, `/api/trust` | état, santé, trousseau éditeur ; `/api/status` porte `static_psk_table_unread` et, par pair, `psk_blocked`, absents si tout va bien |
+| GET, POST | `/api/network` | configuration expurgée ; remplacement validé. `409` si le corps porte une autre `wg_private_key` que celle en service |
 | GET | `/api/key-negotiation` | négociations, planchers, slots |
 | GET | `/api/key-negotiation/trust-enrolment/{public_key}` | matériel public d'un profil |
 | GET | `/api/certificates`, `/api/supervision`, `/api/throughput` | domaine, historique, débit |
