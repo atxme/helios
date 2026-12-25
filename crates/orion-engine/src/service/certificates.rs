@@ -781,12 +781,9 @@ impl EngineService {
         let (name, over) = recoveries
             .iter()
             .find(|(_, recovery)| recovery.session.operation_id() == operation)
-            .map(|(name, recovery)| {
-                (name.clone(), recovery.session.is_over(None, now_unix()))
-            })
+            .map(|(name, recovery)| (name.clone(), recovery.session.is_over(None, now_unix())))
             .ok_or_else(|| {
-                "aucune récupération ouverte dans Orion ne correspond à cette opération"
-                    .to_string()
+                "aucune récupération ouverte dans Orion ne correspond à cette opération".to_string()
             })?;
         // Never `drive_recovery`: a ceremony answers one operation, and an
         // expired one must not be replaced by another behind its back.

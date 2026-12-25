@@ -107,9 +107,9 @@ async fn open_recovery(scratch: &Scratch, service: &EngineService, url: &str, op
     };
     let bundle = orion_core::ClientIdentityBundle {
         identity: "sealed-identity".into(),
-        certificate_chain: vec![STANDARD.encode(
-            DerCertificate::new(vec![9; 64]).expect("DER").as_bytes(),
-        )],
+        certificate_chain: vec![
+            STANDARD.encode(DerCertificate::new(vec![9; 64]).expect("DER").as_bytes())
+        ],
         private_key: STANDARD.encode([1u8; 32]).into(),
         pq_certificate: STANDARD.encode(serde_json::to_vec(&leaf).expect("leaf")),
         pq_private_key: STANDARD.encode(private.as_slice()).into(),
