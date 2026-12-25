@@ -236,7 +236,7 @@ impl CertificateService {
             }
             // Recorded before the relay, so that concurrent polls and a
             // cancelled one count against the bound.
-            check.relays += 1;
+            check.relays = check.relays.saturating_add(1);
             check.answered = false;
             (check.asked_at, check.relays)
         };
