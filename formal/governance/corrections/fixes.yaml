@@ -4770,3 +4770,47 @@ fixes:
   - §12.2
   adr: []
   batch: B62
+- id: D-156
+  source: gov-review/HEBDO-2026-12-23/PASSE.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat antérieur, REPRODUIT par un essai temporaire du relecteur de D-150 le 2026-12-25.
+    Côté Orion, le certificat client candidat en attente n’est jamais purgé à la fin de son
+    bail (`purge_expired` n’a aucun appelant côté client) : après un grant resté sans commit,
+    le renouvellement suivant est refusé `StageAlreadyPresent`, y compris après redémarrage
+    puisque l’état est sur disque. Un commit échoué jusqu’à la fin du bail bloque donc tout
+    renouvellement, et le certificat finit par expirer. Correction proposée : purger avant
+    `stage_from_grant` et dans `refresh_held`, sauf si la gateway a pu commettre (à traiter
+    avec D-157). Gravité proposée : élevée.
+  clauses:
+  - ROTATION §7
+  adr: []
+  batch: B62
+- id: D-157
+  source: gov-review/HEBDO-2026-12-23/PASSE.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat antérieur, par lecture du relecteur de D-150. Quand le commit d’un renouvellement
+    de certificat atteint la gateway mais que la réponse est perdue, le rejeu d’Orion change
+    `committed_at` : la gateway y voit un conflit, Orion ne promeut jamais sa candidate et perd
+    l’accès à `not_after`. Correction proposée : conserver et rejouer le même commit signé,
+    comme la récupération. Gravité proposée : moyenne. À reproduire.
+  clauses:
+  - ROTATION §7
+  adr: []
+  batch: B62
+- id: D-158
+  source: gov-review/HEBDO-2026-12-23/PASSE.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat antérieur, par lecture du relecteur de D-150. Un `heliosd` non redémarré continue
+    de signer avec l’ancienne feuille PQ après son `not_after` (seul `restart_due` est levé) :
+    les renouvellements sont refusés jusqu’au redémarrage. Gravité proposée : moyenne. À
+    reproduire ; dire ce que le contrat prévoit (redémarrage exigé ou bascule à chaud).
+  clauses:
+  - ROTATION §6.3
+  adr: []
+  batch: B62
