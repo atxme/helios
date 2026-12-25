@@ -2808,7 +2808,7 @@ fn recovered_peer(promoted: bool) -> PeerCertificates {
 async fn a_recovery_commit_already_taken_is_confirmed_to_the_relay() {
     use ::astra_channel::AstraChannelHandler;
 
-    for promoted in [false] {
+    for promoted in [false, true] {
         let mut state = state();
         state
             .peers
