@@ -787,7 +787,6 @@ flowchart LR
 | --- | --- | --- |
 | modification ou retrait par l'API | enregistrée et mise en file | l'état de la gateway, relu ensuite |
 | `heliosd peer add`, `heliosd peer remove` | enregistrée ; le démon la relit en PAR-49 | la commande de retrait échoue si le démon en marche refuse le fichier ; sinon l'état de la gateway |
-| `POST /api/firewall/rules` | rien (ECA-10) | impossible |
 
 **Conception visée, non disponible par l'API** (ECA-46) : la réponse distingue « enregistrée »
 et « appliquée », et un refus à l'application remonte à l'appelant. Tant qu'elle
