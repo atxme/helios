@@ -1103,6 +1103,33 @@ fn capture_events(check: &CaptureCheck) -> Vec<ClientEvent> {
     events
 }
 
+/// Completes a failed removal of a userspace (macOS) interface, which drops the
+/// control socket before it restores DNS: once the socket is gone, so is the
+/// interface.
+#[cfg(any(target_os = "macos", test))]
+fn finish_userspace_removal(
+    socket: &std::path::Path,
+    result: Result<(), String>,
+    sink: &EventSink,
+) -> Result<(), String> {
+    let Err(error) = result else {
+        return Ok(());
+    };
+    // Only "not found" establishes absence: an unreadable path says nothing.
+    let gone = matches!(
+        std::fs::symlink_metadata(socket),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound
+    );
+    if !gone {
+        return Err(error);
+    }
+    sink(ClientEvent::log(
+        "warn",
+        format!("interface supprimée, DNS peut-être non rétabli ({error})"),
+    ));
+    Ok(())
+}
+
 #[async_trait]
 impl VpnBackend for WireGuardBackend {
     async fn up(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()> {
@@ -1201,8 +1228,14 @@ impl VpnBackend for WireGuardBackend {
         let result = api.remove_interface().map_err(|e| e.to_string());
         #[cfg(target_os = "linux")]
         let result = linux_link::finish_removal(&self.ifname, result, dns_was_set, sink);
-        // The interface counts as gone only once its removal succeeded; on
-        // Linux, `finish_removal` also succeeds when the link is known absent.
+        #[cfg(target_os = "macos")]
+        let result = finish_userspace_removal(
+            std::path::Path::new(&format!("/var/run/wireguard/{}.sock", self.ifname)),
+            result,
+            sink,
+        );
+        // The interface counts as gone only once its removal succeeded; on Linux
+        // and macOS, that includes a failure which left it known absent.
         // Otherwise it stays known, with its peer, so that the PSK it carries
         // can still be taken off. DNS and protection may be partly withdrawn:
         // the next connection poses them again.
@@ -1406,6 +1439,28 @@ mod tests {
             assert!(crate::backend::NothingPosed::marks(&error), "{error:#}");
         }
         assert!(!backend.adapter_is_up());
+    }
+
+    #[test]
+    fn a_userspace_removal_that_lost_its_socket_is_done() {
+        let lines: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+        let recorder = std::sync::Arc::clone(&lines);
+        let sink: EventSink = std::sync::Arc::new(move |event| {
+            if let ClientEvent::Log { level, message } = event {
+                recorder.lock().unwrap().push(format!("{level}: {message}"));
+            }
+        });
+        let failed = || Err("dns refused".to_string());
+        let present = std::env::current_exe().expect("test binary");
+        let gone = present.with_extension("no-such-socket");
+
+        assert!(finish_userspace_removal(&present, failed(), &sink).is_err());
+        assert!(finish_userspace_removal(&gone, Ok(()), &sink).is_ok());
+        assert!(lines.lock().unwrap().is_empty());
+        assert!(finish_userspace_removal(&gone, failed(), &sink).is_ok());
+        let lines = lines.lock().unwrap();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].starts_with("warn: ") && lines[0].contains("DNS"));
     }
 
     /// The kernel refuses to delete the loopback link: a removal that fails
