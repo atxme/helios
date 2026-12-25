@@ -385,6 +385,7 @@ certificat PQ.
 | SRS-PKI-060 | **Reçu et feuille.** Un reçu de renouvellement doit être vérifié sous la clé et l'empreinte de la seule feuille qu'il nomme. | Feuille active, ou suivante dès `activation_at`. Un couple mêlé et une identité révoquée sont refusés. | ROT §3.2, §7.3 | T |
 | SRS-PKI-061 | **Révocation déjà appliquée.** Une révocation identique à une révocation déjà appliquée par Orion doit être sans effet. | Le reste de la mise à jour s'applique. Un objet différent au même compteur est refusé. | ROT §4.2 | T |
 | SRS-PKI-062 | **Révocation de poste.** Astra ne doit offrir la révocation d'un poste qu'à ce poste. | Celle d'une gateway est offerte à tous. | ROT §10.2 | T |
+| SRS-PKI-063 | **Registre supprimé.** La gateway ne doit pas démarrer sans son registre de certificats si elle en a déjà utilisé un. | L'erreur nomme le registre et son témoin. Une gateway qui n'en a jamais eu démarre. `peer add` et `init-trust-domain` refusent de même. | ROT §10.2 | T |
 
 ### 4.8 SEC — Secrets au repos et en mémoire
 

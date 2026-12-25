@@ -294,6 +294,7 @@ Sous `/var/lib/helios/` :
 | `gateway-certificate-request.json`, `gateway-bootstrap-certificate-request.json` | demandes en cours | non |
 | `gateway-identity-transition.json`, `gateway-identity-promotion.json` | transition de la gateway | non |
 | `certificates.json` | générations et révocations | non |
+| `certificates.json.witness` | témoin : un registre a servi ici | non |
 | `astra-channel.json` | identité du canal privé | **oui, en clair**, `0600` (SRS-SEC-013) |
 | `reseal-ticket.json`, `update-window.marker`, `anti-rollback.json` | état TPM | non |
 | `updates/` | dépôt des mises à jour | non |

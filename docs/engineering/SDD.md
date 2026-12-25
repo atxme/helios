@@ -660,8 +660,9 @@ Une époque annulée reste consommée. Un retour de service choisit l'identité 
 présenter sans toucher aux compteurs.
 
 La confiance envers un pair vient du registre dès qu'il y a une fiche. Les
-empreintes de `network.toml` ne servent que sans fiche. Un fichier absent vaut
-« pas de registre » ; un fichier présent mais illisible arrête le démarrage.
+empreintes de `network.toml` ne servent que sans fiche. Un fichier qui n'a
+jamais existé vaut « pas de registre » ; un fichier illisible, ou disparu alors que son
+témoin est là, arrête le démarrage (SRS-PKI-029, SRS-PKI-063).
 
 Une révocation laisse une trace jusqu'à la fin de validité du certificat, dans la
 limite PAR-40. Une trace échue libère sa place ; une trace vivante n'est jamais
