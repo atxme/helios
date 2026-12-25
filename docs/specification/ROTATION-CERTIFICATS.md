@@ -1807,11 +1807,16 @@ adoptée par ce poste.
 À `stage_expires_at`, Helios purge automatiquement un `pending_grant` non
 committé : retrait du candidat puis persistance de l'état vide sous le verrou,
 avant de notifier Astra. Orion purge de même `pending_commit` dès qu'un état
-Helios signé confirme l'expiration. Un commit tardif, un ancien grant et une
-autorisation de staging expirée sont refusés. Après la purge, une nouvelle
-demande peut réutiliser `active + 1` avec un nouveau `stage_id` ; aucun objet de
-l'ancien stage n'est valable pour ce nouvel identifiant. `revoked` domine la
-purge comme le commit.
+Helios signé confirme l'expiration. Cette confirmation est un grant vérifié :
+Helios ne signe un reçu pour un nouveau stage que s'il ne détient ni candidat ni
+`next`. Orion ne remplace donc un candidat en attente que si son bail est échu
+et que le nouveau grant part de la même génération active vers la même
+génération, et il le juge avant d'écrire les clés du nouveau candidat. Sa seule
+horloge ne purge rien. Un commit tardif, un ancien grant et une autorisation de
+staging expirée sont refusés. Après la purge, une nouvelle demande peut
+réutiliser `active + 1` avec un nouveau `stage_id` ; aucun objet de l'ancien
+stage n'est valable pour ce nouvel identifiant. `revoked` domine la purge comme
+le commit.
 
 À partir de `activation_at`, seule une génération `next_committed` peut être
 utilisée ; l'ancienne reste admise jusqu'à `not_after`. Si `activation_at` est
