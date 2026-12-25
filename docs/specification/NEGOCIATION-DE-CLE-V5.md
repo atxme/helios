@@ -2542,10 +2542,13 @@ en entrée, en relais et en sortie, sur ses adresses IPv4 et IPv6, flux établis
 compris. Les règles précèdent toute ouverture, n'en ajoutent aucune, ne
 changent pas la politique par défaut et ne visent aucun autre pair. Le port
 WireGuard et le port public de négociation restent ouverts au pair ; la
-négociation dans le tunnel est coupée avec le reste. Un retrait dû, refusé et
-dont les compteurs ne se lisent pas coupe le pair sans attendre : son volume
-n'est plus borné par rien. Un slot `preparing` est jugé sur le PSK committé
-qu'il conserve.
+négociation dans le tunnel est coupée avec le reste. Avant ces deux seuils, un
+pair n'est coupé que si un retrait dû pour l'âge ou le volume a été refusé et
+que deux lectures consécutives de ses compteurs ont ensuite échoué : son volume
+n'est plus borné par rien. Une lecture réussie remet ce compte à zéro. Un
+retrait refusé pour silence ne compte pas. Un retrait refusé reste redemandé,
+même si le compteur repart de zéro. Un slot `preparing` est jugé sur le PSK
+committé qu'il conserve.
 
 La coupure cesse quand le retrait est accepté, au commit d'un nouveau PSK ou au
 retrait du pair. Un candidat non committé et un rollback qui restaure l'ancien
@@ -2561,6 +2564,10 @@ Limites. Le plafond est tenu par `heliosd`, non par le noyau :
 - si le pare-feu refuse aussi les règles, la gateway journalise une erreur, le
   signale à la console, ne déclare pas le pair bloqué et réessaie ; aucun autre
   pair n'est coupé ;
+- seul le PSK committé est jugé : le candidat d'une première négociation dont
+  la restauration est refusée n'a aucun plafond ;
+- un compteur qui repart de zéro avant 120 Gio fait repartir le volume compté,
+  sauf retrait déjà refusé, alors redemandé ;
 - la coupure n'est pas persistée. Un arrêt la maintient dans les règles
   laissées en place ; un démarrage les remplace, avant la remontée de
   l'interface. Si cette remontée échoue alors que l'ancienne interface subsiste,
