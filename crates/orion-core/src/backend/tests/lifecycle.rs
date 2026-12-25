@@ -77,6 +77,29 @@ async fn a_poll_during_a_connection_starts_no_repair() {
     assert_eq!(ctrl.negotiations.load(Ordering::SeqCst), 1);
 }
 
+/// The lock is held until the adapter is down: a poll during the unmount
+/// decides and announces nothing.
+#[tokio::test]
+async fn a_poll_while_the_adapter_is_unmounting_does_nothing() {
+    let (dry, ctrl) = repairable().await;
+    *ctrl.state.write().unwrap() = TunnelState::Up;
+    let gate = dry.hold_down();
+    let (log, lines) = logging_sink();
+
+    let (disconnected, ()) = tokio::join!(ctrl.disconnect(sink()), async {
+        ctrl.poll_handshake(log).await;
+        assert!(lines.lock().unwrap().is_empty(), "{lines:?}");
+        assert_eq!(ctrl.state(), TunnelState::Up);
+        assert!(ctrl.task.try_lock().is_err(), "held during the unmount");
+        drop(gate);
+    });
+    disconnected.expect("disconnect");
+
+    assert!(ctrl.task.lock().await.is_none());
+    assert!(!dry.adapter_is_up());
+    assert_eq!(ctrl.state(), TunnelState::Down);
+}
+
 /// An aborted task runs on until its next suspension point: the data plane is
 /// the caller's only once it has ended.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
