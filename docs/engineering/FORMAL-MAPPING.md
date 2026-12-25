@@ -24,7 +24,7 @@ Révisions comparées :
 | Source | Révision |
 | --- | --- |
 | ce dossier | `fc3a30a6` (Helios 6.8.21, Orion 7.8.15), complété par les ajouts de ce document |
-| branche de la campagne, `docs/verification-formelle-v5` | `15637539` |
+| branche de la campagne, `docs/verification-formelle-v5` | `4dcd83f6` |
 | catalogue des obligations, menaces et hypothèses | `fced071d`, 28 novembre 2026 |
 | V5 lue par le catalogue et les audits | `fced071d` |
 | V5 et ROTATION actuelles | identiques sur les deux branches |
@@ -68,24 +68,24 @@ Bilan : 49 complètes, 2 divergences, déjà tranchées.
 | FIL-03 | complète | NEG-007, NEG-022, NEG-034 | — |
 | AUT-01 | complète | NEG-003, NEG-005, NEG-008, NEG-009, NEG-023, NEG-038, NEG-041 | — |
 | AUT-02 | complète | NEG-003, PSK-002, PSK-009, NEG-042, NEG-043 | — |
-| AUT-03 | complète | PSK-003, PSK-048, PSK-059 | ECA-42 |
+| AUT-03 | complète | PSK-003, PSK-048, PSK-059 | — |
 | FRA-01 | complète | NEG-004, NEG-016, NEG-020, NEG-027 | — |
 | FRA-02 | complète | NEG-004, NEG-005, NEG-021 | — |
 | FRA-03 | complète | NEG-003, NEG-041 à NEG-043 | — |
 | FRA-04 | complète | NEG-004, NEG-011 | — |
 | CLE-01 | complète | NEG-001, NEG-009 | — |
 | CLE-02 | complète | NEG-001, PSK-046, NEG-049 | dépend de SYRS-ENV-03 et SYRS-ENV-04 |
-| CLE-03 | complète | NEG-010, NEG-036, NEG-050 | ECA-30 ; dépend de SYRS-ENV-14 |
+| CLE-03 | complète | NEG-010, NEG-036, NEG-050 | dépend de SYRS-ENV-14 |
 | CLE-04 | complète | NEG-017, NEG-044 | — |
-| CLE-05 | complète | NEG-010, PSK-012, PSK-025, PSK-053, SEC-008, SEC-009 | ECA-30, ECA-31 |
+| CLE-05 | complète | NEG-010, PSK-012, PSK-025, PSK-053, SEC-008, SEC-009 | ECA-52 |
 | CLE-06 | complète | NEG-017, NEG-045 à NEG-048 | ECA-16, ECA-17, ECA-18 |
 | ETAT-01 | complète | PSK-009, PSK-023, PSK-024, PSK-056 | — |
 | ETAT-02 | complète | PSK-001, PSK-004, PSK-043 | — |
 | ETAT-03 | complète | PSK-002, PSK-003, PSK-006, PSK-026, PSK-027, PSK-051, PSK-060 | dépend de SYRS-ENV-03 et SYRS-ENV-13 |
-| ETAT-04 | complète | PSK-007, PSK-041, PSK-057 | ECA-40 ; PSK-057 est plus récente que le catalogue (§5) |
+| ETAT-04 | complète | PSK-007, PSK-041, PSK-057 | PSK-057 est plus récente que le catalogue (§5) |
 | ETAT-05 | complète | PSK-004, PSK-011, PSK-029, PSK-031, PSK-042, PSK-052, NEG-033 | — |
 | ETAT-06 | complète | PSK-005, PSK-048, NEG-043 | — |
-| ETAT-07 | complète | ADM-006, ADM-014 à ADM-021, ADM-031, ADM-040, PSK-010, PSK-044, TUN-010 | ECA-29 |
+| ETAT-07 | complète | ADM-006, ADM-014 à ADM-021, ADM-031, ADM-040, PSK-010, PSK-044, TUN-010 | ECA-46 |
 | ETAT-08 | complète | PSK-007, PSK-008, PSK-037, SEC-015 | — |
 | ETAT-09 | complète | NEG-007, NEG-038, PSK-008, ORI-008, ORI-009, ORI-018 | — |
 | VIE-01 | divergence | PSK-017, PSK-019, PSK-047 | **tranché le 24 décembre 2026 : V5 a raison**, le tunnel est parfois trop étroit pour porter QUIC. V5 §7.6 et le code sont déjà ainsi ; le catalogue est à corriger |
@@ -94,7 +94,7 @@ Bilan : 49 complètes, 2 divergences, déjà tranchées.
 | VIE-04 | complète | NEG-003, PSK-020, PSK-030, PSK-039, PSK-049 | — |
 | VIE-05 | complète | NEG-016, PSK-015, PSK-021 | — |
 | VIE-06 | complète | ADM-004, ADM-024, PSK-015, PSK-032, PSK-033 | — |
-| VIE-07 | complète | NEG-019, NEG-032, PSK-022, PSK-036, PSK-050, PSK-054, PSK-061 | ECA-41 ; le temps de reprise reste proposé (PERF-10) |
+| VIE-07 | complète | NEG-019, NEG-032, PSK-022, PSK-036, PSK-050, PSK-054, PSK-061 | le temps de reprise reste proposé (PERF-10) |
 | VIE-08 | complète | NEG-016, PSK-031, PSK-062 | — |
 | VIE-09 | divergence | ORI-001, ORI-002, ORI-023 à ORI-026, PSK-050 | **tranché le 24 décembre 2026 : ADR-001 §3 bis amendé**. Une connexion demandée qui échoue, ou un plantage d'Orion, rétablit l'accès ; un tunnel établi puis perdu garde sa protection. V5 §11.4 et §17.1 et le catalogue sont à corriger ; ECA-37, ECA-43 |
 | OBS-01 | complète | NEG-006, NEG-013, NEG-025, OPS-001, NEG-051 | le temps de réponse n'est pas promis constant (V5 §17.3, SEC-RIS-11) |
@@ -210,7 +210,7 @@ l'exploitation :
 ## 8. Écarts
 
 Les deux registres restent séparés et gardent leurs identifiants. L'état est celui de la
-branche de la campagne à `15637539`.
+branche de la campagne à `4dcd83f6`.
 
 | Campagne | Écart | Sujet | État côté campagne |
 | --- | --- | --- | --- |
@@ -221,18 +221,36 @@ branche de la campagne à `15637539`.
 | D-78 | ECA-26 | épingles modifiées sans révocation | décidé et corrigé, voir ci-dessous |
 | D-81 | ECA-24 | poste retiré puis réadmis | décidé et corrigé, voir ci-dessous |
 | D-93 | ECA-25 | ancien PSK rendu après un retrait hors ligne | décidé et corrigé, voir ci-dessous |
-| D-100 | ECA-29 | retrait annoncé mais pas appliqué | correction prévue |
-| D-101, D-108 | ECA-30 | validation de configuration | correction prévue |
-| D-104 | ECA-31 | PSK gardé par Orion | correction prévue |
-| D-105 | ECA-32 | double saut d'horloge | V5 dira la limite |
-| D-107 | ECA-33 | état peu visible, scripts sans verrou | correction prévue |
-| D-109 | ECA-41 | handshake daté du futur côté Orion | à classer |
-| D-110 | ECA-31 | PSK gardé par le pilote d'Orion après 24 h | à classer |
+| D-100 | ECA-29 | retrait annoncé mais pas appliqué, commande locale | corrigé |
+| D-101, D-108 | ECA-30 | validation de configuration | corrigé |
+| D-104 | ECA-31 | PSK gardé par Orion | corrigé |
+| D-105 | ECA-32 | double saut d'horloge | limite écrite dans V5 |
+| D-107 | ECA-33 | état peu visible, scripts sans verrou | corrigé |
+| D-109 | ECA-41 | handshake daté du futur côté Orion | corrigé |
+| D-110 | ECA-31 | PSK gardé par le pilote d'Orion après 24 h | corrigé ; reste ECA-52 |
+| D-111 | ECA-37, ECA-43 | trafic pendant et après une connexion échouée | décidé, correction à faire |
+| D-112 | ECA-39 | plafond du PSK | corrigé ; question 24 au responsable |
+| D-113 | ECA-40 | épingles comparées au commit | corrigé |
+| D-114 | ECA-42 | `up` avant le commit | corrigé |
+| D-115, D-123 | ECA-38 | révocation répétée | corrigé côté Orion ; gateway : question 17 |
+| D-125 | ECA-46 | retrait par l'API | en partie corrigé par D-147 ; le reste à faire |
+| D-126, D-131 | ECA-47 | corps d'API ancien | question 18 ; D-131 à faire |
+| D-127 | ECA-48 | épingles contredites | à faire |
+| D-130, D-138 | ECA-49 | révocation dont l'époque saute | questions 19 et 20 |
+| D-136, D-139 | ECA-45 | abandon d'une rotation de gateway | questions 21 et 22 |
+| D-143 | ECA-50 | clé de service d'Astra | question 23 |
+| D-153, D-154, D-155 | ECA-52 | PSK sans suivi | à faire |
+| D-156, D-157 | ECA-44 | renouvellement bloqué | à faire |
+| D-158 | ECA-51 | alerte de redémarrage | à faire |
+
+Corrigés sans écart ouvert ici : D-116 à D-118, D-120 à D-122, D-124, D-128, D-129, D-132 à
+D-135, D-137, D-140 à D-142, D-144, D-145 et D-147 à D-151. Restent ouverts et de gravité
+faible : D-119 et D-152.
 
 **À transmettre à la campagne** :
 
 1. D-71 peut être clos : la CI Windows a exécuté les tests `sealed_store` (VTR-22).
-2. D-109 est confirmé par lecture du code (ECA-41).
+2. D-109 est corrigé (ECA-41 soldé).
 3. **VIE-01 : le catalogue est à corriger**, par décision du responsable du 24 décembre
    2026. Phrase proposée : « Le renouvellement passe par le tunnel. Exception, décidée
    avant toute tentative : si la MTU du tunnel ne porte pas QUIC, il passe par le port
@@ -241,10 +259,8 @@ branche de la campagne à `15637539`.
    proposée : « L'échec d'une connexion demandée par l'utilisateur rétablit l'accès normal
    du poste, une fois l'échec affiché ; l'arrêt brutal d'Orion aussi. La perte d'un tunnel établi conserve la protection
    de routage, même si la reprise automatique échoue. »
-5. Aucune fiche `D-` n'a été trouvée pour ECA-37 à ECA-40, ECA-42 et ECA-43.
-   Les six touchent son périmètre : ETAT-04, AUT-03, VIE-03, VIE-09 et la rotation.
-6. D-108 peut être complétée : un PSK statique qui ne fait pas 32 octets n'est pas refusé
-   au chargement (ECA-30).
+5. Les fiches manquantes ont été ouvertes : D-111 à D-114, et D-115 pour ECA-38.
+6. D-108 est corrigé, PSK statique compris (ECA-30 soldé).
 7. **D-66, D-78 et D-81 sont tranchés et corrigés** le 24 décembre 2026, hors de la
    campagne et avec l'accord du responsable. La campagne les reçoit en fusionnant `main`.
    Fiches et modèles sont à mettre à jour ; la relecture par un relecteur distinct reste
