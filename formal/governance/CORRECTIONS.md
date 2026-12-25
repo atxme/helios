@@ -114,6 +114,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-135, D-137 | code + contrat | `2b54727c`, `054c344e`, `ba443b1d`, `894814f8`, `64fb8725`, `9292366f`, `df368d3b`, `28a0afd8`, `d6869ca2`, `9c901794`, `291008a2`, `34f149a1`, `318f8f1b` (`main` `01ce5f1f`) | Helios 6.8.37 / Orion 7.8.31 | B62, `DEC-22`. Une rotation d’autorité en préparation parvient aux postes à jour ; le relais vers Astra est borné à trois par poste et par minute ; ROTATION §8.1.1, §9.2, §9.4 complétés. |
 | D-134, D-133, D-132 | code + contrat | `b54223d4`, `42e7603b`, `95073ac9`, `27c3450c`, `ca4eb845`, `63c61ae2`, `e6e856a5`, `f18c02b7`, `908537dc`, `88de48d1`, `0940905a`, `a2a3fed4`, `6be2a598`, `31081c45`, `a745bf6d` (`main` `5815a2ae`) | Orion 7.8.32 | B62, `DEC-22`. Un geste de l’utilisateur l’emporte sur la réparation automatique ; essais de réparation espacés ; PSK sans reçu retiré à échéance, y compris avec un certificat expiré ; §12.2 et §12.5 complétés. |
 | D-140, D-141 | code + contrat | `2ddce229`, `cc31c510`, `8dbf2fee`, `a79d1f24`, `797a4848`, `76cc8627`, `e426e17c`, `bc0c735e` (`main` `803d82e2`) | Helios 6.8.39 | B62, `DEC-22`. Les mutations de l’API n’effacent plus du fichier une identité non scellée ; un pair bloqué par un PSK scellé hors forme est visible par l’API. |
+| D-142, D-144 | code + contrat | `342974f3`, `19eea079`, `01ca54cb`, `f7e32775`, `a5b55fa0`, `ec556a17`, `fb3790c6`, `2a744e15`, `ce25adf5`, `759b055c`, `d3cea4f3`, `4d78cf57` (`main` `89185feb`) | Orion 7.8.34 | B62, `DEC-22`. Orion interroge sa gateway sur la confiance toutes les 6 heures pendant une session ; magasin de confiance sérialisé ; avis d’installation tardive à l’écran ; ROTATION §8.1.1 complété. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -527,6 +528,18 @@ dans le coffre, ou que `network.toml` porte la clé ; sinon la remettre depuis u
 sauvegarde. Un pair dont le PSK scellé n’a pas la forme d’un PSK apparaît `psk_blocked` et
 n’est plus compté `post_quantum`. Relectures :
 [`corrections/reviews/B62-vague-15.md`](corrections/reviews/B62-vague-15.md).
+
+### D-142, D-144 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ne change, rien ne change sur le fil ; Orion seul.
+Un poste resté connecté pendant la préparation d’une rotation la reçoit sans se reconnecter :
+Orion interroge sa gateway à la connexion, puis environ toutes les 6 heures, avec des
+reprises à 5, 15 et 60 minutes après une erreur. Chaque gateway reçoit donc une requête de
+plus par poste connecté toutes les 6 heures. Restent hors d’atteinte : un poste absent ou
+sans réponse pendant toute la préparation, une gateway qui installe à `activation_at` ou
+après, un lot rejeté par un saut d’époque. À recaler : ancres Rust des lots EXP et les lots
+qui citent ROTATION §8.1.1. Relectures :
+[`corrections/reviews/B62-vague-16.md`](corrections/reviews/B62-vague-16.md).
 
 ### D-66, D-78, D-81 (responsable, sur `main`)
 

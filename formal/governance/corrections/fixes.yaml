@@ -4430,7 +4430,7 @@ fixes:
 - id: D-142
   source: corrections/reviews/B62-vague-13.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -4448,6 +4448,24 @@ fixes:
   - ROTATION-CERTIFICATS §8.1.1
   adr: []
   batch: B62
+  branch: fix/formal-D-142
+  commits:
+  - 342974f3
+  - 19eea079
+  - f7e32775
+  - a5b55fa0
+  - ec556a17
+  - fb3790c6
+  - 2a744e15
+  - ce25adf5
+  - d3cea4f3
+  - 4d78cf57
+  tests:
+  - 'orion-core et orion-engine : boucle d’interrogation sur horloge simulée, essai sur le vrai sink, écrivains concurrents du magasin, renouvellement ouvert avant une activation'
+  - 'régression complète : main 89185feb (32 étapes, code de retour 0)'
+  version: 'Orion 7.8.34'
+  merged_in: 89185feb
+  reexamen: 'Interrogation de confiance toutes les 6 h tant que le tunnel est up, reprises 5/15/60 min ; magasin de confiance sérialisé ; une rotation préparée en session est posée sans reconnexion. Restes : D-150, D-151. Relecture : corrections/reviews/B62-vague-16.md.'
 - id: D-143
   source: corrections/reviews/B62-vague-13.md
   nature: écart
@@ -4472,7 +4490,7 @@ fixes:
 - id: D-144
   source: corrections/reviews/B62-vague-13.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -4487,6 +4505,16 @@ fixes:
   - ROTATION-CERTIFICATS §9.2
   adr: []
   batch: B62
+  branch: fix/formal-D-142
+  commits:
+  - 01ca54cb
+  - 759b055c
+  tests:
+  - 'apps/orion : essais vitest des vues astra'
+  - 'régression complète : main 89185feb (32 étapes, code de retour 0)'
+  version: 'Orion 7.8.34'
+  merged_in: 89185feb
+  reexamen: 'Avis à l’écran avant une installation tardive et avis conditionnel après, sans champ nouveau. Relecture : corrections/reviews/B62-vague-16.md.'
 - id: D-145
   source: corrections/reviews/B62-vague-14.md
   nature: écart
@@ -4575,7 +4603,7 @@ fixes:
   adr: []
   batch: B62
 - id: D-150
-  source: gov-review/HEBDO-2026-12-23/PASSE.md
+  source: corrections/reviews/B62-vague-16.md
   nature: écart
   status: a_classer
   proposition: >-
@@ -4592,7 +4620,7 @@ fixes:
   adr: []
   batch: B62
 - id: D-151
-  source: gov-review/HEBDO-2026-12-23/PASSE.md
+  source: corrections/reviews/B62-vague-16.md
   nature: écart
   status: a_classer
   proposition: >-

@@ -263,7 +263,10 @@ sont `classe` et confiées au batch B62 ; D-65, D-66 et D-70 sont `escalade`.
     échoue alors que l’ancienne interface subsiste, peut-on couper tous les
     pairs ? Le lot ne le fait pas : il réessaie et alerte. (c) `psk_blocked`
     peut-il signifier aussi « trafic bloqué au plafond » ? Le lot le
-    réutilise, sans champ nouveau.
+    réutilise, sans champ nouveau. (d) Quand un retrait dû à 24 h ou 100 Gio
+    est refusé et que les compteurs ne se lisent pas, le lot coupe le pair à
+    la deuxième lecture échouée de suite, donc avant 25 h : est-ce voulu, ou
+    faut-il attendre 25 h ?
 
 Réponses reçues le 2026-12-24 par `main` `e6029956` (`docs/engineering/`,
 FORMAL-MAPPING §8 point 7 et ECARTS) : la question sur D-66 (§3.4 vaut
