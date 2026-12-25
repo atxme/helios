@@ -363,7 +363,7 @@ fn report_expiry(
 pub(super) struct OrphanedPsk {
     pub(super) data_plane: ClientProfile,
     /// The connection failed without posing anything: withdraw it.
-    due: bool,
+    pub(super) due: bool,
     /// A refused withdrawal has been said once.
     reported: bool,
     /// The deadline of an `ml_kem` candidate no receipt holds yet, counted
