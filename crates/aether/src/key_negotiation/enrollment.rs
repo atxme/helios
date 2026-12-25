@@ -30,6 +30,7 @@ use crate::certificates::encoding::{
     verify_ml_dsa_87, CanonicalBytes, DerCertificate, Fingerprint, Id16, MlDsa87PublicKey,
     MlDsa87Signature, WireGuardKey,
 };
+use crate::x25519::{self, X25519Error};
 pub use document::*;
 
 /// Version of the invitation and request formats.
@@ -309,14 +310,15 @@ pub fn wireguard_proof(
     invitation: &EnrollmentInvitation,
     request: &EnrollmentRequest,
 ) -> Result<[u8; 32], EnrollmentError> {
-    let secret = x25519_dalek::StaticSecret::from(*client_wg_private_key);
-    let public = x25519_dalek::PublicKey::from(&secret);
-    if public.as_bytes() != request.client_wg_public_key.as_bytes() {
+    let public = x25519::public_key(client_wg_private_key).map_err(|_| EnrollmentError::Proof)?;
+    if &public != request.client_wg_public_key.as_bytes() {
         return Err(EnrollmentError::Binding("client_wg_public_key"));
     }
-    let peer = x25519_dalek::PublicKey::from(*invitation.wireguard_proof_public_key.as_bytes());
-    let shared = secret.diffie_hellman(&peer);
-    proof_tag(&shared, invitation, request)
+    let shared = shared_secret(
+        client_wg_private_key,
+        invitation.wireguard_proof_public_key.as_bytes(),
+    )?;
+    Ok(proof_tag(&shared, invitation, request))
 }
 
 /// The operator side: recompute the proof with the invitation's ephemeral
@@ -326,28 +328,30 @@ pub fn verify_wireguard_proof(
     invitation: &EnrollmentInvitation,
     request: &EnrollmentRequest,
 ) -> Result<(), EnrollmentError> {
-    let secret = x25519_dalek::StaticSecret::from(*proof_private_key);
-    let peer = x25519_dalek::PublicKey::from(*request.client_wg_public_key.as_bytes());
-    let shared = secret.diffie_hellman(&peer);
-    let expected = proof_tag(&shared, invitation, request).map_err(|error| match error {
-        // A low-order client key is a proof that cannot verify.
-        EnrollmentError::ZeroSharedSecret => EnrollmentError::Proof,
-        other => other,
-    })?;
+    // A low-order client key is a proof that cannot verify.
+    let shared = shared_secret(proof_private_key, request.client_wg_public_key.as_bytes())
+        .map_err(|_| EnrollmentError::Proof)?;
+    let expected = proof_tag(&shared, invitation, request);
     constant_time::verify_slices_are_equal(&expected, &request.wireguard_proof)
         .map_err(|_| EnrollmentError::Proof)
 }
 
+fn shared_secret(
+    private_key: &[u8; 32],
+    peer: &[u8; 32],
+) -> Result<Zeroizing<[u8; 32]>, EnrollmentError> {
+    x25519::agree(private_key, peer).map_err(|error| match error {
+        X25519Error::Agreement => EnrollmentError::ZeroSharedSecret,
+        X25519Error::PrivateKey => EnrollmentError::Proof,
+    })
+}
+
 fn proof_tag(
-    shared: &x25519_dalek::SharedSecret,
+    shared: &Zeroizing<[u8; 32]>,
     invitation: &EnrollmentInvitation,
     request: &EnrollmentRequest,
-) -> Result<[u8; 32], EnrollmentError> {
-    if !shared.was_contributory() {
-        return Err(EnrollmentError::ZeroSharedSecret);
-    }
-    let z = Zeroizing::new(shared.to_bytes());
-    let key = hmac::Key::new(hmac::HMAC_SHA256, z.as_slice());
+) -> [u8; 32] {
+    let key = hmac::Key::new(hmac::HMAC_SHA256, shared.as_slice());
     let mut data = CanonicalBytes::new(WIREGUARD_POP_DOMAIN);
     data.fingerprint(&invitation.fingerprint())
         .id(&request.request_id)
@@ -360,7 +364,7 @@ fn proof_tag(
     let tag = hmac::sign(&key, &data.finish());
     let mut out = [0u8; 32];
     out.copy_from_slice(tag.as_ref());
-    Ok(out)
+    out
 }
 
 #[derive(Serialize, Deserialize)]

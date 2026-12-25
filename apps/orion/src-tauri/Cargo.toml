@@ -1,8 +1,9 @@
 [package]
 name = "orion"
-version = "7.10.1"
+version = "7.11.0"
 publish = false
 edition.workspace = true
+rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 description = "Client VPN Orion — IHM web embarquée (Tauri) pilotant le backend WireGuard."
@@ -68,8 +69,6 @@ windows-sys = { version = "0.61", features = [
 tauri = { version = "2", features = ["test"] }
 # Signature de test d'une autorisation de récupération, avec les graines de développement.
 aether = { workspace = true, features = ["publisher-signing"] }
-# Dérive la clé publique d'une gateway de test pour sceller un séquestre.
-x25519-dalek.workspace = true
 # Une clé simulée signe de vraies assertions, celles que la cérémonie vérifie.
 aws-lc-rs.workspace = true
 # Émet un enregistrement comme la bibliothèque WireGuard, par le pont `log`.

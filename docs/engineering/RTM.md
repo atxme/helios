@@ -41,15 +41,15 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 8 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 319 |
-| partielle | 29 |
+| à relire | 320 |
+| partielle | 31 |
 | non vérifiée | 21 |
-| non conforme | 11 |
+| non conforme | 8 |
 | **total** | **412** |
 
-La matrice cite 589 tests distincts, passés les 24 et 25 décembre 2026
-([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir
-(ECA-14) : c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
+La matrice cite 587 tests distincts, passés les 24 et 25 décembre 2026
+([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
+c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
 [FORMAL-MAPPING §9](FORMAL-MAPPING.md#9-accueillir-les-résultats).
 
@@ -196,9 +196,9 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-NEG-043 | SEQ-03 | [`aether-key-negotiation/src/client.rs`](../../crates/aether-key-negotiation/src/client.rs) | **aucun** | aucune | non vérifiée |
 | SRS-NEG-044 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_produces_distinct_values` | partielle | partielle |
 | SRS-NEG-045 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_matches_the_profile_the_specification_asks_for` | partielle | partielle |
-| SRS-NEG-046 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_matches_the_profile_the_specification_asks_for` | relue | **non conforme** (ECA-16, ECA-17) |
+| SRS-NEG-046 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_matches_the_profile_the_specification_asks_for` | partielle | partielle |
 | SRS-NEG-047 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | sans objet | — | à inspecter |
-| SRS-NEG-048 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_matches_the_profile_the_specification_asks_for` | relue | **non conforme** (ECA-18) |
+| SRS-NEG-048 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_matches_the_profile_the_specification_asks_for` | partielle | partielle |
 | SRS-NEG-049 | SEQ-03 | [`aether/src/pq.rs`](../../crates/aether/src/pq.rs) | sans objet | — | à inspecter |
 | SRS-NEG-050 | SEQ-10 | [`aether/src/key_negotiation/derivation.rs`](../../crates/aether/src/key_negotiation/derivation.rs) | `crates/aether/src/key_negotiation/tests.rs::a_static_psk_is_exactly_thirty_two_bytes`<br>`crates/aether/src/config/tests/wg_shape.rs::a_static_psk_the_data_plane_cannot_read_is_refused_at_load` | non relue | à relire |
 | SRS-NEG-051 | SEQ-03 | [`aether-key-negotiation/src/server.rs`](../../crates/aether-key-negotiation/src/server.rs) | `crates/aether-key-negotiation/src/tests/connection_lifecycle.rs::a_mismatched_confirmation_is_refused_then_the_connection_is_closed`<br>`crates/aether-key-negotiation/src/tests/connection_lifecycle.rs::a_wrong_challenge_is_refused_then_the_connection_is_closed` | relue | vérifiée |
@@ -372,7 +372,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PKI-041 | DON-09 | [`astra-operator/src/vault.rs`](../../crates/astra-operator/src/vault.rs) | `crates/astra-operator/src/vault/tests.rs::each_slot_opens_the_vault_alone`<br>`crates/astra-operator/src/vault/tests.rs::one_slot_is_not_a_bootstrapped_authority`<br>`crates/astra-operator/src/vault/tests.rs::removing_a_slot_never_leaves_the_authority_alone` | non relue | à relire |
 | SRS-PKI-042 | ETA-04 | [`aether/src/certificates/gateway.rs`](../../crates/aether/src/certificates/gateway.rs) | `crates/aether/src/certificates/state/tests.rs::an_aborted_epoch_is_never_reused` | non relue | **non conforme** (ECA-45) |
 | SRS-PKI-043 | ETA-03 ETA-04 | [`aether/src/certificates/revocation.rs`](../../crates/aether/src/certificates/revocation.rs) | `crates/aether/src/certificates/state/tests.rs::revocation_dominates_staging_commit_and_promotion`<br>`crates/heliosd/src/key_negotiation/tests/registry.rs::revoked_first_generation_cannot_use_admission_pins` | partielle | partielle |
-| SRS-PKI-044 | ETA-03 ETA-04 | [`aether/src/certificates/revocation.rs`](../../crates/aether/src/certificates/revocation.rs) | `crates/aether/src/certificates/revocation.rs::a_revocation_takes_effect_at_its_own_instant`<br>`crates/orion-core/src/certificates/tests.rs::a_future_revocation_is_held_and_applied_at_its_own_instant`<br>`crates/astra/src/registry/tests/transitions/trust_transitions.rs::a_revocation_with_a_retyped_expiry_or_future_effect_is_refused_atomically` | non relue | **non conforme** (ECA-35) |
+| SRS-PKI-044 | ETA-03 ETA-04 | [`astra/src/registry/transitions.rs`](../../crates/astra/src/registry/transitions.rs) | `crates/astra/src/registry/tests/transitions/trust_transitions.rs::a_revocation_with_a_retyped_expiry_or_future_effect_is_refused_atomically` | non relue | à relire |
 | SRS-PKI-045 | SEQ-08 | [`astra/src/door/mod.rs`](../../crates/astra/src/door/mod.rs) | `crates/astra/src/door/tests.rs::an_opening_needs_its_text` | non relue | à relire |
 | SRS-PKI-046 | SEQ-08 | [`astra/src/door/mod.rs`](../../crates/astra/src/door/mod.rs) | `crates/astra/src/service/tests.rs::public_route_methods_and_unimplemented_campaign_are_explicit` | non relue | à relire |
 | SRS-PKI-047 | DON-08 | [`astra/src/audit.rs`](../../crates/astra/src/audit.rs) | `crates/astra/src/audit.rs::a_truncated_chain_is_only_caught_by_the_recorded_head`<br>`crates/astra/src/audit.rs::a_witness_absent_from_the_chain_is_a_fork` | non relue | à relire |
@@ -581,7 +581,9 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-NEG-040 | Signature sans ambiguïté | les octets de la confirmation et du commit ne sont pas comparés à la spécification |
 | SRS-NEG-042 | Confirmation d'une autre transaction | un autre identifiant est essayé ; un autre défi ne l'est pas |
 | SRS-NEG-044 | Valeurs neuves | deux tirages du générateur sont comparés ; les valeurs de deux négociations ne le sont pas |
-| SRS-NEG-045 | Générateur admis | le test compare la description annoncée à la règle, pas la bibliothèque liée |
+| SRS-NEG-045 | Générateur admis | le test compare la description annoncée à la règle, et sa version à celle de la bibliothèque liée ; le mécanisme annoncé n'est pas comparé |
+| SRS-NEG-046 | Réamorçage | le test compare l'intervalle annoncé à la borne, pas la bibliothèque liée |
+| SRS-NEG-048 | Générateur annoncé | le contenu de la bannière est comparé à la bibliothèque liée ; son écriture au journal ne l'est pas |
 | SRS-PKI-017 | Identité révoquée refusée | ni le maintien du tunnel déjà monté, ni sa fin à PAR-08, ne sont observés |
 | SRS-PKI-043 | Révocation prioritaire | un seul ordre est joué : candidat préparé, révocation, puis validation et promotion |
 | SRS-PKI-056 | Champs du certificat PQ | la version et l'ancre sont essayées ; le rôle, la série nulle et le sujet ne le sont pas |

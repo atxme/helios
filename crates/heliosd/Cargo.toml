@@ -1,8 +1,9 @@
 [package]
 name = "heliosd"
-version = "6.10.1"
+version = "6.11.0"
 publish = false
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 
@@ -48,7 +49,7 @@ aether-key-negotiation = { workspace = true }
 aether-vault = { workspace = true }
 thiserror.workspace = true
 aws-lc-rs.workspace = true
-zeroize.workspace = true
+zeroize = { workspace = true, features = ["derive"] }
 rcgen = { workspace = true }
 rustls = { workspace = true }
 time = { workspace = true }

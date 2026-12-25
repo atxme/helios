@@ -293,14 +293,12 @@ impl rustls::client::danger::ServerCertVerifier for PinnedPeer {
 /// Settles the process-level provider, once, for the crates that cannot name
 /// one themselves.
 ///
-/// Two providers are compiled in — `ring` for the negotiation's QUIC stack,
-/// AWS-LC for this channel — so `rustls` refuses to pick a default and panics
-/// instead of choosing. Everything in this workspace names its provider, but
-/// `hyper-rustls` does not: it builds `reqwest`'s configuration through
-/// `rustls::ClientConfig::builder()` (`connector.rs:269`), and that call is
-/// the one that aborts. Calling this at start-up, before the first HTTP
-/// client, replaces a runtime panic with a decision — and it is the same
-/// engine the rest of the protocol already draws on.
+/// Everything in this workspace names its provider, but `hyper-rustls` does
+/// not: it builds `reqwest`'s configuration through
+/// `rustls::ClientConfig::builder()`. AWS-LC is the only provider compiled in
+/// (ADR-009), so `rustls` would find it alone; were a dependency to enable a
+/// second one, it would panic instead of choosing. Calling this at start-up,
+/// before the first HTTP client, keeps the decision here.
 ///
 /// Idempotent: a second call, or a provider installed earlier by someone else,
 /// is not an error.

@@ -5,9 +5,8 @@
 //! No dependency on a **system resource at runtime** (neither Netlink, nor
 //! TPM, nor systemd): the crate is testable everywhere, WSL2 included. The
 //! only exception, at compile time: [`pq`] pulls in `aws-lc-rs` (AWS-LC),
-//! which builds a bit of C via the `cc` crate — like `ring`, already
-//! present. This only requires a C compiler, no CMake/Go toolchain (see
-//! ADR-001 §2 and the vigilance notes).
+//! which builds a bit of C via the `cc` crate. This only requires a C
+//! compiler, no CMake/Go toolchain (see ADR-001 §2 and the vigilance notes).
 #![cfg_attr(
     test,
     allow(
@@ -57,6 +56,7 @@ pub mod speedtest;
 pub mod state;
 pub mod transit_text;
 pub mod wg;
+pub mod x25519;
 
 pub use config::{
     NetworkConfig, NordvpnMeshnetConfig, WgPeer, API_BIND_LOOPBACK, API_PORT, DEFAULT_WG_ADDRESS,

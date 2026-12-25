@@ -51,9 +51,10 @@
 //!   against a uniqueness-breaking-event counter (`crypto/ube/`, built on
 //!   `MADV_WIPEONFORK`), and a state inherited by a child — or restored with a
 //!   snapshot — is reseeded before it returns a byte. When that detection is
-//!   *unavailable*, the check fails closed and forces a reseed before **every**
-//!   generate. This is why the module below has no fork detection of its own:
-//!   the provider does it, and does it better than a PID comparison;
+//!   *unavailable*, the check fails closed: every generate reseeds first,
+//!   except the one that has just seeded a new state. This is why the module
+//!   below has no fork detection of its own: the provider does it, and does it
+//!   better than a PID comparison;
 //! - **a failure kills the process.** `RAND_bytes` returns 1 unconditionally;
 //!   an entropy source that cannot deliver, a failed instantiation, a failed
 //!   reseed and a failed generate all reach `abort()`. Fail-closed to the
@@ -77,38 +78,30 @@
 //! - **ML-KEM-1024** ([`crate::pq`]) — key generation and encapsulation go
 //!   through AWS-LC's `mlk_randombytes`, which is `RAND_bytes`. Same DRBG, no
 //!   adaptation needed;
-//! - **ML-DSA-87** — `crate::ml_dsa` hands `fips204` a [`DrbgRng`], so key
-//!   generation and hedged signing draw from here. (AWS-LC's own ML-DSA also
-//!   calls `RAND_bytes`, but this project uses the `fips204` implementation.);
+//! - **ML-DSA-87 and ML-DSA-65** — the seed of a new key is drawn here, and
+//!   AWS-LC draws the randomness of a hedged signature through its
+//!   `mld_randombytes`, which is `RAND_bytes`;
+//! - **TLS and QUIC sessions** — every `rustls` configuration runs on AWS-LC,
+//!   the public negotiation included: (EC)DHE keys, handshake randoms and
+//!   session keys;
 //! - **X.509 private keys** produced by `rcgen` — CA-TLS, client leaves, the
-//!   Astra delegated issuer's material, test fixtures. `rcgen` defaults to
-//!   `ring`, whose CSPRNG is a *second, unrelated* generator; the workspace
-//!   manifest therefore pins its `aws_lc_rs` feature so these keys come from
-//!   the DRBG above.
+//!   Astra delegated issuer's material, test fixtures. The workspace manifest
+//!   selects `rcgen`'s `aws_lc_rs` feature.
 //!
-//! **Known limitation: fresh-entropy reseeding before every secret draw.**
+//! AWS-LC is the only cryptographic provider of the workspace, in a single
+//! version (ADR-009, which lists the exceptions).
+//!
+//! **No fresh-entropy reseeding before every secret draw.**
 //! `aws-lc-rs` does not wrap `RAND_bytes_with_user_prediction_resistance`, so
 //! this module calls the matching `aws-lc-sys` symbol for secret draws and
 //! feeds it 32 bytes from AWS-LC's separate public DRBG. This is an ABI
 //! adaptation only: no DRBG state, update primitive, seed derivation or health
 //! test exists in Helios. The native function mixes that input into generate;
 //! it does not force a reseed, and the public DRBG output is not fresh platform
-//! entropy. This therefore does not meet the specifications' reseed-before-key
-//! requirement. Unblocking it requires a provider API that guarantees that
-//! reseed, including the provider's internal ML-KEM and TLS key generation.
-//! The banner reports per-call prediction resistance as unavailable rather
-//! than treating additional input as that guarantee.
-//!
-//! **TLS session material on the public QUIC negotiation is still on
-//! `ring`.** The private Astra mTLS configuration selects AWS-LC explicitly,
-//! and `reqwest` 0.13 clients select AWS-LC through its `rustls` feature (the
-//! process-level provider when one is installed, which is AWS-LC wherever
-//! Helios installs one, and reqwest's own AWS-LC provider otherwise), so their
-//! (EC)DHE keys, handshake randoms and session keys come from the DRBG above.
-//! `quinn` keeps `rustls-ring`, so the public QUIC negotiation's TLS session
-//! material comes from `ring`'s CSPRNG, while §4.3 names TLS among the keys the
-//! pipeline must cover. Long-lived material is unaffected: WireGuard keys, PSKs, ML-KEM,
-//! ML-DSA and every X.509 private key are on AWS-LC.
+//! entropy. The specification does not ask for that reseed (V5 §4.3): no
+//! provider API guarantees it, least of all for the ML-KEM and TLS keys the
+//! provider draws itself. The banner reports per-call prediction resistance as
+//! unavailable rather than treating additional input as that guarantee.
 //!
 //! # The rules, and what each one refuses
 //!
@@ -126,9 +119,6 @@
 use std::sync::OnceLock;
 
 use zeroize::Zeroizing;
-
-/// Version of the provider crate the build resolved, for the banner.
-const PROVIDER_VERSION: &str = env!("HELIOS_DRBG_PROVIDER_VERSION");
 
 /// Bytes a single call may ask for.
 ///
@@ -180,7 +170,7 @@ pub enum RandomError {
 /// The derivation function is **not** part of the variant: it is a separate
 /// field, because a name that carried it would have to be trusted, whereas a
 /// field can be read against the provider. That distinction is not academic —
-/// see the module's "Limite connue".
+/// see the provider notes of this module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DrbgMechanism {
     /// HMAC-DRBG-SHA-512.
@@ -208,13 +198,13 @@ impl std::fmt::Display for DrbgMechanism {
 pub struct ProviderDescription {
     /// Provider that owns the DRBG state.
     pub provider: &'static str,
-    /// Version of that provider, as the build resolved it.
+    /// Version of that provider, as linked into this binary.
     pub version: &'static str,
     /// Mechanism in use. Local, explicit, never negotiated on the wire.
     pub mechanism: DrbgMechanism,
     /// Whether the mechanism runs a derivation function over its entropy
     /// input. Meaningful for CTR-DRBG only, and `false` for the provider this
-    /// project ships — the divergence the module's "Limite connue" describes.
+    /// project ships, a full-entropy instantiation the specifications admit.
     pub use_df: bool,
     /// Generate calls the provider allows between two entropy inputs.
     pub reseed_interval_generates: u64,
@@ -285,8 +275,8 @@ pub struct AwsLcProvider {
 impl DrbgProvider for AwsLcProvider {
     fn describe(&self) -> ProviderDescription {
         ProviderDescription {
-            provider: "AWS-LC (aws-lc-rs)",
-            version: PROVIDER_VERSION,
+            provider: "AWS-LC",
+            version: linked_version(),
             mechanism: DrbgMechanism::CtrAes256,
             // `CTR_DRBG_init` consumes exactly one seedlen of full entropy and
             // XORs the personalization string into it: SP 800-90Ar1
@@ -333,6 +323,16 @@ impl DrbgProvider for AwsLcProvider {
         out.copy_from_slice(&generated);
         Ok(())
     }
+}
+
+/// The version the AWS-LC headers this binary was built from announce.
+///
+/// It names the library that runs, not the Rust crate in front of it.
+fn linked_version() -> &'static str {
+    std::ffi::CStr::from_bytes_until_nul(aws_lc_sys::AWSLC_VERSION_NUMBER_STRING)
+        .ok()
+        .and_then(|version| version.to_str().ok())
+        .unwrap_or("unknown")
 }
 
 /// The provider this process draws from, resolved once.
@@ -421,60 +421,6 @@ pub fn secret_bytes<const N: usize>() -> Result<Zeroizing<[u8; N]>, RandomError>
     fill_secret(out.as_mut_slice())?;
     Ok(out)
 }
-
-/// The provider behind the `rand_core` interface `fips204` expects.
-///
-/// # Panics
-///
-/// [`rand_core::RngCore::next_u32`], [`rand_core::RngCore::next_u64`] and
-/// [`rand_core::RngCore::fill_bytes`] have no failure path, so a provider that
-/// cannot produce bytes leaves them one honest option: abort. Returning
-/// anything at all would be returning unapproved randomness under a name that
-/// promises the opposite. `fips204` only calls
-/// [`rand_core::RngCore::try_fill_bytes`], which fails properly.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct DrbgRng;
-
-impl rand_core::RngCore for DrbgRng {
-    fn next_u32(&mut self) -> u32 {
-        let mut bytes = [0u8; 4];
-        self.fill_bytes(&mut bytes);
-        u32::from_le_bytes(bytes)
-    }
-
-    fn next_u64(&mut self) -> u64 {
-        let mut bytes = [0u8; 8];
-        self.fill_bytes(&mut bytes);
-        u64::from_le_bytes(bytes)
-    }
-
-    #[expect(
-        clippy::expect_used,
-        reason = "rand_core's fill_bytes has no error channel; without the approved provider there is no secure randomness, so stopping beats continuing"
-    )]
-    fn fill_bytes(&mut self, dest: &mut [u8]) {
-        fill_secret(dest).expect("the approved DRBG provider produced no bytes");
-    }
-
-    #[expect(
-        clippy::expect_used,
-        reason = "CUSTOM_START is a non-zero constant of rand_core, so NonZeroU32::new cannot return None"
-    )]
-    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand_core::Error> {
-        // `rand_core` carries no payload without its `std` feature, and that
-        // feature would pull a second entropy path into the tree; the code
-        // says "the provider refused", and the caller's own error says the
-        // rest.
-        fill_secret(dest).map_err(|_| {
-            rand_core::Error::from(
-                std::num::NonZeroU32::new(rand_core::Error::CUSTOM_START)
-                    .expect("CUSTOM_START is not zero"),
-            )
-        })
-    }
-}
-
-impl rand_core::CryptoRng for DrbgRng {}
 
 #[cfg(test)]
 mod tests {
@@ -614,6 +560,16 @@ mod tests {
         ] {
             assert!(banner.contains(field), "banner is missing {field}");
         }
+
+        // SAFETY: the function takes an integer and reads constants only.
+        let text = unsafe { aws_lc_sys::OpenSSL_version(0) };
+        // SAFETY: AWS-LC returns a static NUL-terminated string.
+        let running = unsafe { std::ffi::CStr::from_ptr(text) };
+        assert_eq!(
+            running.to_str().expect("version text"),
+            format!("{} {}", description.provider, description.version),
+            "the banner names another library than the one that runs"
+        );
     }
 
     #[test]
@@ -645,21 +601,5 @@ mod tests {
             })
         );
         assert!(out.iter().all(|byte| *byte == 0));
-    }
-
-    #[test]
-    fn the_rng_adapter_draws_from_the_provider_and_propagates_its_refusal() {
-        use rand_core::RngCore as _;
-
-        let _shipped = TestProvider::shipped();
-        let mut rng = DrbgRng;
-        let mut first = [0u8; 48];
-        let mut second = [0u8; 48];
-        rng.try_fill_bytes(&mut first).expect("fill");
-        rng.try_fill_bytes(&mut second).expect("fill");
-        assert_ne!(first, second);
-
-        let _installed = TestProvider::install(Refusing);
-        assert!(rng.try_fill_bytes(&mut first).is_err());
     }
 }

@@ -674,11 +674,10 @@ limite PAR-40. Une trace échue libère sa place ; une trace vivante n'est jamai
 évincée. Une demande de certificat vaut PAR-42 au plus, une demande de récupération
 PAR-43, et une campagne vise PAR-44 cibles au plus.
 
-**Révocation à effet futur : non disponible** (ECA-35). Le format la prévoit et
-Orion sait retenir celle d'une gateway jusqu'à sa date. Astra refuse toute
-révocation future, et la gateway appliquerait aussitôt celle qu'elle recevrait.
-Conception visée : une file durable de PAR-41 entrées, compteurs réservés,
-application à l'échéance, redémarrage compris.
+Une révocation ne se programme pas à l'avance : Astra refuse toute révocation à
+effet futur (SRS-PKI-044), et la gateway applique aussitôt celle qu'elle reçoit.
+Orion garde, dans la limite PAR-41, celle que son horloge en retard juge future,
+et l'applique à sa date.
 
 Une révocation ne touche ni la table des pairs ni le slot PSK : le tunnel monté
 continue. En `ml_kem`, le renouvellement est ensuite refusé et la gateway retire le

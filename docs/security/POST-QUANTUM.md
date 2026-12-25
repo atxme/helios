@@ -68,14 +68,16 @@ compteur obligatoire et un digest PCR optionnel. Les formats `helios-tpm-reseal-
 
 ## Backends et contrôles Ed25519 stricts
 
-- ML-DSA-65 : `fips204` 0.5.2 épinglé ; signature seulement dans l’outil
-  éditeur, vérification dans la gateway ;
+- ML-DSA-65 : `aws-lc-rs` ; signature seulement dans l’outil éditeur,
+  vérification dans la gateway. Les clés et signatures faites avec `fips204`
+  avant [ADR-009](../adr/ADR-009-FOURNISSEUR-CRYPTOGRAPHIQUE.md) restent valides ;
 - Ed25519 : `aws-lc-rs` ;
-- contrôles stricts : décompression, rejet des points de petit ordre et scalaire
-  `S` canonique via `curve25519-dalek` avant AWS-LC.
+- contrôles stricts : `aether::sig` refuse, avant AWS-LC, une clé ou un `R` de
+  petit ordre, dans chacune de leurs 14 écritures ; AWS-LC refuse un `S` non
+  canonique et compare `R` octet par octet.
 
 Ces précontrôles sont nécessaires : le test adversarial du point identité a
-montré qu’AWS-LC 1.17.1 seul n’offrait pas l’équivalent de
+montré qu’AWS-LC seul n’offre pas l’équivalent de
 `ed25519-dalek::verify_strict()` pour ce vecteur.
 
 ## Gestion des clés éditeur

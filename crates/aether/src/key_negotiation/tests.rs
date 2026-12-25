@@ -538,7 +538,7 @@ fn self_signed_gateway_certificate(
 #[cfg(feature = "key-negotiation-signing")]
 #[test]
 fn a_certificate_signed_outside_its_context_is_refused() {
-    use fips204::{ml_dsa_87::PrivateKey, traits::Signer as _};
+    use aws_lc_rs::signature::{PqdsaKeyPair, ML_DSA_87_SIGNING};
 
     let (ca_private, ca_public) = generate_ml_dsa_87_keypair().unwrap();
     let (_, client_public) = generate_ml_dsa_87_keypair().unwrap();
@@ -560,14 +560,14 @@ fn a_certificate_signed_outside_its_context_is_refused() {
         .expect("the conforming context verifies");
 
     let transcript = pq_certificate_signing_bytes(&certificate).unwrap();
-    let issuer = PrivateKey::try_from_bytes(
-        <[u8; ml_dsa_87::SK_LEN]>::try_from(ca_private.as_slice()).unwrap(),
-    )
-    .unwrap();
+    let issuer = PqdsaKeyPair::from_raw_private_key(&ML_DSA_87_SIGNING, &ca_private).unwrap();
     for context in [b"".as_slice(), PQ_REQUEST_DOMAIN] {
         let mut forged = certificate.clone();
-        forged.ml_dsa_87_signature =
-            STANDARD.encode(issuer.try_sign(&transcript, context).unwrap());
+        let mut signature = vec![0u8; ml_dsa::SIGNATURE_LEN];
+        issuer
+            .sign_with_context(&transcript, context, &mut signature)
+            .unwrap();
+        forged.ml_dsa_87_signature = STANDARD.encode(signature);
         assert_eq!(
             forged.verify(
                 &ca_public,
@@ -1398,8 +1398,8 @@ fn lp16(output: &mut Vec<u8>, bytes: &[u8]) {
     output.extend_from_slice(bytes);
 }
 
-const VECTOR_ML_DSA_PUBLIC_KEY: [u8; ml_dsa_87::PK_LEN] = [0xab; ml_dsa_87::PK_LEN];
-const VECTOR_ML_DSA_SIGNATURE: [u8; ml_dsa_87::SIG_LEN] = [0xcd; ml_dsa_87::SIG_LEN];
+const VECTOR_ML_DSA_PUBLIC_KEY: [u8; ml_dsa::PUBLIC_KEY_LEN] = [0xab; ml_dsa::PUBLIC_KEY_LEN];
+const VECTOR_ML_DSA_SIGNATURE: [u8; ml_dsa::SIGNATURE_LEN] = [0xcd; ml_dsa::SIGNATURE_LEN];
 
 fn vector_certificate(wireguard_public_key: &str) -> PqCertificate {
     PqCertificate {

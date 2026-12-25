@@ -199,9 +199,7 @@ fn campaign_key_generation_prints_two_shell_assignments_with_matching_keys() {
     let key: [u8; 32] = STANDARD.decode(private).unwrap().try_into().unwrap();
     assert_eq!(
         public,
-        STANDARD.encode(
-            x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from(key)).as_bytes()
-        )
+        STANDARD.encode(aether::x25519::public_key(&key).unwrap())
     );
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("Declare the peer on the gateway"));

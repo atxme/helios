@@ -260,15 +260,7 @@ mod tests {
 
     /// The client's public key, as the gateway knows it through admission.
     fn client_public_key() -> String {
-        use base64::Engine as _;
-        let raw: [u8; 32] = base64::engine::general_purpose::STANDARD
-            .decode(CLIENT_PRIV)
-            .unwrap()
-            .try_into()
-            .unwrap();
-        let secret = x25519_dalek::StaticSecret::from(raw);
-        base64::engine::general_purpose::STANDARD
-            .encode(x25519_dalek::PublicKey::from(&secret).as_bytes())
+        aether::wg::public_from_private(CLIENT_PRIV).unwrap()
     }
 
     /// `AppState` rigged for provisioning, with the PSK channel handed back

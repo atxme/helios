@@ -18,7 +18,7 @@
 //!
 //! # Clamping
 //!
-//! The private key is [clamped](curve25519_dalek::scalar::clamp_integer)
+//! The private key is [clamped](crate::x25519::clamp)
 //! before being encoded, so that the displayed value is the one `wg genkey`
 //! would have produced. WireGuard implementations clamp anyway at use time:
 //! without this normalization, two different encodings would designate the
@@ -27,7 +27,7 @@
 use base64::Engine as _;
 use zeroize::Zeroizing;
 
-use crate::SecretString;
+use crate::{x25519, SecretString};
 
 /// Length of a Curve25519 key, public or private.
 pub const KEY_LEN: usize = 32;
@@ -46,6 +46,8 @@ pub enum WgKeyError {
     Rng,
     #[error("key is not in its canonical base64 form")]
     NotCanonical,
+    #[error(transparent)]
+    X25519(#[from] x25519::X25519Error),
 }
 
 /// A WireGuard key pair, encoded in base64.
@@ -67,21 +69,19 @@ pub struct Keypair {
 /// every other private key of the two protocols: a data-plane key is what the
 /// negotiation ends up protecting, so it does not get a weaker pipeline.
 pub fn generate_keypair() -> Result<Keypair, WgKeyError> {
-    let mut raw = [0u8; KEY_LEN];
-    crate::random::fill_secret(&mut raw).map_err(|_| WgKeyError::Rng)?;
-    let clamped = curve25519_dalek::scalar::clamp_integer(raw);
-    let secret = x25519_dalek::StaticSecret::from(clamped);
-    let public = x25519_dalek::PublicKey::from(&secret);
+    let mut raw = Zeroizing::new([0u8; KEY_LEN]);
+    crate::random::fill_secret(raw.as_mut_slice()).map_err(|_| WgKeyError::Rng)?;
+    x25519::clamp(&mut raw);
     Ok(Keypair {
-        private_key: SecretString::new(B64.encode(secret.to_bytes())),
-        public_key: B64.encode(public.as_bytes()),
+        public_key: B64.encode(x25519::public_key(&raw)?),
+        private_key: SecretString::new(B64.encode(raw.as_slice())),
     })
 }
 
 /// Derives the public key corresponding to a base64 private key.
 pub fn public_from_private(private_key_b64: &str) -> Result<String, WgKeyError> {
-    let secret = x25519_dalek::StaticSecret::from(decode_key(private_key_b64)?);
-    Ok(B64.encode(x25519_dalek::PublicKey::from(&secret).as_bytes()))
+    let private = Zeroizing::new(decode_key(private_key_b64)?);
+    Ok(B64.encode(x25519::public_key(&private)?))
 }
 
 /// Checks that a string is indeed a 32-byte base64 Curve25519 key.
@@ -198,7 +198,9 @@ mod tests {
         let pair = generate_keypair().expect("generation");
         let raw = B64.decode(pair.private_key.expose()).expect("base64");
         let bytes: [u8; KEY_LEN] = raw.try_into().expect("32 bytes");
-        assert_eq!(curve25519_dalek::scalar::clamp_integer(bytes), bytes);
+        let mut clamped = bytes;
+        x25519::clamp(&mut clamped);
+        assert_eq!(clamped, bytes);
     }
 
     #[test]

@@ -503,18 +503,27 @@ impl TrustStore {
                     }
                 }
                 TrustUpdateObject::GatewayTransitionAbort(abort) => {
-                    // The store holds one staged transition at a time, so the
-                    // document an abort must name is that one. Without it the
-                    // abort is unverifiable, and refusing is the only safe
-                    // answer: applying a cancellation on trust would let a
-                    // forged tombstone remove a legitimate decision.
-                    let staged = candidate.staged_gateway_transition.clone().ok_or(
-                        CertificateError::IllegalStateTransition("no staged transition to abort"),
-                    )?;
-                    if candidate.gateway.apply_abort(abort, &staged, now_unix)?
-                        == InstallOutcome::Installed
-                    {
-                        candidate.staged_gateway_transition = None;
+                    // The transition it names, when this client holds it. The
+                    // abort is then judged against that document; otherwise
+                    // only the very next decision can be cancelled.
+                    let held = match &candidate.staged_gateway_transition {
+                        Some(staged)
+                            if staged
+                                .fingerprint()?
+                                .matches(&abort.gateway_transition_fingerprint) =>
+                        {
+                            Some(staged.clone())
+                        }
+                        _ => None,
+                    };
+                    let outcome = match &held {
+                        Some(staged) => candidate.gateway.apply_abort(abort, staged, now_unix)?,
+                        None => candidate.gateway.apply_unheld_abort(abort)?,
+                    };
+                    if outcome == InstallOutcome::Installed {
+                        if held.is_some() {
+                            candidate.staged_gateway_transition = None;
+                        }
                         applied = applied.saturating_add(1);
                     }
                 }
@@ -970,5 +979,8 @@ pub fn renewal_is_due(
     Ok(now_unix >= renewal_instant(generation, client_wg_public_key)?)
 }
 
+/// Aborted gateway transitions, held or not (spec §6.3).
+#[cfg(all(test, feature = "certificate-signing"))]
+mod abort_tests;
 #[cfg(test)]
 mod tests;

@@ -261,6 +261,7 @@ mod http_routes {
             signing: tokio::sync::Mutex::new(crate::signing::SigningOperationStore::new()),
             recoveries: tokio::sync::Mutex::new(crate::recovery::RecoveryStore::new()),
             reconciliation: tokio::sync::Mutex::new(()),
+            batches_before_abort: Default::default(),
             encrypted_vault: RwLock::new(encrypted_vault.map(Arc::new)),
             state_dir,
             gateway: None,

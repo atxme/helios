@@ -612,9 +612,9 @@ fn prepare<G: Gateway>(
         let key = private_key(private_path.context(
             "TPM firmware preparation requires --private-key from the operator escrow",
         )?)?;
-        let secret = x25519_dalek::StaticSecret::from(<[u8; 32]>::try_from(key.as_slice())?);
-        let public = x25519_dalek::PublicKey::from(&secret);
-        let backup = gateway.export(public.as_bytes(), device, version)?;
+        let secret = zeroize::Zeroizing::new(<[u8; 32]>::try_from(key.as_slice())?);
+        let public = aether::x25519::public_key(&secret)?;
+        let backup = gateway.export(&public, device, version)?;
         anyhow::ensure!(
             backup.request.device_id == device && backup.request.target_version == version,
             "gateway exported another firmware context"
@@ -1040,8 +1040,7 @@ mod tests {
         let anchor = [1u8; 32];
         let key_path = dir.path().join("operator.key");
         std::fs::write(&key_path, B64.encode(key)).unwrap();
-        let private = x25519_dalek::StaticSecret::from(key);
-        let public = x25519_dalek::PublicKey::from(&private);
+        let public = aether::x25519::public_key(&key).unwrap();
         let backup = FirmwareBackup {
             request: aether::sig::FirmwareRecoveryPayload {
                 counter: 1,
@@ -1050,8 +1049,7 @@ mod tests {
                 device_id: ID.into(),
                 target_version: "2023".into(),
             },
-            encrypted_secret: helios_escrow::seal_secret_to_operator(public.as_bytes(), &secret)
-                .unwrap(),
+            encrypted_secret: helios_escrow::seal_secret_to_operator(&public, &secret).unwrap(),
         };
         (key_path, backup)
     }

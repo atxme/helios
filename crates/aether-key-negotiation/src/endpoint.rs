@@ -324,17 +324,15 @@ fn server_config(
             .add(CertificateDer::from(client_ca.clone()))
             .map_err(|_| TransportError::InvalidCertificate)?;
     }
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
         Arc::new(roots),
         provider.clone(),
     )
     .build()
     .map_err(|error| TransportError::Tls(error.to_string()))?;
-    // The workspace intentionally carries both rustls providers: the public
-    // QUIC path remains on `ring`, while the private Astra link uses AWS-LC.
-    // Never ask rustls to guess a process-wide default from unified Cargo
-    // features — a workspace test (or a future binary) can enable both.
+    // Named, never left for rustls to guess from unified Cargo features: a
+    // dependency that enables a second provider must not change this one.
     let mut tls = rustls::ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|error| TransportError::Tls(error.to_string()))?
@@ -441,7 +439,7 @@ fn client_config(
             .add(CertificateDer::from(root))
             .map_err(|_| TransportError::InvalidCertificate)?;
     }
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut tls = rustls::ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|error| TransportError::Tls(error.to_string()))?

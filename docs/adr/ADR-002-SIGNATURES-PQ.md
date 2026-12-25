@@ -5,6 +5,12 @@
 la clé WireGuard et des manifestes de binaires Helios. Ne concerne pas l'échange de
 clés (ADR-001 §2, déjà post-quantique via ML-KEM-1024).
 
+**Amendement du 2026-12-25** : ML-DSA-65 passe de `fips204` à AWS-LC, et le
+contrôle strict d'Ed25519 ne passe plus par `curve25519-dalek`
+([ADR-009](ADR-009-FOURNISSEUR-CRYPTOGRAPHIQUE.md)). Algorithmes, formats, clés
+et signatures existantes sont inchangés. Les passages ci-dessous qui retiennent
+`fips204` sont conservés pour l'historique.
+
 ## État d’implémentation au 2026-11-22
 
 | Lot | État | Preuve principale |
@@ -144,7 +150,7 @@ Sans cela, on aurait signé un artefact rejouable — une fausse sécurité.
 
 | Besoin | Crate | Détail |
 |---|---|---|
-| ML-DSA-65 | **`fips204` 0.5.2** | signature (outil éditeur) + vérification (gateway) |
+| ML-DSA-65 | ~~`fips204` 0.5.2~~ **`aws-lc-rs`** depuis ADR-009 | signature (outil éditeur) + vérification (gateway) |
 | Ed25519 | **`aws-lc-rs`** | `ed25519-dalek` retiré de `helios-tpm` — un seul backend |
 | ML-KEM / AEAD / hash | **`aws-lc-rs`** | inchangé vs ADR-001 ; feature `fips` reste **optionnelle** |
 | SLH-DSA | **aucun** | prévu par le format *n*-signatures uniquement |
@@ -269,7 +275,7 @@ Le domaine initial était `helios-tpm-reseal-v1` : conserver le préfixe complet
 
 * Pas de confidentialité du fichier de récupération (clé en clair au démarrage).
 * Pas de certification FIPS 140-3 CMVP comme critère d'acceptation.
-* Pas de ML-DSA via `aws-lc-rs` `unstable`.
+* ~~Pas de ML-DSA via `aws-lc-rs` `unstable`.~~ Levé par ADR-009.
 
 ### Amendement 5 — restauration firmware planifiée (1er octobre 2026)
 

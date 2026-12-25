@@ -210,9 +210,9 @@ fn open_checked(
     let mut wg_key = Zeroizing::new([0u8; KEY_LEN]);
     wg_key.copy_from_slice(&decoded);
 
-    let secret = x25519_dalek::StaticSecret::from(*wg_key);
-    let derived = x25519_dalek::PublicKey::from(&secret);
-    if derived.as_bytes() != &metadata.gateway_public_key {
+    let derived =
+        aether::x25519::public_key(&wg_key).map_err(|_| RecoveryError::EscrowInconsistent)?;
+    if derived != metadata.gateway_public_key {
         return Err(RecoveryError::EscrowInconsistent);
     }
     Ok((wg_key, metadata))
@@ -236,8 +236,7 @@ mod tests {
     }
 
     fn wg_public(private: &[u8; 32]) -> [u8; 32] {
-        let secret = x25519_dalek::StaticSecret::from(*private);
-        *x25519_dalek::PublicKey::from(&secret).as_bytes()
+        aether::x25519::public_key(private).unwrap()
     }
 
     /// A WireGuard private key as `heliosd` holds it, and its escrow sealed

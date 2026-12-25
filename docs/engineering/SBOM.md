@@ -41,13 +41,8 @@ Un défaut dans l'une d'elles touche directement une exigence de sécurité.
 
 | Paquet | Version | Rôle | Licence |
 | --- | --- | --- | --- |
-| `aws-lc-rs` | 1.19.0 | AES-GCM, HKDF, HMAC, ML-KEM, Ed25519, aléa | ISC et Apache-2.0 |
-| `aws-lc-sys` | 0.47.0 | bibliothèque C sous `aws-lc-rs` | ISC, Apache-2.0, MIT, BSD |
-| `aws-lc-sys` | 0.45.0 | seconde copie, appelée par `aether` pour l'aléa secret (ECA-18) | idem |
-| `fips204` | 0.5.2 | ML-DSA-65 et ML-DSA-87, version épinglée | MIT ou Apache-2.0 |
-| `curve25519-dalek` | 5.1.0 | contrôles stricts d'Ed25519 | BSD-3-Clause |
-| `x25519-dalek` | 3.0.0 | clés WireGuard, séquestre, preuve d'enrôlement | BSD-3-Clause |
-| `ring` | 0.17.14 | TLS du port de négociation | Apache-2.0 et ISC |
+| `aws-lc-rs` | 1.20.0 | toute la cryptographie du projet, TLS compris (ADR-009) | ISC et Apache-2.0 |
+| `aws-lc-sys` | 0.48.0 | bibliothèque C sous `aws-lc-rs` : AWS-LC 5.16.0, copie unique | ISC, Apache-2.0, MIT, BSD |
 | `rustls` | 0.23.46 | TLS 1.3 | Apache-2.0, ISC ou MIT |
 | `quinn` | 0.11.12 | QUIC | MIT ou Apache-2.0 |
 | `rcgen` | 0.14.10 | certificats X.509 | MIT ou Apache-2.0 |

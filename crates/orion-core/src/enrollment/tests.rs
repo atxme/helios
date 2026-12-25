@@ -31,7 +31,6 @@ pub(crate) fn operator() -> Operator {
 }
 
 pub(crate) fn unsigned_invitation(operator: &Operator) -> EnrollmentInvitation {
-    let secret = x25519_dalek::StaticSecret::from(operator.proof_private);
     EnrollmentInvitation {
         format_version: ENROLLMENT_FORMAT_VERSION,
         protocol_version: ENROLLMENT_PROTOCOL_VERSION,
@@ -41,7 +40,7 @@ pub(crate) fn unsigned_invitation(operator: &Operator) -> EnrollmentInvitation {
         server_name: "vpn.example.net".into(),
         operator_ca_public_key: operator.ca_public.clone(),
         wireguard_proof_public_key: WireGuardKey::from_bytes(
-            *x25519_dalek::PublicKey::from(&secret).as_bytes(),
+            aether::x25519::public_key(&operator.proof_private).expect("public key"),
         ),
         not_before_unix: NOW - 60,
         not_after_unix: NOW + 3_600,
@@ -379,7 +378,6 @@ mod completion {
     }
 
     pub(crate) fn invitation_for(domain: &Domain) -> EnrollmentInvitation {
-        let secret = x25519_dalek::StaticSecret::from(super::operator().proof_private);
         EnrollmentInvitation {
             format_version: ENROLLMENT_FORMAT_VERSION,
             protocol_version: ENROLLMENT_PROTOCOL_VERSION,
@@ -391,7 +389,7 @@ mod completion {
             server_name: SERVER_NAME.into(),
             operator_ca_public_key: domain.ca_pq_public.clone(),
             wireguard_proof_public_key: WireGuardKey::from_bytes(
-                *x25519_dalek::PublicKey::from(&secret).as_bytes(),
+                aether::x25519::public_key(&super::operator().proof_private).expect("public key"),
             ),
             not_before_unix: now() - 60,
             not_after_unix: now() + 3_600,

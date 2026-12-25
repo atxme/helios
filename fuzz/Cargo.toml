@@ -187,7 +187,7 @@ doc = false
 bench = false
 
 # ML-DSA-87 verification dominates the targets that check a CA-PQ or service
-# signature; optimizing that one crate keeps every check while letting the
-# fuzzer spend its time on the inputs.
-[profile.dev.package.fips204]
+# signature; optimizing the one library that does it keeps every check while
+# letting the fuzzer spend its time on the inputs.
+[profile.dev.package.aws-lc-sys]
 opt-level = 3

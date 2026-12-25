@@ -510,18 +510,7 @@ impl GatewayTransitionAbort {
         published: bool,
         now_unix: u64,
     ) -> Result<(), CertificateError> {
-        if self.format_version != CERTIFICATE_FORMAT_VERSION {
-            return Err(CertificateError::UnsupportedFormatVersion {
-                received: self.format_version,
-                supported: CERTIFICATE_FORMAT_VERSION,
-            });
-        }
-        if self.protocol_version != CERTIFICATE_PROTOCOL_VERSION {
-            return Err(CertificateError::UnsupportedProtocolVersion {
-                received: self.protocol_version,
-                supported: CERTIFICATE_PROTOCOL_VERSION,
-            });
-        }
+        self.check_versions()?;
         if published {
             return Err(CertificateError::AlreadyPublished);
         }
@@ -554,6 +543,47 @@ impl GatewayTransitionAbort {
             ));
         }
         verify_ml_dsa_87(ca_pq, &self.signing_bytes(), &self.ca_signature)
+    }
+
+    /// Verifies an abort by a client that does not hold the transition it
+    /// names: the anchor's signature over an object bound to this domain, this
+    /// anchor epoch and this gateway (spec §6.3).
+    ///
+    /// What only the transition can show, that it was neither published nor
+    /// activated, is the signer's and the gateway's to have checked: nothing
+    /// here ever held it.
+    pub fn verify_unheld(
+        &self,
+        ca_pq: &MlDsa87PublicKey,
+        trust_domain_id: &TrustDomainId,
+        ca_epoch: u64,
+        gateway_wg_public_key: &WireGuardKey,
+        server_name: &str,
+    ) -> Result<(), CertificateError> {
+        self.check_versions()?;
+        if self.trust_domain_id != *trust_domain_id || self.ca_epoch != ca_epoch {
+            return Err(CertificateError::TrustDomainMismatch);
+        }
+        if self.gateway_wg_public_key != *gateway_wg_public_key || self.server_name != server_name {
+            return Err(CertificateError::GatewayIdentityMismatch);
+        }
+        verify_ml_dsa_87(ca_pq, &self.signing_bytes(), &self.ca_signature)
+    }
+
+    fn check_versions(&self) -> Result<(), CertificateError> {
+        if self.format_version != CERTIFICATE_FORMAT_VERSION {
+            return Err(CertificateError::UnsupportedFormatVersion {
+                received: self.format_version,
+                supported: CERTIFICATE_FORMAT_VERSION,
+            });
+        }
+        if self.protocol_version != CERTIFICATE_PROTOCOL_VERSION {
+            return Err(CertificateError::UnsupportedProtocolVersion {
+                received: self.protocol_version,
+                supported: CERTIFICATE_PROTOCOL_VERSION,
+            });
+        }
+        Ok(())
     }
 
     /// The record a client persists in place of the cancelled decision.
