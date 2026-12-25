@@ -324,8 +324,7 @@ pub(crate) async fn run(
     state = state
         .with_tpm(boot.kind(), boot.preserved_vaults())
         .with_daemon_version(env!("CARGO_PKG_VERSION"));
-    state.feeds.set_identity_custody(identity_custody);
-    state.feeds.blocked_psks = blocked_psks;
+    publish_start_findings(&mut state.feeds, identity_custody, blocked_psks);
     // Started here rather than earlier because the reclamation loop reads the
     // same data-plane snapshot the console does, and that snapshot is owned
     // by `AppState`. Polling the backend a second time would risk the two
@@ -542,6 +541,17 @@ pub(crate) async fn run(
         warn!(%error, "raw speedtest task stopped");
     }
     result
+}
+
+/// Hands the API what only the start learned: where the identity is held
+/// (D-140) and which peers it posed under a blocking key (D-141).
+fn publish_start_findings(
+    feeds: &mut helios_api::ConsoleFeeds,
+    identity_custody: helios_api::IdentityCustody,
+    blocked_psks: helios_api::BlockedPsks,
+) {
+    feeds.set_identity_custody(identity_custody);
+    feeds.blocked_psks = blocked_psks;
 }
 
 #[cfg(test)]
@@ -860,5 +870,20 @@ mod tests {
         let report = format!("{error:#}");
         assert!(report.contains(&path.display().to_string()), "{report}");
         assert!(report.contains("registry is unreadable"), "{report}");
+    }
+
+    /// Each finding left out changes what the API does: a sealed identity
+    /// stays in the file, a blocked peer looks keyed.
+    #[test]
+    fn the_api_is_handed_everything_the_start_found() {
+        let mut feeds = helios_api::ConsoleFeeds::default();
+        let blocked = helios_api::BlockedPsks::default();
+        let blocking = aether::SecretString::new("blocking-key");
+        blocked.record("peer", &blocking);
+
+        super::publish_start_findings(&mut feeds, helios_api::IdentityCustody::Vault, blocked);
+
+        assert_eq!(feeds.identity_custody(), helios_api::IdentityCustody::Vault);
+        assert!(feeds.blocked_psks.blocks("peer", Some(&blocking)));
     }
 }
