@@ -78,7 +78,6 @@ export const revokePeer = (name: string) =>
   })
 
 export const fetchFirewallRules = () => json<FirewallRules>('/api/firewall/rules')
-export const applyFirewallRules = (rules: string) => command('/api/firewall/rules', { rules })
 
 export const fetchUpdateStatus = () => json<UpdateStatus>('/api/update')
 

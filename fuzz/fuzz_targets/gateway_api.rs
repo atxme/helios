@@ -88,19 +88,16 @@ impl Fixture {
     /// that take a JSON body and touch no filesystem, network or real
     /// orchestrator are listed here; the others are excluded for their side
     /// effects. The `every_admin_mutation_*` unit test checks the shared
-    /// `require_admin` barrier through five representative routes; the other
+    /// `require_admin` barrier through four representative routes; the other
     /// administrative routes share that layer without being enumerated.
     async fn exercise_authorized_body(&mut self, data: &[u8]) {
         let Some((&selector, body)) = data.split_first() else {
             return;
         };
         self.network.write().await.peers[0].admin = true;
-        let (uri, expected): (&str, fn(&OrchestratorCmd) -> bool) = match selector % 3 {
+        let (uri, expected): (&str, fn(&OrchestratorCmd) -> bool) = match selector % 2 {
             0 => ("/api/split-tunnel", |c| {
                 matches!(c, OrchestratorCmd::SetSplitTunnel(_))
-            }),
-            1 => ("/api/firewall/rules", |c| {
-                matches!(c, OrchestratorCmd::ApplyFirewallRules(_))
             }),
             _ => ("/api/gateway/wireguard-key", |c| {
                 matches!(c, OrchestratorCmd::UpdateGatewayKey(_))
