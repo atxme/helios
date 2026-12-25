@@ -1605,13 +1605,25 @@ perdue au redémarrage, qui fait recommencer le tour.
 
 Astra ne prend un tombstone que sous une campagne qui a gelé l'époque de la
 transition avortée, c'est-à-dire ouverte quand la gateway annonce déjà cette
-décision parce qu'elle détient la transition. L'avortement doit ensuite être
-appliqué sur la gateway avant `activation_at`. Passé cet instant elle le
-refuse, un redémarrage n'écoute plus, et à `not_after` elle promeut une
-identité qu'aucun client n'a reçue par Astra. Aucune campagne ne couvre la
-révocation des seules leaves préparées. La sortie restante est la révocation
-de l'identité en service avec son remplaçant (§10), que tous les clients
-doivent recevoir.
+décision parce qu'elle détient la transition.
+
+Consigne d'exploitation : appliquer l'avortement sur la gateway avant
+`activation_at`. Orion dépose le tombstone chez Astra, qui le sert aussitôt,
+puis l'applique sur la gateway. Avant le dépôt il relit la gateway et ne dépose
+rien si elle ne répond pas, ou si elle détient encore la transition et que son
+horloge est à moins d'une minute de `activation_at`, ou au-delà. Une gateway
+qui ne détient plus la transition ne bloque pas le dépôt. Un avortement déposé
+et non appliqué reste à reprendre sur le poste de l'opérateur.
+
+Passé `activation_at` la gateway refuse l'avortement. Jusqu'à `not_after` un
+redémarrage n'écoute plus, et à `not_after` elle promeut une identité qu'aucun
+client n'a reçue par Astra. Aucune campagne ne couvre la révocation des seules
+leaves préparées. La révocation de l'identité en service avec son remplaçant
+(§10) n'est une sortie qu'avant `not_after` ; Astra ne distribue pas ce
+remplaçant, que le parcours de révocation ne publie pas. Après la promotion,
+les postes, qui n'ont pas reçu la transition avortée, ne détiennent pas la
+feuille révoquée et refusent le remplaçant : aucune sortie automatique n'est
+connue.
 
 Une transition avortée n'est jamais publiée : un client ne la détient que par
 un import hors ligne. S'il ne reçoit pas son tombstone avant `activation_at`,
