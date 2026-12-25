@@ -23,7 +23,6 @@ seul logiciel n'apparaissent que là-bas.
 | ECA-47 | V5 §11.2 | `POST /api/network` est refusé si la configuration a changé pendant son traitement | il l'est aussi si elle a changé depuis la lecture de l'appelant, par un jeton de version | le code |
 | ECA-49 | ROTATION §4.2 | une époque de révocation ne saute jamais | une révocation bien signée d'époque supérieure est acceptée ; sans effet si toutes ses feuilles sont déjà révoquées | le code |
 | ECA-50 | ROTATION §12.1 et §12.5 | la rotation de la clé de service d'Astra est obligatoire | elle est reportée ; une clé compromise impose un réenrôlement | rien |
-| ECA-54 | ROTATION §10.2 | sans registre, les empreintes de `network.toml` servent | seulement si aucun registre n'a jamais existé ; sinon la gateway refuse de démarrer | le code |
 
 ## 3. À décider : corriger le texte ou le code
 
@@ -52,6 +51,7 @@ effet sur le logiciel, restent dans [REPRISE §4](REPRISE.md#4-contradictions-en
 | ECA-39 | V5 §12.3 : plafond strict de 25 h ou 120 Gio, tenu par le pare-feu | 25 décembre 2026 |
 | ECA-32, ECA-41 | V5 §12.4 : limite du double saut d'horloge ; 150 secondes de tolérance d'Orion | 24 décembre 2026 |
 | ECA-40 | V5 §11.2 : les deux épingles du fichier sont comparées avant d'élever le plancher | 24 décembre 2026 |
-| ECA-38 | ROTATION §4.2 : une révocation déjà appliquée est sans effet. Le code de la gateway reste à aligner | 24 décembre 2026 |
 | ECA-53 | V5 §11.1, §12.2 et §12.5 : un pair `ml_kem` sans PSK est posé sous une clé aléatoire, jamais sous la clé nulle | 25 décembre 2026 |
 | ECA-38 | ROTATION §4.2 : une révocation déjà appliquée est sans effet. Côté gateway, la dernière appliquée depuis le démarrage | 24 décembre 2026 |
+| ECA-54 | ROTATION §10.2 : les empreintes de `network.toml` ne servent que si aucun registre n'a jamais servi | 25 décembre 2026 |
+| ECA-09 | ADR-008 §3 : clé d'émission chiffrée sous une clé remise par `heliosd` | 25 décembre 2026 |

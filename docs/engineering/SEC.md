@@ -87,7 +87,7 @@ Elles sont écartées volontairement ; aucune exigence ne prétend les traiter.
 | SEC-SCN-10 | continuer après un retrait | SEC-ADV-04 | ADM-006, ADM-013, PSK-010 | une édition à la main, sans verrou, peut encore réécrire le poste |
 | SEC-SCN-20 | continuer après une révocation sans retrait | SEC-ADV-04 | PKI-017, PKI-043, ADM-034 | le tunnel monté tient jusqu'à PAR-08 en `ml_kem`, sans limite en `static_psk` (SEC-RIS-08) |
 | SEC-SCN-11 | lire les secrets d'une gateway éteinte | SEC-ADV-06 | TPM-001, SEC-001, SEC-010 | clés de service et de canal d'Astra en clair sur disque : SEC-013 |
-| SEC-SCN-12 | remettre un ancien état | SEC-ADV-06 | TPM-004, PKI-008, UPD-004 | restauration complète d'un poste (SDD-LIM-04) |
+| SEC-SCN-12 | remettre un ancien état | SEC-ADV-06 | TPM-004, PKI-008, PKI-063, UPD-004 | restauration complète d'un poste (SDD-LIM-04) ; ancienne copie du registre de certificats remise en place (ROTATION §10.2) |
 | SEC-SCN-13 | profiter d'une mise à jour système | SEC-ADV-06 | TPM-006, TPM-007 | lecture pendant la fenêtre ouverte (SDD-LIM-05) |
 | SEC-SCN-14 | lire les secrets d'Orion depuis un programme local | SEC-ADV-07 | ORI-005, ORI-006, ORI-007 | sous Linux, aucun profil protégé n'est enregistré (SDD-LIM-02) |
 | SEC-SCN-15 | livrer un binaire piégé | SEC-ADV-08 | UPD-001 à UPD-006 | première installation sans racine locale (SDD-LIM-10) |

@@ -29,8 +29,6 @@ est au §3.
 | ID | Priorité | Écart | Exigences | Conséquence | État |
 | --- | --- | --- | --- | --- | --- |
 | ECA-04 | P1 | certificat PQ trop long accepté | SRS-PKI-048 | une identité peut durer plus que prévu | décidé, à corriger |
-| ECA-09 | P1 | clé d'émission d'Astra en clair | SRS-SEC-012, SYS-20 | une copie du volume permet de renouveler des postes admis | à décider |
-| ECA-10 | P1 | route de pare-feu sans effet | aucune | l'administrateur croit sa règle appliquée | à décider |
 | ECA-37 | P1 | trafic en clair pendant la première négociation | SYS-12, SRS-ORI-024 | bloquer le port de négociation suffit à laisser le poste en clair ; l'échec est affiché | décidé, à corriger |
 | ECA-44 | P1 | renouvellement de certificat bloqué après une validation perdue | SRS-PKI-012 | tous les renouvellements suivants échouent, jusqu'à l'expiration du certificat du poste | correction annoncée |
 | ECA-45 | P1 | rotation de gateway après un abandon | SRS-PKI-042 | aucun poste ne peut suivre la rotation suivante | décidé, à corriger |
@@ -51,7 +49,6 @@ est au §3.
 | ECA-50 | P2 | rotation de la clé de service d'Astra non réalisée | aucune | une clé compromise impose un réenrôlement | décidé, à corriger |
 | ECA-51 | P2 | alerte de redémarrage qui disparaît | SRS-OPS-008 | la gateway signe avec une feuille retirée sans le dire | correction annoncée |
 | ECA-52 | P2 | PSK sans suivi après certains échecs | SRS-PSK-053 | cas rares : le PSK reste dans l'interface au-delà de sa limite | correction annoncée |
-| ECA-54 | P1 | registre de certificats supprimé | aucune | un certificat révoqué peut être accepté de nouveau | décidé, à corriger |
 
 ## 3. Détail
 
@@ -64,8 +61,6 @@ identifiants, et qui corrige quoi, sont dans
 | ID | Constat | Choix à faire | Preuve attendue |
 | --- | --- | --- | --- |
 | ECA-04 | V5 §3.4 borne un certificat PQ à 825 jours. L'émission l'applique partout ; la vérification, non. V5 le reconnaît (D-65). | **décidé le 23 décembre 2026 (DEC-23) :** refuser à la vérification au-delà de 825 jours. Reste à confirmer que la règle vaut pour la gateway comme pour le client, et à compter d'abord les certificats déployés qui la dépassent | test de refus à la vérification, des deux côtés |
-| ECA-09 | ADR-008 §3 dit la clé d'émission d'Astra « scellée ». Le code l'écrit en clair dans un fichier privé `0600` du volume (`door/issuer.rs`), en appelant cela « seal ». Qui copie ce volume, sauvegarde comprise, obtient la délégation jusqu'à son échéance. | chiffrer cette clé, ou écrire dans l'ADR qu'elle ne l'est pas | signature impossible à partir d'une copie du volume, ou risque accepté par écrit |
-| ECA-10 | `POST /api/firewall/rules` répond avec succès et journalise « Custom nftables rules applied », mais n'applique rien. Le pare-feu n'est pas affaibli ; l'administrateur est trompé. | retirer la route, ou la faire échouer explicitement | la route est absente ou répond par une erreur |
 | ECA-14 | Le test `undelivered_commit_restores_the_previous_slot` vérifie aujourd'hui l'inverse de son nom : après la signature du commit, rien n'est restauré. Le nom date de la v4. | renommer le test | test renommé |
 | ECA-16 | V5 §4.3 exige un réamorçage du générateur avant chaque clé privée. Le code ajoute une entrée supplémentaire, ce qui ne force pas ce réamorçage. Limite reconnue dans `aether::random` et TESTING, pas dans la spécification. | assouplir la règle avec sa justification, ou changer d'interface de bibliothèque | règle ou code aligné |
 | ECA-17 | V5 §4.3 place les clés TLS sous le générateur d'AWS-LC. Les secrets de session TLS du port public viennent de `ring`. Même statut que ECA-16. | passer QUIC sur AWS-LC, ou restreindre la règle | règle ou code aligné |
@@ -86,7 +81,6 @@ identifiants, et qui corrige quoi, sont dans
 | ECA-50 | (D-143) ROTATION §12.1 déclare cette rotation obligatoire. Rien ne la produit ni ne la distribue. | **décidé le 25 décembre 2026 :** la reporter, et l'écrire dans ROTATION §12.5. D'ici là, une clé compromise impose un réenrôlement | selon la décision |
 | ECA-51 | (D-158) Après la promotion, un démon lancé avant `activation_at` signe avec la feuille retirée et n'affiche plus d'alerte. | comparer les feuilles servies à celles qu'un démarrage servirait | alerte encore présente après `not_after` |
 | ECA-52 | (D-153) Quand la restauration d'une première négociation est refusée, un PSK `ml_kem` reste sans échéance côté Orion. Les deux autres cas, D-154 et D-155, sont corrigés en Orion 7.9.3. | correction proposée par la campagne | un essai de restauration refusée |
-| ECA-54 | ROTATION §10.2 fait revenir la gateway aux empreintes de `network.toml` quand le registre est absent. Un registre effacé par erreur ou exprès a le même effet : les révocations sont oubliées. | **décidé le 25 décembre 2026 :** refuser de démarrer si un registre a déjà existé, comme pour un registre illisible. Une gateway qui n'en a jamais eu démarre comme aujourd'hui | registre effacé : refus nommé ; installation sans registre : démarrage |
 
 ## 4. Écarts soldés
 
@@ -113,3 +107,4 @@ identifiants, et qui corrige quoi, sont dans
 | ECA-10 | `POST /api/firewall/rules` répondait avec succès et journalisait « Custom nftables rules applied », sans rien appliquer. | corrigé le 25 décembre 2026, par décision du responsable : la route est retirée et répond `405`. Les règles viennent de la seule configuration ; `GET` les montre toujours |
 | ECA-09 | ADR-008 §3 dit la clé d'émission d'Astra « scellée » ; le code l'écrivait en clair dans le volume. | corrigé le 25 décembre 2026, par décision du responsable : clé chiffrée sous une clé que `heliosd` dérive du TPM et remet en mémoire. Les fichiers en clair sont chiffrés au premier démarrage. Les copies du volume faites avant gardent l'ancienne clé : tirer une nouvelle délégation |
 | ECA-38 | (D-123) La gateway refusait la répétition à l'identique d'une révocation : après une réponse perdue, l'approbation d'Astra n'était jamais consommée. | corrigé le 25 décembre 2026 : elle garde en mémoire l'empreinte de la dernière révocation appliquée et y répond par un succès (SRS-PKI-064). Limite : après un redémarrage, la répétition est de nouveau refusée |
+| ECA-54 | Un registre de certificats supprimé passait pour « jamais créé » : ses révocations étaient oubliées et les empreintes de `network.toml` reprenaient la main. | corrigé le 25 décembre 2026, par décision du responsable : un témoin posé à côté du registre fait refuser le démarrage, `peer add` et `init-trust-domain` (SRS-PKI-063). Limite : la suppression des deux fichiers n'est pas vue |

@@ -41,13 +41,13 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 8 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 314 |
+| à relire | 317 |
 | partielle | 29 |
 | non vérifiée | 21 |
-| non conforme | 12 |
-| **total** | **408** |
+| non conforme | 11 |
+| **total** | **410** |
 
-La matrice cite 574 tests distincts, passés les 24 et 25 décembre 2026
+La matrice cite 586 tests distincts, passés les 24 et 25 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir
 (ECA-14) : c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
