@@ -330,7 +330,8 @@ mod lifecycle {
             &store,
             "CN=orion-test",
             "http://127.0.0.1:1",
-            1_800_000_000,
+            // Far from expiry: an expired session would be retired.
+            4_000_000_000,
         )
         .expect("a candidate session is prepared locally");
         let request_fingerprint = session.request_fingerprint();
@@ -381,6 +382,78 @@ mod lifecycle {
             persisted_before,
             "a failed local resume does not persist a partial candidate"
         );
+    }
+
+    const OPENED_AT: u64 = 1_700_000_000;
+
+    /// Leaves one opened renewal for «bureau» in the engine's map.
+    async fn open_renewal(service: &EngineService, directory: &std::path::Path, opened_at: u64) {
+        let store = prepared_renewal_store(directory.join("trust.json"));
+        let session = orion_core::certificate_renewal::RenewalSession::prepare(
+            &store,
+            "CN=orion-test",
+            "http://127.0.0.1:1",
+            opened_at,
+        )
+        .expect("session");
+        service.renewals.lock().await.insert(
+            "bureau".to_string(),
+            InFlightRenewal {
+                session,
+                store,
+                settings: key_negotiation("sealed-identity"),
+                approval: None,
+            },
+        );
+    }
+
+    #[tokio::test]
+    async fn an_expired_renewal_is_retired_and_a_new_one_is_opened() {
+        let scratch = Scratch::new("renewal-expired");
+        let service = service(&scratch);
+        open_renewal(&service, &scratch.0, OPENED_AT).await;
+
+        let error = drive_renewal_in_map(
+            &service.renewals,
+            "bureau",
+            key_negotiation(""),
+            "http://127.0.0.1:1".into(),
+        )
+        .await
+        .expect_err("the new opening stops on its unnamed identity");
+
+        assert!(error.contains("aucune identité protégée"), "{error}");
+        assert!(service.renewals.lock().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn only_a_terminal_failure_retires_a_renewal() {
+        use orion_core::certificate_renewal::RenewalError;
+
+        let scratch = Scratch::new("renewal-failures");
+        let service = service(&scratch);
+        for passing in [
+            RenewalError::Transport("reset".into()),
+            RenewalError::AuthorityUnavailable,
+            RenewalError::Refused { status: 503 },
+        ] {
+            open_renewal(&service, &scratch.0, OPENED_AT).await;
+            let mut renewals = service.renewals.lock().await;
+            settle_renewal(&mut renewals, "bureau", Err(passing), OPENED_AT + 1)
+                .expect_err("the failure is reported");
+            assert!(renewals.contains_key("bureau"));
+        }
+
+        open_renewal(&service, &scratch.0, OPENED_AT).await;
+        let mut renewals = service.renewals.lock().await;
+        settle_renewal(
+            &mut renewals,
+            "bureau",
+            Err(RenewalError::OperationFailed),
+            OPENED_AT + 1,
+        )
+        .expect_err("the failure is reported");
+        assert!(renewals.is_empty());
     }
 
     #[tokio::test]
