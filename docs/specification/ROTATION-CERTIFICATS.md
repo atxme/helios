@@ -1988,8 +1988,8 @@ vaut cinq minutes à compter de la création de la demande, cérémonie comprise
 Après un redémarrage, Orion rejoue le commit gardé de lui-même, dès que son
 moteur sert l'interface, sans rien demander à l'utilisateur ; il réessaie toutes
 les dix secondes après une panne passagère, jusqu'à l'échéance, où il efface le
-fichier. Un profil `nomade` encore verrouillé à ce moment n'est rejoué que si
-l'utilisateur relance la récupération.
+fichier. Un profil `nomade` encore verrouillé à ce moment est rejoué dès son
+déverrouillage.
 Le souvenir d’Astra n’est pas persistant et ne garantit pas le rejeu après son
 redémarrage ; l’intent de réconciliation durable couvre séparément l’adoption
 de la génération déjà installée par Helios.
