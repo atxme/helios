@@ -5033,7 +5033,13 @@ fixes:
 - id: D-163
   source: corrections/reviews/B62-vague-22.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité moyenne. Retirer la récupération sur `403` de l’opération ou à `request.expires_at` ; la garder sur échec de transport, `429`, `500` ou échec local ; couvrir aussi `resume_certificate_recovery`.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-15.md
   proposition: >-
     Antérieur, par lecture du relecteur de D-156. Côté Orion, une récupération de certificat en
     erreur n’est jamais retirée (retrait sur `Recovered` seulement) : après un refus définitif
@@ -5046,7 +5052,13 @@ fixes:
 - id: D-164
   source: corrections/reviews/B62-vague-22.md
   nature: écart
-  status: a_classer
+  status: escalade
+  disposition: escalade
+  decided_by: Fable
+  rationale: >-
+    Gravité moyenne. Le magasin garde le candidat et ses clés, pas le commit (mémoire seule) ; signer de nouveau échoue. Le fermer demande un contenu nouveau sur le disque d’Orion (fichier à part avec les octets envoyés, écrit avant l’envoi) : format, donc décision du responsable (`DEC-25`, question 26 de PASSE.md). Sortie actuelle après `not_after` : retrait puis réadmission du pair.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-15.md
   proposition: >-
     Reste de D-157. Réponse de la gateway perdue puis redémarrage d’Orion : la génération
     confirmée par la gateway n’est jamais adoptée par le poste. Le fermer demande de garder
@@ -5058,7 +5070,13 @@ fixes:
 - id: D-165
   source: corrections/reviews/B62-vague-22.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. La gateway répond par un succès sans écriture si le pair n’est pas révoqué, n’a pas de `next`, et si `stage_id`, empreinte de commit et génération active sont ceux de la validation ; rien de relâché ; §7.3 à compléter. À traiter avec D-167.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-15.md
   proposition: >-
     Reste de D-157. Un rejeu de la validation après la promotion de la génération par la
     gateway reçoit `403` : le poste ne distingue pas ce refus d’un refus réel.
@@ -5069,7 +5087,13 @@ fixes:
 - id: D-166
   source: corrections/reviews/B62-vague-23.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. La passe tente ses trois étapes puis remonte les erreurs, au lieu de sortir avant la promotion gateway et l’alerte ; essai de l’erreur de promotion. Les deux mutations sur emplacements scellés restent peut-être hors d’atteinte.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-15.md
   proposition: >-
     Restes de D-158, côté gateway. Aucun essai ne rougit si la passe d’entretien avale
     l’erreur de promotion ; deux autres mutations (vraie promotion neutralisée, certificats
@@ -5078,5 +5102,19 @@ fixes:
     au-delà de 60 secondes. Gravité proposée : faible.
   clauses:
   - ROTATION §6.3
+  adr: []
+  batch: B62
+- id: D-167
+  source: corrections/reviews/B62-classement-15.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par lecture du relecteur de classement, non reproduit. En récupération de certificat, si la
+    réponse de la gateway à Astra se perd, le relais suivant est refusé à jamais :
+    `heliosd/src/certificates/astra.rs` exige une entrée en attente, vide après le commit. La
+    réconciliation d’Astra au redémarrage n’a pas été lue. Gravité proposée : moyenne ; à
+    traiter avec D-165.
+  clauses:
+  - ROTATION §7.3
   adr: []
   batch: B62

@@ -292,6 +292,18 @@ D-125, D-127 et D-131. Question 11 (D-65) : après l’inventaire des
 certificats en service, que la campagne ne peut pas faire. Question 24 :
 garder ce qui est livré, puis essai sur la gateway par le responsable.
 
+Question nouvelle, du 2026-12-25 :
+
+26. **D-164, validation perdue puis redémarrage d’Orion.** Si la réponse de
+    la gateway se perd et qu’Orion redémarre, la génération confirmée par la
+    gateway n’est jamais adoptée par le poste : Orion ne garde la validation
+    envoyée qu’en mémoire et ne peut pas la signer de nouveau à l’identique.
+    Sortie actuelle, après `not_after` : retirer puis réadmettre le pair. Le
+    fermer demande d’écrire sur le disque d’Orion, avant l’envoi, les octets
+    envoyés. Proposition : un fichier à part, qu’un Orion ancien ignore
+    (un champ dans l’état de confiance casserait le retour arrière).
+    Accepte-t-on ce fichier nouveau ?
+
 ## 4. Non exécuté
 
 Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de
