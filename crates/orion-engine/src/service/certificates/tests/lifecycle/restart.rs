@@ -457,6 +457,32 @@ async fn a_start_with_nothing_kept_does_nothing() {
     std::fs::write(directory.join("ran"), b"").expect("proof of the run");
 }
 
+/// A recovery the user opened in this session is its own sender.
+#[tokio::test]
+async fn an_open_recovery_is_not_replayed_behind_its_back() {
+    let Some(directory) = in_child("an_open_recovery_is_not_replayed_behind_its_back") else {
+        return;
+    };
+    let (listener, url) = loopback().await;
+    let (settings, kept, _) = kept_recovery(&directory, &url, 300);
+    let scratch = Scratch::new("restart-open-session");
+    let service = started(&scratch, settings).await;
+    let authority = super::recovery::authority(None).await;
+    super::recovery::open_recovery(&scratch, &service, &authority, 4_000_000_000).await;
+
+    tokio::select! {
+        _ = listener.accept() => panic!("sent beside the open session"),
+        () = replay_kept_recoveries(
+            Arc::clone(&service.config),
+            Arc::clone(&service.recoveries),
+            std::time::Duration::from_millis(10),
+        ) => {}
+    }
+
+    assert!(kept.exists());
+    std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+}
+
 #[tokio::test]
 async fn closing_the_engine_stops_the_retries() {
     let Some(directory) = in_child("closing_the_engine_stops_the_retries") else {

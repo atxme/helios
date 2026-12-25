@@ -23,7 +23,7 @@ const OPERATION: [u8; 16] = [0x42; 16];
 
 /// An authority that opens one recovery, then answers every later call with
 /// `later`, or closes the connection when `later` is `None`.
-async fn authority(later: Option<u16>) -> String {
+pub(super) async fn authority(later: Option<u16>) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let address = listener.local_addr().expect("address");
     tokio::spawn(async move {
@@ -90,7 +90,12 @@ fn opened(body: &[u8]) -> Vec<u8> {
 }
 
 /// Leaves one opened recovery for «bureau» in the engine's map.
-async fn open_recovery(scratch: &Scratch, service: &EngineService, url: &str, opened_at: u64) {
+pub(super) async fn open_recovery(
+    scratch: &Scratch,
+    service: &EngineService,
+    url: &str,
+    opened_at: u64,
+) {
     let (private, public) = generate_ml_dsa_87_keypair().expect("client key");
     let leaf = PqCertificate {
         version: PQ_CERTIFICATE_VERSION,
