@@ -103,7 +103,7 @@ cette forme à ce jour.**
 | VTP-SYS-17 | SYS-17 | avec les droits complets sur la gateway et sur Astra, chercher à signer sous `CA-PQ` | impossible | 04 |
 | VTP-SYS-18 | SYS-18 | changer d'autorité et d'identité de gateway avec un poste en service | le poste se reconnecte sans réenrôlement | 04, 05 |
 | VTP-SYS-19 | SYS-19 | arrêter Astra pendant un flux ; puis agir avec son état complet | flux intact ; aucune admission | 04 |
-| VTP-SYS-20 | SYS-20 | copier le disque de la gateway, un poste et le volume d'Astra sur d'autres machines | secrets inutilisables. **Échec attendu** pour Astra (ECA-09) | 04, 05 |
+| VTP-SYS-20 | SYS-20 | copier le disque de la gateway, un poste et le volume d'Astra sur d'autres machines | secrets inutilisables, sauf les clés de service et de canal d'Astra ; aucune signature d'émission possible | 04, 05 |
 | VTP-SYS-21 | SYS-21 | chercher des secrets connus dans journaux, interfaces, sauvegardes et fichiers | aucun trouvé | 04, 05 |
 | VTP-SYS-22 | SYS-22 | depuis un programme non élevé du même compte, lire le coffre et ouvrir le canal du moteur | deux refus | 05 |
 | VTP-SYS-23 | SYS-23 | démarrer le disque sur une autre machine, puis avec un autre chargeur | secrets fermés ; réseau bloqué | 04 |

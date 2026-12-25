@@ -85,7 +85,7 @@ Elles sont écartées volontairement ; aucune exigence ne prétend les traiter.
 | SEC-SCN-09 | faire passer du trafic pendant une panne | SEC-ADV-02 | TUN-001, TUN-006, TUN-007, FW-001, FW-002 | si le processus d'Orion meurt, le poste repart en clair (SDD-LIM-01) |
 | SEC-SCN-10 | continuer après un retrait | SEC-ADV-04 | ADM-006, ADM-013, PSK-010 | une édition à la main, sans verrou, peut encore réécrire le poste |
 | SEC-SCN-20 | continuer après une révocation sans retrait | SEC-ADV-04 | PKI-017, PKI-043, ADM-034 | le tunnel monté tient jusqu'à PAR-08 en `ml_kem`, sans limite en `static_psk` (SEC-RIS-08) |
-| SEC-SCN-11 | lire les secrets d'une gateway éteinte | SEC-ADV-06 | TPM-001, SEC-001, SEC-010 | clé d'émission d'Astra et clé de canal en clair sur disque : ECA-09, SEC-013 |
+| SEC-SCN-11 | lire les secrets d'une gateway éteinte | SEC-ADV-06 | TPM-001, SEC-001, SEC-010 | clés de service et de canal d'Astra en clair sur disque : SEC-013 |
 | SEC-SCN-12 | remettre un ancien état | SEC-ADV-06 | TPM-004, PKI-008, UPD-004 | restauration complète d'un poste (SDD-LIM-04) |
 | SEC-SCN-13 | profiter d'une mise à jour système | SEC-ADV-06 | TPM-006, TPM-007 | lecture pendant la fenêtre ouverte (SDD-LIM-05) |
 | SEC-SCN-14 | lire les secrets d'Orion depuis un programme local | SEC-ADV-07 | ORI-005, ORI-006, ORI-007 | sous Linux, aucun profil protégé n'est enregistré (SDD-LIM-02) |
@@ -103,7 +103,7 @@ Ces points demandent une décision du responsable. Deux acceptations sont consig
 | ID | Risque | Exigence touchée | Origine | Décision attendue |
 | --- | --- | --- | --- | --- |
 | SEC-RIS-01 | trafic du poste en clair si le moteur ou l'interface d'Orion meurt | SYS-12 | ADR-001 §3 bis, SDD-LIM-01 | **accepté le 24 décembre 2026** : un Orion en panne ne coupe pas le poste |
-| SEC-RIS-02 | clé d'émission déléguée d'Astra lisible sur le disque et dans les sauvegardes | SRS-SEC-012 | ECA-09 | chiffrer, ou accepter |
+| SEC-RIS-02 | copies du volume d'Astra antérieures au chiffrement de l'émetteur délégué | SRS-SEC-012 | ECARTS §4, ECA-09 | tirer une nouvelle délégation après la mise à jour |
 | SEC-RIS-03 | un seul opérateur : deux clés matérielles ne prouvent pas deux personnes | SRS-PKI-018 | SDD-LIM-07 | accepter, ou prévoir un quorum |
 | SEC-RIS-04 | Astra et la gateway partagent la même machine | SYS-19 | SDD-LIM-06 | accepter, ou séparer |
 | SEC-RIS-05 | première installation fondée sur une vérification humaine | SYS-25 | SDD-LIM-10 | accepter |
