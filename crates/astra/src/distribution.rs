@@ -56,6 +56,7 @@
 
 use std::sync::Arc;
 
+use aether::certificates::encoding::Fingerprint;
 use aether::certificates::{
     revocation::RevocationScope,
     transport::{
@@ -215,9 +216,10 @@ pub async fn prepare(
         }
 
         let mut objects = select_objects(state, &relayed.request, now_unix);
-        if let Some(abort) = unheld_abort(state, &relayed.request) {
-            let mut alone = service.aborts_offered_alone.lock().await;
-            objects = take_turns(abort, objects, &mut alone, caller.to_base64());
+        if let Some(abort) = pending_abort(state, &relayed.request, now_unix) {
+            let mut served = service.batches_before_abort.lock().await;
+            objects = take_turns(abort, objects, &mut served, caller.to_base64())
+                .map_err(PrepareError::Internal)?;
         }
 
         (
@@ -282,41 +284,72 @@ pub async fn prepare(
     Ok(Some(built))
 }
 
-/// The abort of the very next decision of a peer that was never sent the
-/// transition it cancels: an aborted transition is never published.
-fn unheld_abort(
+/// The abort this peer may still need: the one of its own decision while it
+/// could be holding the cancelled transition, that is before that transition's
+/// `activation_at`, else the one of the very next decision.
+fn pending_abort(
     state: &crate::registry::AstraState,
     request: &AuthenticatedTrustUpdateRequest,
+    now_unix: u64,
 ) -> Option<TrustUpdateObject> {
-    let next = request.request.gateway_decision_epoch.checked_add(1)?;
-    state
-        .transitions
-        .iter()
-        .find(|stored| {
-            matches!(&stored.object, TrustUpdateObject::GatewayTransitionAbort(abort)
-                if abort.gateway_identity_epoch == next
-                    && abort.ca_epoch == request.request.ca_epoch)
+    let abort_at = |epoch: u64| {
+        state
+            .transitions
+            .iter()
+            .find_map(|stored| match &stored.object {
+                TrustUpdateObject::GatewayTransitionAbort(abort)
+                    if abort.gateway_identity_epoch == epoch
+                        && abort.ca_epoch == request.request.ca_epoch =>
+                {
+                    Some((stored, abort))
+                }
+                _ => None,
+            })
+    };
+    let cancellable = |fingerprint: &Fingerprint| {
+        state.transitions.iter().any(|stored| {
+            matches!(&stored.object, TrustUpdateObject::GatewayIdentityTransition(held)
+                if now_unix < held.window.activation_at
+                    && held.fingerprint().is_ok_and(|held| held.matches(fingerprint)))
         })
-        .map(|stored| stored.object.clone())
+    };
+    let decision = request.request.gateway_decision_epoch;
+    abort_at(decision)
+        .filter(|(_, abort)| cancellable(&abort.gateway_transition_fingerprint))
+        .or_else(|| abort_at(decision.checked_add(1)?))
+        .map(|(stored, _)| stored.object.clone())
 }
 
-/// Sends that abort alone, and every other time the rest without it.
+/// The rest first; the abort alone when there is nothing else, or when this
+/// very batch was the last one served.
 ///
 /// A client older than this rule refuses an abort of a transition it does not
 /// hold, and the whole transaction with it: batched with a revocation or an
 /// anchor, the abort would keep those from it. A request names no client
-/// version, so the two take turns and neither waits for long.
+/// version, so the abort never travels with anything, and a new decision never
+/// waits behind it.
 fn take_turns(
     abort: TrustUpdateObject,
     others: Vec<TrustUpdateObject>,
-    alone_last: &mut std::collections::BTreeSet<String>,
+    served: &mut std::collections::BTreeMap<String, Fingerprint>,
     peer: String,
-) -> Vec<TrustUpdateObject> {
-    if !others.is_empty() && alone_last.remove(&peer) {
-        return others;
+) -> Result<Vec<TrustUpdateObject>, CertificateError> {
+    if others.is_empty() {
+        return Ok(vec![abort]);
     }
-    alone_last.insert(peer);
-    vec![abort]
+    let mut batch = Vec::new();
+    for object in &others {
+        batch.extend_from_slice(object.fingerprint()?.as_bytes());
+    }
+    let batch = Fingerprint::of(&batch);
+    if served
+        .remove(&peer)
+        .is_some_and(|last| last.matches(&batch))
+    {
+        return Ok(vec![abort]);
+    }
+    served.insert(peer, batch);
+    Ok(others)
 }
 
 /// Which stored objects this peer's own epochs say it lacks.
@@ -386,10 +419,7 @@ fn select_objects(
     // another state would be handed a transition its own `install_transition`
     // refuses, costing it a full poll cycle to discover.
     for stored in &state.transitions {
-        // An abort is never «published»: that marks a transition that may
-        // have left, which an abort forbids.
-        let abort = matches!(stored.object, TrustUpdateObject::GatewayTransitionAbort(_));
-        if !stored.published && !abort {
+        if !stored.published {
             continue;
         }
         match &stored.object {
@@ -409,13 +439,6 @@ fn select_objects(
                 {
                     objects.push(stored.object.clone());
                 }
-            }
-            // To the clients already at its epoch, holding the transition it
-            // cancels. Those one decision behind get it from `unheld_abort`.
-            TrustUpdateObject::GatewayTransitionAbort(abort)
-                if request.request.gateway_decision_epoch == abort.gateway_identity_epoch =>
-            {
-                objects.push(stored.object.clone());
             }
             _ => {}
         }
@@ -464,21 +487,30 @@ fn activation_of(object: &TrustUpdateObject) -> Option<u64> {
 mod tests {
     use super::*;
 
-    /// With something else owed, the abort and the rest alternate: a client
-    /// that refuses the abort still gets the rest.
+    /// The rest goes first, and the abort alone only once that same batch has
+    /// been served. A client that refuses the abort still gets every new batch
+    /// at its first request.
     #[test]
     fn an_unheld_abort_and_the_rest_take_turns() {
         let state = state_with_revocation();
-        let other = state.transitions[0].object.clone();
-        let abort = state_with_transition(1).transitions[0].object.clone();
-        let mut alone = Default::default();
+        let owed = state.transitions[0].object.clone();
+        let fresh = state_with_transition(1).transitions[0].object.clone();
+        let abort = state_with_gateway_abort(false).transitions[0]
+            .object
+            .clone();
+        let mut served = Default::default();
         let mut offer = |others: Vec<TrustUpdateObject>| {
-            take_turns(abort.clone(), others, &mut alone, "peer".into())
+            take_turns(abort.clone(), others, &mut served, "peer".into()).expect("fingerprints")
         };
 
-        assert_eq!(offer(vec![other.clone()]), vec![abort.clone()]);
-        assert_eq!(offer(vec![other.clone()]), vec![other.clone()]);
-        assert_eq!(offer(vec![other.clone()]), vec![abort.clone()]);
+        let old = vec![owed.clone()];
+        assert_eq!(offer(old.clone()), old);
+        assert_eq!(offer(old.clone()), vec![abort.clone()]);
+        assert_eq!(offer(old.clone()), old);
+        // A new decision is never held back behind the abort.
+        let both = vec![owed, fresh];
+        assert_eq!(offer(both.clone()), both);
+        assert_eq!(offer(both.clone()), vec![abort.clone()]);
         // Nothing else owed: nothing to hold back for.
         assert_eq!(offer(Vec::new()), vec![abort.clone()]);
         assert_eq!(offer(Vec::new()), vec![abort.clone()]);
@@ -1000,33 +1032,24 @@ mod tests {
         }
     }
 
+    /// An abort is never part of the selection: it travels alone, to the peer
+    /// one decision behind, and to one at its epoch only while the cancelled
+    /// transition could still be cancelled there.
     #[test]
-    fn a_stored_gateway_abort_is_selected_for_its_decision_and_the_one_before() {
-        // As the registry stores it: an abort is never marked published.
+    fn a_stored_gateway_abort_is_pending_for_the_decision_before_it() {
         let state = state_with_gateway_abort(false);
-        let mut matching = request(1);
-        matching.request.gateway_decision_epoch = 2;
-        assert!(select_objects(&state, &matching, 2_000)
-            .iter()
-            .any(|object| matches!(object, TrustUpdateObject::GatewayTransitionAbort(_))));
+        let at = |decision, ca_epoch| {
+            let mut request = request(ca_epoch);
+            request.request.gateway_decision_epoch = decision;
+            assert!(select_objects(&state, &request, 2_000).is_empty());
+            pending_abort(&state, &request, 2_000).is_some()
+        };
 
-        let mut behind = request(1);
-        behind.request.gateway_decision_epoch = 1;
-        assert!(!select_objects(&state, &behind, 2_000)
-            .iter()
-            .any(|object| matches!(object, TrustUpdateObject::GatewayTransitionAbort(_))));
-
-        let mut ahead = request(1);
-        ahead.request.gateway_decision_epoch = 3;
-        assert!(!select_objects(&state, &ahead, 2_000)
-            .iter()
-            .any(|object| matches!(object, TrustUpdateObject::GatewayTransitionAbort(_))));
-
-        assert!(unheld_abort(&state, &behind).is_some());
-        assert!(unheld_abort(&state, &matching).is_none());
-        let mut another_anchor = behind.clone();
-        another_anchor.request.ca_epoch += 1;
-        assert!(unheld_abort(&state, &another_anchor).is_none());
+        assert!(at(1, 1));
+        // The cancelled transition is not stored here: nothing left to cancel.
+        assert!(!at(2, 1));
+        assert!(!at(3, 1));
+        assert!(!at(1, 2));
     }
 
     #[test]

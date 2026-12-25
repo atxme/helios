@@ -109,7 +109,7 @@ impl World {
             signing: Mutex::new(crate::signing::SigningOperationStore::new()),
             recoveries: Mutex::new(crate::recovery::RecoveryStore::new()),
             reconciliation: Mutex::new(()),
-            aborts_offered_alone: Default::default(),
+            batches_before_abort: Default::default(),
             encrypted_vault: RwLock::new(None),
             gateway: None,
             volume_writes: crate::door::VolumeWrites::new(),
@@ -137,6 +137,49 @@ impl World {
 
     /// A client that knows the gateway as it serves today, at decision 4.
     async fn client(&self, key: u8) -> Client {
+        self.client_at(key, 4).await
+    }
+
+    /// Holds a gateway revocation, of a leaf that is no longer served.
+    async fn revoke_a_retired_leaf(&self) {
+        use aether::certificates::revocation::{
+            EmergencyCertificateRevocation, RevocationReason, RevocationScope,
+        };
+
+        let mut registry = self.service.registry.lock().await;
+        let revocation = EmergencyCertificateRevocation {
+            format_version: aether::certificates::CERTIFICATE_FORMAT_VERSION,
+            trust_domain_id: registry.state().trust_domain_id,
+            ca_epoch: 1,
+            scope: RevocationScope::Gateway,
+            identity_key: registry.state().gateway_wg_public_key,
+            server_name: Some("gateway.example".into()),
+            revocation_epoch: 1,
+            revoked_tls_fingerprint: Some(Fingerprint::of(b"retired tls")),
+            revoked_tls_not_after: Some(50_000),
+            revoked_pq_fingerprint: Some(Fingerprint::of(b"retired pq")),
+            revoked_pq_not_after: Some(60_000),
+            effective_at: 2_000,
+            reason: RevocationReason::KeyCompromise,
+            replacement_transition_fingerprint: None,
+            ca_signature: aether::certificates::encoding::MlDsa87Signature::placeholder(),
+        }
+        .sign(&self.anchored.ca_private)
+        .expect("revocation");
+        registry
+            .state
+            .transitions
+            .push(crate::registry::StoredTransition {
+                campaign_id: aether::certificates::encoding::Id16::new([8; 16]).expect("id"),
+                accepted_at: 2_000,
+                object: TrustUpdateObject::CertificateRevocation(Box::new(revocation)),
+                published: true,
+                credential_registry: None,
+            });
+    }
+
+    /// A client standing at the gateway decision `decision`.
+    async fn client_at(&self, key: u8, decision: u64) -> Client {
         let (leaf, private) = leaf(
             &self.anchored.ca_private,
             PqCertificateRole::Client,
@@ -177,7 +220,7 @@ impl World {
                     ca_activation_at: None,
                     ca_retire_active_at: None,
                     active_gateway_identity_epoch: 4,
-                    gateway_decision_epoch: 4,
+                    gateway_decision_epoch: decision,
                     next_gateway_identity_epoch: None,
                     next_transition_fingerprint: None,
                     last_aborted_transition: None,
@@ -436,5 +479,52 @@ async fn a_replacement_at_the_aborted_epoch_is_refused() {
     assert!(
         matches!(replacement, Err(RegistryError::Transition(_))),
         "{replacement:?}"
+    );
+}
+
+/// Owed both, a client gets the revocation first and the abort on the next
+/// request.
+#[tokio::test]
+async fn a_fresh_revocation_goes_before_a_pending_abort() {
+    let world = World::new().await;
+    let cancelled = world.stage(5).await.expect("staged");
+    world.abort(&cancelled).await;
+    world.revoke_a_retired_leaf().await;
+    let mut client = world.client(4).await;
+
+    world.update(&mut client).await.expect("first request");
+    assert_eq!(client.store.state().gateway.revocation_epoch, 1);
+    assert_eq!(client.store.state().gateway.gateway_decision_epoch, 4);
+
+    world.update(&mut client).await.expect("second request");
+    assert_eq!(client.store.state().gateway.gateway_decision_epoch, 5);
+    follows_after(&world, &mut client).await;
+}
+
+/// Enrolled after the abort, a client holds no record of it and takes
+/// everything, the revocation included.
+#[tokio::test]
+async fn a_client_enrolled_after_the_abort_takes_everything() {
+    let world = World::new().await;
+    let cancelled = world.stage(5).await.expect("staged");
+    world.abort(&cancelled).await;
+    world.revoke_a_retired_leaf().await;
+    let mut client = world.client_at(5, 5).await;
+
+    for request in 0..3 {
+        let outcome = world.update(&mut client).await;
+        assert!(outcome.is_ok(), "{request}: {outcome:?}");
+    }
+    assert_eq!(client.store.state().gateway.revocation_epoch, 1);
+}
+
+/// The next rotation reaches a client that is also owed a revocation.
+async fn follows_after(world: &World, client: &mut Client) {
+    let next = world.stage(6).await.expect("next rotation");
+    world.publish(6, &next).await;
+    world.update(client).await.expect("third request");
+    assert_eq!(
+        client.store.state().gateway.next_gateway_identity_epoch,
+        Some(6)
     );
 }

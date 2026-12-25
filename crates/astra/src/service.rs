@@ -366,8 +366,9 @@ pub struct AstraService {
     pub recoveries: Mutex<crate::recovery::RecoveryStore>,
     /// Serializes the reconciliation file's read-modify-write operations.
     pub reconciliation: Mutex<()>,
-    /// Peers whose last trust update was an abort sent alone, by WireGuard key.
-    pub aborts_offered_alone: Mutex<std::collections::BTreeSet<String>>,
+    /// The last batch served to a peer a gateway abort is pending for, by
+    /// WireGuard key.
+    pub batches_before_abort: Mutex<std::collections::BTreeMap<String, Fingerprint>>,
     /// The encrypted authority vault, byte for byte as the companion wrote it.
     ///
     /// Astra transports and backs it up; it cannot open it, and nothing in
