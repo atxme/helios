@@ -906,14 +906,22 @@ fn a_commit_refuses_a_revoked_successor_leaf() {
 
 #[test]
 fn a_commit_refuses_any_receipt_of_a_revoked_gateway() {
-    let refused = commit_during_rotation(BY_SUCCESSOR, SUCCESSOR_FROM, |state, _| {
-        let outgoing = state.gateway.active_pq_fingerprint().expect("fingerprint");
-        state
-            .gateway
-            .apply_revocation(None, Some(&outgoing), 1, None)
-            .expect("revocation");
-    });
-    assert!(refused.is_err());
+    // The outgoing leaf too: its own receipt is what only the identity's
+    // revocation refuses, the successor being gone with it.
+    let outgoing_receipt = Receipt {
+        signed_by_successor: false,
+        names_successor: false,
+    };
+    for receipt_leaf in [BY_SUCCESSOR, outgoing_receipt] {
+        let refused = commit_during_rotation(receipt_leaf, SUCCESSOR_FROM, |state, _| {
+            let outgoing = state.gateway.active_pq_fingerprint().expect("fingerprint");
+            state
+                .gateway
+                .apply_revocation(None, Some(&outgoing), 1, None)
+                .expect("revocation");
+        });
+        assert!(refused.is_err());
+    }
 }
 
 #[test]
