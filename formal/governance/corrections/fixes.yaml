@@ -4914,7 +4914,13 @@ fixes:
 - id: D-159
   source: corrections/reviews/B62-vague-21.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. Garder une mémoire distincte « DNS peut-être resté » sans empêcher la repose ; le message dit que la protection peut être retirée, sans l’affirmer. Windows non essayable ici.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-14.md
   proposition: >-
     Restes de D-155, par lecture, côté Orion. Après une déconnexion en échec : sous Windows,
     la protection DNS et la NRPT sont partiellement retirées et l’interface « Trafic bloqué »
@@ -4927,7 +4933,13 @@ fixes:
 - id: D-160
   source: corrections/reviews/B62-vague-21.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité moyenne (relevée en relecture) : l’interface partie, ses routes aussi, le trafic sort en clair alors que l’écran peut garder « Protégé ». Émettre l’événement d’état, message selon l’état réel de l’adaptateur, ne pas perdre la reprise qui remonte l’adaptateur ; jamais `up`.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-14.md
   proposition: >-
     Par lecture du relecteur de D-155. Quand l’interface disparaît pendant un tunnel `up` et
     que l’absence est découverte par un rekey, Orion marque l’adaptateur démonté sans émettre
@@ -4940,7 +4952,13 @@ fixes:
 - id: D-161
   source: corrections/reviews/B62-vague-21.md
   nature: écart
-  status: a_classer
+  status: clos
+  disposition: retire
+  decided_by: Fable
+  rationale: >-
+    Constat confirmé par les sources de la dépendance (`tun_darwin.rs` refuse `orion0`), mais macOS est hors périmètre d’Orion : ADR-001 (décision du 18 octobre 2026) et `docs/ROADMAP.md`. À rouvrir si macOS entre au périmètre.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-14.md
   proposition: >-
     Par lecture du relecteur de D-155, non vérifié. Sous macOS, Orion nomme son interface
     `orion0` (`net_pin.rs`, `TUNNEL_IFNAME`) alors que la bibliothèque WireGuard userspace
@@ -4954,7 +4972,13 @@ fixes:
 - id: D-162
   source: corrections/reviews/B62-vague-21.md
   nature: écart
-  status: a_classer
+  status: clos
+  disposition: retire
+  decided_by: Fable
+  rationale: >-
+    Constat confirmé par lecture (périphérique jamais relâché : utun et routes subsistent, paquets perdus, pas de fuite), mais macOS est hors périmètre d’Orion : ADR-001 et `docs/ROADMAP.md`. Serait moyenne si macOS entrait au périmètre.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-14.md
   proposition: >-
     Par lecture du relecteur de D-155, non vérifié. Sous macOS, la suppression de l’interface
     par la bibliothèque ne lâche pas le périphérique : l’utun et ses routes peuvent subsister

@@ -268,12 +268,10 @@ sont `classe` et confiées au batch B62 ; D-65, D-66 et D-70 sont `escalade`.
     la deuxième lecture échouée de suite, donc avant 25 h : est-ce voulu, ou
     faut-il attendre 25 h ?
 
-25. **D-161 et D-162, Orion sous macOS.** macOS est-il une plateforme livrée
-    et essayée ? Par lecture seulement : Orion nomme son interface `orion0`
-    alors que la bibliothèque userspace n’accepterait que `utunN` sous
-    Darwin, et la suppression de l’interface n’y lâcherait pas le
-    périphérique. La campagne ne peut ni compiler ni essayer macOS ; si la
-    plateforme est livrée, ces deux points sont à vérifier sur un Mac.
+25. **D-161 et D-162, Orion sous macOS : question retirée le 2026-12-25.**
+    ADR-001 et `docs/ROADMAP.md` disent macOS hors périmètre d’Orion ; les
+    deux fiches sont closes. Reste à savoir, sans urgence : le code propre à
+    macOS d’Orion, jamais compilé, doit-il rester dans le dépôt ?
 
 Réponses reçues le 2026-12-24 par `main` `e6029956` (`docs/engineering/`,
 FORMAL-MAPPING §8 point 7 et ECARTS) : la question sur D-66 (§3.4 vaut
