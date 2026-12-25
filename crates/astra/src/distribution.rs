@@ -218,9 +218,7 @@ pub async fn prepare(
         if !aborts.is_empty() {
             let mut turns = service.batches_before_abort.lock().await;
             let peer = caller.to_base64();
-            if let Some(abort) =
-                next_abort(&aborts, turns.aborts.get(&peer)).map_err(PrepareError::Internal)?
-            {
+            if let Some(abort) = next_abort(&aborts, turns.aborts.get(&peer)) {
                 let fingerprint = abort.fingerprint().map_err(PrepareError::Internal)?;
                 objects = take_turns(abort.clone(), objects, &mut turns.batches, peer.clone())
                     .map_err(PrepareError::Internal)?;
@@ -346,14 +344,16 @@ pub struct AbortTurns {
 fn next_abort(
     aborts: &[TrustUpdateObject],
     last: Option<&Fingerprint>,
-) -> Result<Option<TrustUpdateObject>, CertificateError> {
-    let mut after = 0;
-    for (index, abort) in aborts.iter().enumerate() {
-        if last.is_some_and(|last| abort.fingerprint().is_ok_and(|served| served.matches(last))) {
-            after = index + 1;
-        }
-    }
-    Ok(aborts.get(after).or_else(|| aborts.first()).cloned())
+) -> Option<TrustUpdateObject> {
+    let served = |abort: &TrustUpdateObject| {
+        last.is_some_and(|last| {
+            abort
+                .fingerprint()
+                .is_ok_and(|fingerprint| fingerprint.matches(last))
+        })
+    };
+    let following = aborts.iter().skip_while(|abort| !served(abort)).nth(1);
+    following.or_else(|| aborts.first()).cloned()
 }
 
 /// The rest first; the abort alone when there is nothing else, or when this
