@@ -62,8 +62,10 @@ struct Daemon {
 }
 
 /// A daemon started now, in dry-run, before the activation of a transition
-/// that replaces the TLS leaf and is published.
-async fn daemon_started_before_activation(now: u64) -> Daemon {
+/// that replaces the TLS leaf and is published. With `records`, the leaves of
+/// that slot are recorded first, as a start on it would: the dry-run cannot
+/// open a sealed candidate.
+async fn daemon(now: u64, records: Option<ServedIdentitySlot>) -> Daemon {
     use std::os::unix::fs::PermissionsExt as _;
 
     let directory = tempfile::tempdir().expect("temporary directory");
@@ -100,6 +102,10 @@ async fn daemon_started_before_activation(now: u64) -> Daemon {
     gateway.activation_at = Some(now + 1_000);
     gateway.retire_active_at = Some(now + 2_000);
     gateway.published = true;
+    if let Some(slot) = records {
+        let leaves = ServedLeaves::of_slot(&gateway, slot).expect("leaves");
+        SERVED_LEAVES.set(leaves).expect("nothing recorded yet");
+    }
     state.gateway = gateway;
     let registry = Arc::new(tokio::sync::Mutex::new(
         CertificateRegistry::bootstrap(directory.path().join("certificates.json"), state)
@@ -162,7 +168,7 @@ async fn the_sweep_and_the_view_say_that_a_promoted_leaf_needs_a_restart() {
             .finish(),
     );
     let now = unix_time_now().expect("clock");
-    let daemon = daemon_started_before_activation(now).await;
+    let daemon = daemon(now, None).await;
 
     daemon.service.maintain(now).await.expect("sweep");
     assert_eq!(daemon.published(now).await, None);
@@ -182,4 +188,38 @@ async fn the_sweep_and_the_view_say_that_a_promoted_leaf_needs_a_restart() {
         assert!(said.contains(OUT_OF_DATE), "{said}");
         assert!(said.contains("negotiations are refused"), "{said}");
     }
+}
+
+/// From `not_after` the sweep promotes before it compares: a start would do the
+/// same, so a daemon serving the successor is told nothing.
+#[tokio::test]
+async fn the_sweep_that_promotes_says_nothing_to_a_daemon_serving_the_successor() {
+    if !in_child(
+        "key_negotiation::tests::wiring::\
+         the_sweep_that_promotes_says_nothing_to_a_daemon_serving_the_successor",
+    ) {
+        return;
+    }
+    let journal = Journal::default();
+    let writer = journal.clone();
+    let _capture = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish(),
+    );
+    let now = unix_time_now().expect("clock");
+    let daemon = daemon(now, Some(ServedIdentitySlot::Candidate { epoch: 2 })).await;
+
+    daemon
+        .service
+        .sweep(now + 2_000, |registry| {
+            Ok(registry.promote_gateway_if_due(now + 2_000)?)
+        })
+        .await
+        .expect("sweep");
+
+    let said = journal.taken();
+    assert!(!said.contains(OUT_OF_DATE), "{said}");
+    assert_eq!(daemon.published(now + 2_000).await, None);
 }
