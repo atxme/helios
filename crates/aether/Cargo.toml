@@ -11,9 +11,9 @@ description = "Le milieu partagé entre Helios (la gateway) et Orion (le client)
 [features]
 default = []
 # API de génération et de signature réservée à l'outil éditeur hors gateway.
-publisher-signing = ["fips204/default-rng"]
+publisher-signing = []
 # Runtime ML-DSA signing for authenticated key negotiation.
-key-negotiation-signing = ["fips204/default-rng", "dep:rcgen"]
+key-negotiation-signing = ["dep:rcgen"]
 # Point d'entrée des cibles de fuzzing du §14.1. Compilé par les tests de toute
 # façon ; la feature n'existe que pour le crate `fuzz/`, hors espace de travail.
 fuzzing = []
@@ -30,27 +30,18 @@ hex.workspace = true
 serde_json.workspace = true
 serde_json_canonicalizer.workspace = true
 time.workspace = true
-fips204.workspace = true
-curve25519-dalek.workspace = true
 # Contrôles X.509 du cycle de vie des certificats : CA réelle, usage
 # `clientAuth`, chaîne vers une ancre déjà détenue et liaison CSR ↔ clé
 # certifiée. `verify` apporte la vérification de signature ; le crate est déjà
 # dans l'arbre via rcgen.
-x509-parser = { version = "0.18", features = ["verify"] }
+x509-parser = { version = "0.18", features = ["verify-aws"] }
 # Émission X.509 : seulement pour `test_x509`, le matériel de test partagé par
 # les crates qui vérifient des chaînes clientes. Une gateway qui ne fait que
 # vérifier n'active pas la feature et ne lie pas rcgen.
 rcgen = { workspace = true, optional = true }
-# Clés Curve25519 du plan de données WireGuard (`wg`) : `StaticSecret` porte la
-# clé privée persistée d'un pair, par opposition aux clés éphémères.
-x25519-dalek.workspace = true
 # NFC check of the name an enrollment request asks for (§15.3). Already in the
 # tree through orion-core.
 unicode-normalization = "0.1"
-# `rand_core` 0.6 : l'interface que `fips204` attend pour recevoir un
-# générateur. C'est par elle que la génération de clés et la signature hedged
-# tirent du DRBG approuvé de `random` plutôt que du CSPRNG système.
-rand_core = { version = "0.6", default-features = false }
 # `sync` seul : aether ne tire aucun runtime, uniquement le `oneshot` qui porte
 # l'acquittement d'installation du PSK (voir `events::InstallPskRequest`).
 tokio = { workspace = true, features = ["sync"] }

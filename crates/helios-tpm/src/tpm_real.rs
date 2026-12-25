@@ -29,7 +29,7 @@
 
 use std::str::FromStr;
 
-use sha2::{Digest as _, Sha256};
+use aws_lc_rs::digest::{self, SHA256};
 use tss_esapi::{
     attributes::{NvIndexAttributesBuilder, ObjectAttributesBuilder, SessionAttributesBuilder},
     constants::{
@@ -129,11 +129,11 @@ impl TpmSealer for TpmDevice {
 
         // Identity digest of the PCR state (used to bind the reseal ticket):
         // SHA-256 of the concatenation of the PCR values read, in order.
-        let mut hasher = Sha256::new();
+        let mut hasher = digest::Context::new(&SHA256);
         for d in digests.value() {
             hasher.update(d.value());
         }
-        Ok(hasher.finalize().into())
+        Ok(crate::update_window::sha256_bytes(&hasher.finish()))
     }
 
     fn seal(&mut self, secret: &SecretKey) -> Result<SealedBlob> {

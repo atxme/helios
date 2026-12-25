@@ -75,6 +75,7 @@ la campagne précédente.
 | VTR-29 | registre supprimé (ECA-54), route de pare-feu retirée (ECA-10), émetteur d'Astra chiffré (ECA-09), révocation répétée (ECA-38), réunis à Helios 6.9.8 | `cargo test --workspace --all-features`, tests par défaut de `heliosd`, `cargo clippy` (toutes options, puis `heliosd` par défaut), `cargo fmt --check`, compilation des cibles de fuzzing, tests des scripts et de la console web, `netns-bench.sh`, `campaign.sh`, protections retirées une à une | 5793 tests Rust réussis, 2 ignorés ; 862 avec les options par défaut de `heliosd` ; `clippy`, format, fuzzing et scripts : 0 échec ; console web : 257 ; banc réseau : 29 vérifications ; campagne : 31. Au premier passage, `a_refused_certificate_body_is_journalled_without_its_values` a échoué : défaut du test, corrigé (10 échecs sur 60 avant, 0 sur 200 après). `heliosd` par défaut, le banc et la campagne datent d'avant cette réparation, qui ne touche que des tests et le fuzzing. Six protections retirées une à une : un test échoue à chaque fois. Non fait : gateway réelle, `deploy.sh`, relecture par un relecteur distinct |
 | VTR-30 | version exigée par `POST /api/network` (ECA-47), révocation manquée ou ancienne (ECA-49), sur Helios 6.10.0 | comme VTR-29, sans les tests de la console web | 5795 tests Rust réussis, 2 ignorés ; 862 avec les options par défaut de `heliosd` ; `clippy`, format, fuzzing et scripts : 0 échec ; banc réseau : 29 vérifications ; campagne : 31. Six protections retirées une à une : un test échoue à chaque fois ; pour l'une, le test de l'API a dû être renforcé, puis les 258 tests de `helios-api` rejoués. Non fait : gateway réelle, relecture par un relecteur distinct |
 | VTR-31 | version minimale de Rust (ECA-19), test renommé (ECA-14), spécification alignée (ECA-16, 21, 22, 23, 35), sur Helios 6.10.1, commit `c274ee85` | comme VTR-30, sans le banc réseau ni la campagne : aucun code exécuté ne change | 5795 tests Rust réussis, 2 ignorés ; 862 avec les options par défaut de `heliosd` ; `clippy`, format, fuzzing et scripts : 0 échec. Cargo 1.100 refuse le workspace quand la version exigée est portée à 1.999. Un commentaire corrigé ensuite, `clippy` rejoué sur `aether`. Non fait : relecture par un relecteur distinct |
+| VTR-32 | AWS-LC seul fournisseur cryptographique (ADR-009, ECA-17, ECA-18), sur Helios 6.10.2 | comme VTR-30, plus `cargo deny check bans licenses sources` (workspace et `fuzz/`) et chaque produit compilé seul | 5819 tests Rust réussis, 2 ignorés ; 862 avec les options par défaut de `heliosd` ; `clippy`, format, fuzzing et scripts : 0 échec ; banc réseau : 29 vérifications ; campagne : 31. Huit protections retirées une à une : un test échoue à chaque fois. `cargo deny` refuse le retour de `ring` sous QUIC, de `fips204`, de `x25519-dalek`, et une seconde version d'AWS-LC. Hors dépôt : 25 connexions QUIC mutuellement authentifiées dans chaque sens entre TLS sur `ring` et TLS sur AWS-LC. Non fait : compilation et essai sous Windows, gateway réelle, relecture par un relecteur distinct |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
 tous été exécutés et sont passés. La RTM en nomme 587 au 25
@@ -83,8 +84,8 @@ celle de VTR-24, cinq par celle de VTR-25, cinq par celle de VTR-28, douze par
 celles de VTR-29, trois par celles de VTR-30 et 48 par les corrections de la campagne.
 
 N'ont pas été joués : les contrôles de construction en `release`, l'audit des
-dépendances et `cargo deny`. La campagne de provisioning simulée ne l'a été que
-pour VTR-23 à VTR-25 et VTR-28 à VTR-30, le verrou de `fuzz/` que pour VTR-23.
+dépendances et `cargo deny`, joué en partie pour VTR-32. La campagne de provisioning simulée ne l'a été que
+pour VTR-23 à VTR-25 et VTR-28 à VTR-30 et VTR-32, le verrou de `fuzz/` que pour VTR-23.
 
 ## 4. Essais sur cible
 
@@ -117,12 +118,12 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
 | à relire | 320 |
-| partielle | 29 |
+| partielle | 31 |
 | non vérifiée | 21 |
-| non conforme | 10 |
+| non conforme | 8 |
 | **total** | **412** |
 
-- **Non conformes** : SRS-ADM-006, SRS-NEG-045, SRS-NEG-048, SRS-OPS-008, SRS-ORI-024, SRS-ORI-026, SRS-PKI-012, SRS-PKI-042, SRS-PKI-048, SRS-PSK-053. Causes et priorités : [ECARTS](ECARTS.md).
+- **Non conformes** : SRS-ADM-006, SRS-OPS-008, SRS-ORI-024, SRS-ORI-026, SRS-PKI-012, SRS-PKI-042, SRS-PKI-048, SRS-PSK-053. Causes et priorités : [ECARTS](ECARTS.md).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
   remplace VTR-05 et VTR-06. Tests verts ne veut pas dire exigence vérifiée : le
   corps de la plupart des tests reste à comparer au critère d'acceptation.

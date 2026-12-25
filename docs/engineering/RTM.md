@@ -42,9 +42,9 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
 | à relire | 320 |
-| partielle | 29 |
+| partielle | 31 |
 | non vérifiée | 21 |
-| non conforme | 10 |
+| non conforme | 8 |
 | **total** | **412** |
 
 La matrice cite 587 tests distincts, passés les 24 et 25 décembre 2026
@@ -195,10 +195,10 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-NEG-042 | SEQ-03 | [`aether-key-negotiation/src/server.rs`](../../crates/aether-key-negotiation/src/server.rs) | `crates/aether-key-negotiation/src/tests/connection_lifecycle.rs::a_mismatched_confirmation_is_refused_then_the_connection_is_closed` | partielle | partielle |
 | SRS-NEG-043 | SEQ-03 | [`aether-key-negotiation/src/client.rs`](../../crates/aether-key-negotiation/src/client.rs) | **aucun** | aucune | non vérifiée |
 | SRS-NEG-044 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_produces_distinct_values` | partielle | partielle |
-| SRS-NEG-045 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_matches_the_profile_the_specification_asks_for` | partielle | **non conforme** (ECA-17) |
+| SRS-NEG-045 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_matches_the_profile_the_specification_asks_for` | partielle | partielle |
 | SRS-NEG-046 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_matches_the_profile_the_specification_asks_for` | partielle | partielle |
 | SRS-NEG-047 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | sans objet | — | à inspecter |
-| SRS-NEG-048 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_matches_the_profile_the_specification_asks_for` | relue | **non conforme** (ECA-18) |
+| SRS-NEG-048 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_matches_the_profile_the_specification_asks_for` | partielle | partielle |
 | SRS-NEG-049 | SEQ-03 | [`aether/src/pq.rs`](../../crates/aether/src/pq.rs) | sans objet | — | à inspecter |
 | SRS-NEG-050 | SEQ-10 | [`aether/src/key_negotiation/derivation.rs`](../../crates/aether/src/key_negotiation/derivation.rs) | `crates/aether/src/key_negotiation/tests.rs::a_static_psk_is_exactly_thirty_two_bytes`<br>`crates/aether/src/config/tests/wg_shape.rs::a_static_psk_the_data_plane_cannot_read_is_refused_at_load` | non relue | à relire |
 | SRS-NEG-051 | SEQ-03 | [`aether-key-negotiation/src/server.rs`](../../crates/aether-key-negotiation/src/server.rs) | `crates/aether-key-negotiation/src/tests/connection_lifecycle.rs::a_mismatched_confirmation_is_refused_then_the_connection_is_closed`<br>`crates/aether-key-negotiation/src/tests/connection_lifecycle.rs::a_wrong_challenge_is_refused_then_the_connection_is_closed` | relue | vérifiée |
@@ -581,8 +581,9 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-NEG-040 | Signature sans ambiguïté | les octets de la confirmation et du commit ne sont pas comparés à la spécification |
 | SRS-NEG-042 | Confirmation d'une autre transaction | un autre identifiant est essayé ; un autre défi ne l'est pas |
 | SRS-NEG-044 | Valeurs neuves | deux tirages du générateur sont comparés ; les valeurs de deux négociations ne le sont pas |
-| SRS-NEG-045 | Générateur admis | le test compare la description annoncée à la règle, pas la bibliothèque liée |
+| SRS-NEG-045 | Générateur admis | le test compare la description annoncée à la règle, et sa version à celle de la bibliothèque liée ; le mécanisme annoncé n'est pas comparé |
 | SRS-NEG-046 | Réamorçage | le test compare l'intervalle annoncé à la borne, pas la bibliothèque liée |
+| SRS-NEG-048 | Générateur annoncé | le contenu de la bannière est comparé à la bibliothèque liée ; son écriture au journal ne l'est pas |
 | SRS-PKI-017 | Identité révoquée refusée | ni le maintien du tunnel déjà monté, ni sa fin à PAR-08, ne sont observés |
 | SRS-PKI-043 | Révocation prioritaire | un seul ordre est joué : candidat préparé, révocation, puis validation et promotion |
 | SRS-PKI-056 | Champs du certificat PQ | la version et l'ancre sont essayées ; le rôle, la série nulle et le sujet ne le sont pas |

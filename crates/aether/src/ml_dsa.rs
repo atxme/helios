@@ -31,33 +31,41 @@
 //! - a context over 255 bytes, or one carrying a NUL or a non-printable byte:
 //!   FIPS 204 encodes the context length in a single byte, and a domain that
 //!   is not plain ASCII is a domain two implementations will disagree about;
-//! - **HashML-DSA**, in both directions. No path here calls a prehash variant,
+//! - **HashML-DSA**, in both directions. AWS-LC offers no prehash variant,
 //!   and a HashML-DSA signature fails [`verify`] on its own: FIPS 204 separates
 //!   the two with a leading domain byte, so the pure verifier reconstructs a
 //!   different message representative;
 //! - a message that does not begin with its context.
 //!
-//! Randomness for the hedged signature and for key generation comes from the
-//! approved DRBG of [`crate::random`], never from the platform CSPRNG
-//! directly.
+//! The seed of a new key comes from the approved DRBG of [`crate::random`].
+//! AWS-LC draws the randomness of the hedged signature itself, from the same
+//! DRBG.
+//!
+//! # Stored keys
+//!
+//! A private key is stored in the expanded form of FIPS 204, not as a seed.
+//! AWS-LC reads the keys `fips204` wrote before ADR-009, and produces the same
+//! bytes from the same seed: `tests` holds the vectors.
 
-use fips204::{
-    ml_dsa_87::{self, PublicKey},
-    traits::{SerDes as _, Verifier as _},
+use aws_lc_rs::signature::{ParsedPublicKey, PqdsaVerifier, ML_DSA_87};
+#[cfg(feature = "key-negotiation-signing")]
+use aws_lc_rs::{
+    encoding::AsRawBytes as _,
+    signature::{KeyPair as _, PqdsaKeyPair, ML_DSA_87_SIGNING},
 };
 
 /// Longest external context FIPS 204 can encode.
 pub const MAX_CONTEXT_LEN: usize = 255;
 
 /// Bytes of an ML-DSA-87 public key.
-pub const PUBLIC_KEY_LEN: usize = ml_dsa_87::PK_LEN;
+pub const PUBLIC_KEY_LEN: usize = 2592;
 
 /// Bytes of an ML-DSA-87 private key.
 #[cfg(feature = "key-negotiation-signing")]
-pub const PRIVATE_KEY_LEN: usize = ml_dsa_87::SK_LEN;
+pub const PRIVATE_KEY_LEN: usize = 4896;
 
 /// Bytes of an ML-DSA-87 signature.
-pub const SIGNATURE_LEN: usize = ml_dsa_87::SIG_LEN;
+pub const SIGNATURE_LEN: usize = 4627;
 
 /// Exhaustive registry of the ML-DSA contexts admitted by negotiation v5 and
 /// the certificate lifecycle specification.
@@ -182,16 +190,42 @@ pub(crate) fn verify(
     if !context.covers(message) {
         return Err(MlDsaError::DomainMismatch);
     }
-    let public_key =
-        <[u8; PUBLIC_KEY_LEN]>::try_from(public_key).map_err(|_| MlDsaError::InvalidPublicKey)?;
-    let public_key =
-        PublicKey::try_from_bytes(public_key).map_err(|_| MlDsaError::InvalidPublicKey)?;
-    let signature =
-        <[u8; SIGNATURE_LEN]>::try_from(signature).map_err(|_| MlDsaError::InvalidSignature)?;
-    if !public_key.verify(message, &signature, context.as_bytes()) {
+    let public_key = parse_public_key(public_key)?;
+    if signature.len() != SIGNATURE_LEN {
         return Err(MlDsaError::InvalidSignature);
     }
-    Ok(())
+    public_key
+        .verify_with_context(message, context.as_bytes(), signature)
+        .map_err(|_| MlDsaError::InvalidSignature)
+}
+
+/// Loads a raw public key.
+///
+/// The length comes first: AWS-LC would also accept the same key wrapped in a
+/// DER `SubjectPublicKeyInfo`, a second spelling no object here may carry.
+fn parse_public_key(public_key: &[u8]) -> Result<PqdsaVerifier, MlDsaError> {
+    if public_key.len() != PUBLIC_KEY_LEN {
+        return Err(MlDsaError::InvalidPublicKey);
+    }
+    ParsedPublicKey::new(&ML_DSA_87, public_key)
+        .ok()
+        .and_then(|key| PqdsaVerifier::new(&key).ok())
+        .ok_or(MlDsaError::InvalidPublicKey)
+}
+
+/// Checks that bytes are an ML-DSA-87 public key a verifier could load.
+pub(crate) fn check_public_key(public_key: &[u8]) -> Result<(), MlDsaError> {
+    parse_public_key(public_key).map(|_| ())
+}
+
+/// Loads an expanded private key. A 32-byte seed is refused by its length.
+#[cfg(feature = "key-negotiation-signing")]
+fn parse_private_key(private_key: &[u8]) -> Result<PqdsaKeyPair, MlDsaError> {
+    if private_key.len() != PRIVATE_KEY_LEN {
+        return Err(MlDsaError::InvalidPrivateKey);
+    }
+    PqdsaKeyPair::from_raw_private_key(&ML_DSA_87_SIGNING, private_key)
+        .map_err(|_| MlDsaError::InvalidPrivateKey)
 }
 
 /// Signs a canonical transcript with pure ML-DSA-87 under its type's context.
@@ -204,35 +238,42 @@ pub(crate) fn sign(
     context: Context<'_>,
     message: &[u8],
 ) -> Result<Vec<u8>, MlDsaError> {
-    use fips204::{ml_dsa_87::PrivateKey, traits::Signer as _};
-
     if !context.covers(message) {
         return Err(MlDsaError::DomainMismatch);
     }
-    let private_key = <[u8; PRIVATE_KEY_LEN]>::try_from(private_key)
-        .map_err(|_| MlDsaError::InvalidPrivateKey)?;
-    let private_key =
-        PrivateKey::try_from_bytes(private_key).map_err(|_| MlDsaError::InvalidPrivateKey)?;
-    // The hedged signature draws its randomness from the approved DRBG, and a
-    // DRBG that refuses to produce is a signature that does not happen.
-    let signature = private_key
-        .try_sign_with_rng(&mut crate::random::DrbgRng, message, context.as_bytes())
+    let mut signature = vec![0u8; SIGNATURE_LEN];
+    let written = parse_private_key(private_key)?
+        .sign_with_context(message, context.as_bytes(), &mut signature)
         .map_err(|_| MlDsaError::Signing)?;
-    Ok(signature.to_vec())
+    if written != SIGNATURE_LEN {
+        return Err(MlDsaError::Signing);
+    }
+    Ok(signature)
 }
 
 /// Generates an ML-DSA-87 key pair from the approved DRBG.
 ///
-/// The private half is drawn with prediction resistance, so a fresh entropy
-/// input precedes it — the rule the two specifications state for every private
-/// key.
+/// The 32-byte seed is drawn like every other secret, then expanded as FIPS
+/// 204 prescribes: a DRBG that refuses to produce is a key that does not exist.
 #[cfg(feature = "key-negotiation-signing")]
 pub fn generate_keypair() -> Result<(zeroize::Zeroizing<Vec<u8>>, Vec<u8>), MlDsaError> {
-    let (public_key, private_key) = ml_dsa_87::try_keygen_with_rng(&mut crate::random::DrbgRng)
+    let seed = crate::random::secret_bytes::<32>().map_err(|_| MlDsaError::Signing)?;
+    keypair_from_seed(&seed)
+}
+
+#[cfg(feature = "key-negotiation-signing")]
+fn keypair_from_seed(
+    seed: &[u8; 32],
+) -> Result<(zeroize::Zeroizing<Vec<u8>>, Vec<u8>), MlDsaError> {
+    let pair =
+        PqdsaKeyPair::from_seed(&ML_DSA_87_SIGNING, seed).map_err(|_| MlDsaError::Signing)?;
+    let private = pair
+        .private_key()
+        .as_raw_bytes()
         .map_err(|_| MlDsaError::Signing)?;
     Ok((
-        zeroize::Zeroizing::new(private_key.into_bytes().to_vec()),
-        public_key.into_bytes().to_vec(),
+        zeroize::Zeroizing::new(private.as_ref().to_vec()),
+        pair.public_key().as_ref().to_vec(),
     ))
 }
 
@@ -243,13 +284,10 @@ pub fn generate_keypair() -> Result<(zeroize::Zeroizing<Vec<u8>>, Vec<u8>), MlDs
 /// registry.
 #[cfg(feature = "key-negotiation-signing")]
 pub(crate) fn public_key_from_private(private_key: &[u8]) -> Result<Vec<u8>, MlDsaError> {
-    use fips204::{ml_dsa_87::PrivateKey, traits::Signer as _};
-
-    let private_key = <[u8; PRIVATE_KEY_LEN]>::try_from(private_key)
-        .map_err(|_| MlDsaError::InvalidPrivateKey)?;
-    let private_key =
-        PrivateKey::try_from_bytes(private_key).map_err(|_| MlDsaError::InvalidPrivateKey)?;
-    Ok(private_key.get_public_key().into_bytes().to_vec())
+    Ok(parse_private_key(private_key)?
+        .public_key()
+        .as_ref()
+        .to_vec())
 }
 
 #[cfg(test)]
@@ -329,41 +367,84 @@ mod tests {
 
     #[test]
     fn a_signature_made_with_an_empty_context_is_refused() {
-        use fips204::traits::{SerDes as _, Signer as _};
-
         let (private, public) = generate_keypair().expect("keys");
         let message = transcript(DOMAIN);
-        let key = fips204::ml_dsa_87::PrivateKey::try_from_bytes(
-            <[u8; PRIVATE_KEY_LEN]>::try_from(private.as_slice()).expect("length"),
-        )
-        .expect("private key");
         // Exactly what a v4-era signer produces: right key, right bytes, no
         // context. It must not verify under the v5 rule.
-        let signature = key.try_sign(&message, &[]).expect("sign");
+        let mut signature = vec![0u8; SIGNATURE_LEN];
+        parse_private_key(&private)
+            .expect("private key")
+            .sign(&message, &mut signature)
+            .expect("sign");
         assert_eq!(
             verify(&public, context(DOMAIN), &message, &signature).err(),
             Some(MlDsaError::InvalidSignature)
         );
     }
 
+    /// Vectors written by `fips204` 0.5.2, the library that signed everything
+    /// deployed before ADR-009: the seed, the SHA-256 of both halves of the
+    /// key it expands to, and signatures over `transcript(DOMAIN)`.
+    const FIPS204_SEED: &[u8; 32] = b"helios-fips204-0.5.2-vector-seed";
+    const FIPS204_SIGNATURE: &[u8] = include_bytes!("../tests/vectors/fips204_ml_dsa_87.sig");
+    const FIPS204_HASH_SIGNATURE: &[u8] =
+        include_bytes!("../tests/vectors/fips204_hash_ml_dsa_87.sig");
+
+    #[test]
+    fn a_key_and_a_signature_made_by_fips204_are_still_accepted() {
+        let sha256 = |bytes: &[u8]| {
+            hex::encode(aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, bytes))
+        };
+        let (private, public) = keypair_from_seed(FIPS204_SEED).expect("keys");
+        assert_eq!(
+            sha256(&private),
+            "ee90ff5dcc050a83ef998ebc23b44c80e6cd736d6bcc3fb15d0b3aa3ba363a17"
+        );
+        assert_eq!(
+            sha256(&public),
+            "1a0f52af1c697bf85e476ad4ff3750074bc7613e47b2c8a162d74def300c15bf"
+        );
+        verify(
+            &public,
+            context(DOMAIN),
+            &transcript(DOMAIN),
+            FIPS204_SIGNATURE,
+        )
+        .expect("a deployed signature still verifies");
+    }
+
     #[test]
     fn a_hash_ml_dsa_signature_is_refused_by_the_pure_verifier() {
-        use aws_lc_rs::digest::{digest, SHA256};
-        use fips204::traits::{SerDes as _, Signer as _};
-
-        let (private, public) = generate_keypair().expect("keys");
-        let message = transcript(DOMAIN);
-        let key = fips204::ml_dsa_87::PrivateKey::try_from_bytes(
-            <[u8; PRIVATE_KEY_LEN]>::try_from(private.as_slice()).expect("length"),
-        )
-        .expect("private key");
-        let prehash = digest(&SHA256, &message);
-        let signature = key
-            .try_hash_sign(prehash.as_ref(), DOMAIN, &fips204::pre_hash::SHA2_256)
-            .expect("prehashed signature");
+        let (_, public) = keypair_from_seed(FIPS204_SEED).expect("keys");
+        assert_eq!(FIPS204_HASH_SIGNATURE.len(), SIGNATURE_LEN);
         assert_eq!(
-            verify(&public, context(DOMAIN), &message, &signature).err(),
+            verify(
+                &public,
+                context(DOMAIN),
+                &transcript(DOMAIN),
+                FIPS204_HASH_SIGNATURE
+            )
+            .err(),
             Some(MlDsaError::InvalidSignature)
+        );
+    }
+
+    /// AWS-LC reads a DER wrapper and a bare seed too. One key, one spelling.
+    #[test]
+    fn a_seed_or_a_der_wrapped_public_key_is_refused() {
+        use aws_lc_rs::encoding::AsDer as _;
+
+        let pair = PqdsaKeyPair::from_seed(&ML_DSA_87_SIGNING, FIPS204_SEED).expect("pair");
+        let der: aws_lc_rs::encoding::PublicKeyX509Der<'_> =
+            pair.public_key().as_der().expect("der");
+        assert!(ParsedPublicKey::new(&ML_DSA_87, der.as_ref()).is_ok());
+        assert_eq!(
+            check_public_key(der.as_ref()).err(),
+            Some(MlDsaError::InvalidPublicKey)
+        );
+        assert_eq!(
+            sign(FIPS204_SEED, context(DOMAIN), &transcript(DOMAIN)).err(),
+            Some(MlDsaError::InvalidPrivateKey)
         );
     }
 

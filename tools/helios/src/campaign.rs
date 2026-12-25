@@ -130,15 +130,9 @@ impl Outcome {
     reason = "the approved DRBG is the only entropy source for a private key; if it fails, no key may be emitted, so the process stops"
 )]
 pub fn generate_keys() {
-    let engine = base64::engine::general_purpose::STANDARD;
-    let mut raw = [0u8; 32];
-    aether::random::fill_secret(&mut raw).expect("the approved DRBG cannot produce a private key");
-    let secret = x25519_dalek::StaticSecret::from(raw);
-    let public = x25519_dalek::PublicKey::from(&secret);
-    let (private, public) = (
-        engine.encode(secret.to_bytes()),
-        engine.encode(public.as_bytes()),
-    );
+    let pair =
+        aether::wg::generate_keypair().expect("the approved DRBG cannot produce a private key");
+    let (private, public) = (pair.private_key.expose(), pair.public_key);
 
     println!("WG_PRIVATE_KEY={private}");
     println!("WG_PUBLIC_KEY={public}");
@@ -161,8 +155,7 @@ fn public_from_private(private_b64: &str) -> Result<String> {
         .context("unreadable private key (expected base64)")?
         .try_into()
         .map_err(|_| anyhow::anyhow!("private key has invalid length (32 bytes expected)"))?;
-    let secret = x25519_dalek::StaticSecret::from(raw);
-    Ok(engine.encode(x25519_dalek::PublicKey::from(&secret).as_bytes()))
+    Ok(engine.encode(aether::x25519::public_key(&raw)?))
 }
 
 /// Disposable profile for purely local scenarios.
@@ -184,13 +177,14 @@ fn ephemeral_profile() -> ClientProfile {
         .expect("the approved DRBG cannot produce a private key");
     aether::random::fill_secret(&mut gateway)
         .expect("the approved DRBG cannot produce a private key");
-    let gateway_public = x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from(gateway));
+    let gateway_public =
+        aether::x25519::public_key(&gateway).expect("AWS-LC derives a public key from any scalar");
 
     ClientProfile {
         name: "local-campaign".into(),
         endpoint: "127.0.0.1:51820".into(),
         private_key: engine.encode(client).into(),
-        peer_public_key: engine.encode(gateway_public.as_bytes()),
+        peer_public_key: engine.encode(gateway_public),
         ..ClientProfile::default()
     }
 }

@@ -51,9 +51,8 @@ la durée vient de ML-KEM, dont le résultat entre dans le PSK.
 
 Le réamorçage avant chaque clé privée n'est pas exigé (V5 §4.3).
 
-Deux réserves, au [registre des écarts](ECARTS.md) : ECA-17 (secrets de session
-TLS du port public tirés par `ring`), ECA-18 (deux versions d'AWS-LC dans un même
-binaire).
+AWS-LC est le seul fournisseur cryptographique, en une seule version ; les
+exceptions sont dans l'[ADR-009](../adr/ADR-009-FOURNISSEUR-CRYPTOGRAPHIQUE.md).
 
 ## 3. Inventaire des clés
 

@@ -35,7 +35,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 # Les périodes de validité X.509 que `rcgen` attend.
 time.workspace = true
-zeroize.workspace = true
+zeroize = { workspace = true, features = ["derive"] }
 # Only the `test-fixtures` feature needs it at run time; the tests have it as a dev-dependency.
 tempfile = { version = "3", optional = true }
 
@@ -53,7 +53,7 @@ tempfile = "3"
 # parseur X.509 réel plutôt qu'avec l'émetteur qui vient de l'écrire : c'est la
 # signature et le `basicConstraints` qui comptent, pas ce que `rcgen` croit
 # avoir posé. Même version que celle qu'`aether` vérifie déjà.
-x509-parser = { version = "0.18", features = ["verify"] }
+x509-parser = { version = "0.18", features = ["verify-aws"] }
 
 [lints]
 workspace = true

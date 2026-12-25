@@ -11,7 +11,7 @@ pub(super) fn pq_certificate_signing_bytes(
     let public_key = STANDARD
         .decode(&certificate.ml_dsa_87_public_key)
         .map_err(|_| KeyNegotiationError::InvalidPqCertificate)?;
-    if public_key.len() != ml_dsa_87::PK_LEN {
+    if public_key.len() != ml_dsa::PUBLIC_KEY_LEN {
         return Err(KeyNegotiationError::InvalidPqCertificate);
     }
     let mut output = Vec::with_capacity(256_usize.saturating_add(public_key.len()));
@@ -161,11 +161,11 @@ pub(super) fn verify_protocol_signature(
     message: &[u8],
     signature: &str,
 ) -> Result<(), KeyNegotiationError> {
-    let public_key = decode_exact::<{ ml_dsa_87::PK_LEN }>(
+    let public_key = decode_exact::<{ ml_dsa::PUBLIC_KEY_LEN }>(
         public_key,
         KeyNegotiationError::InvalidPqProtocolSignature,
     )?;
-    let signature = decode_exact::<{ ml_dsa_87::SIG_LEN }>(
+    let signature = decode_exact::<{ ml_dsa::SIGNATURE_LEN }>(
         signature,
         KeyNegotiationError::InvalidPqProtocolSignature,
     )?;

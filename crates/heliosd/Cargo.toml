@@ -49,7 +49,7 @@ aether-key-negotiation = { workspace = true }
 aether-vault = { workspace = true }
 thiserror.workspace = true
 aws-lc-rs.workspace = true
-zeroize.workspace = true
+zeroize = { workspace = true, features = ["derive"] }
 rcgen = { workspace = true }
 rustls = { workspace = true }
 time = { workspace = true }

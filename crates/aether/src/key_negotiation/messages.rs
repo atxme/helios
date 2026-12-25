@@ -90,13 +90,13 @@ impl PqCertificate {
         }
         crate::wg::validate_canonical_key(&self.wireguard_public_key)
             .map_err(|_| KeyNegotiationError::InvalidPqCertificate)?;
-        let subject_public_key = decode_exact::<{ ml_dsa_87::PK_LEN }>(
+        let subject_public_key = decode_exact::<{ ml_dsa::PUBLIC_KEY_LEN }>(
             &self.ml_dsa_87_public_key,
             KeyNegotiationError::InvalidPqCertificate,
         )?;
-        PublicKey::try_from_bytes(subject_public_key)
+        ml_dsa::check_public_key(&subject_public_key)
             .map_err(|_| KeyNegotiationError::InvalidPqCertificate)?;
-        let signature = decode_exact::<{ ml_dsa_87::SIG_LEN }>(
+        let signature = decode_exact::<{ ml_dsa::SIGNATURE_LEN }>(
             &self.ml_dsa_87_signature,
             KeyNegotiationError::InvalidPqCertificate,
         )?;
@@ -145,7 +145,7 @@ impl PqCertificate {
     /// the same identity is two things to get wrong.
     pub fn fingerprint(&self) -> Result<String, KeyNegotiationError> {
         let mut encoded = pq_certificate_signing_bytes(self)?;
-        let signature = decode_exact::<{ ml_dsa_87::SIG_LEN }>(
+        let signature = decode_exact::<{ ml_dsa::SIGNATURE_LEN }>(
             &self.ml_dsa_87_signature,
             KeyNegotiationError::InvalidPqCertificate,
         )?;

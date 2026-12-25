@@ -774,12 +774,10 @@ d'artefacts éditeur restent régies par
 compilé, `REQUIRED_ALGS` inchangé. Confondre les deux domaines casserait la
 vérification de toutes les releases déjà signées.
 
-Concrètement, le workspace doit activer **les deux** jeux de paramètres à la
-fois. La dépendance `fips204` expose déjà `ml_dsa_87` derrière une feature ;
-aucune dépendance nouvelle n'est nécessaire, mais la ligne du `Cargo.toml`
-racine passe de `features = ["ml-dsa-65"]` à `features = ["ml-dsa-65",
-"ml-dsa-87"]`. **Remplacer** la première par la seconde, au lieu d'ajouter,
-casserait `aether::sig` et donc toute la chaîne de livraison.
+Les deux jeux de paramètres viennent d'AWS-LC
+([ADR-009](../adr/ADR-009-FOURNISSEUR-CRYPTOGRAPHIQUE.md)). **Remplacer**
+ML-DSA-65 par ML-DSA-87 dans `aether::sig` casserait toute la chaîne de
+livraison.
 
 ### 4.5 Délais et limites
 

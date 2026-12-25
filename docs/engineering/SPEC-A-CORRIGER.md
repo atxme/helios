@@ -23,9 +23,7 @@ seul logiciel n'apparaissent que là-bas.
 
 ## 3. À décider : corriger le texte ou le code
 
-| Écart | Texte | Il dit | Le logiciel fait | Proposition |
-| --- | --- | --- | --- | --- |
-| ECA-17 | V5 §4.3 | les clés TLS viennent du générateur d'AWS-LC | celles du port public viennent de `ring` | corriger le code, ou restreindre le texte |
+Rien à ce jour.
 
 Une proposition n'est pas une décision. Les contradictions entre anciens documents, sans
 effet sur le logiciel, restent dans [REPRISE §4](REPRISE.md#4-contradictions-entre-anciens-documents).

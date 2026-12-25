@@ -63,6 +63,13 @@ ailleurs que sous `helios-firewall` (et `rustables-macros` ailleurs que sous
 `rustables`). Une autre crate, Orion notamment, qui en dépendrait ferait
 échouer `cargo deny`.
 
+## Fournisseur cryptographique
+
+AWS-LC est le seul fournisseur, en une seule version
+([ADR-009](../adr/ADR-009-FOURNISSEUR-CRYPTOGRAPHIQUE.md)). `deny.toml` refuse une
+seconde version et toute autre bibliothèque cryptographique qu'il nomme, hors des
+exceptions de l'ADR.
+
 ## Surface réseau
 
 L’API Helios est filtrée sur l’interface WireGuard d’administration. Les

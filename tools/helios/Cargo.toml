@@ -28,7 +28,6 @@ orion-core = { workspace = true }
 aether-key-negotiation.workspace = true
 base64.workspace = true
 hex.workspace = true
-x25519-dalek.workspace = true
 clap.workspace = true
 tokio.workspace = true
 serde.workspace = true

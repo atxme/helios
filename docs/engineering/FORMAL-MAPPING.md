@@ -78,7 +78,7 @@ Bilan : 49 complètes, 2 divergences, déjà tranchées.
 | CLE-03 | complète | NEG-010, NEG-036, NEG-050 | dépend de SYRS-ENV-14 |
 | CLE-04 | complète | NEG-017, NEG-044 | — |
 | CLE-05 | complète | NEG-010, PSK-012, PSK-025, PSK-053, SEC-008, SEC-009 | ECA-52 |
-| CLE-06 | complète | NEG-017, NEG-045 à NEG-048 | ECA-17, ECA-18 |
+| CLE-06 | complète | NEG-017, NEG-045 à NEG-048 | — |
 | ETAT-01 | complète | PSK-009, PSK-023, PSK-024, PSK-056 | — |
 | ETAT-02 | complète | PSK-001, PSK-004, PSK-043 | — |
 | ETAT-03 | complète | PSK-002, PSK-003, PSK-006, PSK-026, PSK-027, PSK-051, PSK-060 | dépend de SYRS-ENV-03 et SYRS-ENV-13 |
