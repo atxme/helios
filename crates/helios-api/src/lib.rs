@@ -459,6 +459,11 @@ impl AdmissionEpochs {
     }
 }
 
+/// The peers revoked through the API that the running configuration may still
+/// hold: their public key, and its admission epoch at the revocation, which the
+/// orchestrator advances when it takes the peer out.
+pub(crate) type UnappliedRevocations = std::collections::HashMap<String, u64>;
+
 /// State shared across all Axum handlers.
 #[derive(Clone)]
 pub struct AppState {
@@ -484,6 +489,10 @@ pub struct AppState {
     /// Signed application update staging. Privileged installation stays
     /// outside the API process.
     pub updates: helios_update::UpdateStore,
+    /// Makes the revocations exclude each other (spec §11.2). A lock of
+    /// their own: the write of `network` would also wait for its readers, the
+    /// orchestrator among them while it brings the tunnel up.
+    revocations: Arc<tokio::sync::Mutex<UnappliedRevocations>>,
     /// True as soon as the API socket is actually bound. The update health
     /// check must not confirm a daemon whose UI would still be absent.
     pub api_ready: Arc<AtomicBool>,
@@ -601,6 +610,7 @@ impl AppState {
             updates: helios_update::UpdateStore::new(helios_update::UpdateLayout::for_daemon(
                 dry_run,
             )),
+            revocations: Arc::default(),
             api_ready: Arc::new(AtomicBool::new(false)),
             key_negotiation: None,
             psk_release: None,
