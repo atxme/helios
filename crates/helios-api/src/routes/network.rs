@@ -3,6 +3,7 @@
 use std::{net::Ipv4Addr, time::Duration};
 
 use super::*;
+use crate::IdentityCustody;
 
 /// Public view of the network configuration.
 ///
@@ -378,13 +379,16 @@ fn persist_over(
     file: &aether::config::NetworkConfigLock,
     running: &aether::NetworkConfig,
     updated: &mut aether::NetworkConfig,
-    dry_run: bool,
+    s: &AppState,
 ) -> aether::Result<()> {
     updated.adopt_negotiation_trust_from(running);
-    if dry_run {
-        file.save_for_development(updated)
-    } else {
-        file.save_redacted(updated)
+    if s.dry_run {
+        return file.save_for_development(updated);
+    }
+    match s.feeds.identity_custody() {
+        IdentityCustody::Vault => file.save_redacted(updated),
+        IdentityCustody::File => file.save_redacted_keeping_identity(updated, true),
+        IdentityCustody::Unknown => file.save_redacted_keeping_identity(updated, false),
     }
 }
 
@@ -453,7 +457,8 @@ pub(super) async fn settle(s: &AppState) -> Result<(), (StatusCode, String)> {
 /// Persists a mutated configuration then forwards it to the orchestrator.
 ///
 /// [`aether::NetworkConfig::save_redacted`] owns the production projection and
-/// excludes every runtime secret. Dry-run uses the one explicit exception: its
+/// excludes every runtime secret. An identity no vault holds keeps the text the
+/// file carries for it ([`IdentityCustody`]). Dry-run uses the one explicit exception: its
 /// disposable WireGuard identity has no TPM vault, so it stays in
 /// `network.toml`; peer PSKs remain excluded in both modes.
 ///
@@ -505,8 +510,7 @@ pub(super) async fn apply_network(
         // After the refusals: a request that writes nothing records nothing.
         hold_file_psks(&s.admission_epochs, &file, &updated, &basis.publication)
             .map_err(|e| internal(e.to_string()))?;
-        persist_over(&file, &running, &mut updated, s.dry_run)
-            .map_err(|e| internal(e.to_string()))?;
+        persist_over(&file, &running, &mut updated, s).map_err(|e| internal(e.to_string()))?;
     }
     room.send(OrchestratorCmd::LoadNetworkConfig(
         Box::new(updated),
@@ -547,7 +551,7 @@ pub(super) async fn apply_revocation(
         if !matches!(edited, Ok(true)) {
             // No file, or one that is not TOML: it is written from the running
             // configuration.
-            persist_over(&file, &running, &mut remaining, s.dry_run)
+            persist_over(&file, &running, &mut remaining, s)
                 .map_err(|e| internal(e.to_string()))?;
         }
         let updated = applicable_file(&running).unwrap_or(remaining);

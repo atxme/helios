@@ -36,6 +36,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use aether::{file_lock::FileLock, SecretString};
+use helios_api::BlockedPsks;
 use helios_tpm::Context;
 use helios_wireguard::{InterfaceConfig, PeerConfig, PeerStatus, WireguardBackend};
 use zeroize::Zeroizing;
@@ -553,6 +554,7 @@ pub fn adopt_from_config(
     network: &mut aether::NetworkConfig,
     path: &std::path::Path,
     gateway_private_key: &str,
+    blocked: &BlockedPsks,
 ) -> Result<usize, StaticPskError> {
     // Locked only to write: a start with nothing to adopt waits for nobody.
     let staged = staged_path(path).exists();
@@ -575,7 +577,7 @@ pub fn adopt_from_config(
         // Nothing may be written, but reading needs no lock: no static peer is
         // left without its PSK over a lock. The file keeps what it holds.
         Err(refused) => {
-            fill_missing(network, &map);
+            fill_missing(network, &map, blocked);
             return Err(refused);
         }
     };
@@ -592,7 +594,7 @@ pub fn adopt_from_config(
         Ok(declared) => declared.unwrap_or_default(),
         // Which peers are still admitted cannot be told: nothing is written.
         Err(error) => {
-            fill_missing(network, &map);
+            fill_missing(network, &map, blocked);
             return Err(StaticPskError::Io {
                 path: aether::NetworkConfig::path().display().to_string(),
                 cause: error.to_string(),
@@ -632,7 +634,7 @@ pub fn adopt_from_config(
     // Fill the running config, whether or not the writes succeeded: the data
     // plane reads it, and a peer left without its PSK would be posed without
     // one.
-    fill_missing(network, &map);
+    fill_missing(network, &map, blocked);
     written.map(|()| adopted)
 }
 
@@ -654,36 +656,39 @@ fn read_current(
 
 /// Gives the table's PSK to the peers that carry none. One whose sealed value
 /// is no PSK gets a random key nobody holds, as under [`withhold_unkeyed`].
-fn fill_missing(network: &mut aether::NetworkConfig, map: &StaticPskMap) {
+fn fill_missing(network: &mut aether::NetworkConfig, map: &StaticPskMap, blocked: &BlockedPsks) {
     for peer in &mut network.peers {
         let carries = peer
             .preshared_key
             .as_ref()
             .is_some_and(|psk| !psk.is_empty());
         if let Some(sealed) = map.get(&peer.public_key).filter(|_| !carries) {
-            peer.preshared_key = Some(posable(&peer.name, sealed));
+            peer.preshared_key = Some(posable(peer, sealed, blocked));
         }
     }
 }
 
-/// The PSK to pose for `peer`, whose sealed value is `sealed`.
-fn posable(peer: &str, sealed: &SecretString) -> SecretString {
+/// The PSK to pose for `peer`, whose sealed value is `sealed`; a blocking key
+/// is recorded in `blocked`, for the API to say so.
+fn posable(peer: &aether::WgPeer, sealed: &SecretString, blocked: &BlockedPsks) -> SecretString {
     if aether::wg::read_backend_key(sealed.expose()).is_some() {
         return sealed.duplicate();
     }
     match blocking_key() {
         Ok(key) => {
             tracing::error!(
-                %peer,
+                peer = %peer.name,
                 "sealed static PSK is not a WireGuard key: this peer is posed under a \
                  blocking key and cannot connect; write a new one as its preshared_key in \
                  network.toml, then restart heliosd to seal it"
             );
-            SecretString::new(key.as_str())
+            let key = SecretString::new(key.as_str());
+            blocked.record(&peer.public_key, &key);
+            key
         }
         // As sealed: the data plane refuses it, and poses nothing without one.
         Err(error) => {
-            tracing::error!(%peer, %error, "sealed static PSK is not a WireGuard key");
+            tracing::error!(peer = %peer.name, %error, "sealed static PSK is not a WireGuard key");
             sealed.duplicate()
         }
     }
@@ -961,7 +966,7 @@ mod tests {
             let in_force = if published { &new } else { &old };
 
             let mut network = aether::NetworkConfig::default();
-            adopt_from_config(&mut network, &path, in_force).expect("start");
+            adopt_from_config(&mut network, &path, in_force, &Default::default()).expect("start");
 
             let loaded = load(&path, in_force).expect("load");
             assert_eq!(loaded.get(&alice).expect("psk").expose(), "cHNr");
@@ -988,7 +993,8 @@ mod tests {
         };
 
         with_network_config(&dir, || {
-            adopt_from_config(&mut network, &path, &gateway).expect_err("the table is locked")
+            adopt_from_config(&mut network, &path, &gateway, &Default::default())
+                .expect_err("the table is locked")
         });
 
         assert_eq!(std::fs::read(&path).expect("table"), before);
@@ -1069,7 +1075,8 @@ mod tests {
         let _held = held_lock(&dir.join("network.toml"));
 
         with_network_config(&dir, || {
-            adopt_from_config(&mut network, &path, &gateway).expect_err("the file is locked")
+            adopt_from_config(&mut network, &path, &gateway, &Default::default())
+                .expect_err("the file is locked")
         });
 
         assert_eq!(
@@ -1111,7 +1118,8 @@ mod tests {
             let _held = held_lock(&path);
 
             with_network_config(&dir, || {
-                adopt_from_config(&mut network, &path, &gateway).expect_err("the table is locked")
+                adopt_from_config(&mut network, &path, &gateway, &Default::default())
+                    .expect_err("the table is locked")
             });
 
             assert_eq!(
@@ -1158,7 +1166,8 @@ mod tests {
         writable(0o500);
 
         with_network_config(&dir, || {
-            adopt_from_config(&mut network, &path, &gateway).expect_err("the table refuses it")
+            adopt_from_config(&mut network, &path, &gateway, &Default::default())
+                .expect_err("the table refuses it")
         });
 
         writable(0o700);
@@ -1186,7 +1195,8 @@ mod tests {
         let mut network = two_static_peers(&alice, ALICE_PSK, &bob);
 
         let refused = with_network_config(&dir, || {
-            adopt_from_config(&mut network, &path, &gateway).expect_err("the file is unusable")
+            adopt_from_config(&mut network, &path, &gateway, &Default::default())
+                .expect_err("the file is unusable")
         });
 
         assert!(matches!(refused, StaticPskError::Io { .. }), "{refused}");
@@ -1243,9 +1253,10 @@ mod tests {
             )
             .expect("network.toml");
 
-            let adopted =
-                with_network_config(&dir, || adopt_from_config(&mut network, &path, &gateway))
-                    .expect("adopt");
+            let adopted = with_network_config(&dir, || {
+                adopt_from_config(&mut network, &path, &gateway, &Default::default())
+            })
+            .expect("adopt");
 
             let sealed = load(&path, &gateway).expect("load");
             assert_eq!(sealed.peers().collect::<Vec<_>>(), [bob.as_str()], "{case}");
@@ -1280,8 +1291,10 @@ mod tests {
             + "preshared_key = \"QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=\"\n";
         std::fs::write(dir.join("network.toml"), added).expect("network.toml");
 
-        with_network_config(&dir, || adopt_from_config(&mut network, &path, &gateway))
-            .expect("adopt");
+        with_network_config(&dir, || {
+            adopt_from_config(&mut network, &path, &gateway, &Default::default())
+        })
+        .expect("adopt");
 
         let raw = std::fs::read_to_string(dir.join("network.toml")).expect("file");
         assert!(
@@ -1675,8 +1688,13 @@ mod tests {
 
         declare(&dir, &alice, ALICE_PSK);
         assert_eq!(
-            with_network_config(&dir, || adopt_from_config(&mut network, &path, &gateway))
-                .expect("adopt"),
+            with_network_config(&dir, || adopt_from_config(
+                &mut network,
+                &path,
+                &gateway,
+                &Default::default()
+            ))
+            .expect("adopt"),
             1
         );
         // Back in the running config, so the data plane still works…
@@ -1700,8 +1718,13 @@ mod tests {
         // Idempotent: a restart adopts nothing and still refills.
         network.peers[0].preshared_key = None;
         assert_eq!(
-            with_network_config(&dir, || adopt_from_config(&mut network, &path, &gateway))
-                .expect("second adopt"),
+            with_network_config(&dir, || adopt_from_config(
+                &mut network,
+                &path,
+                &gateway,
+                &Default::default()
+            ))
+            .expect("second adopt"),
             0
         );
         assert_eq!(
@@ -1740,8 +1763,10 @@ mod tests {
             ..aether::NetworkConfig::default()
         };
         declare(&dir, &alice, NEW_PSK);
-        with_network_config(&dir, || adopt_from_config(&mut network, &path, &gateway))
-            .expect("adopt");
+        with_network_config(&dir, || {
+            adopt_from_config(&mut network, &path, &gateway, &Default::default())
+        })
+        .expect("adopt");
         assert_eq!(
             load(&path, &gateway)
                 .expect("load")
@@ -1802,7 +1827,8 @@ mod tests {
                 ..on_disk.duplicate()
             };
             assert_eq!(
-                adopt_from_config(&mut running, &table_path, &gateway).expect("adopt"),
+                adopt_from_config(&mut running, &table_path, &gateway, &Default::default())
+                    .expect("adopt"),
                 1
             );
         });
@@ -1839,7 +1865,8 @@ mod tests {
         let path = dir.join("static-psk.hvlt");
         let mut network = aether::NetworkConfig::default();
         assert_eq!(
-            adopt_from_config(&mut network, &path, &identity()).expect("adopt"),
+            adopt_from_config(&mut network, &path, &identity(), &Default::default())
+                .expect("adopt"),
             0
         );
         assert!(!path.exists(), "nothing to store, nothing written");
@@ -1884,7 +1911,8 @@ mod tests {
 
             let filled = with_network_config(&dir, || {
                 let mut network = hex_declared(&dir);
-                adopt_from_config(&mut network, &path, &gateway).expect("adopt");
+                adopt_from_config(&mut network, &path, &gateway, &Default::default())
+                    .expect("adopt");
                 network.peers[0]
                     .preshared_key
                     .as_ref()
@@ -1953,10 +1981,18 @@ mod tests {
                 ..aether::NetworkConfig::default()
             };
 
+            let blocked = BlockedPsks::default();
+
             with_network_config(&dir, || {
-                adopt_from_config(&mut network, &path, &gateway).expect("adopt");
+                adopt_from_config(&mut network, &path, &gateway, &blocked).expect("adopt");
             });
 
+            // What the API is told (D-141): the blocked peer and no other.
+            for (key, expected) in [(&alice, true), (&bob, false)] {
+                let peer = network.peers.iter().find(|p| &p.public_key == key);
+                let running = peer.and_then(|peer| peer.preshared_key.as_ref());
+                assert_eq!(blocked.blocks(key, running), expected, "{tag}");
+            }
             let blocking = psk_of(&network, &alice).expect("posed without any PSK");
             assert!(aether::wg::read_backend_key(blocking).is_some(), "{tag}");
             assert_eq!(psk_of(&network, &bob), Some(ALICE_PSK), "{tag}");

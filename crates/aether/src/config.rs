@@ -465,16 +465,45 @@ pub struct DiskRemoval {
 /// value.
 pub type KeepFilePsk<'a> = dyn Fn(&str, &SecretString) -> bool + 'a;
 
+/// What a write of `network.toml` puts in `wg_private_key`.
+#[derive(Clone, Copy)]
+enum IdentityField {
+    /// Nothing: the identity is kept elsewhere.
+    Omitted,
+    /// The one the configuration holds.
+    Held,
+    /// The text the file already carries.
+    AsFiled { held_if_unreadable: bool },
+}
+
 impl NetworkConfigLock {
     /// [`NetworkConfig::save`] under this lock.
     pub fn save(&self, config: &NetworkConfig) -> Result<()> {
         config.refuse_runtime_secrets()?;
-        self.write(config, false, None)
+        self.write(config, IdentityField::Omitted, None)
     }
 
     /// [`NetworkConfig::save_redacted`] under this lock.
     pub fn save_redacted(&self, config: &NetworkConfig) -> Result<()> {
-        self.write(config, false, Some(&|_, _| true))
+        self.write(config, IdentityField::Omitted, Some(&|_, _| true))
+    }
+
+    /// [`Self::save_redacted`] for an identity no vault holds: the file is its
+    /// only copy, so `wg_private_key` stays as the file writes it. The one
+    /// `config` holds is never put where the file carries none.
+    ///
+    /// `taken_from_file`: the start read that identity from this file. Only
+    /// then is it written back over a file that is no longer TOML, whose own
+    /// value cannot be told.
+    pub fn save_redacted_keeping_identity(
+        &self,
+        config: &NetworkConfig,
+        taken_from_file: bool,
+    ) -> Result<()> {
+        let identity = IdentityField::AsFiled {
+            held_if_unreadable: taken_from_file,
+        };
+        self.write(config, identity, Some(&|_, _| true))
     }
 
     /// Takes out of the file every entry of that name or that key, and keeps
@@ -513,12 +542,12 @@ impl NetworkConfigLock {
 
     /// [`NetworkConfig::save_for_development`] under this lock.
     pub fn save_for_development(&self, config: &NetworkConfig) -> Result<()> {
-        self.write(config, true, Some(&|_, _| true))
+        self.write(config, IdentityField::Held, Some(&|_, _| true))
     }
 
     /// [`NetworkConfig::save_preserving_legacy_identity`] under this lock.
     pub fn save_preserving_legacy_identity(&self, config: &NetworkConfig) -> Result<()> {
-        self.write(config, true, None)
+        self.write(config, IdentityField::Held, None)
     }
 
     /// The `preshared_key` values the file holds that a write of `config` by
@@ -535,7 +564,7 @@ impl NetworkConfigLock {
         config: &NetworkConfig,
         keep: &KeepFilePsk<'_>,
     ) -> Result<()> {
-        self.write(config, true, Some(keep))
+        self.write(config, IdentityField::Held, Some(keep))
     }
 
     /// `keep_file_psks`: a `preshared_key` the file still holds may be attested
@@ -546,12 +575,22 @@ impl NetworkConfigLock {
     fn write(
         &self,
         config: &NetworkConfig,
-        include_development_identity: bool,
+        identity: IdentityField,
         keep_file_psks: Option<&KeepFilePsk<'_>>,
     ) -> Result<()> {
         config.validate()?;
         let path = &self.path;
-        let persisted = PersistedNetworkConfig::new(config, include_development_identity);
+        let filed = match identity {
+            IdentityField::AsFiled { held_if_unreadable } => {
+                Some(Self::filed_identity(path, config, held_if_unreadable)?)
+            }
+            IdentityField::Omitted | IdentityField::Held => None,
+        };
+        let mut persisted =
+            PersistedNetworkConfig::new(config, matches!(identity, IdentityField::Held));
+        if let Some(filed) = &filed {
+            persisted.wg_private_key = filed.expose();
+        }
         let serialized = |e: toml::ser::Error| HeliosError::Config(e.to_string());
         let kept = match keep_file_psks {
             Some(keep) => {
@@ -591,6 +630,26 @@ impl NetworkConfigLock {
         crate::private_file::write_private_atomic(path, raw.as_bytes())
             .map_err(|e| HeliosError::Config(format!("private atomic write: {e}")))?;
         Ok(())
+    }
+
+    /// The text of `wg_private_key` in the file, empty when it carries none.
+    fn filed_identity(
+        path: &std::path::Path,
+        config: &NetworkConfig,
+        held_if_unreadable: bool,
+    ) -> Result<SecretString> {
+        let Some(raw) = NetworkConfig::read_file(path)? else {
+            return Ok(SecretString::default());
+        };
+        Ok(match toml::from_str::<toml::Value>(&raw) {
+            Ok(document) => document
+                .get("wg_private_key")
+                .and_then(toml::Value::as_str)
+                .unwrap_or_default()
+                .into(),
+            Err(_) if held_if_unreadable => config.wg_private_key.duplicate(),
+            Err(_) => SecretString::default(),
+        })
     }
 
     /// The `preshared_key` the file holds for each peer `config` keeps under

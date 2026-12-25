@@ -1773,8 +1773,11 @@ Les priorités sont normatives :
    nulle. Il reste injoignable jusqu'à la pose d'un PSK (négocié ou fourni) ou
    jusqu'au redémarrage sur une table lisible. `GET /api/status` porte alors
    `static_psk_table_unread` et, par pair, `psk_blocked`, sans clé, chemin ni
-   texte d'erreur ; les deux champs sont absents sinon. La console et
-   `helios` montrent ces pairs comme bloqués, non comme sans PSK.
+   texte d'erreur. Une table lue peut porter pour un pair une valeur qui
+   n'a pas la forme d'un PSK : ce pair seul est posé sous une telle clé, et
+   porte seul `psk_blocked: true`, jusqu'à la pose d'un autre PSK. Les deux
+   champs sont absents sinon. La console et `helios` montrent ces pairs
+   comme bloqués, non comme sans PSK.
    L'adoption au démarrage relit `network.toml` sous le verrou de la table,
    sans prendre celui du fichier : elle n'inscrit un PSK que pour un pair que
    le fichier déclare encore sous la même identité d'admission et avec la même
@@ -1801,6 +1804,13 @@ Les priorités sont normatives :
    porte pour un pair gardé sous la même identité d'admission : il peut n'être
    attesté nulle part ailleurs. Seule l'adoption au démarrage le retire, après
    avoir écrit la table. L'API n'y écrit aucun PSK tenu en mémoire.
+   De même, l'API ne retire `wg_private_key` de `network.toml` que si le
+   coffre scellé rend, relue, l'identité en service (au démarrage ou après
+   une rotation) ; la présence d'un TPM n'en est pas la preuve. Sinon la
+   valeur du fichier reste telle qu'écrite, et la clé tenue en mémoire n'est
+   jamais ajoutée à un fichier qui n'en porte pas. Seule exception : un
+   fichier qui n'est plus du TOML, réécrit par une révocation, reçoit
+   l'identité que le démarrage y avait lue.
    Ce PSK du fichier l'emporte au redémarrage sur la table, même après un autre
    PSK fourni par l'API ; retirer la ligne à la main après un tel
    remplacement.

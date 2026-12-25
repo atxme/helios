@@ -8,7 +8,7 @@ const NO_PSK = 'Aucun PSK négocié'
 
 /** Why a blocked peer cannot connect: it is not one without a PSK. */
 const BLOCKED =
-  'Table des PSK statiques non lue : ce pair est posé sous une clé que personne ne détient.'
+  'Aucun PSK utilisable : ce pair est posé sous une clé que personne ne détient.'
 
 /** The percentage of a ceiling that has been used, or `null` when either side is unmeasured. */
 function share(used: number | null, limit: number | null): number | null {
