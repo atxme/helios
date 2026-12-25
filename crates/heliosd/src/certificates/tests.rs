@@ -2779,3 +2779,100 @@ async fn an_earlier_success_does_not_cover_a_failed_last_relay() {
         ));
     }
 }
+
+/// A peer whose recovery staging [`relayed_commit`] closed: `next` waits for
+/// its promotion, or is already the active generation.
+fn recovered_peer(promoted: bool) -> PeerCertificates {
+    let commit = relayed_commit().commit;
+    let mut record = peer();
+    let mut generation = record.state.active.clone();
+    generation.generation = commit.staged_generation;
+    generation.tls_certificate_fingerprint = commit.staged_tls_certificate_fingerprint;
+    generation.pq_certificate_fingerprint = commit.staged_pq_certificate_fingerprint;
+    if promoted {
+        record.state.active = generation;
+    } else {
+        record.state.next = Some(generation);
+    }
+    record.state.last_committed_stage = Some(aether::certificates::state::CommittedStage {
+        stage_id: commit.stage_id,
+        commit_fingerprint: commit.fingerprint(),
+    });
+    record
+}
+
+/// ROTATION §7.3: the answer to Astra may be lost. The relay sends the same
+/// commit again, which the registry confirms without writing, the generation
+/// promoted or not.
+#[tokio::test]
+async fn a_recovery_commit_already_taken_is_confirmed_to_the_relay() {
+    use ::astra_channel::AstraChannelHandler;
+
+    for promoted in [false] {
+        let mut state = state();
+        state
+            .peers
+            .insert(key(2).to_base64(), recovered_peer(promoted));
+        let (service, directory) = service(state);
+        let path = directory.path().join("certificates.json");
+        let written = std::fs::read(&path).expect("registry");
+
+        service
+            .commit_recovery(Box::new(relayed_commit()))
+            .await
+            .unwrap_or_else(|refusal| panic!("promoted: {promoted}: {refusal:?}"));
+
+        assert_eq!(std::fs::read(&path).expect("registry"), written);
+    }
+}
+
+/// The confirmation is for that commit, under that recovery authorization.
+#[tokio::test]
+async fn only_the_recovery_commit_taken_is_confirmed_to_the_relay() {
+    use ::astra_channel::AstraChannelHandler;
+    use aether::certificates::authority::RotationReason;
+    use aether::certificates::client::IssuerKind;
+
+    for case in [
+        "other document",
+        "authorization of another stage",
+        "delegated issuer",
+        "ordinary renewal",
+        "another stage opened since",
+    ] {
+        let mut record = recovered_peer(true);
+        let mut relayed = relayed_commit();
+        match case {
+            "other document" => relayed.commit.committed_at += 1,
+            "authorization of another stage" => {
+                relayed.authorization.stage_id = Id16::new([5; 16]).expect("id");
+            }
+            "delegated issuer" => relayed.authorization.issuer_kind = IssuerKind::Astra,
+            "ordinary renewal" => relayed.authorization.reason = RotationReason::Scheduled,
+            _ => {
+                record.state.pending =
+                    Some(aether::certificates::state::ClientCertificatePendingStage {
+                        stage_id: Id16::new([6; 16]).expect("id"),
+                        authorization_fingerprint: Fingerprint::of(b"another authorization"),
+                        request_fingerprint: Fingerprint::of(b"another request"),
+                        candidate: generation(),
+                        state: aether::certificates::state::PendingStageState::PendingGrant,
+                        stage_expires_at: u64::MAX,
+                        window: aether::certificates::window::TransitionWindow {
+                            not_before: 1,
+                            activation_at: 2,
+                            not_after: 3,
+                        },
+                    });
+            }
+        }
+        let mut state = state();
+        state.peers.insert(key(2).to_base64(), record);
+        let (service, _directory) = service(state);
+
+        assert!(
+            service.commit_recovery(Box::new(relayed)).await.is_err(),
+            "{case}"
+        );
+    }
+}
