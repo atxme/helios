@@ -117,6 +117,8 @@ pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
                     .blocks(&p.public_key, p.preshared_key.as_ref())
                     .then_some(true)
             };
+            // A PSK nobody holds protects nothing.
+            summary.post_quantum &= summary.psk_blocked != Some(true);
             if let Some(status) = runtime {
                 summary = summary.with_runtime(status, now);
                 summary.handshake_fresh = verdicts.get(&status.public_key).copied();

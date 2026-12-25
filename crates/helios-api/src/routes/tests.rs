@@ -1428,6 +1428,8 @@ async fn status_publishes_a_peer_blocked_by_its_sealed_value_until_a_psk_replace
     let response = serde_json::to_value(status(State(app.clone())).await.0).unwrap();
 
     assert_eq!(response["peers"][0]["psk_blocked"], true, "{response}");
+    // Nobody holds that key: the peer is protected by nothing it can use.
+    assert_eq!(response["peers"][0]["post_quantum"], false, "{response}");
     assert!(
         response.get("static_psk_table_unread").is_none(),
         "{response}"
