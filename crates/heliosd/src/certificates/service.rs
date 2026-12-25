@@ -9,11 +9,15 @@ use tokio::time::Instant;
 
 use aether::certificates::encoding::Fingerprint;
 
-/// How long one question to the authority stands for one peer.
+/// The window over which one peer's questions to the authority are counted.
 ///
 /// Each question costs a relay, the authority's manifest signature and a write
 /// of the registry, and a peer can poll as fast as it likes.
 const AUTHORITY_CHECK_INTERVAL: Duration = Duration::from_secs(60);
+
+/// How many of them one peer may cause in that window: more than one, so that
+/// a lost answer or a peer that caught up does not wait the window out.
+const AUTHORITY_CHECKS_PER_INTERVAL: u8 = 3;
 
 /// What this gateway holds that a peer current on every declared value may
 /// still be owed: the request carries none of it.
@@ -53,13 +57,27 @@ impl Undeclared {
     }
 }
 
-/// The last time the authority was asked on behalf of one peer.
+/// The questions asked on behalf of one peer in the current window.
 struct AuthorityCheck {
     /// What the gateway held then: a later decision is asked at once.
     undeclared: Undeclared,
+    /// The start of the window.
     asked_at: Instant,
+    /// How many relays the window has seen.
+    relays: u8,
     /// Whether the authority answered: a failure must never read as "nothing".
     answered: bool,
+}
+
+impl AuthorityCheck {
+    fn new(undeclared: Undeclared, asked_at: Instant) -> Self {
+        Self {
+            undeclared,
+            asked_at,
+            relays: 0,
+            answered: false,
+        }
+    }
 }
 
 /// What asking the authority for a transaction came to.
@@ -180,12 +198,12 @@ impl CertificateService {
         Ok(AuthorityAnswer::Queued)
     }
 
-    /// Asks the authority what this peer is missing, at most once per
-    /// [`AUTHORITY_CHECK_INTERVAL`] and state of [`Undeclared`].
+    /// Asks the authority what this peer is missing, at most
+    /// [`AUTHORITY_CHECKS_PER_INTERVAL`] times per [`AUTHORITY_CHECK_INTERVAL`]
+    /// and state of [`Undeclared`], whatever the peer declares.
     ///
     /// A peer signs the values it declares, so it can ask, as current or as
-    /// lagging, as often as it likes. Within the interval the last outcome
-    /// stands: `Ok` if the authority answered, so that the caller reads the
+    /// lagging, as often as it likes. Past the bound the last outcome stands: `Ok` if the authority answered, so that the caller reads the
     /// queue and nothing else, [`TrustUpdateRefusal::Unavailable`] if it did
     /// not.
     pub(super) async fn ask_authority(
@@ -196,16 +214,20 @@ impl CertificateService {
         now: u64,
     ) -> Result<(), TrustUpdateRefusal> {
         let peer = caller.to_base64();
-        {
+        let relay = {
             let mut checks = self.authority_checks.lock().await;
             let asked_at = Instant::now();
             checks.retain(|_, check| {
                 asked_at.duration_since(check.asked_at) < AUTHORITY_CHECK_INTERVAL
             });
-            if let Some(check) = checks
-                .get(&peer)
-                .filter(|check| check.undeclared == undeclared)
-            {
+            let check = checks
+                .entry(peer.clone())
+                .or_insert_with(|| AuthorityCheck::new(undeclared, asked_at));
+            // The gateway's own state changed, not the peer's: a new window.
+            if check.undeclared != undeclared {
+                *check = AuthorityCheck::new(undeclared, asked_at);
+            }
+            if check.relays >= AUTHORITY_CHECKS_PER_INTERVAL {
                 return if check.answered {
                     Ok(())
                 } else {
@@ -213,21 +235,20 @@ impl CertificateService {
                 };
             }
             // Recorded before the relay, so that concurrent polls and a
-            // cancelled one do not each reach the authority.
-            checks.insert(
-                peer.clone(),
-                AuthorityCheck {
-                    undeclared,
-                    asked_at,
-                    answered: false,
-                },
-            );
-        }
+            // cancelled one count against the bound.
+            check.relays += 1;
+            check.answered = false;
+            (check.asked_at, check.relays)
+        };
         if self.prepare_from_authority(caller, request, now).await? == AuthorityAnswer::Failed {
             return Err(TrustUpdateRefusal::Unavailable);
         }
+        // The last relay started decides: an older one answering late must not
+        // cover for a newer one that failed.
         if let Some(check) = self.authority_checks.lock().await.get_mut(&peer) {
-            check.answered = true;
+            if (check.asked_at, check.relays) == relay {
+                check.answered = true;
+            }
         }
         Ok(())
     }
