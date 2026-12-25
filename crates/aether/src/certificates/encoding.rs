@@ -25,13 +25,10 @@ use std::fmt;
 
 use aws_lc_rs::{constant_time, digest};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use fips204::{
-    ml_dsa_87::{self, PublicKey},
-    traits::SerDes,
-};
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize, Serializer};
 
 use super::CertificateError;
+use crate::ml_dsa;
 
 /// Length of every fingerprint in this module: SHA-256.
 pub const FINGERPRINT_LEN: usize = 32;
@@ -254,16 +251,14 @@ impl<'de> Deserialize<'de> for WireGuardKey {
 
 /// ML-DSA-87 public key, checked for length **and** decodability.
 ///
-/// [`fips204`] refuses a byte string that is not a valid key; doing it here
+/// The library loads the key once here, which
 /// means a verifier never carries a public key it could not use.
 #[derive(Clone, PartialEq, Eq)]
 pub struct MlDsa87PublicKey(Vec<u8>);
 
 impl MlDsa87PublicKey {
     pub fn new(bytes: Vec<u8>) -> Result<Self, CertificateError> {
-        let fixed = <[u8; ml_dsa_87::PK_LEN]>::try_from(bytes.as_slice())
-            .map_err(|_| CertificateError::InvalidPublicKey)?;
-        PublicKey::try_from_bytes(fixed).map_err(|_| CertificateError::InvalidPublicKey)?;
+        ml_dsa::check_public_key(&bytes).map_err(|_| CertificateError::InvalidPublicKey)?;
         Ok(Self(bytes))
     }
 
@@ -317,7 +312,7 @@ pub struct MlDsa87Signature(Vec<u8>);
 
 impl MlDsa87Signature {
     pub fn new(bytes: Vec<u8>) -> Result<Self, CertificateError> {
-        if bytes.len() != ml_dsa_87::SIG_LEN {
+        if bytes.len() != ml_dsa::SIGNATURE_LEN {
             return Err(CertificateError::InvalidSignatureEncoding);
         }
         Ok(Self(bytes))
@@ -337,7 +332,7 @@ impl MlDsa87Signature {
     /// verifier here, which is what makes "forgot to sign" a refusal rather
     /// than a silent acceptance.
     pub fn placeholder() -> Self {
-        Self(vec![0; ml_dsa_87::SIG_LEN])
+        Self(vec![0; ml_dsa::SIGNATURE_LEN])
     }
 
     pub fn as_bytes(&self) -> &[u8] {
@@ -594,7 +589,7 @@ pub fn verify_ml_dsa_87(
     transcript: &SignedTranscript,
     signature: &MlDsa87Signature,
 ) -> Result<(), CertificateError> {
-    if signature.as_bytes().len() != ml_dsa_87::SIG_LEN {
+    if signature.as_bytes().len() != ml_dsa::SIGNATURE_LEN {
         return Err(CertificateError::InvalidSignatureEncoding);
     }
     crate::ml_dsa::verify(
@@ -847,7 +842,7 @@ mod tests {
             sign_ml_dsa_87(&private_key, &empty),
             Err(CertificateError::InvalidSigningContext)
         ));
-        let signature = MlDsa87Signature::new(vec![0; ml_dsa_87::SIG_LEN]).expect("signature");
+        let signature = MlDsa87Signature::new(vec![0; ml_dsa::SIGNATURE_LEN]).expect("signature");
         assert!(matches!(
             verify_ml_dsa_87(&public_key, &empty, &signature),
             Err(CertificateError::InvalidSigningContext)

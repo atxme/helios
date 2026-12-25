@@ -275,8 +275,7 @@ pub struct AuthoritySecrets {
     /// The matching public key, base64.
     ///
     /// Sealed alongside the private half so the clear copy on the vault has
-    /// something to be checked against. `fips204` exposes no way to derive one
-    /// from the other, and a public anchor an operator hands to two other
+    /// something to be checked against: a public anchor an operator hands to two other
     /// programs must not be a value anybody can edit unnoticed.
     pub ca_pq_public_key: String,
     /// PKCS#8 private key of the client `CA-TLS` **currently issuing**.

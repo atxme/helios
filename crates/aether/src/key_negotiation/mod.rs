@@ -27,13 +27,10 @@
 
 use aws_lc_rs::{digest, hkdf, hmac};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use fips204::{
-    ml_dsa_87::{self, PublicKey},
-    traits::SerDes,
-};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
+use crate::ml_dsa;
 use crate::pq::SharedSecret;
 
 /// Default UDP port of the key-negotiation service.
@@ -87,9 +84,9 @@ pub const MAX_PQ_CERTIFICATE_LIFETIME_SECS: u64 = MAX_PQ_CERTIFICATE_LIFETIME_DA
 /// `sig::ML_DSA_65_PUBLIC_KEY_LEN` compiles, reads plausibly, and refuses
 /// every real ML-DSA-87 key — which is exactly the mistake this constant
 /// exists to make impossible.
-pub const ML_DSA_87_PUBLIC_KEY_LEN: usize = ml_dsa_87::PK_LEN;
+pub const ML_DSA_87_PUBLIC_KEY_LEN: usize = ml_dsa::PUBLIC_KEY_LEN;
 /// Size of an ML-DSA-87 signature (FIPS 204), 4 627 bytes.
-pub const ML_DSA_87_SIGNATURE_LEN: usize = ml_dsa_87::SIG_LEN;
+pub const ML_DSA_87_SIGNATURE_LEN: usize = ml_dsa::SIGNATURE_LEN;
 
 /// A WireGuard `PresharedKey` slot, and therefore a static PSK, is 32 bytes.
 pub const STATIC_PSK_LEN: usize = 32;

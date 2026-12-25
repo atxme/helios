@@ -241,10 +241,16 @@ pub(crate) fn is_armed_prefix(bytes: &[u8]) -> bool {
 
 /// SHA-256 anchor of a nominal sealed blob.
 pub(crate) fn anchor_of(blob: &[u8]) -> [u8; 32] {
-    use sha2::{Digest as _, Sha256};
-    let mut hasher = Sha256::new();
-    hasher.update(blob);
-    hasher.finalize().into()
+    sha256_bytes(&aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, blob))
+}
+
+/// The 32 bytes of a SHA-256 digest.
+#[expect(
+    clippy::expect_used,
+    reason = "every caller hashes with SHA-256, whose digest is 32 bytes, always"
+)]
+pub(crate) fn sha256_bytes(digest: &aws_lc_rs::digest::Digest) -> [u8; 32] {
+    digest.as_ref().try_into().expect("a SHA-256 digest")
 }
 
 #[cfg(test)]

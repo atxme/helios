@@ -468,7 +468,7 @@ mod tests {
     pub(super) fn assert_tls_key_matches(leaf: &DerCertificate, tls_key: Vec<u8>) {
         use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 
-        let provider = rustls::crypto::ring::default_provider();
+        let provider = rustls::crypto::aws_lc_rs::default_provider();
         rustls::sign::CertifiedKey::from_der(
             vec![leaf.as_bytes().to_vec().into()],
             PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(tls_key)),

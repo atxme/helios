@@ -49,10 +49,10 @@ la durée vient de ML-KEM, dont le résultat entre dans le PSK.
 | échec | l'opération échoue sans produire d'octet ; aucun générateur de remplacement |
 | valeur nulle | un identifiant, un nonce ou un défi entièrement nul est refusé à la réception |
 
-Trois réserves, au [registre des écarts](ECARTS.md) :
-ECA-16 (réamorçage non garanti avant une clé privée), ECA-17 (secrets de session
-TLS du port public tirés par `ring`), ECA-18 (deux versions d'AWS-LC dans un même
-binaire).
+Le réamorçage avant chaque clé privée n'est pas exigé (V5 §4.3).
+
+AWS-LC est le seul fournisseur cryptographique, en une seule version ; les
+exceptions sont dans l'[ADR-009](../adr/ADR-009-FOURNISSEUR-CRYPTOGRAPHIQUE.md).
 
 ## 3. Inventaire des clés
 
@@ -433,7 +433,7 @@ ExpiredCertificateRecoveryRequest   [expired-client-certificate-recovery-request
   expires_at:u64
 ```
 
-La demande de récupération ne porte aucun numéro de version (ECA-21).
+La demande de récupération ne porte aucun numéro de version : son domaine la distingue.
 
 ### 7.5 Autorités et délégation
 
@@ -559,8 +559,8 @@ OrionTrustUpdateDocument   [orion-trust-update-document-v5]
   object_fingerprint:fp)*
 ```
 
-Le document hors ligne est signé sous cette forme binaire, et non sous une forme
-JCS (ECA-23).
+Le document hors ligne est signé sous cette forme binaire, et non sous sa forme
+JSON.
 
 ### 7.9 Valeurs hachées, jamais signées
 
@@ -600,7 +600,7 @@ AstraRotationCampaign   [astra-rotation-campaign-approval-v5]
 
 Les trois derniers blocs donnent des **défis WebAuthn** : l'empreinte SHA-256
 est la valeur que la clé FIDO2 signe. Le fragment hache l'empreinte de chaque
-objet, pas l'objet complet (ECA-22).
+objet, pas l'objet complet.
 
 `trust-base-state-v5` hache l'état de confiance complet du receveur, dans cet
 ordre : gateway, `CA-TLS`, clé de service, émetteur délégué, pair client,

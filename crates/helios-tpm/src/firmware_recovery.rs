@@ -3,8 +3,8 @@
 //! the gateway. The nominal PCR selection is never relaxed (ADR-007).
 
 use aether::sig::{FirmwareRecoveryPayload, SignedFirmwareRecovery, PUBLISHER_KEYS};
+use aws_lc_rs::digest::{Context, SHA256};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use crate::{
@@ -71,11 +71,11 @@ fn refused(reason: impl Into<String>) -> TpmError {
 }
 
 pub fn commitment(anchor: &[u8; 32], secret: &[u8]) -> [u8; 32] {
-    let mut digest = Sha256::new();
+    let mut digest = Context::new(&SHA256);
     digest.update(b"helios-firmware-root-commitment-v1");
     digest.update(anchor);
     digest.update(secret);
-    digest.finalize().into()
+    crate::update_window::sha256_bytes(&digest.finish())
 }
 
 pub fn export(
@@ -113,7 +113,7 @@ fn export_with(
     // Direct nominal unseal: never consume a ticket or recover a window while
     // claiming this is a safe pre-maintenance export.
     let root = tpm.unseal(&blob)?;
-    let anchor = Sha256::digest(blob.as_bytes()).into();
+    let anchor = crate::update_window::anchor_of(blob.as_bytes());
     // The authorization is spent by the restore that consumes this value, so
     // the current counter is exactly the one it must name.
     let counter = tpm.read_counter()?;
@@ -181,7 +181,7 @@ fn check_anchor_and_counter(
         });
     }
     let blob = store.load_blob()?.ok_or(TpmError::MissingBlobOnField)?;
-    let anchor: [u8; 32] = Sha256::digest(blob.as_bytes()).into();
+    let anchor: [u8; 32] = crate::update_window::anchor_of(blob.as_bytes());
     if anchor != request.sealed_blob_anchor {
         return Err(refused("backup belongs to another sealed root"));
     }

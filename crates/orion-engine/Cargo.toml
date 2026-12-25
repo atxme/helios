@@ -1,8 +1,9 @@
 [package]
 name = "orion-engine"
-version = "1.16.6"
+version = "1.16.7"
 publish = false
 edition.workspace = true
+rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 description = "Channel between the privileged Orion engine and its unprivileged UI: bounded JSON-line frame protocol."

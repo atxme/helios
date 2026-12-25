@@ -1584,7 +1584,7 @@ joignabilité réelle exige la gateway.
   version, mécanisme, `use_df` et intervalle de reseed. Les tests couvrent ce
   qui est du ressort du dépôt — refus sans octet produit quand le fournisseur
   échoue, refus d’un bloc entièrement nul à la sonde de démarrage, borne par
-  appel, propagation vers `fips204`, profil annoncé tenant sous le plafond de
+  appel, profil annoncé tenant sous le plafond de
   `2^20` — au moyen d’un faux fournisseur déterministe, **thread-local**, qu’aucun
   binaire livré ne peut sélectionner. Un test épingle en outre le **profil
   annoncé** — mécanisme, `use_df`, intervalle de reseed, résistance à la
@@ -1598,11 +1598,10 @@ joignabilité réelle exige la gateway.
   secrets utilisent l'entrée native
   `RAND_bytes_with_user_prediction_resistance`, avec matériau issu du DRBG
   public séparé. Cet apport additionnel ne force pas de reseed avec entropie
-  fraîche : les tests ne prouvent donc pas l'exigence de résistance à la
-  prédiction par appel des spécifications, et la bannière ne la revendique
-  pas. Le canal privé rustls sélectionne AWS-LC explicitement.
-  Un autre écart reste le **matériel de session TLS** des autres chemins
-  `rustls`/`quinn`, encore sur le CSPRNG de `ring`. La **validation FIPS est hors périmètre** — la
+  fraîche. Les spécifications n'exigent pas de résistance à la prédiction par
+  appel (V5 §4.3), et la bannière ne la revendique pas. Toutes les configurations
+  `rustls` et `quinn` sélectionnent AWS-LC explicitement, seul fournisseur du
+  projet (ADR-009) : `cargo deny` refuse le retour d'un autre. La **validation FIPS est hors périmètre** — la
   construction `aws-lc-fips-sys` exige Go (« Go is required for FIPS »), et aucun
   déploiement d’Helios ne revendique de certificat ;
 - **le cycle de vie des certificats est vérifié en logique, pas en

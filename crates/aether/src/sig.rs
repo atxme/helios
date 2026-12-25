@@ -7,13 +7,8 @@
 
 use std::collections::HashSet;
 
-use aws_lc_rs::signature::{UnparsedPublicKey, ED25519};
+use aws_lc_rs::signature::{UnparsedPublicKey, ED25519, ML_DSA_65};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use curve25519_dalek::{edwards::CompressedEdwardsY, scalar::Scalar};
-use fips204::{
-    ml_dsa_65::{self, PublicKey},
-    traits::{SerDes, Verifier},
-};
 use serde::{Deserialize, Serialize};
 
 /// Size of a raw Ed25519 public key.
@@ -21,12 +16,12 @@ pub const ED25519_PUBLIC_KEY_LEN: usize = 32;
 /// Size of an Ed25519 signature.
 pub const ED25519_SIGNATURE_LEN: usize = 64;
 /// Size of a serialized ML-DSA-65 public key (FIPS 204).
-pub const ML_DSA_65_PUBLIC_KEY_LEN: usize = ml_dsa_65::PK_LEN;
+pub const ML_DSA_65_PUBLIC_KEY_LEN: usize = 1952;
 /// Size of a serialized ML-DSA-65 private key (publisher tool only).
 #[cfg(feature = "publisher-signing")]
-pub const ML_DSA_65_PRIVATE_KEY_LEN: usize = ml_dsa_65::SK_LEN;
+pub const ML_DSA_65_PRIVATE_KEY_LEN: usize = 4032;
 /// Size of an ML-DSA-65 signature.
-pub const ML_DSA_65_SIGNATURE_LEN: usize = ml_dsa_65::SIG_LEN;
+pub const ML_DSA_65_SIGNATURE_LEN: usize = 3309;
 
 /// Algorithms understood by this verifier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -143,33 +138,61 @@ impl SignatureSuite for Ed25519Suite {
     }
 }
 
-/// AWS-LC 1.17.1 notably accepts a forgery with the key and `R` at the
-/// identity point. These pre-checks explicitly preserve the guarantees of
-/// `ed25519-dalek::verify_strict()` before delegating the equation to
-/// AWS-LC.
+/// The `y` coordinate of every point of order 1, 2, 4 or 8, in little endian
+/// and without the sign bit, including the two that are not reduced modulo
+/// `p = 2^255 - 19`. No other encoding decodes to a small-order point.
+const SMALL_ORDER_Y: [[u8; 32]; 7] = [
+    // 0: order 4.
+    small_y(0x00, 0x00, 0x00),
+    // 1: the identity.
+    small_y(0x01, 0x00, 0x00),
+    // The two values of order 8.
+    [
+        0x26, 0xe8, 0x95, 0x8f, 0xc2, 0xb2, 0x27, 0xb0, 0x45, 0xc3, 0xf4, 0x89, 0xf2, 0xef, 0x98,
+        0xf0, 0xd5, 0xdf, 0xac, 0x05, 0xd3, 0xc6, 0x33, 0x39, 0xb1, 0x38, 0x02, 0x88, 0x6d, 0x53,
+        0xfc, 0x05,
+    ],
+    [
+        0xc7, 0x17, 0x6a, 0x70, 0x3d, 0x4d, 0xd8, 0x4f, 0xba, 0x3c, 0x0b, 0x76, 0x0d, 0x10, 0x67,
+        0x0f, 0x2a, 0x20, 0x53, 0xfa, 0x2c, 0x39, 0xcc, 0xc6, 0x4e, 0xc7, 0xfd, 0x77, 0x92, 0xac,
+        0x03, 0x7a,
+    ],
+    // p - 1: order 2.
+    small_y(0xec, 0xff, 0x7f),
+    // p and p + 1: 0 and 1, not reduced.
+    small_y(0xed, 0xff, 0x7f),
+    small_y(0xee, 0xff, 0x7f),
+];
+
+const fn small_y(first: u8, middle: u8, last: u8) -> [u8; 32] {
+    let mut bytes = [middle; 32];
+    bytes[0] = first;
+    bytes[31] = last;
+    bytes
+}
+
+fn is_small_order(point: &[u8; 32]) -> bool {
+    let mut y = *point;
+    y[31] &= 0x7f;
+    SMALL_ORDER_Y.contains(&y)
+}
+
+/// AWS-LC accepts a forgery made with the key and `R` at a small-order point:
+/// its verification is the one of RFC 8032, which allows it. This refuses such
+/// a key or `R`. The rest of a strict verification is AWS-LC's own: it refuses
+/// an `S` above the group order, and compares `R` byte for byte with the point
+/// it computes, so a non-canonical `R` never matches.
 fn ed25519_inputs_are_strict(public_key: &[u8], signature: &[u8]) -> bool {
-    let Ok(public_key) = <[u8; ED25519_PUBLIC_KEY_LEN]>::try_from(public_key) else {
+    let (Ok(public_key), Ok(signature)) = (
+        <[u8; ED25519_PUBLIC_KEY_LEN]>::try_from(public_key),
+        <[u8; ED25519_SIGNATURE_LEN]>::try_from(signature),
+    ) else {
         return false;
     };
-    let Ok(signature) = <[u8; ED25519_SIGNATURE_LEN]>::try_from(signature) else {
+    let Some(encoded_r) = signature.first_chunk::<32>() else {
         return false;
     };
-    let Some(public_point) = CompressedEdwardsY(public_key).decompress() else {
-        return false;
-    };
-    let Ok(encoded_r) = <[u8; 32]>::try_from(&signature[..32]) else {
-        return false;
-    };
-    let Some(signature_r) = CompressedEdwardsY(encoded_r).decompress() else {
-        return false;
-    };
-    if public_point.is_small_order() || signature_r.is_small_order() {
-        return false;
-    }
-    let Ok(encoded_s) = <[u8; 32]>::try_from(&signature[32..]) else {
-        return false;
-    };
-    bool::from(Scalar::from_canonical_bytes(encoded_s).is_some())
+    !is_small_order(&public_key) && !is_small_order(encoded_r)
 }
 
 pub struct MlDsa65Suite;
@@ -178,16 +201,12 @@ impl SignatureSuite for MlDsa65Suite {
     const ALGORITHM: AlgId = AlgId::MlDsa65;
 
     fn verify(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
-        let Ok(public_key) = <[u8; ML_DSA_65_PUBLIC_KEY_LEN]>::try_from(public_key) else {
-            return false;
-        };
-        let Ok(signature) = <[u8; ML_DSA_65_SIGNATURE_LEN]>::try_from(signature) else {
-            return false;
-        };
-        let Ok(public_key) = PublicKey::try_from_bytes(public_key) else {
-            return false;
-        };
-        public_key.verify(message, &signature, &[])
+        // The key length comes first: AWS-LC would also read a DER wrapper.
+        public_key.len() == ML_DSA_65_PUBLIC_KEY_LEN
+            && signature.len() == ML_DSA_65_SIGNATURE_LEN
+            && UnparsedPublicKey::new(&ML_DSA_65, public_key)
+                .verify(message, signature)
+                .is_ok()
     }
 }
 
@@ -426,13 +445,10 @@ pub fn verify_wireguard_recovery(
     envelope
         .verify(keyring)
         .map_err(WireGuardRecoveryError::Signature)?;
-    let private_key = zeroize::Zeroizing::new(*private_key);
-    let secret = x25519_dalek::StaticSecret::from(*private_key);
-    let public = x25519_dalek::PublicKey::from(&secret);
-    if public.as_bytes() != &envelope.payload.gateway_public_key {
-        return Err(WireGuardRecoveryError::ForeignKey);
+    match crate::x25519::public_key(private_key) {
+        Ok(public) if public == envelope.payload.gateway_public_key => Ok(()),
+        _ => Err(WireGuardRecoveryError::ForeignKey),
     }
-    Ok(())
 }
 
 /// Signed metadata of a distributable `heliosd` binary.
@@ -689,10 +705,9 @@ where
 
 #[cfg(feature = "publisher-signing")]
 mod signing {
-    use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
-    use fips204::{
-        ml_dsa_65::{self, PrivateKey},
-        traits::{KeyGen, SerDes, Signer},
+    use aws_lc_rs::{
+        encoding::AsRawBytes as _,
+        signature::{Ed25519KeyPair, KeyPair, PqdsaKeyPair, ML_DSA_65_SIGNING},
     };
 
     use super::*;
@@ -701,7 +716,7 @@ mod signing {
     pub struct PublisherSigner {
         key_epoch: u32,
         ed25519: Ed25519KeyPair,
-        ml_dsa_65: PrivateKey,
+        ml_dsa_65: PqdsaKeyPair,
     }
 
     impl PublisherSigner {
@@ -713,10 +728,11 @@ mod signing {
         ) -> Result<Self, SignatureError> {
             let ed25519 = Ed25519KeyPair::from_pkcs8(ed25519_pkcs8)
                 .map_err(|_| SignatureError::InvalidPrivateKey("Ed25519 PKCS#8"))?;
-            let ml_dsa_65 = <[u8; ml_dsa_65::SK_LEN]>::try_from(ml_dsa_65)
-                .map_err(|_| SignatureError::InvalidPrivateKey("ML-DSA-65 length"))?;
-            let ml_dsa_65 =
-                PrivateKey::try_from_bytes(ml_dsa_65).map_err(SignatureError::InvalidPrivateKey)?;
+            if ml_dsa_65.len() != ML_DSA_65_PRIVATE_KEY_LEN {
+                return Err(SignatureError::InvalidPrivateKey("ML-DSA-65 length"));
+            }
+            let ml_dsa_65 = PqdsaKeyPair::from_raw_private_key(&ML_DSA_65_SIGNING, ml_dsa_65)
+                .map_err(|_| SignatureError::InvalidPrivateKey("ML-DSA-65"))?;
             Ok(Self {
                 key_epoch,
                 ed25519,
@@ -733,7 +749,8 @@ mod signing {
         ) -> Result<Self, SignatureError> {
             let ed25519 = Ed25519KeyPair::from_seed_unchecked(ed25519_seed)
                 .map_err(|_| SignatureError::InvalidPrivateKey("Ed25519 seed"))?;
-            let (_, ml_dsa_65) = ml_dsa_65::KG::keygen_from_seed(ml_dsa_65_seed);
+            let ml_dsa_65 = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, ml_dsa_65_seed)
+                .map_err(|_| SignatureError::InvalidPrivateKey("ML-DSA-65 seed"))?;
             Ok(Self {
                 key_epoch,
                 ed25519,
@@ -745,7 +762,10 @@ mod signing {
         pub fn generate(key_epoch: u32) -> Result<Self, SignatureError> {
             let ed25519 = Ed25519KeyPair::generate()
                 .map_err(|_| SignatureError::Signing("Ed25519 generation"))?;
-            let (_, ml_dsa_65) = ml_dsa_65::try_keygen().map_err(SignatureError::Signing)?;
+            let seed = crate::random::secret_bytes::<32>()
+                .map_err(|_| SignatureError::Signing("ML-DSA-65 generation"))?;
+            let ml_dsa_65 = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, seed.as_slice())
+                .map_err(|_| SignatureError::Signing("ML-DSA-65 generation"))?;
             Ok(Self {
                 key_epoch,
                 ed25519,
@@ -769,7 +789,16 @@ mod signing {
                 .as_ref()
                 .try_into()
                 .expect("AWS-LC guarantees 32 bytes for Ed25519");
-            let ml_dsa_65 = self.ml_dsa_65.get_public_key().into_bytes();
+            #[expect(
+                clippy::expect_used,
+                reason = "AWS-LC returns the 1952-byte ML-DSA-65 public key for an ML-DSA-65 key pair, always"
+            )]
+            let ml_dsa_65 = self
+                .ml_dsa_65
+                .public_key()
+                .as_ref()
+                .try_into()
+                .expect("AWS-LC guarantees 1952 bytes for ML-DSA-65");
             PublisherPublicKeys {
                 key_epoch: self.key_epoch,
                 ed25519,
@@ -783,8 +812,12 @@ mod signing {
                 .ed25519
                 .to_pkcs8()
                 .map_err(|_| SignatureError::Signing("Ed25519 PKCS#8 serialization"))?;
-            let ml_dsa_65 = self.ml_dsa_65.clone().into_bytes();
-            Ok((ed25519.as_ref().to_vec(), ml_dsa_65.to_vec()))
+            let ml_dsa_65 = self
+                .ml_dsa_65
+                .private_key()
+                .as_raw_bytes()
+                .map_err(|_| SignatureError::Signing("ML-DSA-65 serialization"))?;
+            Ok((ed25519.as_ref().to_vec(), ml_dsa_65.as_ref().to_vec()))
         }
 
         /// Produces the hybrid envelope; both signatures cover the same bytes.
@@ -797,10 +830,14 @@ mod signing {
                 .ed25519
                 .try_sign(&message)
                 .map_err(|_| SignatureError::Signing("Ed25519"))?;
-            let ml_dsa_65 = self
+            let mut ml_dsa_65 = vec![0u8; ML_DSA_65_SIGNATURE_LEN];
+            let written = self
                 .ml_dsa_65
-                .try_sign(&message, &[])
-                .map_err(SignatureError::Signing)?;
+                .sign(&message, &mut ml_dsa_65)
+                .map_err(|_| SignatureError::Signing("ML-DSA-65"))?;
+            if written != ML_DSA_65_SIGNATURE_LEN {
+                return Err(SignatureError::Signing("ML-DSA-65 length"));
+            }
             Ok(SignedEnvelope {
                 payload,
                 key_epoch: self.key_epoch,

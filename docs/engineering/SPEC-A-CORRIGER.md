@@ -23,14 +23,7 @@ seul logiciel n'apparaissent que là-bas.
 
 ## 3. À décider : corriger le texte ou le code
 
-| Écart | Texte | Il dit | Le logiciel fait | Proposition |
-| --- | --- | --- | --- | --- |
-| ECA-16 | V5 §4.3 | réamorçage avant chaque clé privée | il ajoute une entrée, sans forcer le réamorçage | corriger le texte, avec sa justification |
-| ECA-17 | V5 §4.3 | les clés TLS viennent du générateur d'AWS-LC | celles du port public viennent de `ring` | corriger le code, ou restreindre le texte |
-| ECA-35 | ROTATION §10.1, champ `effective_at` | la fonction existe | seul Orion sait la retenir, pour une gateway | retirer la fonction du texte tant qu'elle n'est pas réalisée |
-| ECA-21 | ROTATION §7.5 | la demande de récupération porte deux champs de version | ils n'existent pas | corriger le texte |
-| ECA-22 | ROTATION §8.1.1 | empreinte calculée sur les objets complets | il hache leurs empreintes | corriger le texte |
-| ECA-23 | ROTATION §8.4 | document hors ligne signé en JCS | il signe une forme binaire | corriger le texte |
+Rien à ce jour.
 
 Une proposition n'est pas une décision. Les contradictions entre anciens documents, sans
 effet sur le logiciel, restent dans [REPRISE §4](REPRISE.md#4-contradictions-entre-anciens-documents).
@@ -55,3 +48,8 @@ effet sur le logiciel, restent dans [REPRISE §4](REPRISE.md#4-contradictions-en
 | ECA-49 | ROTATION §4.2 : le poste accepte une révocation bien signée d'époque supérieure, et ignore celle dont toutes les feuilles sont déjà révoquées | 25 décembre 2026 |
 | ECA-50 | ROTATION §12.1 et §12.5 : rotation de la clé de service d'Astra reportée | 25 décembre 2026 |
 | ECA-47 | V5 §11.2 : `POST /api/network` exige la version de la configuration dont son corps est parti | 25 décembre 2026 |
+| ECA-16 | V5 §4.3, ROTATION §2.3.2 : plus de réamorçage exigé avant chaque clé privée | 25 décembre 2026 |
+| ECA-21 | ROTATION §7.5 : pas de champ de version dans la demande de récupération | 25 décembre 2026 |
+| ECA-22 | ROTATION §8.1.1 : empreinte d'un chunk calculée sur les empreintes des objets | 25 décembre 2026 |
+| ECA-23 | ROTATION §8.4 : forme binaire signée du document hors ligne | 25 décembre 2026 |
+| ECA-35 | ROTATION §10.1 et §10.2 : révocation programmée retirée | 25 décembre 2026 |

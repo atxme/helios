@@ -50,6 +50,7 @@ Read only the documents relevant to the touched area:
 | Secrets at rest                 | `docs/adr/ADR-006-SECRETS-AU-REPOS.md`                                                         |
 | TPM update window               | `docs/adr/ADR-007-FENETRE-DE-MISE-A-JOUR.md`                                                   |
 | Astra / certificate lifecycle   | `docs/adr/ADR-008-ASTRA-AUTORITE-CERTIFICATS.md`, `docs/specification/ROTATION-CERTIFICATS.md` |
+| Cryptographic code or library   | `docs/adr/ADR-009-FOURNISSEUR-CRYPTOGRAPHIQUE.md`                                              |
 | Testing / target limitations    | `docs/testing/TESTING.md`                                                                      |
 
 `docs/README.md` is the documentation index.
