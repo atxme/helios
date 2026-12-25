@@ -132,6 +132,11 @@ impl TrustStore {
         change(self)
     }
 
+    /// Takes what the file holds now.
+    pub(crate) fn reload(&mut self) -> Result<(), TrustError> {
+        self.change(|_| Ok(()))
+    }
+
     /// Writes this state unless the file already exists, which then wins.
     pub fn create(&mut self) -> Result<(), TrustError> {
         self.change(|store| {
