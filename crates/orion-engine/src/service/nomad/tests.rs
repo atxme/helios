@@ -1108,3 +1108,23 @@ async fn a_lock_during_change_passphrase_leaves_the_profile_locked() {
     assert!(!service.store.is_unlocked("poste"));
     assert_locked_and_unusable(&service, "poste").await;
 }
+
+/// A `nomade` profile is not in the configuration when the engine starts: its
+/// kept recovery commit can only be replayed once it is unlocked.
+#[tokio::test]
+async fn unlocking_a_nomad_profile_replays_the_kept_commits_again() {
+    let scratch = Scratch::new("replay-after-unlock");
+    seed_nomad(scratch.path(), "poste");
+    let source = Scripted::new(vec![Answer::Give(PASSPHRASE)], false);
+    let service = service_on(scratch.path(), source);
+    let started =
+        |service: &EngineService| service.recovery_replay_task.lock().expect("slot").is_some();
+    assert!(!started(&service));
+
+    service
+        .unlock_if_nomad("poste", PromptPurpose::Unlock)
+        .await
+        .expect("unlocked");
+
+    assert!(started(&service));
+}
