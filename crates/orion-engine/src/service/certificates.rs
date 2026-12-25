@@ -480,9 +480,9 @@ async fn replay_kept_recoveries(
         .iter()
         .filter_map(|profile| Some((profile.name.clone(), profile.key_negotiation.clone()?)))
         .collect();
-    let until = tokio::time::Instant::now()
-        + Duration::from_secs(aether::certificates::approval::MAX_APPROVAL_LIFETIME_SECS)
-        + retry;
+    let started = tokio::time::Instant::now();
+    let window = Duration::from_secs(aether::certificates::approval::MAX_APPROVAL_LIFETIME_SECS)
+        .saturating_add(retry);
 
     loop {
         let mut failed = Vec::new();
@@ -504,7 +504,7 @@ async fn replay_kept_recoveries(
                 }
             }
         }
-        if failed.is_empty() || tokio::time::Instant::now() >= until {
+        if failed.is_empty() || started.elapsed() >= window {
             return;
         }
         pending = failed;
