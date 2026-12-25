@@ -2390,8 +2390,11 @@ place. Orion n'écrit cette clé dans aucun de ses propres messages.
 - Si la réinscription n'est pas confirmée, Orion le journalise et recommence à
   chaque sondage jusqu'au succès.
 - Une clé posée depuis par une négociation ou un renouvellement n'est pas
-  écrasée.
+  écrasée, sauf si le renouvellement qui l'a posée échoue avant sa
+  confirmation.
 - Aucun retour arrière ultérieur ne repose le PSK échu.
+- Le retrait ne négocie rien : il ne dépend pas de la validité du certificat PQ
+  épinglé, qui reste exigée pour se connecter et pour renouveler.
 
 La renégociation de [§12.5](#125-redémarrage-de-la-gateway), sur le port
 public, est ensuite tentée. Elle part d'elle-même si le tunnel était `up` ;
@@ -2439,14 +2442,25 @@ ne le fait pas avant l'échec : sous Linux, l'ancien tunnel peut être le chemin
 de la nouvelle négociation. Dès qu'une pose est tentée, ou après une
 déconnexion, l'ancien pair n'est plus jamais réinscrit.
 
-Deux restes sont connus, où le pilote garde un PSK que rien ne vieillit :
+Le candidat `ml_kem` d'une négociation qu'aucun reçu ne porte (première
+connexion échouée, budget de [§12.5](#125-redémarrage-de-la-gateway) épuisé,
+ancien reçu échu) a sa propre échéance, celle d'un PSK négocié, durée de vie ou
+plafond de volume, comptée depuis sa pose. Orion ne le retire pas plus tôt : la
+gateway a pu le valider. À l'échéance, il réinscrit le pair sous une clé
+aléatoire, comme ci-dessus. Une nouvelle pose ou un commit met fin à ce suivi.
+Un échec ultérieur qui n'a rien posé ne hâte pas cette échéance et ne
+réinscrit pas à sa place le pair d'un reçu plus ancien. Un candidat
+`static_psk` est la clé configurée par l'opérateur et n'est pas vieilli.
 
-- la pose de la nouvelle connexion échoue avant d'avoir rien modifié : Orion
-  ne sait pas le distinguer d'une pose partielle, l'ancien PSK reste ;
-- le candidat d'un essai échoué sur le même profil n'a pas de reçu propre. La
-  renégociation de [§12.5](#125-redémarrage-de-la-gateway) le remplace quand un
-  reçu non échu est détenu et que son budget n'est pas épuisé ; il reste sinon,
-  en particulier à la première connexion ou après l'échéance de l'ancien reçu.
+Un renouvellement qui échoue avant sa confirmation alors que l'ancien PSK est
+arrivé à échéance ne le remet pas en place : Orion retire aussitôt le candidat,
+que la gateway annule, sous une clé aléatoire. Si la remise en place de
+l'ancien PSK est refusée avant cette échéance, le candidat reste jusqu'à elle.
+
+Un reste est connu, où le pilote garde un PSK que rien ne vieillit : la pose de
+la nouvelle connexion échoue avant d'avoir rien modifié. Orion ne sait pas le
+distinguer d'une pose partielle et ne réinscrit pas l'ancien pair, dont le PSK
+reste.
 
 Si une déconnexion `ml_kem` arrive pendant `preparing`, Orion annule la tâche
 et ferme la connexion de transaction. La garde gateway rollbacke le candidat ;
@@ -2867,6 +2881,16 @@ Orion renégocie alors de lui-même, comme le prévoit
 [§11.5](#115-perte-du-commit--divergence-tolérée) ; `Up` reste réservé au commit
 vérifié. Ces essais sont comptés dans le même budget de trois. Le reçu sert
 encore à la libération et à l'échéance.
+
+Depuis l'erreur, les essais sont espacés, pour qu'une coupure de quelques
+minutes n'épuise pas le budget en quelques secondes. Le premier part aussitôt.
+Le suivant attend une minute s'il est le deuxième, deux minutes s'il est le
+troisième, à compter du premier sondage qui constate l'échec du précédent. Le
+journal annonce le dernier essai ; son échec est suivi d'un message qui invite
+à se reconnecter. Une connexion demandée par l'utilisateur efface l'attente.
+
+Une réparation ne s'exécute jamais en même temps qu'une connexion ou une
+déconnexion demandée par l'utilisateur : le geste l'emporte et l'annule.
 
 Restent à la main, par une reconnexion : une erreur après que le budget est
 épuisé ; un échec qui n'a rien posé avec un reçu vérifié, si son handshake ne

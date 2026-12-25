@@ -288,10 +288,22 @@ async fn until_rekeyed(dry: &DryRunBackend) {
     }
 }
 
-/// The candidate of a renewal in flight is never overwritten by the expiry,
-/// and the renewal that then fails does not put the expired PSK back.
+/// A key that is neither PSK of the test: what takes a peer off the air.
+fn assert_unshared(key: Option<&Option<aether::SecretString>>) {
+    let key = key.expect("one more re-registration");
+    assert!(key.is_some(), "never without a PSK");
+    assert!(
+        *key != secret(OLD_PSK),
+        "the expired PSK must not come back"
+    );
+    assert!(*key != secret(NEW_PSK), "the dead candidate must not stay");
+}
+
+/// The candidate of a renewal in flight is not overwritten by the expiry. The
+/// renewal that then fails puts no expired PSK back: it takes the candidate,
+/// which the gateway rolls back, off the driver.
 #[tokio::test(start_paused = true)]
-async fn an_expiry_during_a_renewal_keeps_the_candidate_and_restores_nothing() {
+async fn an_expiry_during_a_renewal_that_fails_withdraws_the_candidate() {
     let (dry, ctrl, _loads) = holding_a_receipt(TunnelState::Up, 0).await;
     let backend: Arc<dyn VpnBackend> = dry.clone();
     let current = ctrl.installed.lock().await.as_ref().unwrap().duplicate();
@@ -312,17 +324,15 @@ async fn an_expiry_during_a_renewal_keeps_the_candidate_and_restores_nothing() {
 
     assert!(renewal.await.unwrap().is_err(), "no handshake proved it");
     tokio::time::sleep(Duration::from_millis(50)).await;
-    assert_eq!(
-        dry.rekeyed_psks(),
-        vec![secret(NEW_PSK)],
-        "the expired PSK must not come back"
-    );
+    ctrl.poll_renewal(sink()).await;
+    let rekeyed = dry.rekeyed_psks();
+    assert_eq!(rekeyed.len(), 2, "one withdrawal");
+    assert_unshared(rekeyed.get(1));
 }
 
-/// The same for a negotiation through the public port: its candidate stays,
-/// and its failure restores nothing once the previous PSK has expired.
+/// The same for a negotiation through the public port.
 #[tokio::test(start_paused = true)]
-async fn an_expiry_during_a_negotiation_keeps_the_candidate_and_restores_nothing() {
+async fn an_expiry_during_a_negotiation_that_fails_withdraws_the_candidate() {
     let (dry, ctrl, _loads) = holding_a_receipt(TunnelState::Up, 0).await;
     let backend: Arc<dyn VpnBackend> = dry.clone();
     let previous = ctrl
@@ -381,10 +391,40 @@ async fn an_expiry_during_a_negotiation_keeps_the_candidate_and_restores_nothing
     release.send(()).unwrap();
     assert!(negotiation.await.unwrap().is_err());
     tokio::time::sleep(Duration::from_millis(50)).await;
-    assert!(
-        dry.rekeyed_psks().is_empty(),
-        "the expired PSK must not come back"
-    );
+    ctrl.poll_renewal(sink()).await;
+    let rekeyed = dry.rekeyed_psks();
+    assert_eq!(rekeyed.len(), 1, "one withdrawal");
+    assert_unshared(rekeyed.first());
+}
+
+/// A refused withdrawal of that candidate is retried by the expiry at every
+/// tick.
+#[tokio::test(start_paused = true)]
+async fn a_refused_withdrawal_of_the_candidate_is_retried_by_the_expiry() {
+    let (dry, ctrl, _loads) = holding_a_receipt(TunnelState::Up, 0).await;
+    let backend: Arc<dyn VpnBackend> = dry.clone();
+    let current = ctrl.installed.lock().await.as_ref().unwrap().duplicate();
+    dry.hold_handshakes();
+    let renewal = tokio::spawn(async move {
+        renew_slot(&backend, &current, pending(Ok(())), &sink(), owner())
+            .await
+            .map(|_| ())
+    });
+    until_rekeyed(&dry).await;
+    expire_by_volume(&dry);
+    ctrl.poll_renewal(sink()).await;
+    dry.fail_rekeys(true);
+    assert!(renewal.await.unwrap().is_err(), "no handshake proved it");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(dry.rekeyed_psks().len(), 1, "refused");
+
+    dry.fail_rekeys(false);
+    ctrl.poll_renewal(sink()).await;
+    ctrl.poll_renewal(sink()).await;
+
+    let rekeyed = dry.rekeyed_psks();
+    assert_eq!(rekeyed.len(), 2, "one withdrawal");
+    assert_unshared(rekeyed.get(1));
 }
 
 /// A rollback whose pose reaches the driver before it fails leaves the
