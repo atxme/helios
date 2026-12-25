@@ -273,3 +273,23 @@ async fn the_file_holds_no_private_key() {
     names.sort_unstable();
     assert_eq!(names, ["commit", "grant"]);
 }
+
+/// A later Orion may write a later format: after a rollback and back, its
+/// commit must still be there.
+#[tokio::test]
+async fn a_file_of_an_unknown_version_is_left_alone() {
+    let directory = tempfile::tempdir().expect("temp directory");
+    let (mut store, _, _) =
+        send_commit(directory.path(), Some("503 Service Unavailable"), |_| {}).await;
+    let later = br#"{"format_version":2,"something":"new"}"#;
+    std::fs::write(commit_outbox::path(&store), later).expect("later format");
+
+    let (replayed, received) = replay(&mut store, "200 OK", NOW + 60).await;
+
+    assert_eq!(replayed.expect("nothing this version can send"), None);
+    assert!(received.is_none());
+    assert_eq!(
+        std::fs::read(commit_outbox::path(&store)).expect("kept"),
+        later
+    );
+}

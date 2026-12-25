@@ -42,6 +42,12 @@ struct File {
     recovery: Option<RecoveryOperation>,
 }
 
+/// Read before the rest: a later format may hold anything else.
+#[derive(Deserialize)]
+struct Version {
+    format_version: u16,
+}
+
 /// What both request bodies have in common.
 #[derive(Deserialize)]
 struct Body {
@@ -88,7 +94,9 @@ pub(crate) fn forget(store: &TrustStore) {
 }
 
 /// The kept commit, if it can still be sent for the candidate the store holds.
-/// Anything else (unreadable, expired, about another candidate) is removed.
+/// Anything else (unreadable, expired, about another candidate) is removed,
+/// except a file of a version this Orion does not know: it is left for the one
+/// that wrote it.
 pub(crate) fn load(store: &TrustStore, now_unix: u64) -> Option<KeptCommit> {
     let mut raw = Vec::new();
     let read = std::fs::File::open(path(store))
@@ -100,6 +108,12 @@ pub(crate) fn load(store: &TrustStore, now_unix: u64) -> Option<KeptCommit> {
             tracing::warn!(%error, "the kept commit could not be read");
             return None;
         }
+    }
+    let unknown_version = serde_json::from_slice::<Version>(&raw)
+        .is_ok_and(|version| version.format_version != FORMAT_VERSION);
+    if unknown_version {
+        tracing::warn!("the kept commit is of another format version and is left");
+        return None;
     }
     let kept = judge(store, &raw, now_unix);
     if kept.is_none() {
