@@ -5190,7 +5190,13 @@ fixes:
 - id: D-167
   source: corrections/reviews/B62-classement-15.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité moyenne, avec D-165. Laisser `registry.commit` juger le rejeu quand l’attente est vide et que `last_committed_stage` nomme l’étape. La réconciliation d’Astra au démarrage aligne son registre mais ne rend rien au poste : limite à écrire.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-16.md
   proposition: >-
     Par lecture du relecteur de classement, non reproduit. En récupération de certificat, si la
     réponse de la gateway à Astra se perd, le relais suivant est refusé à jamais :
@@ -5204,7 +5210,13 @@ fixes:
 - id: D-168
   source: corrections/reviews/B62-vague-24.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. Alterner les abandons de N et de N+1 ; deux essais de bornes. Une N abandonnée n’est promue que par l’import hors ligne : le poste perd alors l’accès, il n’accepte pas une autre gateway ; limite à écrire.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-16.md
   proposition: >-
     Restes de D-139. Abandons de N puis de N+1 avant l’activation de N : Astra sert N en
     boucle et N+1 seulement après `activation_at` de N ; le poste peut manquer la rotation
@@ -5218,7 +5230,13 @@ fixes:
 - id: D-169
   source: corrections/reviews/B62-vague-24.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité moyenne. Sans format : Astra refuse le dépôt d’un abandon tant que la gateway n’annonce pas une époque de décision au moins égale ; gateway injoignable : refus. Second cas, plus grave : transition préparée mais non abandonnée sur la gateway avant `activation_at` ; sortie par révocation des feuilles de N, à essayer avant de l’écrire. Accepter côté gateway un abandon tardif ou sans préparation modifierait le §6.3 : écarté sans le responsable.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-16.md
   proposition: >-
     Par lecture du relecteur de D-139. Un abandon déposé dans Astra mais jamais appliqué sur
     une gateway qui n’a pas préparé la transition : la gateway exige l’époque N, qu’Astra
@@ -5232,7 +5250,13 @@ fixes:
 - id: D-170
   source: corrections/reviews/B62-vague-24.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. Orion redemande dans le même tour après une application, de façon bornée. Abandon signé sous l’ancienne CA-PQ : limite à écrire seulement.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-16.md
   proposition: >-
     Restes de D-139, côté Orion et Astra. Orion pourrait redemander la confiance aussitôt
     après une application, pour recevoir l’abandon et le reste en un tour. Après une rotation
@@ -5245,7 +5269,13 @@ fixes:
 - id: D-171
   source: corrections/reviews/B62-vague-24.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible, essai seulement. Le descripteur est gardé par le `fork` d’un autre fil : ne pas exécuter le script écrit mais le passer à `/bin/sh` ; pas de reprise sur ETXTBSY.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-16.md
   proposition: >-
     Essai instable, sans rapport avec le protocole : `tools/xtask`,
     `process_helpers_use_the_requested_directory_and_report_failures`, échoue parfois par
