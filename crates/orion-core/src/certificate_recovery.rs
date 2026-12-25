@@ -456,8 +456,9 @@ async fn install(
         commit.stage_id == grant.stage_receipt.stage_id
             && commit.grant_fingerprint == grant_fingerprint
     }) {
-        // Committed here already, only the promotion is left: it needs no
-        // authority, whose operation may be gone.
+        // Committed here already, only the promotion is left: nothing is
+        // deposited again. `resume` has still read the operation from Astra
+        // to obtain this grant.
         if !committed_next(&store, &grant)? {
             session.deposit_commit(commit).await?;
             // At the instant of the commit, which was within the lease.
@@ -1857,8 +1858,59 @@ mod tests {
                 matches!(outcome, Err(RecoveryError::Transport(_))),
                 "{outcome:?}"
             );
+            another_grant_meets_a_kept_commit(
+                &session,
+                &settings(&domain),
+                &grant,
+                &successor_private,
+                &domain.ca_pq_private,
+            )
+            .await;
             lost_commit_past_the_lease(&mut session, &settings(&domain), grant).await;
             std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+        }
+
+        /// While a commit is kept, a second grant, validly signed for another
+        /// staging, is refused before any candidate key is written: within the
+        /// first lease, and past it, where the store would let it in.
+        async fn another_grant_meets_a_kept_commit(
+            session: &RecoverySession,
+            settings: &crate::KeyNegotiationSettings,
+            grant: &ClientCertificateRotationGrant,
+            gateway_private: &[u8],
+            ca_private: &[u8],
+        ) {
+            let lapsed = grant.stage_expires_at;
+            let mut receipt = grant.stage_receipt.clone();
+            receipt.stage_id = Id16::new([6; 16]).expect("stage id");
+            receipt.stage_expires_at = lapsed + 900;
+            let mut second = grant.clone();
+            second.stage_receipt = receipt.sign(gateway_private).expect("second receipt");
+            second.stage_receipt_fingerprint = second.stage_receipt.fingerprint();
+            second.stage_expires_at = lapsed + 900;
+            let second = second.sign(ca_private).expect("second grant");
+
+            // A marker under the candidate's name shows any write.
+            let identities = ProtectedIdentityStore::for_current_user().expect("identity store");
+            let name = candidate_identity_of(&settings.identity);
+            let candidate = identities.load(&name).expect("candidate keys");
+            let mut marker = identities.load(&settings.identity).expect("active keys");
+            marker.identity = name.clone();
+            identities.store(&marker).expect("marker");
+
+            for now in [LATER, lapsed] {
+                let refused = install(session, settings, second.clone(), now).await;
+                assert!(
+                    matches!(refused, Err(RecoveryError::Refused)),
+                    "{now}: {refused:?}"
+                );
+                assert_eq!(
+                    identities.load(&name).expect("marker").pq_certificate,
+                    marker.pq_certificate,
+                    "{now}"
+                );
+            }
+            identities.store(&candidate).expect("candidate keys back");
         }
 
         /// The deposit of the commit above got no answer and the lease is
