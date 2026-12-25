@@ -48,12 +48,39 @@ async fn a_refused_withdrawal_is_retried_without_a_poll() {
     dry.fail_rekeys(true);
     ctrl.disconnect(sink()).await.expect_err("refused");
     assert!(ctrl.orphaned.lock().await.is_some());
+    assert!(ctrl
+        .task
+        .lock()
+        .await
+        .as_ref()
+        .is_some_and(|task| !task.is_finished()));
 
     dry.fail_rekeys(false);
     tokio::time::sleep(Duration::from_secs(30)).await;
 
     assert_only_unshared_keys(&dry);
     assert!(ctrl.orphaned.lock().await.is_none());
+}
+
+/// The retry belongs to the controller's own task: a connection ends it before
+/// it can re-register over the newer peer.
+#[tokio::test(start_paused = true)]
+async fn a_connection_ends_the_retry_of_a_failed_disconnection() {
+    let (dry, ctrl) = refusing_to_go().await;
+    dry.fail_rekeys(true);
+    ctrl.disconnect(sink()).await.expect_err("refused");
+    let retry = ctrl
+        .task
+        .lock()
+        .await
+        .as_ref()
+        .expect("the retry is a task of the controller")
+        .abort_handle();
+    assert!(!retry.is_finished());
+
+    ctrl.connect(profile(), sink()).await;
+
+    assert!(retry.is_finished());
 }
 
 #[tokio::test(start_paused = true)]
