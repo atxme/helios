@@ -528,7 +528,9 @@ pub(super) async fn apply_network(
 /// as it stands, so it undoes no change of another writer, and publishes that
 /// file when the gateway can apply it, the running configuration otherwise. No
 /// other writer holds it back: past the bound of a kept lock it is written
-/// without it.
+/// without it. Revocations still exclude each other, and each publication is
+/// built and sent in one turn: one sent later never brings back the peer of an
+/// earlier one.
 pub(super) async fn apply_revocation(
     s: &AppState,
     name: &str,
@@ -541,47 +543,73 @@ pub(super) async fn apply_revocation(
     let (file, unlocked) = tokio::task::spawn_blocking(aether::NetworkConfig::lock_for_revocation)
         .await
         .map_err(|e| internal(e.to_string()))?;
-    let (peer, command) = {
-        let running = s.network.read().await;
-        let mut remaining = running.duplicate();
-        let peer =
-            helios_provisioning::revoke(&mut remaining, name).map_err(peers::admission_status)?;
-        let publication = s.admission_epochs.publication_basis(&running, None);
-        let edited = file.remove_peer(name, &peer.public_key);
-        if !matches!(edited, Ok(true)) {
-            // No file, or one that is not TOML: it is written from the running
-            // configuration.
-            persist_over(&file, &running, &mut remaining, s)
-                .map_err(|e| internal(e.to_string()))?;
-        }
-        let updated = applicable_file(&running).unwrap_or(remaining);
-        (
-            peer,
-            OrchestratorCmd::LoadNetworkConfig(Box::new(updated), publication),
-        )
-    };
+    let turn = s.revocations.lock().await;
+    let running = s.network.read().await;
+    let mut remaining = running.duplicate();
+    let peer =
+        helios_provisioning::revoke(&mut remaining, name).map_err(peers::admission_status)?;
+    let edited = file.remove_peer(name, &peer.public_key);
+    if !matches!(edited, Ok(true)) {
+        // No file, or one that is not TOML: it is written from the running
+        // configuration.
+        persist_over(&file, &running, &mut remaining, s).map_err(|e| internal(e.to_string()))?;
+    }
     match room {
         Some(room) => {
-            room.send(command);
-            drop(file);
+            room.send(revocation_publication(s, &running, &peer.public_key));
         }
         None => {
+            // Neither the file nor the configuration is held while the
+            // orchestrator is waited for.
+            drop(running);
+            drop(turn);
             drop(file);
-            s.cmd_tx
-                .send(command)
-                .await
-                .map_err(|_| unreachable_error())?;
+            let room = s.cmd_tx.reserve().await.map_err(|_| unreachable_error())?;
+            let _turn = s.revocations.lock().await;
+            let running = s.network.read().await;
+            room.send(revocation_publication(s, &running, &peer.public_key));
         }
     }
     Ok((peer, unlocked))
 }
 
+/// What the revocation of the peer of `public_key` publishes: the file if the
+/// gateway can apply it, otherwise `running` without the peers the file no
+/// longer declares, revoked and not yet applied. Without the revoked peer in
+/// both cases.
+fn revocation_publication(
+    s: &AppState,
+    running: &aether::NetworkConfig,
+    public_key: &str,
+) -> OrchestratorCmd {
+    let publication = s.admission_epochs.publication_basis(running, None);
+    let declared = aether::NetworkConfig::load_existing().ok().flatten();
+    let mut updated = declared
+        .as_ref()
+        .and_then(|declared| applicable_file(declared, running))
+        .unwrap_or_else(|| {
+            let mut remaining = running.duplicate();
+            if let Some(declared) = &declared {
+                remaining.peers.retain(|peer| {
+                    declared
+                        .peers
+                        .iter()
+                        .any(|written| written.public_key == peer.public_key)
+                });
+            }
+            remaining
+        });
+    updated.peers.retain(|peer| peer.public_key != public_key);
+    OrchestratorCmd::LoadNetworkConfig(Box::new(updated), publication)
+}
+
 /// The configuration `network.toml` declares, with the secrets and uplinks of
 /// `running`, if the orchestrator can apply it live.
-fn applicable_file(running: &aether::NetworkConfig) -> Option<aether::NetworkConfig> {
-    let mut declared = aether::NetworkConfig::load_existing()
-        .ok()??
-        .without_secrets();
+fn applicable_file(
+    declared: &aether::NetworkConfig,
+    running: &aether::NetworkConfig,
+) -> Option<aether::NetworkConfig> {
+    let mut declared = declared.without_secrets();
     declared.wan_ifaces.clone_from(&running.wan_ifaces);
     declared.adopt_runtime_secrets_from(running);
     declared.check_hot_reload(running).ok()?;
