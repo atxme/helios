@@ -4099,7 +4099,7 @@ fixes:
 - id: D-132
   source: corrections/reviews/B62-vague-10.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -4116,10 +4116,33 @@ fixes:
   - §12.2
   adr: []
   batch: B62
+  branch: fix/formal-D-133
+  commits:
+  - b54223d4
+  - 42e7603b
+  - 95073ac9
+  - 27c3450c
+  - ca4eb845
+  - 63c61ae2
+  - e6e856a5
+  - f18c02b7
+  - 908537dc
+  - 88de48d1
+  - 0940905a
+  - a2a3fed4
+  - 6be2a598
+  - 31081c45
+  - a745bf6d
+  tests:
+  - 'orion-core : tests/orphaned_psk.rs, tests/expiry.rs (certificat expiré, PSK échu pendant un renouvellement), a_negotiated_pose_keeps_the_negotiation_block'
+  - 'régression complète : main 2df9e664 (32 étapes, code de retour 0)'
+  version: 'Orion 7.8.32'
+  merged_in: 5815a2ae
+  reexamen: 'Candidat sans reçu retiré à la durée de vie ou au volume d’un PSK négocié ; retrait possible avec un certificat expiré (défaut antérieur de D-110) ; candidat d’un renouvellement échoué retiré. Reste : D-145. Relecture : corrections/reviews/B62-vague-14.md.'
 - id: D-133
   source: corrections/reviews/B62-vague-10.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -4136,10 +4159,33 @@ fixes:
   - §12.5
   adr: []
   batch: B62
+  branch: fix/formal-D-133
+  commits:
+  - b54223d4
+  - 42e7603b
+  - 95073ac9
+  - 27c3450c
+  - ca4eb845
+  - 63c61ae2
+  - e6e856a5
+  - f18c02b7
+  - 908537dc
+  - 88de48d1
+  - 0940905a
+  - a2a3fed4
+  - 6be2a598
+  - 31081c45
+  - a745bf6d
+  tests:
+  - 'orion-core : essais d’espacement et d’épuisement du budget de réparation'
+  - 'régression complète : main 2df9e664 (32 étapes, code de retour 0)'
+  version: 'Orion 7.8.32'
+  merged_in: 5815a2ae
+  reexamen: 'Essais de réparation espacés (immédiat, 1 min, 2 min) ; dernier essai et épuisement journalisés ; budget inchangé. Relecture : corrections/reviews/B62-vague-14.md.'
 - id: D-134
   source: corrections/reviews/B62-vague-10.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -4154,6 +4200,29 @@ fixes:
   - §12.5
   adr: []
   batch: B62
+  branch: fix/formal-D-133
+  commits:
+  - b54223d4
+  - 42e7603b
+  - 95073ac9
+  - 27c3450c
+  - ca4eb845
+  - 63c61ae2
+  - e6e856a5
+  - f18c02b7
+  - 908537dc
+  - 88de48d1
+  - 0940905a
+  - a2a3fed4
+  - 6be2a598
+  - 31081c45
+  - a745bf6d
+  tests:
+  - 'orion-core : tests/lifecycle.rs'
+  - 'régression complète : main 2df9e664 (32 étapes, code de retour 0)'
+  version: 'Orion 7.8.32'
+  merged_in: 5815a2ae
+  reexamen: 'Un seul verrou de cycle de vie : un geste de l’utilisateur l’emporte sur la réparation automatique et l’annule. Essai multi-fil du relecteur sans état interdit ni interblocage. Relecture : corrections/reviews/B62-vague-14.md.'
 - id: D-135
   source: corrections/reviews/B62-vague-11.md
   nature: écart
@@ -4392,5 +4461,20 @@ fixes:
     Piste : alerte de la console à l’installation tardive. Gravité proposée : faible.
   clauses:
   - ROTATION-CERTIFICATS §9.2
+  adr: []
+  batch: B62
+- id: D-145
+  source: corrections/reviews/B62-vague-14.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-132. Quand le `up` de la connexion suivante échoue sans rien modifier, l’ancien
+    PSK peut rester dans le pilote sans échéance : le backend ne distingue pas ce cas d’une
+    pose partielle, et réinscrire l’ancien pair pourrait écraser le nouveau. Il faudrait que
+    `VpnBackend::up` dise s’il a touché au pair (interface interne) ou rende une erreur typée
+    « rien posé ». Gravité proposée : faible (même profil : l’échéance de D-110 retire l’ancien
+    PSK ; le reste concerne surtout un changement de profil). Limite écrite au §12.2.
+  clauses:
+  - §12.2
   adr: []
   batch: B62
