@@ -4921,7 +4921,7 @@ fixes:
 - id: D-158
   source: corrections/reviews/B62-vague-19.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -4937,6 +4937,22 @@ fixes:
   - ROTATION §6.3
   adr: []
   batch: B62
+  branch: fix/formal-D-158
+  commits:
+  - df10da6c
+  - cf10305c
+  - 2911849b
+  - bc92fbb9
+  - 3b5de1de
+  - ac186bb5
+  - 6cc64be3
+  - edac9c69
+  tests:
+  - 'heliosd : tests/server_startup.rs, essai de branchement en processus enfant (démarrage, passe, vue, journal) ; vitest des panneaux web et Orion'
+  - 'régression complète : main 8fc557c5 (32 étapes, code de retour 0)'
+  version: 'Helios 6.9.8 / Orion 7.9.6'
+  merged_in: 8fc557c5
+  reexamen: 'L’alerte de redémarrage persiste tant que les feuilles servies diffèrent de celles d’un démarrage ; plus de fausse alerte de retour arrière ; aucun arrêt ni rechargement. Rien avec un TPM réel. Reste : D-166. Relecture : corrections/reviews/B62-vague-23.md.'
 - id: D-159
   source: corrections/reviews/B62-vague-21.md
   nature: écart
@@ -5048,5 +5064,19 @@ fixes:
     gateway reçoit `403` : le poste ne distingue pas ce refus d’un refus réel.
   clauses:
   - ROTATION §7.3
+  adr: []
+  batch: B62
+- id: D-166
+  source: corrections/reviews/B62-vague-23.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Restes de D-158, côté gateway. Aucun essai ne rougit si la passe d’entretien avale
+    l’erreur de promotion ; deux autres mutations (vraie promotion neutralisée, certificats
+    actifs chargés dans la branche candidate) demandent des emplacements scellés. Si une
+    étape antérieure de la passe échoue, la vue peut annoncer « un redémarrage refuserait »
+    au-delà de 60 secondes. Gravité proposée : faible.
+  clauses:
+  - ROTATION §6.3
   adr: []
   batch: B62
