@@ -1614,11 +1614,41 @@ Orion dépose le tombstone chez Astra, qui le sert aussitôt, puis l'applique su
 la gateway. Le dépôt d'abord : Astra le refuse si elle a publié la transition,
 même quand la gateway n'a pas encore reçu sa marque. Avant le dépôt il relit la
 gateway et ne dépose rien si elle ne répond pas, ou si elle détient la
-transition comme publiée. Une gateway qui ne détient plus la transition ne
-bloque pas le dépôt. Un avortement déposé et non appliqué reste à reprendre sur
-le poste de l'opérateur. Ne jamais appliquer à la main sur la gateway un
-avortement qu'Astra n'a pas accepté : un client pourrait détenir la transition.
-La console de la gateway le rappelle et demande une confirmation.
+transition comme publiée. L'heure d'activation ne compte pas. Une gateway qui ne
+détient plus la transition ne bloque pas le dépôt. Un avortement déposé et non
+appliqué reste à reprendre sur le poste de l'opérateur. Ne jamais appliquer à la
+main sur la gateway un avortement d'une transition qu'Astra a publiée, ou a pu
+publier : un client pourrait la détenir. La console de la gateway le rappelle et
+demande une confirmation.
+
+Une réponse de dépôt peut se perdre alors qu'Astra détient le tombstone. Avant
+d'envoyer le dépôt, Orion écrit donc à côté de la décision enregistrée une
+marque portant l'empreinte de cet avortement ; s'il ne peut pas l'écrire, il
+n'envoie rien. Elle dit un dépôt tenté, non reçu, et part avec la décision. La
+campagne approuvée n'est plus relue pour un geste. À la reprise du même
+avortement, Orion lit seulement le jeton de dépôt de l'opération, vérifie
+qu'elle porte la campagne approuvée, et renvoie les mêmes octets : Astra les
+reprend, et en refuse tout autre. Ce renvoi vaut tant que la campagne n'a pas
+expiré (cinq minutes), Astra détenant encore l'opération.
+
+Passé la campagne, ce dépôt ne se refait plus. Avec la marque, Orion garde la
+décision jusqu'à sa reprise, qui dit qu'Astra a pu la recevoir et demande de
+refaire l'annulation, sous une nouvelle campagne : Astra prend un second
+avortement de la même transition, qu'elle détienne ou non le premier. La reprise
+écrit aussi à côté du coffre le tombstone signé,
+`gateway-transition-abort.json`, pour une gateway dont le démon est arrêté et ne
+peut plus redémarrer : `heliosd abort-gateway-transition` l'y applique, sous la
+réserve ci-dessus. Sans marque, ou avec une marque illisible ou d'un autre
+avortement, la décision est jetée.
+
+Le même renvoi des mêmes octets vaut pour un renouvellement, un remplaçant et
+une révocation de la gateway reçus sans réponse, tant que la campagne n'a pas
+expiré, sans marque : Orion apprend à la relecture que la campagne est
+approuvée. Passé la campagne, un renouvellement, un remplaçant ou une
+révocation sans remplaçant dont le dépôt n'est pas confirmé est jeté, et Astra
+a pu le recevoir. Une révocation dont le remplaçant est déposé est gardée : sa
+reprise lit la gateway, ou tente l'installation, pour savoir si elle s'est
+appliquée.
 
 Tant qu'une transition non publiée reste préparée, la gateway ne la promeut
 jamais et l'identité en service reste la même. Un processus `heliosd` déjà lancé
@@ -1633,8 +1663,8 @@ révocation des seules leaves préparées.
 
 La sortie est l'avortement tardif, à signer et appliquer **avant** de redémarrer
 `heliosd` : l'outil opérateur lit la transition par le tunnel, que seul
-`heliosd` monte, et rien n'exporte l'avortement signé vers une gateway arrêtée,
-où `heliosd abort-gateway-transition` l'appliquerait. Limite : Astra oublie une
+`heliosd` monte. L'avortement signé n'est exporté pour une gateway arrêtée que
+dans le cas ci-dessus, un dépôt tenté sans réponse. Limite : Astra oublie une
 transition après `not_after`, au premier dépôt qui suit ; elle ne prend alors
 plus son avortement.
 
