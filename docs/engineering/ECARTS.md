@@ -29,7 +29,7 @@ est au §3.
 | ID | Priorité | Écart | Exigences | Conséquence | État |
 | --- | --- | --- | --- | --- | --- |
 | ECA-60 | P1 | Sous Linux, l'adaptateur survit à la mort du moteur | SRS-ORI-023 | poste coupé jusqu'à une action de l'utilisateur, à l'inverse de ce qui est exigé | correction annoncée |
-| ECA-65 | P2 | Sous Windows, l'adresse et les routes de l'ancien profil restent après un changement sans déconnexion | aucune, SDD-MEC-19 | de complet à partiel : Internet reste coupé jusqu'à la déconnexion ; rien ne sort en clair | à corriger |
+| ECA-65 | P1 | Sous Windows, l'adresse et les routes de l'ancien profil restent après un changement sans déconnexion | SYS-12, SDD-MEC-19 | de complet à partiel, Internet peut rester coupé ; avec une autre adresse, le tunnel peut s'afficher monté et ne rien transporter ; rien ne sort en clair | à corriger |
 
 ## 3. Détail
 
@@ -42,7 +42,7 @@ identifiants, et qui corrige quoi, sont dans
 | ID | Constat | Choix à faire | Preuve attendue |
 | --- | --- | --- | --- |
 | ECA-60 | (D-191, par lecture) L'interface WireGuard de Linux appartient au noyau : la mort du moteur ne la retire pas, ni ses routes. L'ADR-001 §3 bis, règle 4, veut l'inverse, et la SDD-MEC-19 l'affirmait. Sous Windows, l'adaptateur disparaît avec le moteur. Les routes de garde d'une pose interrompue (ECA-61) restent aussi, jusqu'au prochain démarrage du moteur : limite acceptée par le responsable le 26 décembre 2026 (question 33), hors de cet écart. | aucun : l'exigence est celle du responsable, le code est à corriger (la campagne essaie d'abord le plantage) | un essai avec le vrai pilote de Linux : moteur tué, tunnel complet monté, l'accès revient |
-| ECA-65 | (relecture d'ECA-61, par lecture) La bibliothèque du pilote Windows ajoute adresses et routes sans jamais en retirer. Passer d'un tunnel complet à un partiel laisse la route par défaut dans l'adaptateur, et la relecture d'Orion, qui ne cherche que ce qui manque, dit tout en place. | aucun : retirer, après la pose, ce que le nouveau profil ne demande pas | un essai avec le vrai pilote de Windows : du tunnel complet au partiel, Internet revient |
+| ECA-65 | (relecture d'ECA-61) La bibliothèque du pilote Windows ajoute adresses et routes sans jamais en retirer, et la relecture d'Orion, qui ne cherche que ce qui manque, dit tout en place (par lecture). Constaté dans la CI : après un changement d'adresse, le poste émet toujours depuis l'ancienne. Par lecture : la gateway du nouveau profil refuserait ces paquets, et la route par défaut d'un tunnel complet resterait dans un tunnel partiel. | aucun : retirer, après la pose, ce que le nouveau profil ne demande pas | des essais avec le vrai pilote de Windows : entre deux tunnels complets, l'adresse source devient la nouvelle ; du complet au partiel, Internet revient |
 
 ## 4. Écarts soldés
 

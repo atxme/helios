@@ -812,7 +812,7 @@ bibliothèque du pilote Windows l'exige.
 | --- | --- |
 | demande de connexion | résoudre le nom de la gateway, monter l'adaptateur, puis négocier |
 | nouvel essai | réutiliser l'adresse déjà résolue ; l'adaptateur reste |
-| la connexion demandée échoue | retirer l'adaptateur, puis afficher l'échec : l'accès est rétabli dès le retrait, jusqu'à deux secondes avant l'affichage sous Windows (constaté) |
+| la connexion demandée échoue | retirer l'adaptateur, puis afficher l'échec : l'accès est rétabli |
 | connexion classique sans handshake après PAR-60 | échec, comme ci-dessus |
 | un tunnel établi se perd | l'adaptateur reste, même si la reprise automatique échoue |
 | changement de profil | l'ancien tunnel reste jusqu'au montage du nouveau |
@@ -849,14 +849,16 @@ MTU à part, sans arrêt.
 
 **Écart ouvert (ECA-65).** Sous Windows, rien ne retire l'adresse et les routes du profil
 précédent à un changement de profil sans déconnexion : ce que seul l'ancien profil captait
-reste bloqué jusqu'à la déconnexion.
+peut rester bloqué, et le poste garde l'ancienne adresse source, jusqu'à la déconnexion.
 
 | Profil | Ce que voit l'utilisateur pendant une connexion qui échoue |
 | --- | --- |
 | tunnel partiel | Internet marche tout du long ; seules les adresses du réseau distant sont bloquées pendant les essais |
 | tunnel complet | Internet est coupé pendant les essais (PAR-20), puis revient seul |
 
-**Exceptions.** Rien n'est retenu tant que le nom de la gateway n'est pas résolu : il n'y
+**Exceptions.** Quand une connexion demandée échoue, l'accès revient dès le retrait de
+l'adaptateur, avant l'affichage de l'échec : environ deux secondes avant, constaté sous
+Windows. Rien n'est retenu tant que le nom de la gateway n'est pas résolu : il n'y
 a pas encore d'adresse à donner au pilote. Un tunnel partiel classique sans keepalive ne
 parle que si l'utilisateur envoie quelque chose : son silence n'est pas un échec. Si le
 pilote refuse de retirer l'adaptateur, l'erreur le dit et indique de se déconnecter.

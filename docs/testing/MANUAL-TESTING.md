@@ -2101,8 +2101,8 @@ détection.
 **Automatisé.** Les étapes 1 à 6 sont jouées par les essais `real_driver` d'`orion-core`,
 avec le vrai pilote : la CI `orion-windows` les lance sous Windows avec de vraies
 connexions vers Internet, et `scripts/orion-driver-trial.sh` sous Linux, dans des espaces
-réseau isolés, à lancer soi-même : aucune CI ne le joue. Un essai de plus reconfigure dix
-fois un tunnel complet monté, sur les deux systèmes. Sous Linux s'ajoutent un poste
+réseau isolés, à lancer soi-même : aucune CI ne le joue. Deux essais de plus reconfigurent
+dix fois un tunnel complet monté et montent trente adaptateurs de suite, sur les deux systèmes. Sous Linux s'ajoutent un poste
 sans IPv6 et un lien dont la MTU baisse. L'étape 4 remplace l'attente du handshake périmé
 par une reprise lancée directement. Ces essais relèvent toutes les 2 ms l'adresse source
 choisie en IPv4 : un trou plus court, et l'IPv6, leur échappent. Restent la capture de
