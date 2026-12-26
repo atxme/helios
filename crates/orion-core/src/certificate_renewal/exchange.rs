@@ -1017,6 +1017,7 @@ pub(super) async fn replay_over(
     heliosd_url: &str,
     now_unix: u64,
 ) -> Result<Option<u64>, RenewalError> {
+    // Reported here: `load` only declines a store it cannot read.
     store.reload()?;
     let Some(kept) = crate::commit_outbox::load(store, now_unix) else {
         return Ok(None);
@@ -1061,9 +1062,12 @@ pub fn has_kept_commit(
     settings: &KeyNegotiationSettings,
     now_unix: u64,
 ) -> Result<bool, RenewalError> {
-    Ok(open_store_with_kept_commit(settings)?.is_some_and(|store| {
-        crate::commit_outbox::load(&store, now_unix).is_some_and(|kept| kept.recovery.is_none())
-    }))
+    Ok(
+        open_store_with_kept_commit(settings)?.is_some_and(|mut store| {
+            crate::commit_outbox::load(&mut store, now_unix)
+                .is_some_and(|kept| kept.recovery.is_none())
+        }),
+    )
 }
 
 /// Takes one more step on a renewal already opened.

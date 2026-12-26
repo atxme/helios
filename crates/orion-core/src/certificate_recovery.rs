@@ -352,7 +352,7 @@ pub async fn replay_kept_commit(
         return Ok(None);
     };
     store.reload()?;
-    let Some(kept) = crate::commit_outbox::load(&store, now_unix) else {
+    let Some(kept) = crate::commit_outbox::load(&mut store, now_unix) else {
         return Ok(None);
     };
     // A renewal commit goes to the gateway: see `certificate_renewal`.

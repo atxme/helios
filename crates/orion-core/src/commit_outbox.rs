@@ -116,7 +116,10 @@ pub(crate) fn forget(store: &TrustStore) {
 /// Anything else (unreadable, expired, about another candidate) is removed,
 /// except a file of a version this Orion does not know: it is left for the one
 /// that wrote it.
-pub(crate) fn load(store: &TrustStore, now_unix: u64) -> Option<KeptCommit> {
+///
+/// `store` is read again after the file: a sender saves its candidate before
+/// writing the commit, so a state read earlier would condemn a good file.
+pub(crate) fn load(store: &mut TrustStore, now_unix: u64) -> Option<KeptCommit> {
     let mut raw = Vec::new();
     let read = std::fs::File::open(path(store))
         .and_then(|file| file.take(MAX_BYTES + 1).read_to_end(&mut raw));
@@ -127,6 +130,10 @@ pub(crate) fn load(store: &TrustStore, now_unix: u64) -> Option<KeptCommit> {
             tracing::warn!(%error, "the kept commit could not be read");
             return None;
         }
+    }
+    if let Err(error) = store.reload() {
+        tracing::warn!(%error, "the kept commit could not be judged");
+        return None;
     }
     let unknown_version = serde_json::from_slice::<Version>(&raw)
         .is_ok_and(|version| version.format_version != FORMAT_VERSION);
