@@ -450,6 +450,15 @@ pub enum IdentityStoreError {
     Unseal(String),
 }
 
+/// Serializes every write of a sealed identity in this process. Most read the
+/// record and write it back, and one landing in between would be undone.
+static WRITES: Mutex<()> = Mutex::new(());
+
+fn writing() -> MutexGuard<'static, ()> {
+    // The guarded data is the file, written atomically: a panic leaves it whole.
+    WRITES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Per-user protected store, backed by a sealed file.
 ///
 /// Under Windows the directory sits in the protected root, whose access list
@@ -460,15 +469,6 @@ pub enum IdentityStoreError {
 #[derive(Clone)]
 pub struct ProtectedIdentityStore {
     directory: PathBuf,
-}
-
-/// Serializes every change of a sealed identity in this process: each reads the
-/// record, then writes it whole, so two at once would lose one of them.
-static CHANGES: Mutex<()> = Mutex::new(());
-
-pub(crate) fn changing() -> MutexGuard<'static, ()> {
-    // The guarded data is the file, written atomically: a panic leaves it whole.
-    CHANGES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl ProtectedIdentityStore {
@@ -525,7 +525,7 @@ impl ProtectedIdentityStore {
     /// cannot leave a truncated blob where a valid one used to be.
     pub fn store(&self, bundle: &ClientIdentityBundle) -> Result<PathBuf> {
         bundle.validate()?;
-        let _changing = changing();
+        let _writing = writing();
         self.write_record(
             &bundle.identity,
             &ProtectedIdentityRecord::new(bundle.duplicate()),
@@ -560,7 +560,7 @@ impl ProtectedIdentityStore {
         available_from: u64,
         available_until: u64,
     ) -> Result<bool> {
-        let _changing = changing();
+        let _writing = writing();
         let mut record = self.read_record(identity)?;
         let mut promoted = candidate.duplicate();
         promoted.identity = identity.trim().to_string();
@@ -588,7 +588,7 @@ impl ProtectedIdentityStore {
     where
         F: FnOnce(&ClientIdentityBundle, &ClientIdentityBundle) -> Result<()>,
     {
-        let _changing = changing();
+        let _writing = writing();
         let mut record = self.read_record(identity)?;
         let previous = record
             .previous
@@ -603,7 +603,7 @@ impl ProtectedIdentityStore {
 
     /// Destroys an outgoing private identity once its overlap has ended.
     pub(crate) fn retire_previous(&self, identity: &str, now_unix: u64) -> Result<bool> {
-        let _changing = changing();
+        let _writing = writing();
         let mut record = self.read_record(identity)?;
         if !record.retire_previous(now_unix) {
             return Ok(false);

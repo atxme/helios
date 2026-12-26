@@ -239,21 +239,24 @@ branche de la campagne à `149d1e7c`, le 26 décembre 2026.
 | D-130, D-138 | ECA-49 | révocation dont l'époque saute | corrigé côté Orion (questions 19 et 20) ; la purge reste une limite connue |
 | D-136, D-139 | ECA-45 | abandon d'une rotation de gateway | corrigé, 6.10.2 |
 | D-143 | ECA-50 | clé de service d'Astra | reporté (question 23) |
-| D-153 | ECA-52 | candidat sans plafond côté gateway | corrigé, à part ; D-154 et D-155 corrigés |
+| D-153 | ECA-52 | candidat sans plafond côté gateway | corrigé par la campagne, 6.11.13 ; D-154 et D-155 corrigés |
 | D-156, D-157 | ECA-44 | renouvellement bloqué | corrigé, 6.9.6 |
 | D-158 | ECA-51 | alerte de redémarrage | corrigé, 6.9.8 |
 | D-182 | ECA-55 | gateway bloquée par une transition jamais publiée | corrigé (question 30) |
 | D-185 | ECA-56 | sortie d'urgence d'une gateway révoquée | corrigé, à part (question 31), avec D-188 ; la chaîne entière reste à prouver |
 | D-189 | ECA-57 | gateway révoquée qui négocie encore | corrigé (question 32) |
+| D-190 | ECA-59, ECA-61 | routes retirées à chaque nouvelle pose | premier volet corrigé, à part, avec essais sur le vrai pilote de Linux (ECA-59) ; reste la route `unreachable` (ECA-61), à la campagne |
+| D-191 | ECA-60 | textes de la retenue ; plantage sous Linux | SDD corrigée ; le plantage et les textes de la V5 sont à la campagne |
+| D-192 | — | nom résolu dans le tunnel mort ; tunnel complet sans `/0` | à établir par essai, à la campagne |
 
 Corrigés sans écart ouvert ici : D-116 à D-118, D-120 à D-122, D-124, D-128, D-129, D-132 à
 D-135, D-137, D-140 à D-142, D-144, D-145, D-147 à D-151, D-159, D-160, D-163 à D-169,
 D-171 à D-177, D-179 à D-181, D-183 et D-184. Clos sans correction : D-146, et D-161 et
-D-162 (macOS, hors périmètre). Corrigés le 26 décembre 2026, à part : D-152 (une
-promotion d'identité à la fois), D-187 (remontage aussi depuis `Failed`) et D-188 (avec
+D-162 (macOS, hors périmètre). D-152 est corrigée par la campagne (Orion 7.11.9).
+Corrigés le 26 décembre 2026, à part : D-187 (remontage aussi depuis `Failed`) et D-188 (avec
 D-185) ; D-186 est écrite dans ROTATION §7.3. D-170 est couvert : Orion redemande déjà
 dans le même tour, et la limite de l'abandon signé sous l'ancienne `CA-PQ` est écrite au
-§6.3. D-178 l'est par D-182 : l'abandon tardif est accepté. Aucune ne reste ouverte.
+§6.3. D-178 l'est par D-182 : l'abandon tardif est accepté.
 
 **À transmettre à la campagne** :
 

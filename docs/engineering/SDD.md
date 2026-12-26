@@ -815,7 +815,7 @@ bibliothèque du pilote Windows l'exige.
 | un tunnel établi se perd | l'adaptateur reste, même si la reprise automatique échoue |
 | changement de profil | l'ancien tunnel reste jusqu'au montage du nouveau |
 | déconnexion voulue, verrouillage `nomade` | retirer l'adaptateur |
-| mort du moteur | l'adaptateur disparaît avec lui, l'accès est rétabli |
+| mort du moteur | sous Windows, l'adaptateur disparaît avec lui, l'accès est rétabli ; sous Linux, il reste (ECA-60) |
 | mort de l'interface | le moteur retire l'adaptateur et s'arrête |
 
 **Poser la clé sans ouvrir de trou (ECA-59).** Reconfigurer une interface retire un
@@ -824,7 +824,7 @@ l'interface porte déjà les mêmes adresses, les mêmes préfixes et le même p
 faite : c'est le cas à la pose de la vraie clé et au renouvellement. Une MTU de lien qui
 change ne compte pas : l'interface garde la sienne jusqu'à la déconnexion.
 
-**Limite connue.** L'interface est encore reconfigurée, avec ce court passage en clair,
+**Écart ouvert (ECA-61).** L'interface est encore reconfigurée, avec ce court passage en clair,
 quand l'un de ces réglages change alors qu'elle est montée, soit à un changement de profil
 sans déconnexion, quand une adresse ou une route lui manque, et sous Windows quand
 l'adresse d'une gateway qui écoute sur le port 53 change.

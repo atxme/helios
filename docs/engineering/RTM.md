@@ -39,15 +39,15 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | Verdict | Exigences |
 | --- | --- |
 | vérifiée | 25 |
-| à jouer sur cible | 13 |
+| à jouer sur cible | 12 |
 | à inspecter | 13 |
-| à relire | 326 |
+| à relire | 325 |
 | partielle | 35 |
 | non vérifiée | 0 |
-| non conforme | 0 |
+| non conforme | 2 |
 | **total** | **412** |
 
-La matrice cite 628 tests distincts, passés du 24 au 26 décembre 2026
+La matrice cite 629 tests distincts, passés du 24 au 26 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -265,7 +265,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PSK-055 | SEQ-04 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::a_manual_renewal_requested_while_one_runs_is_refused_aloud` | non relue | à relire |
 | SRS-PSK-056 | ETA-02 MEC-11 | [`heliosd/src/key_negotiation/protocol.rs`](../../crates/heliosd/src/key_negotiation/protocol.rs) | `crates/heliosd/src/key_negotiation/tests/sequences.rs::random_sequences_keep_the_slot_invariants` | partielle | partielle |
 | SRS-PSK-057 | MEC-16 | [`heliosd/src/key_negotiation/transaction.rs`](../../crates/heliosd/src/key_negotiation/transaction.rs) | `crates/heliosd/src/key_negotiation/tests/transaction.rs::a_peer_absent_from_the_file_does_not_commit`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::a_peer_the_file_holds_without_an_identity_does_not_commit`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::a_peer_whose_pins_changed_in_the_file_does_not_commit` | non relue | à relire |
-| SRS-PSK-058 | MEC-12 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | `crates/heliosd/src/key_negotiation/tests/ceiling.rs::the_age_ceiling_blocks_only_once_every_withdrawal_was_refused_past_it`<br>`crates/heliosd/src/key_negotiation/tests/ceiling.rs::the_byte_ceiling_blocks_a_peer_whose_withdrawal_is_refused`<br>`crates/heliosd/src/key_negotiation/tests/ceiling.rs::a_first_candidate_whose_restore_is_refused_is_blocked_at_the_ceiling`<br>`crates/heliosd/src/key_negotiation/tests/ceiling.rs::neither_a_static_candidate_nor_one_never_posed_is_blocked`<br>`crates/helios-firewall/src/ruleset/tests/peer_block.rs::a_blocked_peer_is_dropped_both_ways_before_any_opening`<br>`crates/heliosd/src/orchestrator/tests/ceiling.rs::a_refused_block_is_not_announced_and_is_applied_on_the_next_attempt` | non relue | à relire |
+| SRS-PSK-058 | MEC-12 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | `crates/heliosd/src/key_negotiation/tests/ceiling.rs::the_age_ceiling_blocks_only_once_every_withdrawal_was_refused_past_it`<br>`crates/heliosd/src/key_negotiation/tests/ceiling.rs::the_byte_ceiling_blocks_a_peer_whose_withdrawal_is_refused`<br>`crates/heliosd/src/key_negotiation/tests/ceiling.rs::the_age_ceiling_blocks_a_first_candidate_whose_restore_is_refused`<br>`crates/heliosd/src/key_negotiation/tests/ceiling.rs::the_byte_ceiling_blocks_a_first_candidate_whose_restore_is_refused`<br>`crates/heliosd/src/key_negotiation/tests/ceiling.rs::a_static_candidate_is_never_cut`<br>`crates/helios-firewall/src/ruleset/tests/peer_block.rs::a_blocked_peer_is_dropped_both_ways_before_any_opening`<br>`crates/heliosd/src/orchestrator/tests/ceiling.rs::a_refused_block_is_not_announced_and_is_applied_on_the_next_attempt` | non relue | à relire |
 | SRS-PSK-059 | SEQ-03 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::polling_infers_up_then_falls_back_if_stale`<br>`crates/orion-core/src/backend/tests/promotion.rs::a_handshake_before_the_commit_does_not_announce_up`<br>`crates/orion-core/src/backend/tests/unproven_receipt.rs::a_candidate_left_on_the_driver_keeps_the_tunnel_failed` | non relue | à relire |
 | SRS-PSK-060 | MEC-12 | [`heliosd/src/key_negotiation/protocol.rs`](../../crates/heliosd/src/key_negotiation/protocol.rs) | sans objet | — | à jouer sur cible |
 | SRS-PSK-061 | SEQ-05 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::starting_a_same_profile_renegotiation_keeps_the_previous_receipt`<br>`crates/orion-core/src/backend/tests.rs::a_receipt_follows_the_candidate_whose_confirmation_left` | partielle | partielle |
@@ -515,8 +515,8 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ORI-020 | MEC-10 | [`orion-core/src/dns.rs`](../../crates/orion-core/src/dns.rs) | `crates/orion-core/src/backend/dryrun.rs::a_dns_failure_does_not_fail_up` | non relue | à relire |
 | SRS-ORI-021 | MEC-10 | [`orion-core/src/dns.rs`](../../crates/orion-core/src/dns.rs) | `crates/orion-core/src/dns.rs::an_empty_gateway_proposal_declines` | non relue | à relire |
 | SRS-ORI-022 | SEQ-11 | [`orion-engine/src/service/nomad.rs`](../../crates/orion-engine/src/service/nomad.rs) | `crates/orion-engine/src/service/nomad/tests.rs::each_event_closes_a_nomad_tunnel_and_locks` | relue | à jouer sur cible |
-| SRS-ORI-023 | MEC-19 | [`orion-engine/src/lifecycle.rs`](../../crates/orion-engine/src/lifecycle.rs) | sans objet | — | à jouer sur cible |
-| SRS-ORI-024 | MEC-19 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | `crates/orion-core/src/backend/tests/access.rs::the_traffic_is_held_from_the_first_attempt_to_the_last`<br>`crates/orion-core/src/backend/tests/access.rs::nothing_is_negotiated_while_the_traffic_cannot_be_held`<br>`crates/orion-core/src/backend/tests/access.rs::a_profile_whose_prefixes_changed_is_held_again` | non relue | à relire |
+| SRS-ORI-023 | MEC-19 | [`orion-engine/src/lifecycle.rs`](../../crates/orion-engine/src/lifecycle.rs) | sans objet | — | **non conforme** (ECA-60) |
+| SRS-ORI-024 | MEC-19 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | `crates/orion-core/src/backend/tests/access.rs::the_traffic_is_held_from_the_first_attempt_to_the_last`<br>`crates/orion-core/src/backend/tests/access.rs::nothing_is_negotiated_while_the_traffic_cannot_be_held`<br>`crates/orion-core/src/backend/tests/access.rs::a_profile_whose_prefixes_changed_is_held_again` | non relue | **non conforme** (ECA-61) |
 | SRS-ORI-025 | MEC-19 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::a_disconnection_unmounts` | non relue | à relire |
 | SRS-ORI-026 | MEC-19 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests/access.rs::a_failed_connection_gives_the_access_back`<br>`crates/orion-core/src/backend/tests/access.rs::a_classic_connection_nobody_answers_gives_the_access_back`<br>`crates/orion-core/src/backend/tests/access.rs::an_adapter_that_cannot_be_removed_is_said` | non relue | à relire |
 

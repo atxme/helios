@@ -921,6 +921,7 @@ async fn a_rolled_back_preparation_cannot_install_its_candidate_late() {
             CLIENT_KEY,
             "100.64.1.2/32",
             generation,
+            ProtectionMode::MlKem,
             Some(SecretString::new(candidate)),
             None,
             |handshake_at_pose| Transaction {

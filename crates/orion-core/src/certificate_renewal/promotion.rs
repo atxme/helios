@@ -46,6 +46,10 @@ pub(super) fn due_promotion(state: &TrustState, now_unix: u64) -> Option<(u64, u
         .filter(|(activation_at, _)| now_unix >= *activation_at)
 }
 
+/// One promotion at a time in this process. What is due is decided under it,
+/// on the file: a copy of the store may predate what was committed since.
+static PROMOTIONS: Mutex<()> = Mutex::new(());
+
 /// Promotes a candidate whose activation instant has come.
 ///
 /// Two things move together, and the order is what matters: the sealed keys
@@ -58,17 +62,13 @@ pub(super) fn due_promotion(state: &TrustState, now_unix: u64) -> Option<(u64, u
 /// Returns whether anything moved. Called from the same place that refreshes
 /// the store, so a client that was offline across its own activation instant
 /// catches up at the next launch rather than at the next renewal.
-///
-/// One at a time in this process, each deciding on what the file holds then: a
-/// caller may have opened its store before another one promoted.
 pub fn promote_due(
     store: &mut TrustStore,
     identities: &ProtectedIdentityStore,
     identity: &str,
     now_unix: u64,
 ) -> Result<bool, RenewalError> {
-    static PROMOTIONS: Mutex<()> = Mutex::new(());
-    // Nothing is guarded but the files, whose writes are atomic.
+    // Held until the keys and the state have both moved; it guards no data.
     let _promoting = PROMOTIONS.lock().unwrap_or_else(PoisonError::into_inner);
     store.reload()?;
     let due_window = due_promotion(store.state(), now_unix);
