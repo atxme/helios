@@ -388,6 +388,52 @@ async fn a_classic_profile_nobody_answers_gives_the_access_back() {
     assert_eq!(outside, trial.captured_then_given_back());
 }
 
+/// Another address on a mounted adapter has the whole interface configured
+/// again: the profile's traffic stays held meanwhile (ECA-61). Ten times, for
+/// the watch to meet a gap of a few milliseconds.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "moves the default route of this machine: see the module"]
+async fn a_mounted_adapter_configured_again_lets_nothing_out() {
+    let (profile, _) = serve_a_gateway_posing(Duration::from_secs(5), Arc::new(|_| {}));
+    let mut profile = silent(full_tunnel(profile));
+    profile.profile_type = Some(crate::config::ProfileKind::Classic);
+    profile.key_negotiation = None;
+    let another = ClientProfile {
+        address: Some("100.64.0.9/32".into()),
+        ..profile.duplicate()
+    };
+    let trial = Trial::begin(&profile);
+    let (sink, _) = dated_sink();
+    trial.backend.up(&profile, &sink).await.expect("mounted");
+    // The system may take a moment to use the routes of a new adapter.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while [OUTSIDE, INSIDE].map(source_towards) != [Some(trial.vip); 2] {
+        assert!(Instant::now() < deadline, "the profile is not captured");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let mtu = trial.backend.tunnel_mtu();
+    let watch = Watch::start();
+
+    for _ in 0..5 {
+        for next in [&another, &profile] {
+            trial.backend.up(next, &sink).await.expect("posed again");
+        }
+    }
+
+    let (outside, inside, reached) = watch.stop();
+    let carried = [trial.vip, IpAddr::from([100, 64, 0, 9])];
+    for path in [outside, inside] {
+        assert!(
+            !path.is_empty() && path.iter().all(|source| carried.contains(source)),
+            "{path:?}"
+        );
+    }
+    assert!(reached.is_empty(), "nothing left in clear");
+    assert_eq!(trial.backend.tunnel_mtu(), mtu);
+    trial.backend.down(&sink).await.expect("removed");
+    assert_eq!(source_towards(OUTSIDE), Some(trial.physical), "given back");
+}
+
 /// A machine without IPv6 never carries `::/0`: that gap must not have the
 /// whole interface configured again, in clear for a moment, at the pose of the
 /// key.
