@@ -73,8 +73,11 @@ impl CertificateRegistry {
             .install_transition(transition, &ledger, now_unix)?;
         if matches!(outcome, InstallOutcome::Installed) {
             // Queued before this gateway held it: it may leave from now on, and
-            // an emptied queue would no longer show it.
-            if is_queued(&state, &transition.fingerprint()?) {
+            // an emptied queue would no longer show it. An emergency
+            // replacement is in service at once and leaves nothing staged.
+            if state.gateway.next_gateway_identity_epoch.is_some()
+                && is_queued(&state, &transition.fingerprint()?)
+            {
                 state.gateway.mark_published()?;
             }
             self.persist(state)?;

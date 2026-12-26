@@ -1578,11 +1578,11 @@ registre ; il ne touche pas au candidat d'une préparation faite depuis.
 Astra conserve le tombstone accepté aussi longtemps que la transition qu'il
 nomme, soit jusqu'au `not_after` de celle-ci : c'est lui qui interdit de la
 publier. Les deux enregistrements occupent chacun une place dans le magasin
-borné des transitions et le quittent ensemble, sauf le tombstone de l'époque la
-plus haute, conservé ensuite hors de ces places.
-
-La dernière transition préparée, tant qu'elle n'est pas publiée, reste chez
-Astra au-delà de son `not_after`, jusqu'à la décision suivante : la gateway peut
+borné des transitions et le quittent ensemble, à deux exceptions près. Le
+tombstone de l'époque la plus haute est conservé ensuite hors de ces places. Une
+transition de la dernière décision, tant qu'elle n'est pas publiée, reste chez
+Astra au-delà de son `not_after`, jusqu'à la décision suivante ou jusqu'à ce
+qu'une autre transition ait besoin de sa place : la gateway peut
 encore y être bloquée, et son avortement, ou un second après une réponse perdue,
 se vérifie contre elle. Passé `not_after`, elle n'est plus publiable.
 

@@ -419,10 +419,12 @@ fn an_expired_transition_kept_for_its_abort_is_not_published() {
             .expect("sweep"),
         0
     );
-    assert!(anchored
-        .registry
-        .publish_gateway_transition(5, &fingerprint, 5_000)
-        .is_err());
+    assert!(matches!(
+        anchored
+            .registry
+            .publish_gateway_transition(5, &fingerprint, 5_000),
+        Err(RegistryError::GatewayTransitionExpired)
+    ));
 
     let next = gateway_transition(&anchored, 6, tls, pq);
     anchored
@@ -824,4 +826,41 @@ fn a_full_store_still_takes_the_highest_abort() {
             2_200,
         )
         .expect("the abort is taken");
+}
+
+/// Transitions kept past their `not_after` give their places back: preparations
+/// never installed, at one epoch, do not close it.
+#[test]
+fn expired_transitions_kept_for_their_abort_do_not_fill_the_store() {
+    let mut anchored = anchored();
+    let tls = Fingerprint::of(b"gateway tls in service");
+    let pq = Fingerprint::of(b"gateway pq in service");
+    for index in 0..MAX_STORED_TRANSITIONS as u64 {
+        // Signed anew each time: another document at the same epoch.
+        let object = gateway_transition(&anchored, 5, tls, pq);
+        anchored
+            .registry
+            .accept_transitions(
+                &gateway_campaign(4, tls, pq),
+                &[object],
+                None,
+                2_000 + index,
+            )
+            .expect("accepted");
+    }
+    let one_more = gateway_transition(&anchored, 5, tls, pq);
+    assert!(matches!(
+        anchored.registry.accept_transitions(
+            &gateway_campaign(4, tls, pq),
+            std::slice::from_ref(&one_more),
+            None,
+            3_000,
+        ),
+        Err(RegistryError::TransitionStoreFull { .. })
+    ));
+
+    anchored
+        .registry
+        .accept_transitions(&gateway_campaign(4, tls, pq), &[one_more], None, 5_000)
+        .expect("the expired ones make room");
 }

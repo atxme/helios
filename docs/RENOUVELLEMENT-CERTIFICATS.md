@@ -834,7 +834,8 @@ effet qu'à la date d'activation, et ce basculement demande le redémarrage de
 `heliosd` (§11).
 
 **Reprise.** Une décision enregistrée et non déposée, dont la campagne a expiré,
-est jetée à la lecture : la préparation repart de zéro. Une décision déposée
+attend sa reprise, qui la jette en disant qu'Astra a pu la recevoir : la
+préparation repart de zéro. Une décision déposée
 attend l'installation et la publication, quelle que soit l'heure. « Reprendre »
 ne demande aucune clé.
 

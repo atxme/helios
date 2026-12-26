@@ -490,6 +490,11 @@ pub enum DoorRefusal {
     )]
     GatewayTransitionAborted { epoch: u64 },
     #[error(
+        "la transition gateway de l'époque {epoch} a expiré sans être publiée : elle reste à \
+         annuler depuis Orion, et rien n'a été publié"
+    )]
+    GatewayTransitionExpired { epoch: u64 },
+    #[error(
         "le canal privé vers la gateway n'est pas disponible : une publication ne se relaie qu'à \
          elle, et rien n'a été publié"
     )]
@@ -574,6 +579,7 @@ impl DoorRefusal {
             | Self::DelegationRefused(_)
             | Self::NoGatewayTransition { .. }
             | Self::GatewayTransitionAborted { .. }
+            | Self::GatewayTransitionExpired { .. }
             | Self::VaultCopyRefused
             | Self::CredentialsRollback
             | Self::CredentialsDuringRotation => ServiceError::Refused,

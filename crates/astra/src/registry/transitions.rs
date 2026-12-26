@@ -305,18 +305,19 @@ impl AstraRegistry {
                 held: held_revocations,
             });
         }
-        let held_transitions = self
-            .state
-            .transitions
-            .iter()
-            .filter(|stored| {
-                !matches!(stored.object, TrustUpdateObject::CertificateRevocation(_))
-                    && !is_remembered(&stored.object, consumed)
-                    && (may_still_be_aborted(stored, latest)
-                        || retained_until(&stored.object, &windows)
-                            .is_some_and(|not_after| now_unix < not_after))
-            })
-            .count();
+        let held_transitions = |keep_expired: bool| {
+            self.state
+                .transitions
+                .iter()
+                .filter(|stored| {
+                    !matches!(stored.object, TrustUpdateObject::CertificateRevocation(_))
+                        && !is_remembered(&stored.object, consumed)
+                        && ((keep_expired && may_still_be_aborted(stored, latest))
+                            || retained_until(&stored.object, &windows)
+                                .is_some_and(|not_after| now_unix < not_after))
+                })
+                .count()
+        };
         // Revocations are counted from `fresh`, so they never exceed its length.
         let fresh_remembered = fresh
             .iter()
@@ -326,18 +327,20 @@ impl AstraRegistry {
             .len()
             .saturating_sub(fresh_revocations)
             .saturating_sub(fresh_remembered);
-        if held_transitions.saturating_add(fresh_transitions) > MAX_STORED_TRANSITIONS {
-            return Err(RegistryError::TransitionStoreFull {
-                held: held_transitions,
-            });
+        let fits = |held: usize| held.saturating_add(fresh_transitions) <= MAX_STORED_TRANSITIONS;
+        let held = held_transitions(false);
+        if !fits(held) {
+            return Err(RegistryError::TransitionStoreFull { held });
         }
+        // An expired one is kept for its abort while there is room for it.
+        let keep_expired = fits(held_transitions(true));
 
         // Capacity has been proven without mutation. Only now remove expired
         // objects and commit the fresh batch, so a refused deposit leaves the
         // in-memory state exactly as it was.
         self.state.transitions.retain(|stored| {
             is_remembered(&stored.object, consumed)
-                || may_still_be_aborted(stored, latest)
+                || (keep_expired && may_still_be_aborted(stored, latest))
                 || retained_until(&stored.object, &windows)
                     .is_some_and(|not_after| now_unix < not_after)
         });
@@ -550,11 +553,7 @@ impl AstraRegistry {
         }
         // Kept past its window for its abort alone.
         if now_unix >= transition.window.not_after {
-            return Err(RegistryError::Transition(
-                aether::certificates::CertificateError::IllegalStateTransition(
-                    "this transition expired before it was published",
-                ),
-            ));
+            return Err(RegistryError::GatewayTransitionExpired);
         }
         // An aborted decision never becomes publishable: the tombstone that
         // cancelled it is itself a stored object at the same epoch.
@@ -686,9 +685,9 @@ fn latest_gateway_epoch<'a>(
         .max()
 }
 
-/// Whether `stored` is the last gateway transition, never published. The
-/// gateway may hold it past its `not_after`, and its abort, or a second one
-/// after a lost answer, is verified against it (spec §6.3). One at most.
+/// Whether `stored` is a gateway transition of the last decision, never
+/// published. The gateway may hold it past its `not_after`, and its abort, or a
+/// second one after a lost answer, is verified against it (spec §6.3).
 fn may_still_be_aborted(stored: &StoredTransition, latest: Option<u64>) -> bool {
     !stored.published
         && matches!(
