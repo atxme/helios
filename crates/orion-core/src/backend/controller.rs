@@ -36,6 +36,162 @@ async fn wait_for_handshake(backend: &Arc<dyn VpnBackend>) -> bool {
     false
 }
 
+/// Did the classic tunnel just mounted ever get an answer?
+enum FirstHandshake {
+    Obtained,
+    Absent,
+    /// The data plane could not be read: that says nothing about the tunnel.
+    Unreadable,
+}
+
+/// Waits for the first handshake of a classic connection, at most
+/// [`PROVISION_HANDSHAKE_TIMEOUT`]. The peer has just been created: any
+/// handshake is its own.
+async fn first_handshake(backend: &Arc<dyn VpnBackend>) -> FirstHandshake {
+    let deadline = deadline::after(tokio::time::Instant::now(), PROVISION_HANDSHAKE_TIMEOUT);
+    loop {
+        let reading = backend.last_handshake().await;
+        if matches!(reading, Ok(Some(_))) {
+            return FirstHandshake::Obtained;
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return match reading {
+                Ok(_) => FirstHandshake::Absent,
+                Err(_) => FirstHandshake::Unreadable,
+            };
+        }
+        tokio::time::sleep(PROVISION_POLL_INTERVAL).await;
+    }
+}
+
+/// Does this classic tunnel start a handshake on its own? Without a keep-alive
+/// and without the default route, it stays silent until the user sends
+/// something, and that silence is not a failure.
+pub(super) fn handshakes_by_itself(profile: &ClientProfile) -> bool {
+    profile.persistent_keepalive > 0
+        || crate::profile_import::tunnel_capture(&profile.allowed_ips)
+            != crate::profile_import::TunnelCapture::Partial
+}
+
+/// Who asked for a connection, which decides what its failure leaves behind
+/// (ADR-001 §3 bis).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ConnectionCause {
+    /// The user: a failure removes the adapter (rule 2).
+    Asked,
+    /// The repair of a tunnel that was up: the adapter stays (rule 3).
+    Repair,
+}
+
+/// Everything it takes to take a tunnel down: the only holder of
+/// [`VpnBackend::down`].
+#[derive(Clone)]
+pub(super) struct Teardown {
+    backend: Arc<dyn VpnBackend>,
+    identities: Option<Arc<dyn crate::key_negotiation::IdentityProvider>>,
+    installed: Arc<Mutex<Option<InstalledNegotiation>>>,
+    to_release: Arc<Mutex<Vec<InstalledNegotiation>>>,
+    orphaned: OrphanSlot,
+    mounted_profile: Arc<Mutex<Option<String>>>,
+}
+
+impl Teardown {
+    /// Moves the receipt held to the ones awaiting their release.
+    ///
+    /// The queue is locked before the receipt is taken: a cancellation while
+    /// waiting for it leaves the receipt in `installed`. Lock order, here and
+    /// in `connect`: `installed`, `orphaned`, then `to_release`.
+    pub(super) async fn give_up_receipt(&self) {
+        let mut installed = self.installed.lock().await;
+        // Its PSK stays tracked until the adapter is known to be gone: a
+        // failed or cancelled removal leaves it on the interface. A candidate
+        // already tracked is what the driver carries, and stays.
+        if installed.is_some() {
+            let mut orphaned = self.orphaned.lock().await;
+            let mut pending = self.to_release.lock().await;
+            if orphaned.is_none() {
+                *orphaned = installed.as_ref().map(OrphanedPsk::previous);
+            }
+            pending.extend(installed.take());
+        }
+    }
+
+    /// Releases what is held on the gateway, then removes the adapter.
+    ///
+    /// Say it explicitly, before unmounting. This is the message that
+    /// replaces v4's closing link, and it is best-effort by construction:
+    /// a host being powered off sends nothing, and the gateway then falls
+    /// back on reclaiming the slot once handshakes go quiet. A failure
+    /// here must never stop a disconnection — refusing to disconnect
+    /// because a courtesy message did not land would be worse than the
+    /// courtesy.
+    async fn remove_adapter(&self, sink: &EventSink) -> anyhow::Result<()> {
+        release_pending(self.identities.as_ref(), &self.to_release, sink).await;
+        self.backend.down(sink).await?;
+        self.mounted_profile.lock().await.take();
+        self.orphaned.lock().await.take();
+        Ok(())
+    }
+
+    /// The removal failed: the interface stayed, with whatever PSK it carries.
+    /// Takes that PSK off once, under a key of its own, and says whether it is
+    /// gone.
+    async fn withdraw_left_behind(&self, sink: &EventSink) -> bool {
+        if let Some(orphan) = self.orphaned.lock().await.as_mut() {
+            orphan.due = true;
+            orphan.left_by_disconnection = true;
+        }
+        withdraw_orphaned_psk(&self.backend, &self.orphaned, sink).await;
+        self.orphaned.lock().await.is_none()
+    }
+
+    /// Retries that withdrawal until it succeeds. Nothing may poll after a
+    /// removal that failed, so the retries run in the connection task, until
+    /// the next connection or disconnection ends them.
+    async fn keep_withdrawing(&self, sink: &EventSink) {
+        while self.orphaned.lock().await.is_some() {
+            tokio::time::sleep(WITHDRAWAL_RETRY_INTERVAL).await;
+            withdraw_orphaned_psk(&self.backend, &self.orphaned, sink).await;
+        }
+    }
+
+    /// A connection the user asked for has failed: the adapter goes first,
+    /// then the failure is shown (ADR-001 §3 bis, rule 2). `negotiation` is
+    /// held until the state is settled.
+    async fn abandon_connection(
+        &self,
+        negotiation: Option<NegotiationInFlight>,
+        message: String,
+        sink: &EventSink,
+    ) {
+        self.give_up_receipt().await;
+        // Nothing was mounted when the gateway's name did not resolve.
+        let removed = if self.backend.adapter_is_up() {
+            self.remove_adapter(sink).await
+        } else {
+            self.mounted_profile.lock().await.take();
+            self.orphaned.lock().await.take();
+            Ok(())
+        };
+        sink(ClientEvent::state(TunnelState::Failed));
+        drop(negotiation);
+        match removed {
+            Ok(()) => sink(ClientEvent::Error { message }),
+            Err(error) => {
+                sink(ClientEvent::Error {
+                    message: format!(
+                        "{message}. L'adaptateur n'a pas pu être retiré ({error}) : le trafic \
+                         du profil reste bloqué. Se déconnecter pour rétablir l'accès."
+                    ),
+                });
+                if !self.withdraw_left_behind(sink).await {
+                    self.keep_withdrawing(sink).await;
+                }
+            }
+        }
+    }
+}
+
 /// Post-quantum upgrade: obtains the PSK from the gateway and installs it.
 ///
 /// # Timing (ADR-001)
@@ -532,8 +688,8 @@ impl RepairCause {
                  Cause : handshake vieilli, pas échec de négociation."
             }
             Self::LostAdapter => {
-                "l'interface WireGuard a disparu : remontage. Le trafic sort hors du tunnel \
-                 jusqu'à sa remise en place."
+                "l'interface WireGuard a disparu : remontage. Le trafic du profil est de nouveau \
+                 bloqué dès qu'elle est remise en place."
             }
             Self::UnverifiedCommit => {
                 "le PSK du pilote a un commit non vérifié : la gateway a pu l'annuler. Cause : \
@@ -812,8 +968,8 @@ impl VpnController {
         self.backend.kind()
     }
 
-    /// Is the adapter mounted? Lets the UI distinguish "tunnel failed but
-    /// protected" (adapter up, WireGuard drops) from "exposed".
+    /// Is the adapter mounted? Lets the UI distinguish a lost tunnel whose
+    /// traffic is blocked (adapter up, WireGuard drops) from "exposed".
     pub fn adapter_is_up(&self) -> bool {
         self.backend.adapter_is_up()
     }
@@ -862,14 +1018,22 @@ impl VpnController {
     /// which stays up until the new profile is mounted. The release runs in the
     /// spawned task, so this function still returns right after `Connecting`.
     ///
-    /// **On failure, `down()` is deliberately NOT called**: the adapter
-    /// stays mounted and WireGuard keeps dropping packets. See the invariant
-    /// at the top of the module — removing this property would reopen the
-    /// clear-text leak.
+    /// The profile's traffic is held from here on, and the adapter is removed
+    /// if this connection fails: see the lifecycle rules at the top of the
+    /// module.
     pub async fn connect(&self, profile: ClientProfile, user_sink: EventSink) {
         let mut task = self.task.lock().await;
         self.adapter_lost.store(false, Ordering::SeqCst);
-        self.connect_locked(&mut task, profile, user_sink).await;
+        self.connect_locked(&mut task, profile, ConnectionCause::Asked, user_sink)
+            .await;
+    }
+
+    /// The connection the repair of a lost tunnel makes (tests only).
+    #[cfg(test)]
+    pub(super) async fn repair(&self, profile: ClientProfile, user_sink: EventSink) {
+        let mut task = self.task.lock().await;
+        self.connect_locked(&mut task, profile, ConnectionCause::Repair, user_sink)
+            .await;
     }
 
     /// [`Self::connect`], for a caller already holding the lifecycle lock.
@@ -877,6 +1041,7 @@ impl VpnController {
         &self,
         task: &mut Option<JoinHandle<()>>,
         profile: ClientProfile,
+        cause: ConnectionCause,
         user_sink: EventSink,
     ) {
         self.abort_task(task).await;
@@ -916,6 +1081,12 @@ impl VpnController {
             }
             pending.extend(installed.take());
         }
+        // The receipt kept is what says which prefixes the adapter captures.
+        // Without one, a mounted adapter may be another profile's.
+        let captured = self.backend.adapter_is_up()
+            && installed
+                .as_ref()
+                .is_some_and(|receipt| receipt.data_plane.allowed_ips == profile.allowed_ips);
         drop(installed);
         self.link_lost.store(false, Ordering::SeqCst);
         *self.mounted_profile.lock().await = Some(profile.name.clone());
@@ -945,10 +1116,10 @@ impl VpnController {
         let to_release = Arc::clone(&self.to_release);
         let link_lost = Arc::clone(&self.link_lost);
         let orphaned = Arc::clone(&self.orphaned);
+        let teardown = self.teardown();
         // No suspension point between the spawn and the store: a caller
         // cancelled here must not leave a task nothing can abort.
         *task = Some(tokio::spawn(async move {
-            let _negotiation = negotiation;
             // Before anything else: the previous profile's release goes out
             // through the tunnel that is still up.
             release_pending(identities.as_ref(), &to_release, &sink).await;
@@ -958,7 +1129,10 @@ impl VpnController {
             // sent it down the classic path, mounting a tunnel with no
             // pre-WireGuard authentication and reporting nothing wrong.
             if profile.negotiates() {
-                let progress = NegotiationProgress::over(Arc::clone(&orphaned));
+                let asked = cause == ConnectionCause::Asked;
+                let progress = NegotiationProgress::over(Arc::clone(&orphaned))
+                    .asked_by_the_user(asked)
+                    .holding_traffic_first(!captured);
                 if let Err(error) = negotiate_and_mount(
                     &backend,
                     &profile,
@@ -970,10 +1144,15 @@ impl VpnController {
                 )
                 .await
                 {
+                    let message = format!("key negotiation failed: {error}");
+                    if asked {
+                        teardown
+                            .abandon_connection(negotiation, message, &sink)
+                            .await;
+                        return;
+                    }
                     sink(ClientEvent::state(TunnelState::Failed));
-                    sink(ClientEvent::Error {
-                        message: format!("key negotiation failed: {error}"),
-                    });
+                    sink(ClientEvent::Error { message });
                     // Only now, and only if nothing was posed: until then the
                     // previous tunnel may be what carries the negotiation.
                     give_up_orphaned_psk(&backend, &orphaned, &sink).await;
@@ -981,17 +1160,17 @@ impl VpnController {
                 return;
             }
 
+            // A classic connection is always one the user asked for: only a
+            // negotiated tunnel is repaired.
+            //
             // The copy the data plane receives: the endpoint is a literal,
             // resolved once here. The profile itself keeps its name.
             let mounted = match classic_data_plane_profile(&profile, &sink).await {
                 Ok(mounted) => mounted,
                 Err(e) => {
-                    sink(ClientEvent::state(TunnelState::Failed));
-                    sink(ClientEvent::Error {
-                        message: format!("échec de connexion: {e}"),
-                    });
-                    // Deliberately no `backend.down(...)` here either.
-                    give_up_orphaned_psk(&backend, &orphaned, &sink).await;
+                    teardown
+                        .abandon_connection(None, format!("échec de connexion: {e}"), &sink)
+                        .await;
                     return;
                 }
             };
@@ -1003,22 +1182,31 @@ impl VpnController {
             let mut slot = orphaned.lock().await;
             let previous = slot.take();
             if let Err(e) = backend.up(&mounted, &sink).await {
-                let nothing_posed = NothingPosed::marks(&e);
-                if nothing_posed {
+                if NothingPosed::marks(&e) {
                     *slot = previous;
                 }
                 drop(slot);
-                sink(ClientEvent::state(TunnelState::Failed));
-                sink(ClientEvent::Error {
-                    message: format!("échec de connexion: {e}"),
-                });
-                // Deliberately no `backend.down(...)` here.
-                if nothing_posed {
-                    give_up_orphaned_psk(&backend, &orphaned, &sink).await;
-                }
+                teardown
+                    .abandon_connection(None, format!("échec de connexion: {e}"), &sink)
+                    .await;
                 return;
             }
             drop(slot);
+            if handshakes_by_itself(&mounted)
+                && matches!(first_handshake(&backend).await, FirstHandshake::Absent)
+            {
+                teardown
+                    .abandon_connection(
+                        None,
+                        format!(
+                            "échec de connexion: aucun handshake WireGuard en {} s",
+                            PROVISION_HANDSHAKE_TIMEOUT.as_secs()
+                        ),
+                        &sink,
+                    )
+                    .await;
+                return;
+            }
             // Classic tunnel up: attempt the post-quantum upgrade. This step
             // is long (waiting for a handshake) but stays within the
             // connection task, so it's cleanly cancelled by `abort_task` on
@@ -1028,44 +1216,28 @@ impl VpnController {
         }));
     }
 
-    /// Unmounts the tunnel — **the only path allowed to remove the adapter**.
+    pub(super) fn teardown(&self) -> Teardown {
+        Teardown {
+            backend: Arc::clone(&self.backend),
+            identities: self.key_negotiation_identities.clone(),
+            installed: Arc::clone(&self.installed),
+            to_release: Arc::clone(&self.to_release),
+            orphaned: Arc::clone(&self.orphaned),
+            mounted_profile: Arc::clone(&self.mounted_profile),
+        }
+    }
+
+    /// Unmounts the tunnel because the user asked for it.
     pub async fn disconnect(&self, user_sink: EventSink) -> anyhow::Result<()> {
         // Held until the adapter is down.
         let mut task = self.task.lock().await;
         self.abort_task(&mut task).await;
-        // The queue is locked before the receipt is taken: a cancellation while
-        // waiting for it leaves the receipt in `installed`. Lock order, here and
-        // in `connect`: `installed`, `orphaned`, then `to_release`.
-        let mut installed = self.installed.lock().await;
-        // Its PSK stays tracked until the adapter is known to be gone: a
-        // failed or cancelled removal leaves it on the interface. A candidate
-        // already tracked is what the driver carries, and stays.
-        if installed.is_some() {
-            let mut orphaned = self.orphaned.lock().await;
-            let mut pending = self.to_release.lock().await;
-            if orphaned.is_none() {
-                *orphaned = installed.as_ref().map(OrphanedPsk::previous);
-            }
-            pending.extend(installed.take());
-        }
-        drop(installed);
+        let teardown = self.teardown();
+        teardown.give_up_receipt().await;
         self.link_lost.store(false, Ordering::SeqCst);
         self.adapter_lost.store(false, Ordering::SeqCst);
         let sink = self.wrap_sink(user_sink);
-        // Say it explicitly, before unmounting. This is the message that
-        // replaces v4's closing link, and it is best-effort by construction:
-        // a host being powered off sends nothing, and the gateway then falls
-        // back on reclaiming the slot once handshakes go quiet. A failure
-        // here must never stop a disconnection — refusing to disconnect
-        // because a courtesy message did not land would be worse than the
-        // courtesy.
-        release_pending(
-            self.key_negotiation_identities.as_ref(),
-            &self.to_release,
-            &sink,
-        )
-        .await;
-        if let Err(error) = self.backend.down(&sink).await {
+        if let Err(error) = teardown.remove_adapter(&sink).await {
             // The profile still names a mounted adapter. Keep that ownership
             // visible so a deletion retries the disconnection instead of
             // destroying the only local material able to clean it up.
@@ -1073,46 +1245,19 @@ impl VpnController {
             sink(ClientEvent::Error {
                 message: format!("échec de déconnexion: {error}"),
             });
-            self.withdraw_after_failed_disconnection(&mut task, &sink)
-                .await;
+            if !teardown.withdraw_left_behind(&sink).await {
+                *task = Some(tokio::spawn(async move {
+                    teardown.keep_withdrawing(&sink).await;
+                }));
+            }
             return Err(error);
         }
-        self.mounted_profile.lock().await.take();
-        self.orphaned.lock().await.take();
         self.stale_renegotiations.store(0, Ordering::SeqCst);
         // Guarantees a return to Down even if the backend emitted nothing.
         if self.state() != TunnelState::Down {
             sink(ClientEvent::state(TunnelState::Down));
         }
         Ok(())
-    }
-
-    /// The interface stayed, with whatever PSK it carries: it is taken off
-    /// under a key of its own, never posed again. Nothing may poll after a
-    /// disconnection, so the retries run here, until the next connection or
-    /// disconnection ends them.
-    async fn withdraw_after_failed_disconnection(
-        &self,
-        task: &mut Option<JoinHandle<()>>,
-        sink: &EventSink,
-    ) {
-        if let Some(orphan) = self.orphaned.lock().await.as_mut() {
-            orphan.due = true;
-            orphan.left_by_disconnection = true;
-        }
-        withdraw_orphaned_psk(&self.backend, &self.orphaned, sink).await;
-        if self.orphaned.lock().await.is_none() {
-            return;
-        }
-        let backend = Arc::clone(&self.backend);
-        let orphaned = Arc::clone(&self.orphaned);
-        let sink = Arc::clone(sink);
-        *task = Some(tokio::spawn(async move {
-            while orphaned.lock().await.is_some() {
-                tokio::time::sleep(WITHDRAWAL_RETRY_INTERVAL).await;
-                withdraw_orphaned_psk(&backend, &orphaned, &sink).await;
-            }
-        }));
     }
 
     /// Re-evaluates state from the age of the last handshake (WireGuard is
@@ -1207,8 +1352,10 @@ impl VpnController {
             // candidate completes before its commit.
             self.stale_renegotiations.store(0, Ordering::SeqCst);
         }
-        // Mounted again: what follows is that adapter's own story.
-        if self.backend.adapter_is_up() {
+        // Mounted again for a tunnel: what follows is that tunnel's own story.
+        // During the negotiation, or once it has failed, the adapter only holds
+        // the traffic, and the tunnel has yet to come back.
+        if self.backend.adapter_is_up() && !negotiating && current != TunnelState::Failed {
             self.adapter_lost.store(false, Ordering::SeqCst);
         }
         let lost = self.adapter_lost.load(Ordering::SeqCst);
@@ -1225,8 +1372,12 @@ impl VpnController {
             && spent <= STALE_RENEGOTIATIONS_ALLOWED
             && self.repair_is_due(spent, &sink)
         {
-            self.renegotiate(RepairCause::UnverifiedCommit, &mut task, &sink, raw_sink)
-                .await;
+            let cause = if lost {
+                RepairCause::LostAdapter
+            } else {
+                RepairCause::UnverifiedCommit
+            };
+            self.renegotiate(cause, &mut task, &sink, raw_sink).await;
             return;
         }
 
@@ -1281,8 +1432,9 @@ impl VpnController {
                 self.adapter_lost.store(false, Ordering::SeqCst);
                 sink(ClientEvent::state(TunnelState::Connecting));
             }
-            // The remount failed with nothing posed: the traffic still leaves
-            // in clear. Tried again within the budget and the spacing of §12.5.
+            // The remount failed: the traffic is held at best, and still
+            // leaves in clear when even that was refused. Tried again within
+            // the budget and the spacing of §12.5.
             (TunnelState::Failed, _)
                 if lost
                     && !negotiating
@@ -1423,7 +1575,8 @@ impl VpnController {
                 cause.describe()
             ),
         ));
-        self.connect_locked(task, installed.profile, raw_sink).await;
+        self.connect_locked(task, installed.profile, ConnectionCause::Repair, raw_sink)
+            .await;
         true
     }
 

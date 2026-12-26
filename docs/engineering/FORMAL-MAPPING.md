@@ -96,7 +96,7 @@ Bilan : 49 complètes, 2 divergences, déjà tranchées.
 | VIE-06 | complète | ADM-004, ADM-024, PSK-015, PSK-032, PSK-033 | — |
 | VIE-07 | complète | NEG-019, NEG-032, PSK-022, PSK-036, PSK-050, PSK-054, PSK-061 | le temps de reprise reste proposé (PERF-10) |
 | VIE-08 | complète | NEG-016, PSK-031, PSK-062 | — |
-| VIE-09 | divergence | ORI-001, ORI-002, ORI-023 à ORI-026, PSK-050 | **tranché le 24 décembre 2026 : ADR-001 §3 bis amendé**. Une connexion demandée qui échoue, ou un plantage d'Orion, rétablit l'accès ; un tunnel établi puis perdu garde sa protection. V5 §11.4 et §17.1 et le catalogue sont à corriger ; ECA-37, ECA-43 |
+| VIE-09 | divergence | ORI-001, ORI-002, ORI-023 à ORI-026, PSK-050 | **tranché le 24 décembre 2026 : ADR-001 §3 bis amendé**. Une connexion demandée qui échoue, ou un plantage d'Orion, rétablit l'accès ; un tunnel établi puis perdu garde sa protection. V5 §11.4, §12.2 et §17.1 corrigés le 25 décembre ; le catalogue est à corriger ; ECA-37, ECA-43 |
 | OBS-01 | complète | NEG-006, NEG-013, NEG-025, OPS-001, NEG-051 | le temps de réponse n'est pas promis constant (V5 §17.3, SEC-RIS-11) |
 | OBS-02 | complète | PSK-020, PSK-049, PSK-063 | — |
 | OBS-03 | complète | NEG-014, NEG-015, NEG-016, NEG-030, NEG-031, NEG-052 | — |
@@ -134,7 +134,7 @@ demandent une propriété nouvelle ou revue.
 | commit refusé si le fichier ne porte plus l'identité PQ du pair | SRS-PSK-057 | 24 décembre 2026 | oui, §11.2 |
 | renouvellement par le port public si le tunnel est trop étroit | SRS-PSK-047 | après `fced071d` | oui, §7.6 |
 | plafond strict au-dessus du retrait : 25 h et 120 Gio | SRS-PSK-058, PAR-55, PAR-56 | 24 décembre 2026 | non |
-| protection du poste dès la demande de connexion, levée si elle échoue | SRS-ORI-024, SRS-ORI-026 | décidé le 24 décembre 2026, à réaliser (ECA-37, ECA-43) | non |
+| protection du poste dès la demande de connexion, levée si elle échoue | SRS-ORI-024, SRS-ORI-026 | réalisé le 25 décembre 2026 (ECA-37, ECA-43) | non |
 | accès du poste rétabli après un plantage d'Orion | SRS-ORI-023 | 24 décembre 2026 ; la protection dans ce cas n'est **pas** une garantie | non |
 | délai de coupure d'un poste retiré | SYS-15, PERF-12 | **valeur proposée**, non décidée | non |
 
@@ -210,7 +210,7 @@ l'exploitation :
 ## 8. Écarts
 
 Les deux registres restent séparés et gardent leurs identifiants. L'état est celui de la
-branche de la campagne à `ace1554f`.
+branche de la campagne à `149d1e7c`, le 26 décembre 2026.
 
 | Campagne | Écart | Sujet | État côté campagne |
 | --- | --- | --- | --- |
@@ -228,7 +228,7 @@ branche de la campagne à `ace1554f`.
 | D-107 | ECA-33 | état peu visible, scripts sans verrou | corrigé |
 | D-109 | ECA-41 | handshake daté du futur côté Orion | corrigé |
 | D-110 | ECA-31 | PSK gardé par le pilote d'Orion après 24 h | corrigé ; reste ECA-52 |
-| D-111 | ECA-37, ECA-43 | trafic pendant et après une connexion échouée | décidé, correction à faire |
+| D-111 | ECA-37, ECA-43 | trafic pendant et après une connexion échouée | corrigé le 25 décembre 2026 |
 | D-112 | ECA-39 | plafond du PSK | corrigé ; livraison acceptée (question 24) |
 | D-113 | ECA-40 | épingles comparées au commit | corrigé |
 | D-114 | ECA-42 | `up` avant le commit | corrigé |
@@ -237,20 +237,27 @@ branche de la campagne à `ace1554f`.
 | D-126, D-131 | ECA-47 | corps d'API ancien | D-126 corrigé (question 18) ; D-131 à faire |
 | D-127 | ECA-48 | épingles contredites | à faire |
 | D-130, D-138 | ECA-49 | révocation dont l'époque saute | corrigé côté Orion (questions 19 et 20) ; la purge reste une limite connue |
-| D-136, D-139 | ECA-45 | abandon d'une rotation de gateway | réglé par le texte (questions 21 et 22), code à faire |
+| D-136, D-139 | ECA-45 | abandon d'une rotation de gateway | corrigé, 6.10.2 |
 | D-143 | ECA-50 | clé de service d'Astra | reporté (question 23) |
 | D-153 | ECA-52 | PSK sans suivi | à faire ; D-154 et D-155 corrigés |
-| D-156, D-157 | ECA-44 | renouvellement bloqué | à faire |
-| D-158 | ECA-51 | alerte de redémarrage | à faire |
+| D-156, D-157 | ECA-44 | renouvellement bloqué | corrigé, 6.9.6 |
+| D-158 | ECA-51 | alerte de redémarrage | corrigé, 6.9.8 |
+| D-182 | ECA-55 | gateway bloquée par une transition jamais publiée | décidé (question 30), à faire |
+| D-185 | ECA-56 | sortie d'urgence d'une gateway révoquée | procédure écrite, 6.11.11 ; décidé (question 31), le reste à faire |
+| D-189 | ECA-57 | gateway révoquée qui négocie encore | décidé (question 32), à faire |
 
 Corrigés sans écart ouvert ici : D-116 à D-118, D-120 à D-122, D-124, D-128, D-129, D-132 à
-D-135, D-137, D-140 à D-142, D-144, D-145 et D-147 à D-151. Restent ouverts et de gravité
-faible : D-119 et D-152. D-159 à D-162, ouverts le 25 décembre, restent à classer.
+D-135, D-137, D-140 à D-142, D-144, D-145, D-147 à D-151, D-159, D-160, D-163 à D-169,
+D-171 à D-177, D-179 à D-181, D-183 et D-184. Clos sans correction : D-146, et D-161 et
+D-162 (macOS, hors périmètre). Restent ouverts : D-152, D-170, D-178 et D-186 à D-188.
 
 **À transmettre à la campagne** :
 
 1. D-71 peut être clos : la CI Windows a exécuté les tests `sealed_store` (VTR-22).
-2. D-109 est corrigé (ECA-41 soldé).
+2. D-109 est corrigé (ECA-41 soldé). D-119 devrait l'être aussi : sous Linux, la socket de
+   négociation d'Orion porte la marque du tunnel et sort hors de lui (ECA-37, Orion 7.11.8).
+   À vérifier par la campagne, sans essai sur un réseau réel à ce jour. La remise en place
+   d'une interface disparue (D-160, D-180) bloque désormais le trafic avant la négociation.
 3. **VIE-01 : le catalogue est à corriger**, par décision du responsable du 24 décembre
    2026. Phrase proposée : « Le renouvellement passe par le tunnel. Exception, décidée
    avant toute tentative : si la MTU du tunnel ne porte pas QUIC, il passe par le port
@@ -281,7 +288,7 @@ faible : D-119 et D-152. D-159 à D-162, ouverts le 25 décembre, restent à cla
    démarrage. Les modèles qui prennent les deux épingles pour toute l'identité
    d'admission sont à reprendre. La correction touche `static_psk.rs`, comme D-107.
 
-**Réponses du responsable, 25 décembre 2026.** Les numéros sont ceux de
+**Réponses du responsable, 25 décembre 2026, et 26 décembre pour les questions 27 à 32.** Les numéros sont ceux de
 `gov-review/HEBDO-2026-12-23/PASSE.md` §3.
 
 Consigne générale : entre plusieurs solutions, la campagne choisit **la plus fiable pour la
@@ -305,6 +312,18 @@ relâche une garantie, change un format ou coupe un parc déployé.
 | 24 | (a) à (d) : garder ce qui est livré, puis essayer sur la gateway | aucune |
 | 25 | non : macOS est hors périmètre ([ROADMAP](../ROADMAP.md), ADR-001). D-161 et D-162 peuvent être classés sans correction | aucune |
 | 26 | oui (D-164) : Orion écrit la validation signée d'une récupération avant de l'envoyer, dans un fichier à part à côté de son coffre, sans rien demander à l'utilisateur. Il renvoie ces octets à l'identique, puis efface le fichier à la réponse ou à l'échéance de l'opération | campagne |
+| 27 (a) | oui (D-125) : si le pare-feu échoue pendant la publication d'un changement d'identité, le pair concerné est coupé jusqu'à une réécriture ou un redémarrage | campagne |
+| 27 (b) | oui (D-127) : un pair retiré puis remis avec son ancienne ligne est refusé ; il faut l'admettre de nouveau par `peer add` | campagne |
+| 27 (c) | oui (D-127) : une marque persistée dans le registre maintient ce refus après un redémarrage. Le changement de format est accepté | campagne |
+| 28 | non : Orion n'essaie pas son candidat après `activation_at` quand la réponse du renouvellement s'est perdue. La limite reste écrite | aucune |
+| 30 | oui (D-182, ECA-55) : la gateway accepte, après `activation_at`, l'abandon d'une transition d'identité **jamais publiée**, et d'elle seule. ROTATION §6.3 est à changer | campagne |
+| 31 | (a) (D-185, ECA-56) : un poste sans tunnel qui n'a pas reçu le remplaçant est réenrôlé ; pas d'import hors ligne. Le parcours de révocation de l'opérateur publie lui-même le remplaçant, geste irréversible à annoncer comme tel | campagne |
+| 32 | non au refus d'office (D-189, ECA-57) : la gateway révoquée continue de négocier jusqu'à son redémarrage, pour distribuer le remplaçant. Les journaux et l'alerte doivent le dire, un délai maximal de redémarrage est écrit, et l'opérateur a une option explicite « couper maintenant » | campagne |
+
+La question 29 a été retirée par la campagne. Risque accepté avec la réponse 32 : une clé de
+gateway volée reste utilisable jusqu'au redémarrage. « Couper maintenant » doit prévenir que
+sans remplaçant installé, avec un port de négociation déclaré, `heliosd` ne redémarre pas.
+La campagne fixe la valeur du délai et la soumet au responsable.
 
 D-125, D-127 et D-131 touchent des corrections du responsable : la campagne peut les faire.
 « À part » : fait depuis `main`, hors de la campagne, comme D-93.

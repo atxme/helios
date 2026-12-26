@@ -46,6 +46,18 @@ fn profile() -> ClientProfile {
     }
 }
 
+/// [`profile`], whose gateway asks no resolver.
+fn literal_profile() -> ClientProfile {
+    let mut profile = profile();
+    profile.endpoint = "127.0.0.1:51820".into();
+    profile
+        .key_negotiation
+        .as_mut()
+        .expect("a negotiated profile")
+        .endpoint = "127.0.0.1:51821".into();
+    profile
+}
+
 struct RefusingIdentities {
     failures: StdMutex<VecDeque<&'static str>>,
     calls: StdMutex<Vec<Instant>>,
@@ -76,7 +88,7 @@ impl IdentityProvider for RefusingIdentities {
 }
 
 #[tokio::test(start_paused = true)]
-async fn temporary_identity_failures_reach_every_attempt_without_mounting() {
+async fn temporary_identity_failures_reach_every_attempt() {
     let identities = RefusingIdentities::new(["store busy", "file locked", "store still busy"]);
     let backend: Arc<dyn VpnBackend> = Arc::new(dryrun::DryRunBackend::default());
     let installed = Mutex::new(None);
@@ -85,7 +97,7 @@ async fn temporary_identity_failures_reach_every_attempt_without_mounting() {
     let start = Instant::now();
     let error = connect_with_key_negotiation(
         &backend,
-        &profile(),
+        &literal_profile(),
         &sink,
         Some(&identities),
         &installed,
@@ -116,7 +128,7 @@ async fn a_terminal_error_on_the_retry_stops_before_the_third_attempt() {
     let start = Instant::now();
     let error = connect_with_key_negotiation(
         &backend,
-        &profile(),
+        &literal_profile(),
         &sink,
         Some(&identities),
         &Mutex::new(None),
@@ -143,10 +155,20 @@ async fn wireguard_endpoint_errors_precede_identity_access() {
     ] {
         let mut profile = profile();
         profile.endpoint = endpoint.into();
-        let error = prepare_attempt(&profile, &identities)
-            .await
-            .err()
-            .expect("endpoint rejected");
+        let backend: Arc<dyn VpnBackend> = Arc::new(dryrun::DryRunBackend::default());
+        let sink: EventSink = Arc::new(|_| {});
+        let error = prepare_attempt(
+            &backend,
+            &profile,
+            &identities,
+            &sink,
+            &NegotiationProgress::default().holding_traffic_first(true),
+            &mut None,
+        )
+        .await
+        .err()
+        .expect("endpoint rejected");
+        assert!(!backend.adapter_is_up());
         let detail = format!("{error:#}");
         assert!(detail.contains(endpoint), "{detail}");
         assert!(detail.contains(expected), "{detail}");
@@ -245,6 +267,14 @@ impl VpnBackend for PinnedPeerBackend {
         }
         self.pinned.store(true, std::sync::atomic::Ordering::SeqCst);
         *self.pose_reference.lock().unwrap() = Some(self.reading());
+        Ok(())
+    }
+
+    async fn hold_traffic(
+        &self,
+        _profile: &ClientProfile,
+        _sink: &EventSink,
+    ) -> anyhow::Result<()> {
         Ok(())
     }
 

@@ -17,8 +17,7 @@ seul logiciel n'apparaissent que là-bas.
 | Écart | Texte | Il dit | Il doit dire | Avec |
 | --- | --- | --- | --- | --- |
 | VIE-01 | catalogue formel, ligne VIE-01 | le renouvellement passe toujours par le tunnel | sauf si la MTU est trop étroite pour QUIC : alors par le port public, comme V5 §7.6 | la campagne |
-| VIE-09, ECA-43 | V5 §11.4 et §17.1 ; catalogue formel, ligne VIE-09 | après un échec, l'adaptateur reste monté | l'échec d'une connexion demandée ou un plantage d'Orion rétablit l'accès ; un tunnel établi puis perdu reste protégé | la campagne |
-| ECA-43 | TESTING, invariant 5 ; README d'Orion, « Cycle de vie » ; ARCHITECTURE, « Orion lifecycle » | seule la déconnexion démonte l'adaptateur | la règle de l'ADR-001 §3 bis amendé | le code de SDD-MEC-19 |
+| VIE-09 | catalogue formel, ligne VIE-09 | après un échec, l'adaptateur reste monté | l'échec d'une connexion demandée ou un plantage d'Orion rétablit l'accès ; un tunnel établi puis perdu reste protégé | la campagne |
 | ECA-04 | V5 §3.4, note de non-conformité D-65 | le logiciel accepte encore un certificat PQ de plus de 825 jours | retirer la note | le code du refus |
 
 ## 3. À décider : corriger le texte ou le code
@@ -53,3 +52,4 @@ effet sur le logiciel, restent dans [REPRISE §4](REPRISE.md#4-contradictions-en
 | ECA-22 | ROTATION §8.1.1 : empreinte d'un chunk calculée sur les empreintes des objets | 25 décembre 2026 |
 | ECA-23 | ROTATION §8.4 : forme binaire signée du document hors ligne | 25 décembre 2026 |
 | ECA-35 | ROTATION §10.1 et §10.2 : révocation programmée retirée | 25 décembre 2026 |
+| ECA-37, ECA-43 | V5 §11.4, §12.2 et §17.1 ; TESTING, invariant 5 ; README d'Orion, « Cycle de vie » ; ARCHITECTURE, « Orion lifecycle » : adaptateur monté dès la demande, accès rendu après l'échec d'une connexion demandée | 25 décembre 2026 |

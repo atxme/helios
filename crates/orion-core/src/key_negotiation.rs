@@ -688,6 +688,34 @@ pub async fn prepare(
     if !mode.satisfies(client.minimum_mode) {
         anyhow::bail!("selected mode is below the profile security floor");
     }
+    // One resolution for this attempt, into the RFC 8305 order. A literal
+    // endpoint is its own single candidate and asks no resolver.
+    let candidates = crate::endpoint_resolution::resolve_candidates(&client.remote)
+        .await
+        .with_context(|| format!("resolving key-negotiation endpoint {}", client.remote))?;
+    prepare_at(
+        client,
+        &candidates,
+        mode,
+        client_wg_public_key,
+        expected_gateway_wg_public_key,
+        static_psk,
+    )
+    .await
+}
+
+/// [`prepare`], towards addresses its caller has resolved.
+async fn prepare_at(
+    client: KeyNegotiationClient,
+    candidates: &[std::net::SocketAddr],
+    mode: ProtectionMode,
+    client_wg_public_key: &str,
+    expected_gateway_wg_public_key: &str,
+    static_psk: Option<&str>,
+) -> Result<NegotiatedKey> {
+    if !mode.satisfies(client.minimum_mode) {
+        anyhow::bail!("selected mode is below the profile security floor");
+    }
     let mut client = client;
     // Moved out, not cloned: the private key then lives in `identity` alone.
     let identity = TlsIdentity {
@@ -698,12 +726,6 @@ pub async fn prepare(
         .context("invalid client WireGuard public key")?;
     aether::wg::validate_key(expected_gateway_wg_public_key)
         .context("invalid gateway WireGuard public key")?;
-
-    // One resolution for this attempt, into the RFC 8305 order. A literal
-    // endpoint is its own single candidate and asks no resolver.
-    let candidates = crate::endpoint_resolution::resolve_candidates(&client.remote)
-        .await
-        .with_context(|| format!("resolving key-negotiation endpoint {}", client.remote))?;
 
     // Each connection is opened, and its challenge taken, by `open_challenge`
     // (see there for why the candidates race no further). One request per
@@ -722,7 +744,7 @@ pub async fn prepare(
     let mut refused: Vec<String> = Vec::new();
     let exchange = loop {
         let won = open_challenge(
-            &candidates,
+            candidates,
             &identity,
             &client,
             expected_gateway_wg_public_key,
@@ -1109,6 +1131,30 @@ pub async fn prepare_for_profile(
         identities,
         settings.endpoint.clone(),
         NegotiationRoute::OffTunnel,
+        None,
+    )
+    .await
+}
+
+/// [`prepare_for_profile`], towards addresses already resolved.
+///
+/// A connection resolves its gateway before it holds the profile's traffic:
+/// in a full tunnel, no name resolves any more once it does.
+pub(crate) async fn prepare_for_profile_at(
+    profile: &ClientProfile,
+    identities: &dyn IdentityProvider,
+    candidates: &[std::net::SocketAddr],
+) -> Result<NegotiatedKey> {
+    let settings = profile
+        .key_negotiation
+        .as_ref()
+        .context("profile has no key-negotiation settings")?;
+    prepare_for_profile_via(
+        profile,
+        identities,
+        settings.endpoint.clone(),
+        NegotiationRoute::OffTunnel,
+        Some(candidates),
     )
     .await
 }
@@ -1129,6 +1175,7 @@ pub async fn prepare_renewal_for_profile(
         NegotiationRoute::InTunnel {
             local_vip: route.local_vip,
         },
+        None,
     )
     .await
 }
@@ -1181,6 +1228,7 @@ async fn prepare_for_profile_via(
     identities: &dyn IdentityProvider,
     remote: String,
     route: NegotiationRoute,
+    candidates: Option<&[std::net::SocketAddr]>,
 ) -> Result<NegotiatedKey> {
     let settings = profile
         .key_negotiation
@@ -1213,28 +1261,46 @@ async fn prepare_for_profile_via(
         )
     })?;
     let rotation_window = pins.rotation_window;
-    let prepared = prepare(
-        KeyNegotiationClient {
-            remote,
-            server_name: settings.server_name.clone(),
-            client_certificate_chain: identity.certificate_chain,
-            client_private_key: identity.private_key,
-            client_pq_certificate: identity.pq_certificate,
-            client_pq_private_key: identity.pq_private_key,
-            gateway_tls_roots: pins.tls_roots,
-            gateway_targets: pins.targets,
-            minimum_mode: settings.minimum_mode,
-            route,
-        },
-        settings.mode,
-        &client_wg_public_key,
-        &profile.peer_public_key,
-        profile
-            .preshared_key
-            .as_ref()
-            .map(aether::SecretString::expose),
-    )
-    .await;
+    let client = KeyNegotiationClient {
+        remote,
+        server_name: settings.server_name.clone(),
+        client_certificate_chain: identity.certificate_chain,
+        client_private_key: identity.private_key,
+        client_pq_certificate: identity.pq_certificate,
+        client_pq_private_key: identity.pq_private_key,
+        gateway_tls_roots: pins.tls_roots,
+        gateway_targets: pins.targets,
+        minimum_mode: settings.minimum_mode,
+        route,
+    };
+    let static_psk = profile
+        .preshared_key
+        .as_ref()
+        .map(aether::SecretString::expose);
+    let gateway_wg = &profile.peer_public_key;
+    let prepared = match candidates {
+        Some(candidates) => {
+            prepare_at(
+                client,
+                candidates,
+                settings.mode,
+                &client_wg_public_key,
+                gateway_wg,
+                static_psk,
+            )
+            .await
+        }
+        None => {
+            prepare(
+                client,
+                settings.mode,
+                &client_wg_public_key,
+                gateway_wg,
+                static_psk,
+            )
+            .await
+        }
+    };
     // A refusal inside the clock window is flagged so the retry loop does not
     // treat an unknown certificate as final while the gateway may have
     // switched ahead of this clock.

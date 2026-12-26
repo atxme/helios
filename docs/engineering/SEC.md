@@ -112,7 +112,7 @@ Ces points demandent une décision du responsable. Deux acceptations sont consig
 | SEC-RIS-07 | aucun audit de sécurité externe n'est consigné dans le dépôt | toutes | constat du 23 décembre 2026 | en commander un, ou accepter |
 | SEC-RIS-08 | révoquer sans retirer laisse le tunnel monté, sans limite de durée en `static_psk` | SYS-31 | V5 et ROTATION §10.2 | accepter avec consigne, ou lier les deux gestes sur la gateway |
 | SEC-RIS-09 | une configuration préparée avant un retrait et reposée après, à la main ou par `helios network load`, réadmet le poste | SYS-15 | V5 §11.2 | accepter avec consigne : relire la liste des pairs avant de reposer un fichier |
-| SEC-RIS-10 | trafic du poste en clair après l'échec affiché d'une connexion, qu'un attaquant réseau peut provoquer en bloquant le port ; aujourd'hui aussi pendant les essais (ECA-37) | SYS-12 | ADR-001 §3 bis | **accepté le 24 décembre 2026** après l'échec affiché ; pendant les essais, réaliser SDD-MEC-19 |
+| SEC-RIS-10 | trafic du poste en clair après l'échec affiché d'une connexion, qu'un attaquant réseau peut provoquer en bloquant le port | SYS-12 | ADR-001 §3 bis | **accepté le 24 décembre 2026** |
 | SEC-RIS-11 | le temps de réponse à un refus n'est pas constant et peut aider à deviner sa cause | SRS-NEG-025 | V5 §17.3 | accepter : le sondeur est déjà admis, et les quotas bornent ses essais |
 
 ## 7. Vérifications de sécurité

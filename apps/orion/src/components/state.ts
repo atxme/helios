@@ -77,10 +77,11 @@ export function stateMeta(state: TunnelState): StateMeta {
  * The machine's actual security posture — distinct from the tunnel state.
  *
  * Orion is deliberately **fail-open** (ADR-001 §3 bis): no firewall, no WFP.
- * Its protection relies on a lifecycle invariant — the WireGuard adapter,
- * which captures `0.0.0.0/0, ::/0` by default, is never unmounted on failure,
- * only on explicit disconnection. As long as it's mounted, WireGuard **drops**
- * what it captures for lack of a handshake; there is no leak. A profile still
+ * Its protection relies on the lifecycle of the WireGuard adapter, which
+ * captures `0.0.0.0/0, ::/0` by default: mounted as soon as a connection is
+ * asked for, removed when that connection fails, kept when an established
+ * tunnel is lost. As long as it's mounted, WireGuard **drops** what it captures
+ * for lack of a handshake; there is no leak. A profile still
  * holding the old `0.0.0.0/0` alone lets IPv6 out regardless — the posture
  * panel warns on it (`ipv6_uncaptured_full_tunnel`).
  *

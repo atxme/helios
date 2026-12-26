@@ -242,9 +242,19 @@ async fn poll_for(
     at
 }
 
+/// The gateway stays out of reach: the adapter is back at once, holding the
+/// traffic, and the tunnel is retried. When even the adapter is refused, the
+/// traffic leaves in clear and the last line says so.
 #[tokio::test(start_paused = true)]
 async fn a_remount_that_posed_nothing_is_retried_within_the_budget() {
+    for hold_refused in [false, true] {
+        retried_within_the_budget(hold_refused).await;
+    }
+}
+
+async fn retried_within_the_budget(hold_refused: bool) {
     let (dry, ctrl, _refuse, _next) = gone_and_unable_to_remount().await;
+    dry.refuse_hold(hold_refused);
     let (sink, events) = recording();
     ctrl.poll_renewal(sink.clone()).await;
 
@@ -254,10 +264,10 @@ async fn a_remount_that_posed_nothing_is_retried_within_the_budget() {
     assert!(at[1] - at[0] >= Duration::from_secs(60), "{at:?}");
     assert!(at[2] - at[1] >= Duration::from_secs(120), "{at:?}");
     assert_eq!(ctrl.state(), TunnelState::Failed);
-    assert!(!dry.adapter_is_up());
+    assert_eq!(dry.adapter_is_up(), !hold_refused);
     assert!(!announced(&events).contains(&TunnelState::Up));
     assert!(said(&events, "Se reconnecter"));
-    assert!(said(&events, "le trafic sort hors du tunnel"));
+    assert_eq!(said(&events, "le trafic sort hors du tunnel"), hold_refused);
 }
 
 #[tokio::test(start_paused = true)]

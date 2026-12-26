@@ -115,6 +115,12 @@ pub(super) struct NegotiationProgress {
     /// A renewal of a tunnel already up: the final log then speaks of the
     /// tunnel in place rather than of a fresh connection.
     renewal: bool,
+    /// The user asked for this connection: once it has failed, its caller
+    /// removes the adapter (ADR-001 §3 bis, rule 2).
+    asked: bool,
+    /// Nothing captures the profile's traffic yet: hold it before negotiating
+    /// (rule 1).
+    hold: bool,
     candidate_installed: AtomicBool,
     /// Some `up` of this run may have reached the driver.
     driver_touched: AtomicBool,
@@ -148,6 +154,16 @@ impl NegotiationProgress {
             orphaned: Some(orphaned),
             ..Self::default()
         }
+    }
+
+    pub(super) fn asked_by_the_user(mut self, asked: bool) -> Self {
+        self.asked = asked;
+        self
+    }
+
+    pub(super) fn holding_traffic_first(mut self, hold: bool) -> Self {
+        self.hold = hold;
+        self
     }
 
     pub(super) fn replaces_the_psk_of(&self, receipt: Option<&InstalledNegotiation>) {
@@ -220,10 +236,13 @@ impl NegotiationProgress {
 /// delay an error the user needs now. Network and response failures still use
 /// the bounded retry loop below.
 ///
-/// If every attempt fails, the adapter deliberately stays mounted with its
-/// desynchronised PSK: WireGuard drops the packets, which is the anti-leak
-/// invariant of this module. A dead tunnel is the correct outcome — a leaking
-/// one would not be.
+/// # The traffic meanwhile
+///
+/// The gateway's names are resolved first, once: they no longer resolve when a
+/// full tunnel captures everything. The adapter is then mounted, before the
+/// first message to the gateway, unless it already captures this profile.
+/// Nothing is removed here when every attempt fails: the caller decides, since
+/// only a connection the user asked for gives the access back.
 ///
 /// What it did to the data plane is reported through `progress`.
 pub(super) async fn negotiate_and_mount(
@@ -247,6 +266,7 @@ pub(super) async fn negotiate_and_mount(
     progress.replaces_the_psk_of(installed.lock().await.as_ref());
 
     let mut last_error = None;
+    let mut gateway = None;
     for attempt in 1..=KEY_NEGOTIATION_ATTEMPTS {
         sink(ClientEvent::log(
             "info",
@@ -257,46 +277,48 @@ pub(super) async fn negotiate_and_mount(
         // the second attempt discarded the third: the log showed one warning
         // then a final error, and the retry the user was promised never
         // happened.
-        let (negotiated, wireguard_endpoint) = match prepare_attempt(profile, identities).await {
-            Ok(prepared) => prepared,
-            Err(error) => {
-                // Also to `tracing`, and not only to the UI: the event sink
-                // feeds a window the user has usually already closed, while
-                // the file is what gets pasted into a bug report. Without
-                // this line `orion.log` showed three dial attempts two
-                // seconds apart and not one word about why any of them
-                // failed — the retry looked like the whole story.
-                tracing::warn!(
-                    attempt,
-                    attempts = KEY_NEGOTIATION_ATTEMPTS,
-                    %endpoint,
-                    error = format!("{error:#}"),
-                    "key negotiation: attempt failed, nothing installed on the data plane"
-                );
-                sink(ClientEvent::log(
-                    "warn",
-                    format!(
-                        "négociation {attempt}/{KEY_NEGOTIATION_ATTEMPTS} : échec — \
-                         {error:#}. Aucun PSK installé sur le plan de données."
-                    ),
-                ));
-                let terminal = is_terminal_negotiation_error(&error);
-                if terminal {
+        let (negotiated, wireguard_endpoint) =
+            match prepare_attempt(backend, profile, identities, sink, progress, &mut gateway).await
+            {
+                Ok(prepared) => prepared,
+                Err(error) => {
+                    // Also to `tracing`, and not only to the UI: the event sink
+                    // feeds a window the user has usually already closed, while
+                    // the file is what gets pasted into a bug report. Without
+                    // this line `orion.log` showed three dial attempts two
+                    // seconds apart and not one word about why any of them
+                    // failed — the retry looked like the whole story.
+                    tracing::warn!(
+                        attempt,
+                        attempts = KEY_NEGOTIATION_ATTEMPTS,
+                        %endpoint,
+                        error = format!("{error:#}"),
+                        "key negotiation: attempt failed, nothing installed on the data plane"
+                    );
                     sink(ClientEvent::log(
-                        "error",
-                        "échec cryptographique définitif : aucune nouvelle tentative de \
-                         négociation ne peut réparer l’identité présentée."
-                            .to_string(),
+                        "warn",
+                        format!(
+                            "négociation {attempt}/{KEY_NEGOTIATION_ATTEMPTS} : échec — \
+                         {error:#}. Aucun PSK installé sur le plan de données."
+                        ),
                     ));
-                    return Err(error);
+                    let terminal = is_terminal_negotiation_error(&error);
+                    if terminal {
+                        sink(ClientEvent::log(
+                            "error",
+                            "échec cryptographique définitif : aucune nouvelle tentative de \
+                         négociation ne peut réparer l’identité présentée."
+                                .to_string(),
+                        ));
+                        return Err(error);
+                    }
+                    last_error = Some(error);
+                    if attempt < KEY_NEGOTIATION_ATTEMPTS {
+                        tokio::time::sleep(KEY_NEGOTIATION_RETRY_DELAY).await;
+                    }
+                    continue;
                 }
-                last_error = Some(error);
-                if attempt < KEY_NEGOTIATION_ATTEMPTS {
-                    tokio::time::sleep(KEY_NEGOTIATION_RETRY_DELAY).await;
-                }
-                continue;
-            }
-        };
+            };
         let mode = negotiated.mode;
         // Which address answered, in which family, and what was passed over
         // on the way: a broken IPv6 path that IPv4 replaced is said here, as
@@ -426,15 +448,18 @@ pub(super) async fn negotiate_and_mount(
 
     let error = last_error
         .unwrap_or_else(|| anyhow::anyhow!("key negotiation failed without a reported cause"));
-    // What the user is left with, said plainly. On a fresh connection the
-    // client holds a PSK the gateway does not, and WireGuard drops everything
-    // (the anti-leak invariant working as intended). A renewal of a tunnel
-    // already up leaves something different, which depends on how far it got.
+    // What the user is left with, said plainly. A connection they asked for
+    // leaves nothing: its caller removes the adapter. After the repair of a
+    // lost tunnel, the client holds a PSK the gateway does not, and WireGuard
+    // drops everything (rule 3). A renewal of a tunnel already up leaves
+    // something different, which depends on how far it got.
     let previous_expired = match progress.replaced_fate() {
         Some(fate) => fate.lock().await.expired,
         None => false,
     };
-    let left = if !progress.renewal && !progress.driver_touched.load(Ordering::SeqCst) {
+    let left = if progress.asked {
+        "La connexion est abandonnée."
+    } else if !progress.renewal && !progress.driver_touched.load(Ordering::SeqCst) {
         "Aucun PSK de cette connexion n'a été posé côté client."
     } else if !progress.renewal {
         "Le PSK du dernier essai reste posé côté client. Tant que les deux bouts ne tiennent \
@@ -550,8 +575,81 @@ pub(super) async fn classic_data_plane_profile(
     Ok(with_wireguard_endpoint(profile, target.address))
 }
 
-/// One negotiation attempt's preparation: each host resolved once, then the
-/// negotiation, then the WireGuard endpoint that follows from both.
+/// Where the gateway answers, resolved once for a whole connection.
+struct Gateway {
+    negotiation: Vec<SocketAddr>,
+    wireguard: WireGuardTarget,
+}
+
+/// Where the tunnel goes once a negotiation has succeeded.
+enum WireGuardTarget {
+    /// To the address that negotiated, on this port.
+    FollowsNegotiation(u16),
+    /// To another host than the negotiation's: two names are never merged.
+    Resolved(SocketAddr),
+}
+
+impl Gateway {
+    async fn resolve(profile: &ClientProfile) -> anyhow::Result<Self> {
+        let settings = profile
+            .key_negotiation
+            .as_ref()
+            .context("profile has no key-negotiation settings")?;
+        let wireguard =
+            if crate::endpoint_resolution::same_host(&profile.endpoint, &settings.endpoint) {
+                let port =
+                    crate::endpoint_resolution::port_of(&profile.endpoint).ok_or_else(|| {
+                        anyhow::anyhow!(
+                            "endpoint `{}` invalide : port UDP absent ou nul",
+                            profile.endpoint
+                        )
+                    })?;
+                WireGuardTarget::FollowsNegotiation(port)
+            } else {
+                WireGuardTarget::Resolved(resolve_wireguard_endpoint(&profile.endpoint).await?)
+            };
+        let negotiation = crate::endpoint_resolution::resolve_candidates(&settings.endpoint)
+            .await
+            .with_context(|| format!("resolving key-negotiation endpoint {}", settings.endpoint))?;
+        Ok(Self {
+            negotiation,
+            wireguard,
+        })
+    }
+
+    /// The tunnel's endpoint once `negotiated` has answered.
+    fn wireguard_after(&self, negotiated: SocketAddr) -> WireGuardEndpoint {
+        match self.wireguard {
+            WireGuardTarget::FollowsNegotiation(port) => {
+                // `set_port` rather than a new address: an IPv6 candidate
+                // keeps its scope identifier.
+                let mut address = negotiated;
+                address.set_port(port);
+                WireGuardEndpoint {
+                    address,
+                    origin: EndpointOrigin::Negotiated,
+                }
+            }
+            WireGuardTarget::Resolved(address) => WireGuardEndpoint {
+                address,
+                origin: EndpointOrigin::FirstCandidate,
+            },
+        }
+    }
+
+    /// The address the adapter is mounted with before anything has answered.
+    fn expected_wireguard(&self) -> anyhow::Result<SocketAddr> {
+        let first = self
+            .negotiation
+            .first()
+            .context("the key-negotiation endpoint resolved to no address")?;
+        Ok(self.wireguard_after(*first).address)
+    }
+}
+
+/// One negotiation attempt's preparation: the gateway resolved and the traffic
+/// held, unless an earlier attempt did both, then the negotiation, then the
+/// WireGuard endpoint that follows from both.
 ///
 /// The WireGuard host is resolved **before** negotiating when it differs
 /// from the negotiation host. A name that does not resolve is then refused
@@ -559,52 +657,49 @@ pub(super) async fn classic_data_plane_profile(
 /// a prepared transaction, and the gateway arms ten seconds of rest after
 /// every such rollback.
 async fn prepare_attempt(
+    backend: &Arc<dyn VpnBackend>,
     profile: &ClientProfile,
     identities: &dyn crate::key_negotiation::IdentityProvider,
+    sink: &EventSink,
+    progress: &NegotiationProgress,
+    gateway: &mut Option<Gateway>,
 ) -> anyhow::Result<(crate::key_negotiation::NegotiatedKey, WireGuardEndpoint)> {
-    enum Plan {
-        FromNegotiation(u16),
-        Resolved(SocketAddr),
-    }
-    let plan = match profile.key_negotiation.as_ref() {
-        // Refused by the negotiation below with its own message, before
-        // anything is resolved.
-        None => None,
-        Some(settings)
-            if crate::endpoint_resolution::same_host(&profile.endpoint, &settings.endpoint) =>
-        {
-            let port = crate::endpoint_resolution::port_of(&profile.endpoint).ok_or_else(|| {
-                anyhow::anyhow!(
-                    "endpoint `{}` invalide : port UDP absent ou nul",
-                    profile.endpoint
+    let gateway = match gateway {
+        Some(gateway) => gateway,
+        None => {
+            let resolved = Gateway::resolve(profile).await?;
+            if progress.hold {
+                hold_traffic(
+                    backend,
+                    &with_wireguard_endpoint(profile, resolved.expected_wireguard()?),
+                    sink,
+                    progress,
                 )
-            })?;
-            Some(Plan::FromNegotiation(port))
-        }
-        // Two names are two hosts: each is resolved once, never merged.
-        Some(_) => Some(Plan::Resolved(
-            resolve_wireguard_endpoint(&profile.endpoint).await?,
-        )),
-    };
-    let negotiated = crate::key_negotiation::prepare_for_profile(profile, identities).await?;
-    let wireguard = match plan {
-        Some(Plan::FromNegotiation(port)) => {
-            // `set_port` rather than a new address: an IPv6 candidate keeps
-            // its scope identifier.
-            let mut address = negotiated.remote();
-            address.set_port(port);
-            WireGuardEndpoint {
-                address,
-                origin: EndpointOrigin::Negotiated,
+                .await?;
             }
+            gateway.insert(resolved)
         }
-        Some(Plan::Resolved(address)) => WireGuardEndpoint {
-            address,
-            origin: EndpointOrigin::FirstCandidate,
-        },
-        None => anyhow::bail!("profile has no key-negotiation settings"),
     };
+    let negotiated =
+        crate::key_negotiation::prepare_for_profile_at(profile, identities, &gateway.negotiation)
+            .await?;
+    let wireguard = gateway.wireguard_after(negotiated.remote());
     Ok((negotiated, wireguard))
+}
+
+/// Mounts the adapter before the gateway is asked anything (ADR-001 §3 bis,
+/// rule 1). A refusal fails the attempt: nothing is negotiated while the
+/// profile's traffic leaves in clear.
+async fn hold_traffic(
+    backend: &Arc<dyn VpnBackend>,
+    data_plane: &ClientProfile,
+    sink: &EventSink,
+    progress: &NegotiationProgress,
+) -> anyhow::Result<()> {
+    let held = under_unshared_key(data_plane)?;
+    replace_peer(progress, None, backend.hold_traffic(&held, sink))
+        .await
+        .context("holding the profile's traffic before the negotiation")
 }
 
 /// Installs the negotiated slot and commits it, or reports why it could not.
@@ -649,6 +744,52 @@ async fn commit_negotiated_slot(
     Ok((transaction_id, pose, presented_client_pq))
 }
 
+/// Runs `pose`, which replaces the driver's peer, and keeps what is known of
+/// the PSK it replaces true whatever its outcome. `tracked` is the PSK it
+/// poses, when no receipt ages it yet.
+async fn replace_peer(
+    progress: &NegotiationProgress,
+    tracked: Option<OrphanedPsk>,
+    pose: impl std::future::Future<Output = anyhow::Result<()>>,
+) -> anyhow::Result<()> {
+    // Held until the pose answers, so that the entry put back after a failure
+    // that posed nothing is the one that was there.
+    let mut slot = match &progress.orphaned {
+        Some(orphaned) => Some(orphaned.lock().await),
+        None => None,
+    };
+    let previous = slot
+        .as_mut()
+        .map(|slot| std::mem::replace(&mut **slot, tracked));
+    let replaced = progress.replaced_fate();
+    let mut replaced = match &replaced {
+        Some(fate) => Some(fate.lock().await),
+        None => None,
+    };
+    // Raised before the call too: see `PskFate::pose_attempted`.
+    let attempted_before = replaced.as_ref().map(|fate| fate.pose_attempted);
+    if let Some(fate) = replaced.as_mut() {
+        fate.pose_attempted = true;
+    }
+    let posed = pose.await;
+    if posed.as_ref().is_err_and(NothingPosed::marks) {
+        if let (Some(slot), Some(previous)) = (slot.as_mut(), previous) {
+            **slot = previous;
+        }
+        // The driver carries what it carried: an earlier attempt made in
+        // part still counts.
+        if let (Some(fate), Some(attempted)) = (replaced.as_mut(), attempted_before) {
+            fate.pose_attempted = attempted;
+        }
+    }
+    if posed.is_ok() {
+        if let Some(fate) = replaced.as_mut() {
+            fate.replaced = true;
+        }
+    }
+    posed
+}
+
 /// Poses the negotiated PSK on the data plane, then waits for a handshake
 /// that proves it. Returns the instant of the pose.
 pub(super) async fn pose_and_await_proof(
@@ -660,58 +801,18 @@ pub(super) async fn pose_and_await_proof(
 ) -> anyhow::Result<Pose> {
     // Raised before the call: a failing `up` may have applied it in part.
     progress.candidate_going_up();
-    // Held until `up` answers, so that the entry put back after a failure that
-    // posed nothing is the one that was there.
-    let mut slot = match &progress.orphaned {
-        Some(orphaned) => Some(orphaned.lock().await),
-        None => None,
-    };
-    let previous = slot.as_mut().map(|slot| {
-        // Tracked before the call, which may fail or be cancelled with the
-        // candidate posed. A static PSK is the operator's: nothing ages it.
-        let ages = negotiated_profile
-            .key_negotiation
-            .as_ref()
-            .is_some_and(|settings| {
-                settings.mode == aether::key_negotiation::ProtectionMode::MlKem
-            });
-        std::mem::replace(
-            &mut **slot,
-            ages.then(|| OrphanedPsk::candidate(negotiated_profile.duplicate())),
-        )
-    });
-    {
-        let replaced = progress.replaced_fate();
-        let mut replaced = match &replaced {
-            Some(fate) => Some(fate.lock().await),
-            None => None,
-        };
-        // Raised before the call too: see `PskFate::pose_attempted`.
-        let attempted_before = replaced.as_ref().map(|fate| fate.pose_attempted);
-        if let Some(fate) = replaced.as_mut() {
-            fate.pose_attempted = true;
-        }
-        let posed = backend.up(negotiated_profile, sink).await;
-        let nothing_posed = posed.as_ref().is_err_and(NothingPosed::marks);
-        if !nothing_posed {
-            progress.driver_touched.store(true, Ordering::SeqCst);
-        }
-        if nothing_posed {
-            if let (Some(slot), Some(previous)) = (slot.as_mut(), previous) {
-                **slot = previous;
-            }
-            // The driver carries what it carried: an earlier attempt made in
-            // part still counts.
-            if let (Some(fate), Some(attempted)) = (replaced.as_mut(), attempted_before) {
-                fate.pose_attempted = attempted;
-            }
-        }
-        posed.context("installing the negotiated PSK on the data plane")?;
-        if let Some(fate) = replaced.as_mut() {
-            fate.replaced = true;
-        }
+    // Tracked before the call, which may fail or be cancelled with the
+    // candidate posed. A static PSK is the operator's: nothing ages it.
+    let ages = negotiated_profile
+        .key_negotiation
+        .as_ref()
+        .is_some_and(|settings| settings.mode == aether::key_negotiation::ProtectionMode::MlKem);
+    let candidate = ages.then(|| OrphanedPsk::candidate(negotiated_profile.duplicate()));
+    let posed = replace_peer(progress, candidate, backend.up(negotiated_profile, sink)).await;
+    if !posed.as_ref().is_err_and(NothingPosed::marks) {
+        progress.driver_touched.store(true, Ordering::SeqCst);
     }
-    drop(slot);
+    posed.context("installing the negotiated PSK on the data plane")?;
     // The reference was recorded by the pose itself: `up` (re)creates the peer
     // with the candidate, or reads it in place, before any routing or DNS
     // work. No read happens here, so no handshake of an earlier PSK can stand
