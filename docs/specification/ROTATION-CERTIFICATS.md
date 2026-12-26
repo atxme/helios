@@ -3544,7 +3544,8 @@ perdue, peut ne pas l'avoir. Le processus qui sert l'identité révoquée le dit
 dans son journal et dans l'alerte de redémarrage du domaine ; à l'échéance,
 l'alerte dit que le délai est dépassé et le journal passe au niveau erreur. Rien
 d'autre ne se produit d'office. Le délai se compte depuis que ce processus a
-connaissance de la révocation.
+connaissance de la révocation. Couper tout de suite si la clé est aux mains
+d'un attaquant ; 6 h 30 est un plafond.
 
 **Couper maintenant :** `heliosd cut-gateway-identity` redémarre le service.
 Avec un `key_negotiation_port` déclaré et aucun remplaçant installé, `heliosd`
