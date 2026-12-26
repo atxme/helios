@@ -10,20 +10,66 @@ Elle doit être verte avant fusion ou livraison. Elle utilise les lockfiles,
 interdit les avertissements Clippy et couvre les features matérielles au niveau
 compilation/tests sans exécuter d’effet réel.
 
-**La CI exécute des contrôles ciblés**, sur les poussées vers `main` et les PR
-qui la visent. `scripts/ci-plan.py` sélectionne les crates modifiés et leurs
-dépendants transitifs à partir des chemins déclarés par Cargo, y compris les
-dépendances optionnelles, de build, de test et propres à une plateforme. Les
-modifications des manifests racine, du lockfile Rust ou de `vendor/` couvrent
-tous les crates. Une modification documentaire seule ne lance aucun build.
+## Itération locale et sélection
+
+```sh
+base=$(git merge-base main HEAD)
+bash scripts/regression.sh --mode impacted --base "$base" --explain
+bash scripts/regression.sh --mode impacted --base "$base"
+bash scripts/regression.sh --mode fast --base "$base"
+bash scripts/regression.sh --mode extended
+```
+
+- `--explain` affiche le plan JSON sans exécuter de test. L'unité de sélection
+  est la suite d'un frontend ou d'un crate entier. Un booléen indique une
+  sélection, jamais un succès. Le plan donne les candidats CI avant filtrage
+  par événement. Seul le journal d'exécution établit ce qui a tourné.
+- FAST vérifie les entrées directes. IMPACTED suit en plus les dépendants
+  transitifs, y compris les dépendances renommées, de test, de build,
+  optionnelles et spécifiques à la cible. La console entraîne helios-api
+  puis heliosd, les sources Orion entraînent Tauri. Une interface nécessaire
+  localement au build est installée, testée et construite.
+- Les deux modes conservent les contrôles Python de sécurité, les tests du sélecteur, la
+  concordance des versions d'outils et la documentation d'ingénierie. Pour
+  Rust, le formatage reste global, les deux Clippy et les tests toutes
+  features portent sur le lot choisi. Les variantes isolées sont conservées.
+- La comparaison locale cumule les commits depuis la base, l'index, les
+  modifications hors index et les nouveaux fichiers non ignorés. Une
+  suppression reste visible, un déplacement compte ses deux chemins.
+  `--base HEAD` limite volontairement la comparaison au travail non commité.
+  Partir d'une base commune connue et d'un checkout complet. Les entrées
+  ignorées, modifications de l'environnement et changements de toolchain
+  imposent de choisir FULL explicitement.
+- Seuls le Markdown racine et sous docs, ainsi que les fichiers de
+  présentation et de diagnostic énumérés dans
+  [ci-plan.py](../../scripts/ci-plan.py), permettent un périmètre réduit.
+  Sans base, si Git échoue ou si un seul chemin est inconnu, sensible,
+  lié au build, à la livraison ou aux dépendances, la commande lance FULL.
+  Si Cargo ne peut pas lire le workspace, le plan échoue.
+- FULL est la commande sans arguments. EXTENDED lance FULL puis la
+  couverture locale si FULL réussit. Fuzzing dans le workflow séparé,
+  vérification formelle sur sa branche et aucun pilote de mutation dans
+  cette révision. Aucun de ces trois résultats n'est acquis par EXTENDED.
+
+Une boucle sélective ne remplace jamais FULL avant fusion. Une modification
+critique reste soumise à FULL quel que soit son emplacement. Voir
+[l'audit, les mesures et les limites](../engineering/REGRESSION.md).
+
+## CI
+
+La CI compare uniquement les commits. Pour du Rust identifié dans les
+répertoires src ou tests des membres Cargo, éventuellement accompagné de
+Markdown sous docs, elle conserve sa fermeture inverse même quand FULL est
+obligatoire en local. Pour les autres entrées elle reprend la sélection
+IMPACTED et son repli conservateur. Un déclenchement manuel couvre tout.
 
 Linux joue Clippy strict et les tests des crates concernés, toutes features,
 sans le shell Tauri. Windows compile et teste les chemins Orion/Astra concernés.
-Le compagnon Astra est aussi relié explicitement au build d'Orion, qui le
-construit hors du graphe Cargo ; les tests natifs d'`orion-core` accompagnent
-toute compilation du client Windows.
+Les tests natifs d'`orion-core` accompagnent toute compilation du client Windows.
 Les interfaces sont testées et construites quand leurs sources changent ; la
 console gateway est aussi construite quand les tests Rust doivent l'embarquer.
+Dans ce cas le job Linux exécute les éventuels tests web et construit la
+console une seule fois.
 **Une poussée vers `main` ne relance ni Rust Linux ni les interfaces** :
 `scripts/regression.sh` les couvre et se joue avant la fusion. Elle garde Windows,
 l'audit, le contrôle des versions, le format et les tests des scripts. Les pull

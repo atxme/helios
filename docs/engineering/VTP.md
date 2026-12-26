@@ -45,6 +45,19 @@ depuis WSL2 ni en simulation.**
 | VTP-11 | couverture | `bash scripts/coverage.sh` | 01 | à la demande | aucune : mesure de l'effort de test |
 | VTP-12 | renouvellement de PSK sous trafic | [TESTING](../testing/TESTING.md), « Renouvellement du PSK à chaud » | 04, 05 | une fois par version majeure du protocole | PSK-016 à PSK-018, [PERF-01 à PERF-04](PERF.md#21-fixés) |
 
+### 3.1 Itérations sélectives
+
+Pour VTP-02, suivre les [commandes locales](../testing/TESTING.md).
+Conserver la base Git, le diff, le plan et les journaux. FAST et IMPACTED
+servent au diagnostic. Un test exclu, ignoré ou réutilisé ne donne aucun
+verdict. FULL reste VTP-01. EXTENDED ajoute VTP-11 si VTP-01 réussit.
+VTP-04 et les essais sur cible gardent leurs propres déclencheurs.
+
+Avant d'élargir la liste des chemins admissibles, comparer sur le même état
+les suites retenues et VTP-01, y compris un défaut injecté et un témoin sain.
+Un échec causal manqué invalide la règle. Une campagne interrompue laisse
+la comparaison ouverte. Voir le [rapport de sélection](REGRESSION.md).
+
 ## 4. Critères
 
 ### 4.1 Livrer
