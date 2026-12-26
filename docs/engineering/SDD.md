@@ -818,7 +818,7 @@ bibliothèque du pilote Windows l'exige.
 | mort du moteur | sous Windows, l'adaptateur disparaît avec lui, l'accès est rétabli ; sous Linux, il reste (ECA-60) |
 | mort de l'interface | le moteur retire l'adaptateur et s'arrête |
 
-**Poser la clé sans ouvrir de trou (ECA-59).** Reconfigurer une interface retire un
+**Poser la clé sans ouvrir de trou (ECA-59).** Sous Linux, reconfigurer une interface retire un
 instant ses adresses, donc ses routes. Orion ne remplace donc que le pair quand
 l'interface porte déjà les mêmes adresses, les mêmes préfixes et le même pair : c'est le cas
 à la pose de la vraie clé et au renouvellement. Avant de s'y fier à une pose, il relit les routes et
@@ -840,8 +840,10 @@ pose qui échoue, le trafic du profil est refusé, il ne sort pas. La pose suiva
 de l'adaptateur et le démarrage du moteur retirent ces routes. Si le moteur meurt avant, elles
 restent, et le poste reste coupé pour ces préfixes (ECA-60).
 
-**Écart ouvert (ECA-61).** Windows n'a pas de route de garde : cette reconfiguration y ouvre
-encore un court passage en clair.
+**Écart ouvert (ECA-61).** Sous Windows, les adresses et les routes restent. Mais la
+bibliothèque arrêtait puis relançait l'adaptateur pour changer sa MTU, et le trafic sortait
+entre les deux. Orion pose maintenant la MTU à part, sans arrêt ; l'essai avec le vrai pilote
+de Windows reste à jouer.
 
 | Profil | Ce que voit l'utilisateur pendant une connexion qui échoue |
 | --- | --- |
