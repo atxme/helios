@@ -143,6 +143,7 @@ pub async fn start(
         gateway_pq_private_key: identity.pq_private_key,
         static_psks: RwLock::new(static_psks),
         retired: std::sync::Mutex::default(),
+        cut: NegotiationCut::default(),
         transactions: Arc::new(Mutex::new(TransactionState::default())),
         slot_projection: std::sync::Mutex::new(Vec::new()),
         rotations: RotationLog::default(),

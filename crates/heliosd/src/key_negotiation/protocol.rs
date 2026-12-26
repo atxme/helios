@@ -57,6 +57,7 @@ impl NegotiationHandler for GatewayHandler {
             tracing::warn!(%transaction, peer = %peer_key, "key negotiation refused: malformed request");
             PublicError::Protocol
         })?;
+        self.refuse_if_cut(&request.transaction_id, &peer_key)?;
         // Checked before the peer table is even consulted: an authentic
         // request meant for another gateway must not reach a slot here. In a
         // shared infrastructure two gateways trust the same operator CA, so
@@ -321,6 +322,27 @@ impl NegotiationHandler for GatewayHandler {
             // it under, so it matches the admission just checked.
             slot.admission_epoch = authenticated_epoch;
             let previous_state = std::mem::replace(&mut slot.state, SlotState::Empty);
+            // An `ml_kem` candidate that replaces a committed PSK is judged on
+            // that one, which is older; a static PSK has no ceiling.
+            let candidate = (request.mode == ProtectionMode::MlKem
+                && !matches!(previous_state, SlotState::Committed(_)))
+            .then(|| {
+                let posed = Clocks::read();
+                Box::new(InstalledPsk {
+                    transaction_id: request.transaction_id,
+                    public_key: admitted_public_key.clone(),
+                    address: address.clone(),
+                    installed_at: posed.monotonic,
+                    installed_boot: posed.boot,
+                    installed_wall: posed.wall,
+                    bytes_baseline: None,
+                    ceiling: Default::default(),
+                    handshake_seen: HandshakeSighting {
+                        value: None,
+                        at: posed.monotonic,
+                    },
+                })
+            });
             slot.state = SlotState::Preparing {
                 transaction_id: request.transaction_id,
                 server_challenge: request.server_challenge,
@@ -328,6 +350,7 @@ impl NegotiationHandler for GatewayHandler {
                 address: address.clone(),
                 previous_psk: previous_psk.as_ref().map(SecretString::duplicate),
                 install_attempted: false,
+                candidate,
             };
             (slot.generation, address, previous_psk, baseline_static_psk)
         };
@@ -706,6 +729,9 @@ impl NegotiationHandler for GatewayHandler {
                 transaction.certificate_sha256.clone(),
             )
         };
+        // A candidate posed just before the operator cut the negotiations is
+        // rolled back like the ones below.
+        self.refuse_if_cut(&transaction_id, &public_key)?;
         let now = unix_time_now().map_err(|error| {
             tracing::error!(
                 transaction = %hex_prefix(&transaction_id),

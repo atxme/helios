@@ -287,10 +287,9 @@ enum Command {
     },
     /// Cancels a staged, unpublished transition (§6.3).
     ///
-    /// Accepted only while the transition is staged, has distributed no byte
-    /// and `activation_at` is still ahead — on the local clock as well as in
-    /// the document, so backdating the abort reopens nothing. The candidate
-    /// identity is destroyed and the epoch stays consumed: a fleet must never
+    /// Accepted only while the transition is staged and not published, before
+    /// or after `activation_at`. Never apply by hand an abort that Astra has
+    /// refused: a client may then hold the transition. The candidate identity is destroyed and the epoch stays consumed: a fleet must never
     /// have to choose between two decisions numbered the same.
     ///
     /// **For a stopped daemon**, like the two commands above.

@@ -225,13 +225,13 @@ pub enum GatewayRefusal {
     /// Nothing is staged on the gateway: there is no transition to cancel.
     #[error("aucune transition de l'identité de la gateway à annuler. Rien n'a été signé.")]
     NothingToAbort,
-    /// The transition is published, or its activation is reached: it no longer cancels.
-    #[error("la transition ne s'annule plus : elle est publiée, ou son activation est à {0} (horloge de la gateway). Rien n'a été signé.")]
-    AbortTooLate(u64),
-    /// The gateway still holds the transition and could no longer apply the abort: Astra,
+    /// The transition is published: a client may hold it, so it no longer cancels.
+    #[error("la transition ne s'annule plus : elle est publiée. Rien n'a été signé.")]
+    AbortPublished,
+    /// The gateway holds the transition as published and would refuse the abort: Astra,
     /// which would serve it to the clients, is not given it.
-    #[error("l'annulation n'est ni envoyée à Astra ni appliquée sur la gateway : celle-ci détient encore la transition, et son activation, le {} (horloge de la gateway), est passée ou à moins d'une minute. Si un dépôt précédent est resté sans réponse, Astra la détient peut-être déjà.", utc_label(*.0))]
-    AbortNotSent(u64),
+    #[error("l'annulation n'est ni envoyée à Astra ni appliquée sur la gateway : la transition y est maintenant publiée. Si un dépôt précédent est resté sans réponse, Astra la détient peut-être déjà.")]
+    AbortNotSent,
     /// No overlap runs on the gateway now: the outgoing identity is not the one in service.
     #[error("aucun recouvrement en cours : l'ancienne identité n'est pas celle qui sert. Rien n'a été signé.")]
     NoOverlap,
@@ -888,8 +888,8 @@ pub struct OpenedGatewayAbort {
 /// transition comes from the gateway, never from a file the operator supplies, and
 /// nothing before the last step asks for a key.
 ///
-/// Before activation, on the gateway's clock: the gateway checks the same bound when it
-/// installs the cancellation.
+/// The activation does not close it: until the publication no client was given the transition,
+/// and the gateway checks its own mark again when it installs the cancellation.
 pub fn open_abort(
     remote: &dyn GatewayIdentityRemote,
     vault_path: &Path,
@@ -929,9 +929,8 @@ pub fn open_abort(
             return Err(GatewayRefusal::AlreadyOpen);
         }
     }
-    let activation_at = transition.window.activation_at;
-    if gateway.gateway_transition_published || gateway_clock(&gateway, now) >= activation_at {
-        return Err(GatewayRefusal::AbortTooLate(activation_at));
+    if gateway.gateway_transition_published {
+        return Err(GatewayRefusal::AbortPublished);
     }
 
     let stored = store::load(vault_path).map_err(internal)?;
@@ -1094,17 +1093,12 @@ impl OpenedGatewayAbort {
     }
 }
 
-/// What the two requests after this check are given to reach Astra and then the gateway.
-const ABORT_DEPOSIT_MARGIN_SECS: u64 = 60;
-
 /// Reads the gateway again before the cancellation leaves for Astra, which serves it to the
-/// clients as soon as it holds it: while the gateway holds the transition, its activation
-/// must still be ahead. A gateway that no longer holds it has applied the cancellation, or
+/// clients as soon as it holds it: the gateway must not hold the transition as published. A gateway that no longer holds it has applied the cancellation, or
 /// has nothing to apply it to: the deposit goes on, so that it can always be replayed.
 fn assert_abort_can_be_applied(
     remote: &dyn GatewayIdentityRemote,
     abort: &GatewayTransitionAbort,
-    now: u64,
 ) -> Result<(), GatewayRefusal> {
     let gateway = remote.gateway().map_err(unreachable_or_internal)?;
     let Some(staged) = remote
@@ -1113,14 +1107,13 @@ fn assert_abort_can_be_applied(
     else {
         return Ok(());
     };
-    let activation_at = staged.window.activation_at;
-    if staged
-        .fingerprint()
-        .map_err(internal)?
-        .matches(&abort.gateway_transition_fingerprint)
-        && gateway_clock(&gateway, now).saturating_add(ABORT_DEPOSIT_MARGIN_SECS) >= activation_at
+    if gateway.gateway_transition_published
+        && staged
+            .fingerprint()
+            .map_err(internal)?
+            .matches(&abort.gateway_transition_fingerprint)
     {
-        return Err(GatewayRefusal::AbortNotSent(activation_at));
+        return Err(GatewayRefusal::AbortNotSent);
     }
     Ok(())
 }
@@ -1145,7 +1138,7 @@ pub fn carry_abort(
                     .into(),
             ));
         }
-        assert_abort_can_be_applied(remote, &abort, now)?;
+        assert_abort_can_be_applied(remote, &abort)?;
         deposit(remote, &decision)?;
         decision.deposited = true;
         save(&record_path(vault_path), &decision).map_err(internal)?;

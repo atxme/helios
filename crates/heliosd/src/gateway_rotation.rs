@@ -710,7 +710,6 @@ pub(crate) fn install_rollback(
 pub(crate) fn abort_transition(
     registry: &mut CertificateRegistry,
     abort: GatewayTransitionAbort,
-    now_unix: u64,
 ) -> Result<AbortedTransition> {
     let staged_path = staged_transition_path();
     let transition: GatewayIdentityTransition = read_document(&staged_path, "transition")
@@ -723,7 +722,7 @@ pub(crate) fn abort_transition(
         })?;
 
     let outcome = registry
-        .abort_gateway_transition(&abort, &transition, now_unix)
+        .abort_gateway_transition(&abort, &transition)
         .context("cancelling the staged transition in the certificate registry")?;
 
     if matches!(outcome, InstallOutcome::Installed) {

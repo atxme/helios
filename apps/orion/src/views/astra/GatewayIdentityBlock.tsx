@@ -226,7 +226,7 @@ export function GatewayIdentityBlock({
   const decided = toSign || mode !== null
   const touches =
     mode === 'with' && !toSign
-      ? 'Deux séries de touches : le remplaçant, puis la révocation.'
+      ? 'Deux séries de touches : le remplaçant, puis la révocation. Le remplaçant est ensuite publié aux postes, sans retour possible.'
       : 'Une série de touches : la révocation.'
 
   const revoke = () => {

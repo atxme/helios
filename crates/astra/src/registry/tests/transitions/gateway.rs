@@ -339,6 +339,46 @@ fn an_abort_is_refused_once_the_transition_has_been_published() {
         .is_err());
 }
 
+/// ECA-55: a transition never published is cancelled whatever the clock, as
+/// long as this authority still holds it.
+#[test]
+fn an_unpublished_transition_is_still_aborted_after_its_activation() {
+    for now in [100_000, 10_000_000] {
+        let mut anchored = anchored();
+        let tls = Fingerprint::of(b"gateway tls in service");
+        let pq = Fingerprint::of(b"gateway pq in service");
+        let transition = gateway_transition(&anchored, 5, tls, pq);
+        let TrustUpdateObject::GatewayIdentityTransition(held) = &transition else {
+            panic!("a gateway transition");
+        };
+        let window = held.window;
+        let fingerprint = held.fingerprint().expect("fingerprint");
+        anchored
+            .registry
+            .accept_transitions(
+                &gateway_campaign(4, tls, pq),
+                std::slice::from_ref(&transition),
+                None,
+                2_000,
+            )
+            .expect("staged");
+        let late = window.activation_at.max(now);
+        let abort = gateway_abort(&anchored, &transition, late);
+
+        assert_eq!(
+            anchored
+                .registry
+                .accept_transitions(&gateway_campaign(5, tls, pq), &[abort], None, late)
+                .expect("nobody was given this transition"),
+            1
+        );
+        assert!(anchored
+            .registry
+            .publish_gateway_transition(5, &fingerprint, late)
+            .is_err());
+    }
+}
+
 /// A cancelled decision never becomes publishable again.
 #[test]
 fn an_aborted_transition_is_not_published_afterwards() {

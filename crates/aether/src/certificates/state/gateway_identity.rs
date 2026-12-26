@@ -330,7 +330,8 @@ impl GatewayCertificateState {
         Ok(())
     }
 
-    /// Cancels a staged, unpublished transition (spec §6.3).
+    /// Cancels, on a client, the transition it holds before its activation
+    /// (spec §6.3).
     ///
     /// The slot is removed and the tombstone persisted in one write. The epoch
     /// stays consumed: the next attempt uses `decision_epoch + 1`.
@@ -339,6 +340,32 @@ impl GatewayCertificateState {
         abort: &GatewayTransitionAbort,
         transition: &GatewayIdentityTransition,
         now_unix: u64,
+    ) -> Result<InstallOutcome, CertificateError> {
+        self.cancel_staged(abort, |state| {
+            // Never set on a client, and refused all the same.
+            if state.published {
+                return Err(CertificateError::AlreadyPublished);
+            }
+            abort.verify(&state.current_ca_public_key, transition, now_unix)
+        })
+    }
+
+    /// The same on the gateway, whose own marker says the transition never
+    /// left: whatever the clock (spec §6.3).
+    pub fn apply_unpublished_abort(
+        &mut self,
+        abort: &GatewayTransitionAbort,
+        transition: &GatewayIdentityTransition,
+    ) -> Result<InstallOutcome, CertificateError> {
+        self.cancel_staged(abort, |state| {
+            abort.verify_unpublished(&state.current_ca_public_key, transition, state.published)
+        })
+    }
+
+    fn cancel_staged(
+        &mut self,
+        abort: &GatewayTransitionAbort,
+        verify: impl FnOnce(&Self) -> Result<(), CertificateError>,
     ) -> Result<InstallOutcome, CertificateError> {
         if let Some(tombstone) = &self.last_aborted_transition {
             if tombstone.abort_fingerprint.matches(&abort.fingerprint()) {
@@ -350,12 +377,7 @@ impl GatewayCertificateState {
                 "no staged transition at this epoch",
             ));
         }
-        abort.verify(
-            &self.current_ca_public_key,
-            transition,
-            self.published,
-            now_unix,
-        )?;
+        verify(self)?;
 
         self.next_gateway_identity_epoch = None;
         self.next_transition_fingerprint = None;

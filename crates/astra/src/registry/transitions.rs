@@ -218,11 +218,10 @@ impl AstraRegistry {
                     // constant: past it a client may already hold the decision,
                     // and refusing the abort here is what keeps one fleet from
                     // holding two truths (spec §6.3).
-                    abort.verify(
+                    abort.verify_unpublished(
                         &self.state.ca_public_key,
                         cancelled.0,
                         cancelled.1,
-                        now_unix,
                     )?;
                 }
                 TrustUpdateObject::ClientTlsCaTransition(transition) => {

@@ -275,6 +275,7 @@ async fn a_running_gateway_still_negotiates_after_its_identity_is_revoked() {
     negotiate_past_a_revocation(
         "a_running_gateway_still_negotiates_after_its_identity_is_revoked",
         false,
+        Cut::Never,
     )
     .await;
 }
@@ -286,13 +287,45 @@ async fn a_running_gateway_still_negotiates_once_the_replacement_is_installed() 
     negotiate_past_a_revocation(
         "a_running_gateway_still_negotiates_once_the_replacement_is_installed",
         true,
+        Cut::Never,
     )
     .await;
 }
 
-async fn negotiate_past_a_revocation(test: &str, replaced: bool) {
+/// ECA-57: the operator's « couper maintenant » ends that window.
+#[tokio::test]
+async fn a_revoked_gateway_whose_negotiations_are_cut_answers_nobody() {
+    negotiate_past_a_revocation(
+        "a_revoked_gateway_whose_negotiations_are_cut_answers_nobody",
+        true,
+        Cut::BeforeTheRequest,
+    )
+    .await;
+}
+
+/// The same for a negotiation already waiting for its handshake.
+#[tokio::test]
+async fn a_negotiation_in_progress_when_the_operator_cuts_does_not_commit() {
+    negotiate_past_a_revocation(
+        "a_negotiation_in_progress_when_the_operator_cuts_does_not_commit",
+        false,
+        Cut::BeforeTheCommit,
+    )
+    .await;
+}
+
+/// When the operator cuts the negotiations of the revoked gateway.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Cut {
+    Never,
+    BeforeTheRequest,
+    BeforeTheCommit,
+}
+
+async fn negotiate_past_a_revocation(test: &str, replaced: bool, cut: Cut) {
     use aether::certificates::encoding::DerCertificate;
     use aether::key_negotiation::PqCertificateRole;
+    use helios_api::certificates::GatewayIdentityHandler as _;
     use std::os::unix::fs::PermissionsExt as _;
 
     // `start` reads process-wide variables and records its served leaves once.
@@ -402,6 +435,16 @@ async fn negotiate_past_a_revocation(test: &str, replaced: bool) {
     .expect("start")
     .expect("a listener");
 
+    let service = crate::certificates::CertificateService::new(
+        Arc::clone(&registry),
+        Arc::clone(&handler) as Arc<dyn crate::certificates::StageReceiptSigner>,
+    )
+    .with_negotiation_cut(handler.negotiation_cut());
+    assert!(
+        service.cut_negotiations().await.is_err(),
+        "the identity in service is still the right one"
+    );
+
     // The revocation, applied to the registry this listener was started on,
     // followed by the daemon's own sweep.
     let now = unix_time_now().expect("clock");
@@ -436,13 +479,10 @@ async fn negotiate_past_a_revocation(test: &str, replaced: bool) {
             assert_ne!(installed.active_tls_fingerprint(), tls_fingerprint);
         }
     }
-    crate::certificates::CertificateService::new(
-        Arc::clone(&registry),
-        Arc::clone(&handler) as Arc<dyn crate::certificates::StageReceiptSigner>,
-    )
-    .maintain(now)
-    .await
-    .expect("sweep");
+    service.maintain(now).await.expect("sweep");
+    if cut == Cut::BeforeTheRequest {
+        service.cut_negotiations().await.expect("cut");
+    }
 
     // A workstation that has received nothing: the profile and pins of before.
     let identities = TestIdentities(orion_core::key_negotiation::ClientIdentity {
@@ -496,14 +536,46 @@ async fn negotiate_past_a_revocation(test: &str, replaced: bool) {
         let _ = send_event.send(event);
     });
     controller.connect(profile, sink).await;
-    tokio::time::timeout(
-        Duration::from_secs(10),
+    let posed = tokio::time::timeout(
+        Duration::from_secs(if cut == Cut::BeforeTheRequest { 3 } else { 10 }),
         backend.polled_stale_handshake.notified(),
     )
-    .await
-    .expect("Orion installs the PSK negotiated under the withdrawn leaf");
+    .await;
+    if cut == Cut::BeforeTheRequest {
+        assert!(posed.is_err(), "no PSK is negotiated");
+        assert!(handler.transactions.lock().await.active.is_empty());
+        return;
+    }
+    posed.expect("Orion installs the PSK negotiated under the withdrawn leaf");
+    if cut == Cut::BeforeTheCommit {
+        service.cut_negotiations().await.expect("cut");
+    }
     plane.handshake_happens().await;
     backend.fresh_handshake.store(true, Ordering::SeqCst);
+    if cut == Cut::BeforeTheCommit {
+        // The candidate is rolled back rather than committed.
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !handler.transactions.lock().await.active.is_empty() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the refused transaction ends");
+        let mut transactions = handler.transactions.lock().await;
+        assert!(!matches!(
+            transactions.slot(&client_wg.public_key).state,
+            SlotState::Committed(_)
+        ));
+        while let Ok(event) = events.try_recv() {
+            assert!(!matches!(
+                event,
+                ClientEvent::StateChanged {
+                    state: TunnelState::Up,
+                }
+            ));
+        }
+        return;
+    }
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
             match events.recv().await.expect("Orion state event") {
@@ -661,6 +733,7 @@ async fn end_to_end_negotiation(leaf: GatewayLeaf, family: ClientFamily, scenari
         gateway_pq_private_key: Zeroizing::new(gateway_pq_private.to_vec()),
         static_psks: RwLock::new(HashMap::new()),
         retired: std::sync::Mutex::default(),
+        cut: Default::default(),
         transactions: Arc::new(Mutex::new(TransactionState::default())),
         slot_projection: std::sync::Mutex::new(Vec::new()),
         rotations: RotationLog::default(),

@@ -100,6 +100,13 @@ pub(super) enum SlotState {
         /// transaction record yet and the slot is the only state guaranteed
         /// to survive the task that began the write.
         install_attempted: bool,
+        /// The `ml_kem` candidate, when this slot replaces no committed PSK.
+        ///
+        /// Once its installation is attempted it may be the only PSK in the
+        /// data plane, for as long as the restore of what it replaced is
+        /// refused: it is then held to the same ceiling (§12.3). Dated from the
+        /// reservation, just before the pose.
+        candidate: Option<Box<InstalledPsk>>,
     },
     /// The peer left admission (spec §11.1, priority 1).
     ///
@@ -131,6 +138,7 @@ impl SlotState {
                 address,
                 previous_psk,
                 install_attempted,
+                candidate,
             } => Self::Preparing {
                 transaction_id: *transaction_id,
                 server_challenge: *server_challenge,
@@ -138,6 +146,7 @@ impl SlotState {
                 address: address.clone(),
                 previous_psk: previous_psk.as_ref().map(SecretString::duplicate),
                 install_attempted: *install_attempted,
+                candidate: candidate.clone(),
             },
             Self::Revoked => Self::Revoked,
         }
@@ -179,7 +188,7 @@ pub struct InstalledPsk {
     pub(super) ceiling: Ceiling,
 }
 
-/// Where a committed PSK stands against its ceiling. It dies with the PSK.
+/// Where a PSK in service stands against its ceiling. It dies with the PSK.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Ceiling {
     /// A withdrawal due for age or volume has been refused by the data
@@ -232,14 +241,20 @@ impl InstalledPsk {
 }
 
 impl SlotState {
-    /// The committed PSK this slot keeps in service, a renewal in flight
-    /// included.
+    /// The PSK this slot is judged on: the committed one, a renewal in flight
+    /// included, or the candidate of a first negotiation once its installation
+    /// has been attempted.
     fn in_service(&mut self) -> Option<&mut InstalledPsk> {
         match self {
             Self::Committed(installed) => Some(installed),
-            Self::Preparing { previous, .. } => match &mut **previous {
+            Self::Preparing {
+                previous,
+                install_attempted,
+                candidate,
+                ..
+            } => match &mut **previous {
                 Self::Committed(installed) => Some(installed),
-                _ => None,
+                _ => candidate.as_deref_mut().filter(|_| *install_attempted),
             },
             Self::ConfiguredStatic | Self::Empty | Self::Revoked => None,
         }
@@ -566,6 +581,9 @@ pub struct GatewayHandler {
     /// A standard mutex, held only to copy a `Vec` in or out, never across
     /// an await.
     pub(super) slot_projection: std::sync::Mutex<Vec<helios_api::key_negotiation::PskSlotView>>,
+    /// Set by the operator on a gateway whose identity is revoked: nothing is
+    /// negotiated any more (spec §10.2).
+    pub(super) cut: NegotiationCut,
     /// Rotation outcomes of the last 24 hours, for the console's tally.
     pub(super) rotations: RotationLog,
     /// Where the reclaimer names the peers past their ceiling.
@@ -770,6 +788,25 @@ impl GatewayHandler {
             .filter(|peer| registry_refuses_pins(&registry, peer))
             .map(|peer| peer.public_key.clone())
             .collect()
+    }
+
+    /// The order to stop negotiating, for the service that receives it.
+    pub fn negotiation_cut(&self) -> NegotiationCut {
+        self.cut.clone()
+    }
+
+    /// Refuses once the operator has cut the negotiations.
+    pub(super) fn refuse_if_cut(&self, transaction: &[u8], peer: &str) -> Result<(), PublicError> {
+        if self.cut.ordered() {
+            tracing::warn!(
+                transaction = %hex_prefix(transaction),
+                %peer,
+                "key negotiation refused: the operator cut the negotiations of this gateway, whose \
+                 identity is revoked or retired"
+            );
+            return Err(PublicError::Rejected);
+        }
+        Ok(())
     }
 
     /// Brings the marks of the certificate registry up to date with `running`,
@@ -1039,6 +1076,7 @@ impl GatewayHandler {
                     address,
                     previous_psk,
                     install_attempted,
+                    ..
                 } if *owner == transaction_id && *reserved_by == server_challenge => (
                     (**previous).duplicate(),
                     address.clone(),

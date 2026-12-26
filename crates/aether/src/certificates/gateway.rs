@@ -497,18 +497,40 @@ impl GatewayTransitionAbort {
         Fingerprint::of(&bytes.finish())
     }
 
-    /// Verifies an abort against the transition it names.
+    /// Verifies an abort for a client that holds the transition it names.
     ///
-    /// `now_unix` is read **under the same lock** that holds the staged slot,
-    /// and both it and `aborted_at` must be strictly before `activation_at`.
-    /// Checking only the signed field would let an antedated object cancel a
-    /// transition that is already in overlap on the client side.
+    /// Nothing tells a client whether that transition was published. The clock
+    /// answers for it: `now_unix`, read **under the same lock** that holds the
+    /// staged slot, and `aborted_at` must both be strictly before
+    /// `activation_at`. Checking only the signed field would let an antedated
+    /// object cancel a transition that is already in overlap.
     pub fn verify(
         &self,
         ca_pq: &MlDsa87PublicKey,
         transition: &GatewayIdentityTransition,
-        published: bool,
         now_unix: u64,
+    ) -> Result<(), CertificateError> {
+        if self.aborted_at >= transition.window.activation_at
+            || now_unix >= transition.window.activation_at
+        {
+            return Err(CertificateError::IllegalStateTransition(
+                "abort after activation",
+            ));
+        }
+        self.verify_unpublished(ca_pq, transition, false)
+    }
+
+    /// Verifies an abort where the publication is recorded: on the gateway and
+    /// at the authority (spec §6.3).
+    ///
+    /// `published` is their durable marker. Without it no client was ever given
+    /// the transition, and it stays cancellable past `activation_at`: refusing
+    /// would leave a gateway that does not start, with no way out.
+    pub fn verify_unpublished(
+        &self,
+        ca_pq: &MlDsa87PublicKey,
+        transition: &GatewayIdentityTransition,
+        published: bool,
     ) -> Result<(), CertificateError> {
         self.check_versions()?;
         if published {
@@ -534,13 +556,6 @@ impl GatewayTransitionAbort {
             .matches(&transition.fingerprint()?)
         {
             return Err(CertificateError::FingerprintMismatch("gateway transition"));
-        }
-        if self.aborted_at >= transition.window.activation_at
-            || now_unix >= transition.window.activation_at
-        {
-            return Err(CertificateError::IllegalStateTransition(
-                "abort after activation",
-            ));
         }
         verify_ml_dsa_87(ca_pq, &self.signing_bytes(), &self.ca_signature)
     }

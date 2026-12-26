@@ -642,7 +642,7 @@ fn an_abort_is_refused_once_the_transition_has_been_published() {
     let abort = gateway_abort(&fixture, &transition, 1_600);
 
     let refusal = registry
-        .abort_gateway_transition(&abort, &transition, 1_700)
+        .abort_gateway_transition(&abort, &transition)
         .expect_err("an abort after publication");
 
     assert!(matches!(refusal, RegistryError::Certificate(_)));
@@ -652,30 +652,34 @@ fn an_abort_is_refused_once_the_transition_has_been_published() {
     );
 }
 
+/// Past `activation_at`, or past `not_after`, a transition that never left can
+/// still be cancelled: otherwise this gateway would not start again (ECA-55).
 #[test]
-fn an_abort_is_refused_once_the_local_clock_reaches_activation() {
-    let mut fixture = fixture();
-    let next = keys();
-    let transition = gateway_transition(&fixture, &next, 2, window());
-    fixture
-        .registry
-        .install_gateway_transition(&transition, 1_500)
-        .expect("install");
-    // Backdated inside the document, read against a clock that has moved
-    // past `activation_at`: the overlap has begun and cancelling it here
-    // would leave two truths in the fleet.
-    let abort = gateway_abort(&fixture, &transition, 1_600);
+fn an_unpublished_transition_is_still_aborted_after_its_activation() {
+    for (aborted_at, now) in [(window().activation_at, 2_400), (window().not_after, 9_000)] {
+        let mut fixture = fixture();
+        let next = keys();
+        let transition = gateway_transition(&fixture, &next, 2, window());
+        fixture
+            .registry
+            .install_gateway_transition(&transition, 1_500)
+            .expect("install");
+        let abort = gateway_abort(&fixture, &transition, aborted_at);
 
-    let refusal = fixture
-        .registry
-        .abort_gateway_transition(&abort, &transition, 2_400)
-        .expect_err("an abort during the overlap");
+        fixture
+            .registry
+            .abort_gateway_transition(&abort, &transition)
+            .expect("nobody was given this transition");
 
-    assert!(matches!(refusal, RegistryError::Certificate(_)));
-    assert_eq!(
-        fixture.registry.state().gateway.next_gateway_identity_epoch,
-        Some(2)
-    );
+        let gateway = &fixture.registry.state().gateway;
+        assert_eq!(gateway.next_gateway_identity_epoch, None);
+        assert_eq!(gateway.activation_at, None);
+        assert_eq!(gateway.gateway_decision_epoch, 2, "the epoch stays spent");
+        assert!(!fixture
+            .registry
+            .promote_gateway_if_due(now)
+            .expect("nothing is due any more"));
+    }
 }
 
 /// D-117: the registry is indexed by the base64 form of a key. A declaration

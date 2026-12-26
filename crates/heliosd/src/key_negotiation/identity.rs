@@ -311,6 +311,53 @@ pub fn restart_due(
     restart_reason(SERVED_LEAVES.get()?, gateway?, now_unix)
 }
 
+/// Whether the leaves this process serves are revoked or in neither slot of the
+/// registry: the one state in which cutting the negotiations takes nothing from
+/// an up-to-date workstation.
+pub fn served_identity_withdrawn(
+    gateway: &aether::certificates::state::GatewayCertificateState,
+) -> bool {
+    SERVED_LEAVES
+        .get()
+        .is_some_and(|served| withdrawn_from(served, gateway))
+}
+
+/// The comparison [`served_identity_withdrawn`] makes.
+pub(super) fn withdrawn_from(
+    served: &ServedLeaves,
+    gateway: &aether::certificates::state::GatewayCertificateState,
+) -> bool {
+    let slots = [
+        ServedIdentitySlot::Active,
+        ServedIdentitySlot::Candidate { epoch: 0 },
+    ]
+    .map(|slot| ServedLeaves::of_slot(gateway, slot));
+    // Leaves that cannot be read prove nothing, and cut nothing.
+    let [Ok(active), Ok(next)] = slots else {
+        return gateway.revoked;
+    };
+    gateway.revoked
+        || served.pq != active.pq && served.pq != next.pq
+        || served.tls != active.tls && served.tls != next.tls
+}
+
+/// The operator's order to stop negotiating (spec §10.2), shared between the
+/// lifecycle service that receives it and the handler that obeys.
+///
+/// In memory: a restart either serves the replacement or refuses to start.
+#[derive(Clone, Default)]
+pub struct NegotiationCut(Arc<std::sync::atomic::AtomicBool>);
+
+impl NegotiationCut {
+    pub fn order(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub fn ordered(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
 /// The comparison [`restart_due`] makes, without the process-wide selection.
 pub(super) fn restart_reason(
     served: &ServedLeaves,
@@ -326,31 +373,40 @@ pub(super) fn restart_reason(
             ServedLeaves::of_slot(gateway, ServedIdentitySlot::Candidate { epoch: 0 })?,
         ))
     });
-    let (slot, fresh, active, next) = match compared {
-        Ok(compared) => compared,
-        // A fresh start would refuse outright — the identity is revoked, or an
-        // overlap ran past `not_after` unpromoted. Restarting is exactly what
-        // must not be done blind, so the reason travels rather than the verdict.
-        Err(error) => {
-            return Some(format!(
-                "a restart would refuse to serve this identity: {error}"
-            ))
-        }
-    };
+    let (slot, fresh, active, next) =
+        match compared {
+            Ok(compared) => compared,
+            // A fresh start would refuse outright — the identity is revoked, or an
+            // overlap ran past `not_after` unpromoted. Restarting is exactly what
+            // must not be done blind, so the reason travels rather than the verdict.
+            Err(_) if gateway.revoked => return Some(
+                "a restart would refuse to serve this identity: it is revoked and no replacement \
+                 is installed. Until then this process still negotiates under it, unless the \
+                 negotiations are cut"
+                    .to_string(),
+            ),
+            Err(error) => {
+                return Some(format!(
+                    "a restart would refuse to serve this identity: {error}"
+                ))
+            }
+        };
     if fresh == *served {
         return None;
     }
-    // A leaf the registry holds in neither slot: nobody accepts it any more.
+    // A leaf the registry holds in neither slot. This process still answers with
+    // it: only a workstation that learned of its end refuses it (spec §10.2).
     let pq_retired = served.pq != active.pq && served.pq != next.pq;
     if pq_retired || served.tls != active.tls && served.tls != next.tls {
-        let refused = if pq_retired {
-            "negotiations and client certificate renewals are refused"
+        let renewals = if pq_retired {
+            "client certificate renewals are refused, and "
         } else {
-            "negotiations are refused"
+            ""
         };
         return Some(format!(
-            "this process is serving a gateway leaf that the registry has retired: \
-             {refused} until heliosd is restarted"
+            "this process is serving a gateway leaf that the registry has retired: {renewals}it \
+             still negotiates under that leaf until heliosd is restarted, unless the negotiations \
+             are cut"
         ));
     }
     Some(match slot {

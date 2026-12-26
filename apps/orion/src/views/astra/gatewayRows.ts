@@ -139,8 +139,7 @@ export function gatewayRow(o: RotationsOverview, local: number): GatewayRow {
     const activation = domain.gateway_activation_at
     const retire = domain.gateway_retire_active_at
     const published = domain.gateway_transition_published || waiting?.published === true
-    // Past the activation an abort is refused by the gateway, and once published none is accepted.
-    const abortable = activation === null || now < activation
+    const activated = activation !== null && now >= activation
 
     if (domain.gateway_rollback_expires_at !== null) {
       detail.push(`Retour arrière jusqu'au ${formatDateTime(domain.gateway_rollback_expires_at)}`)
@@ -164,23 +163,16 @@ export function gatewayRow(o: RotationsOverview, local: number): GatewayRow {
         waiting.decision_kind === 'renewal' &&
         waiting.installed &&
         waiting.publication_refused
-      // Once activated, heliosd refuses the staged transition: a forced discard of the record
-      // leaves it on the gateway, and a revocation without replacement is what clears it.
-      if (!waiting && !abortable) {
-        actions = ['revoke']
-        replacementReason = REPLACEMENT_IN_TRANSITION
-      }
+      // Never published, it cancels whatever the clock (spec §6.3). Once activated, a restart of
+      // heliosd fails until then: the revocation is offered too, for a cancellation refused.
       if (refused) {
-        if (abortable) {
-          if (activation !== null) {
-            detail.push(`La publication est refusée : annuler la transition avant le ${formatDateTime(activation)}.`)
-          }
-          actions = ['abort', 'resume']
-        } else {
-          actions = ['force_discard', 'resume']
-          forceKind = 'publication'
-        }
-      } else if (abortable) {
+        detail.push('La publication est refusée : annuler la transition.')
+        actions = activated ? ['abort', 'resume', 'force_discard'] : ['abort', 'resume']
+        if (activated) forceKind = 'publication'
+      } else if (!waiting && activated) {
+        actions = ['abort', 'revoke']
+        replacementReason = REPLACEMENT_IN_TRANSITION
+      } else {
         actions = ['abort']
       }
     } else if (published && activation !== null && now < activation) {

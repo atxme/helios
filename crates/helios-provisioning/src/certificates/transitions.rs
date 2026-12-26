@@ -180,19 +180,17 @@ impl CertificateRegistry {
     /// Cancels a staged, unpublished gateway transition (spec §6.3).
     ///
     /// The abort names the exact document it cancels, and the state machine
-    /// refuses it once `published` is set or once the local clock has reached
-    /// `activation_at` — backdating the object does not reopen a window the
-    /// clients may already have acted on. The epoch stays consumed: the slot
+    /// refuses it once `published` is set. Until then no client was given the
+    /// transition, and the clock does not matter. The epoch stays consumed: the slot
     /// disappears, the tombstone takes its place, and the next attempt starts
     /// one decision higher.
     pub fn abort_gateway_transition(
         &mut self,
         abort: &GatewayTransitionAbort,
         transition: &GatewayIdentityTransition,
-        now_unix: u64,
     ) -> Result<InstallOutcome, RegistryError> {
         let mut state = self.state.clone();
-        let outcome = state.gateway.apply_abort(abort, transition, now_unix)?;
+        let outcome = state.gateway.apply_unpublished_abort(abort, transition)?;
         if matches!(outcome, InstallOutcome::Installed) {
             self.persist(state)?;
         }

@@ -533,7 +533,7 @@ fn an_abort_clears_the_slot_and_leaves_the_epoch_consumed() {
 
     let outcome = fixture
         .registry
-        .abort_gateway_transition(&abort, &transition, 1_700)
+        .abort_gateway_transition(&abort, &transition)
         .expect("abort");
 
     assert_eq!(outcome, InstallOutcome::Installed);

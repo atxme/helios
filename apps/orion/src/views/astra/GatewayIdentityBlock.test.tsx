@@ -134,7 +134,7 @@ describe('GatewayIdentityBlock', () => {
     fireEvent.click(block().getByRole('button', { name: 'Révoquer la gateway' }))
     fireEvent.click(block().getByRole('button', { name: 'Compromis' }))
     expect(screen.getByRole('button', { name: 'Avec remplaçant' }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('Deux séries de touches : le remplaçant, puis la révocation.')).toBeTruthy()
+    expect(screen.getByText('Deux séries de touches : le remplaçant, puis la révocation. Le remplaçant est ensuite publié aux postes, sans retour possible.')).toBeTruthy()
     fireEvent.click(confirmation().getByRole('button', { name: 'Révoquer la gateway' }))
     await waitFor(() =>
       expect(api.beginGatewayCeremony).toHaveBeenCalledWith({

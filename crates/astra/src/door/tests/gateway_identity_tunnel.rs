@@ -895,7 +895,7 @@ async fn no_abort_is_taken_for_an_epoch_the_gateway_has_not_reached() {
 /// Only the gateway's certificate state is exercised: neither `heliosd`, nor
 /// the sealed key of the replacement, nor a restart.
 #[tokio::test]
-async fn a_late_abort_is_lifted_in_the_gateway_state_by_revoking_the_served_identity() {
+async fn a_stuck_transition_leaves_by_a_late_abort_or_by_revoking_the_served_identity() {
     let dir = tempfile::tempdir().expect("temp dir");
     let fixture = fixture(dir.path()).await;
     let transition = deposited_transition(&fixture).await;
@@ -912,10 +912,14 @@ async fn a_late_abort_is_lifted_in_the_gateway_state_by_revoking_the_served_iden
     let TrustUpdateObject::GatewayTransitionAbort(abort) = abort else {
         panic!("an abort")
     };
-    assert!(fixture
-        .gateway
-        .with(|state| state.apply_abort(&abort, &transition, STAGED.1))
-        .is_err());
+    // Past the activation: a client holding the transition refuses the abort,
+    // the gateway, whose marker says it never left, takes it.
+    let mut aborted = fixture.gateway.with(|state| state.clone());
+    assert!(aborted.apply_abort(&abort, &transition, STAGED.1).is_err());
+    aborted
+        .apply_unpublished_abort(&abort, &transition)
+        .expect("the gateway cancels it");
+    assert!(aborted.next_gateway_identity_epoch.is_none() && !aborted.revoked);
     // The state machine alone would promote it at `not_after`. The gateway never
     // asks it to: `promote_gateway_if_due` refuses an unpublished transition.
     let mut left = fixture.gateway.with(|state| state.clone());

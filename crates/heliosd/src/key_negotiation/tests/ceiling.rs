@@ -41,9 +41,13 @@ async fn posed_ago(handler: &GatewayHandler, age: Duration) {
     let mut transactions = handler.transactions.lock().await;
     let installed = match &mut transactions.slot(CLIENT_KEY).state {
         SlotState::Committed(installed) => installed,
-        SlotState::Preparing { previous, .. } => match &mut **previous {
+        SlotState::Preparing {
+            previous,
+            candidate,
+            ..
+        } => match &mut **previous {
             SlotState::Committed(installed) => installed,
-            _ => panic!("nothing committed under the preparation"),
+            _ => candidate.as_deref_mut().expect("an ml_kem candidate"),
         },
         _ => panic!("nothing committed"),
     };
@@ -321,6 +325,78 @@ async fn a_refused_restore_is_blocked_at_the_ceiling_and_then_withdrawn() {
         transactions.slot(CLIENT_KEY).state,
         SlotState::Empty
     ));
+}
+
+/// A first negotiation whose restore is refused leaves its candidate as the only
+/// PSK of the peer. `posed`: whether its installation was attempted.
+async fn stuck_first_negotiation(
+    id: u8,
+    mode: ProtectionMode,
+    posed: bool,
+) -> (GatewayHandler, TestDataPlane) {
+    let fixture = pq_fixture();
+    let configured = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let (handler, plane) = gateway_with(&fixture, &configured, ProtectionMode::StaticPsk);
+    let presented = (mode == ProtectionMode::StaticPsk).then_some(configured.as_str());
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request_in_mode([id; 16], &fixture, mode, presented),
+        )
+        .await
+        .expect("a first negotiation");
+    if let SlotState::Preparing {
+        install_attempted, ..
+    } = &mut handler.transactions.lock().await.slot(CLIENT_KEY).state
+    {
+        *install_attempted = posed;
+    }
+    plane.start_failing().await;
+    if posed {
+        handler
+            .rollback([id; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+            .await;
+    }
+    plane.report_transfer(10 * GIB).await;
+    (handler, plane)
+}
+
+/// D-153: nothing was in service before it, and the candidate that stays posed
+/// meets the same ceiling as a committed PSK, by age and by volume.
+#[tokio::test]
+async fn a_first_candidate_whose_restore_is_refused_is_blocked_at_the_ceiling() {
+    let (handler, plane) = stuck_first_negotiation(90, ProtectionMode::MlKem, true).await;
+    posed_ago(&handler, Duration::from_secs(24 * HOUR + 1800)).await;
+    assert!(pass(&handler, 10 * GIB).await.is_empty(), "below 25 h");
+    posed_ago(&handler, Duration::from_secs(25 * HOUR)).await;
+    assert_eq!(pass(&handler, 10 * GIB).await, blocked());
+    plane.stop_failing().await;
+    assert!(pass(&handler, 10 * GIB).await.is_empty(), "restored");
+
+    let (handler, plane) = stuck_first_negotiation(91, ProtectionMode::MlKem, true).await;
+    assert!(pass(&handler, 10 * GIB).await.is_empty(), "the baseline");
+    plane.report_transfer(129 * GIB).await;
+    assert!(pass(&handler, 129 * GIB).await.is_empty(), "below 120 GiB");
+    plane.report_transfer(130 * GIB).await;
+    assert_eq!(pass(&handler, 130 * GIB).await, blocked());
+}
+
+/// A static PSK has no ceiling, and a candidate never sent to the data plane
+/// carries nothing.
+#[tokio::test]
+async fn neither_a_static_candidate_nor_one_never_posed_is_blocked() {
+    let (handler, _) = stuck_first_negotiation(92, ProtectionMode::StaticPsk, true).await;
+    assert!(matches!(
+        handler.transactions.lock().await.slot(CLIENT_KEY).state,
+        SlotState::Preparing {
+            candidate: None,
+            ..
+        }
+    ));
+    let (handler, _) = stuck_first_negotiation(93, ProtectionMode::MlKem, false).await;
+    posed_ago(&handler, Duration::from_secs(26 * HOUR)).await;
+    assert!(handler.past_ceiling(&[status(200 * GIB)]).await.is_empty());
 }
 
 #[tokio::test]

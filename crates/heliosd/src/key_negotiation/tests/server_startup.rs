@@ -199,14 +199,14 @@ fn a_daemon_started_before_activation_stays_due_after_the_promotion() {
         (
             true,
             true,
-            "negotiations and client certificate renewals are refused",
+            "client certificate renewals are refused, and it still negotiates",
         ),
         (
             false,
             true,
-            "negotiations and client certificate renewals are refused",
+            "client certificate renewals are refused, and it still negotiates",
         ),
-        (true, false, "negotiations are refused"),
+        (true, false, "retired: it still negotiates under that leaf"),
     ] {
         let staged = rotating(tls, pq);
         let after = promoted(staged.clone());
@@ -239,6 +239,23 @@ fn a_transition_that_changes_no_served_leaf_asks_for_no_restart() {
     assert_eq!(due(&staged, BEFORE_ACTIVATION, &staged, ACTIVATION), None);
 }
 
+/// Only leaves that are revoked, or gone from both slots, may be cut: during a
+/// rotation the outgoing leaf is still the one workstations expect.
+#[test]
+fn only_a_revoked_or_retired_leaf_can_be_cut() {
+    let staged = rotating(true, true);
+    let outgoing = ServedLeaves::of_slot(&staged, ServedIdentitySlot::Active).expect("leaves");
+    let mut revoked = staged.clone();
+    revoked.revoked = true;
+    assert!(!withdrawn_from(&outgoing, &staged));
+    assert!(withdrawn_from(&outgoing, &revoked));
+    assert!(withdrawn_from(&outgoing, &promoted(staged.clone())));
+    let incoming =
+        ServedLeaves::of_slot(&staged, ServedIdentitySlot::Candidate { epoch: 2 }).expect("leaves");
+    assert!(!withdrawn_from(&incoming, &staged));
+    assert!(!withdrawn_from(&incoming, &promoted(staged)));
+}
+
 /// A start that would refuse carries its reason: restarting blind is exactly
 /// what must not happen there.
 #[test]
@@ -247,7 +264,7 @@ fn a_refused_start_is_said_rather_than_a_restart() {
     let mut revoked = staged.clone();
     revoked.revoked = true;
     for (later, now, expected) in [
-        (&revoked, ACTIVATION, "identity is revoked"),
+        (&revoked, ACTIVATION, "it is revoked and no replacement"),
         (&staged, RETIRE_ACTIVE_AT, "without being promoted"),
     ] {
         let reason = due(&staged, ACTIVATION, later, now).expect("a restart would refuse");

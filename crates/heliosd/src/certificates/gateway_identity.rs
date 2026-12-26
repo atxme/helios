@@ -79,10 +79,9 @@ impl helios_api::certificates::GatewayIdentityHandler for CertificateService {
         &self,
         abort: Box<aether::certificates::gateway::GatewayTransitionAbort>,
     ) -> Result<helios_api::certificates::GatewayDecisionView, GatewayActionRefusal> {
-        let now = now_unix();
         let mut registry = self.registry.lock().await;
-        let aborted = crate::gateway_rotation::abort_transition(&mut registry, *abort, now)
-            .map_err(|error| {
+        let aborted =
+            crate::gateway_rotation::abort_transition(&mut registry, *abort).map_err(|error| {
                 tracing::warn!(%error, "gateway transition abort refused");
                 GatewayActionRefusal::new(format!("{error:#}"))
             })?;
@@ -97,6 +96,22 @@ impl helios_api::certificates::GatewayIdentityHandler for CertificateService {
             activation_at: None,
             not_after: None,
         })
+    }
+
+    async fn cut_negotiations(&self) -> Result<(), GatewayActionRefusal> {
+        let registry = self.registry.lock().await;
+        if !crate::key_negotiation::served_identity_withdrawn(&registry.state().gateway) {
+            return Err(GatewayActionRefusal::new(
+                "the identity this gateway serves is neither revoked nor retired: its negotiations \
+                 are not cut",
+            ));
+        }
+        self.negotiation_cut.order();
+        tracing::error!(
+            "key negotiations cut by the operator: no workstation connects any more until heliosd \
+             is restarted under a new identity"
+        );
+        Ok(())
     }
 
     /// §11.1 step 8, driven from the console.

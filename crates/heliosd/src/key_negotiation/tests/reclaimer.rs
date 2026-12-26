@@ -279,6 +279,7 @@ async fn a_rollback_restoring_an_expired_psk_clears_it_at_once() {
             address: "100.64.1.2/32".into(),
             previous_psk: Some(SecretString::new(&previous_psk)),
             install_attempted: false,
+            candidate: None,
         };
         slot.generation
     };
@@ -325,6 +326,7 @@ async fn prepare_over_an_expired_psk(
         address: "100.64.1.2/32".into(),
         previous_psk: Some(SecretString::new(previous_psk)),
         install_attempted: false,
+        candidate: None,
     };
     slot.generation
 }
@@ -607,6 +609,7 @@ async fn a_rollback_restoring_a_fresh_psk_keeps_it() {
             address: "100.64.1.2/32".into(),
             previous_psk: Some(SecretString::new(&previous_psk)),
             install_attempted: false,
+            candidate: None,
         };
         slot.generation
     };
@@ -708,6 +711,7 @@ async fn a_rollback_restoring_a_silent_peers_psk_reclaims_it_at_once() {
             address: "100.64.1.2/32".into(),
             previous_psk: Some(SecretString::new(&previous_psk)),
             install_attempted: false,
+            candidate: None,
         };
         slot.generation
     };

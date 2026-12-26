@@ -420,7 +420,8 @@ pub(crate) async fn run(
                 registry,
                 Arc::clone(&handler) as Arc<dyn certificates::StageReceiptSigner>,
             )
-            .with_gateway_identity_secret(gateway_identity_secret);
+            .with_gateway_identity_secret(gateway_identity_secret)
+            .with_negotiation_cut(handler.negotiation_cut());
             Arc::new(match &authority {
                 Some(relay) => service.with_authority(
                     Arc::clone(relay) as Arc<dyn ::astra_channel::TrustUpdatePreparer>
