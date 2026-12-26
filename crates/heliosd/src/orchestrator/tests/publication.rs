@@ -2280,6 +2280,22 @@ async fn a_readmission_under_pins_the_registry_contradicts_is_not_admitted() {
     );
 }
 
+/// ECA-48: after a renewal the line the peer was admitted with names a
+/// generation the record no longer holds. Removed then restored with it, the
+/// peer is refused: it takes `peer add`.
+#[tokio::test]
+async fn a_renewed_peer_restored_with_its_former_line_is_not_admitted() {
+    let gateway = within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+    let shared = gateway.network();
+    let wireguard = brought_up(&shared).await;
+    within(gateway.rotate_registry_identity()).await;
+
+    removed_then_published(&gateway, &wireguard, &shared, |_| {}).await;
+
+    assert!(shared.read().await.peers.is_empty());
+    assert!(gateway.record_on_disk_is_marked().await);
+}
+
 /// The mark goes with the refusal: pins the record accepts, restored after a
 /// refused readmission, or a readmission on the console, admit the peer and
 /// leave no mark.
