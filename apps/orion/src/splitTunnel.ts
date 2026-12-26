@@ -245,8 +245,8 @@ export function presetPrefixes(
  * A mirror of `orion_core::profile_import::tunnel_capture`, for the one case
  * the core cannot answer in time: the draft being typed. The stored profile's
  * verdict arrives from the core as `ipv6_uncaptured_full_tunnel`. Same rule,
- * same cases pinned by both test suites: an entry whose prefix length is zero
- * captures its whole family, and no other entry counts. A split tunnel is not
+ * same cases pinned by both test suites: a family counts when the list covers
+ * every address of it, with `/0`, two halves or any finer cut. A split tunnel is not
  * flagged — narrowing the capture is a decision, not a leak.
  *
  * The host checks here are looser than the core's IPv6 parser, so the two
@@ -254,7 +254,7 @@ export function presetPrefixes(
  * screen shows the core's error instead of this warning.
  */
 export function leavesIpv6Uncaptured(value: string): boolean {
-  const { ipv4, ipv6 } = zeroPrefixFamilies(value)
+  const { ipv4, ipv6 } = coveredFamilies(value)
   return ipv4 && !ipv6
 }
 
@@ -264,24 +264,64 @@ export function leavesIpv6Uncaptured(value: string): boolean {
  * traffic is routed. A split tunnel does not.
  */
 export function capturesAllIpv4(value: string): boolean {
-  return zeroPrefixFamilies(value).ipv4
+  return coveredFamilies(value).ipv4
 }
 
-/** Which families a list captures whole: an entry with prefix length zero. */
-function zeroPrefixFamilies(value: string): { ipv4: boolean; ipv6: boolean } {
-  let ipv4 = false
-  let ipv6 = false
+/**
+ * Do these ranges leave none of the `width`-bit addresses out? The mirror of
+ * the core's `covers_family`.
+ */
+function coversAll(ranges: [bigint, bigint][], width: number): boolean {
+  const all = (BigInt(1) << BigInt(width)) - BigInt(1)
+  let next = BigInt(0)
+  for (const [first, last] of [...ranges].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    if (first > next) return false
+    if (last === all) return true
+    if (last >= next) next = last + BigInt(1)
+  }
+  return false
+}
+
+/**
+ * An IPv6 text ending in a dotted quad (`::0.0.0.0`), which the core's parser
+ * accepts, rewritten as two hexadecimal groups.
+ */
+function hexTail(host: string): string {
+  const colon = host.lastIndexOf(':')
+  const tail = host.slice(colon + 1)
+  if (!isIpv4(tail)) return host
+  const [a, b, c, d] = tail.split('.').map(Number)
+  return `${host.slice(0, colon + 1)}${(a * 256 + b).toString(16)}:${(c * 256 + d).toString(16)}`
+}
+
+/** Which families a list captures whole. */
+function coveredFamilies(value: string): { ipv4: boolean; ipv6: boolean } {
+  const ipv4: [bigint, bigint][] = []
+  const ipv6: [bigint, bigint][] = []
   for (const entry of splitPrefixes(value)) {
     const slash = entry.indexOf('/')
     if (slash < 0) continue
     const host = entry.slice(0, slash)
-    const length = entry.slice(slash + 1)
+    const written = entry.slice(slash + 1)
     // `u8::from_str`, which the core uses: optional `+`, decimal digits.
-    if (!/^\+?\d+$/.test(length) || Number(length) !== 0) continue
-    if (isIpv4(host)) ipv4 = true
-    else if (isIpv6(host)) ipv6 = true
+    if (!/^\+?\d+$/.test(written)) continue
+    const length = Number(written)
+    const range = (address: bigint, width: number): [bigint, bigint] => {
+      const rest = (BigInt(1) << BigInt(width - length)) - BigInt(1)
+      const first = address - (address & rest)
+      return [first, first + rest]
+    }
+    const join = (parts: number[], bits: number) =>
+      parts.reduce((sum, part) => (sum << BigInt(bits)) + BigInt(part), BigInt(0))
+    if (isIpv4(host)) {
+      if (length <= 32) ipv4.push(range(join(host.split('.').map(Number), 8), 32))
+    } else if (isIpv6(host) && length <= 128) {
+      // A `/0` covers everything whatever the address is written as.
+      const groups = length === 0 ? [] : ipv6Groups(hexTail(host))
+      if (groups) ipv6.push(range(join(groups, 16), 128))
+    }
   }
-  return { ipv4, ipv6 }
+  return { ipv4: coversAll(ipv4, 32), ipv6: coversAll(ipv6, 128) }
 }
 
 /**

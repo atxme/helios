@@ -22,19 +22,24 @@ use rcgen::{
 use std::net::IpAddr;
 use zeroize::Zeroizing;
 
-/// What the gateway poses on its own WireGuard side for a negotiation.
+/// What the gateway poses on its own WireGuard side for a negotiation. Only the
+/// real driver trials have such a side.
+#[cfg(all(feature = "wireguard", any(target_os = "linux", windows)))]
 pub(super) struct GatewaySlot<'a> {
     pub(super) gateway_private_key: &'a str,
     pub(super) client_public_key: &'a str,
     pub(super) psk: Option<&'a str>,
 }
 
+#[cfg(all(feature = "wireguard", any(target_os = "linux", windows)))]
 pub(super) type PoseSlot = Arc<dyn Fn(GatewaySlot<'_>) + Send + Sync>;
 
 struct Handler {
+    #[cfg(all(feature = "wireguard", any(target_os = "linux", windows)))]
     gateway_wg_private_key: String,
     /// How long the gateway waits for the proof.
     confirmation_timeout: Duration,
+    #[cfg(all(feature = "wireguard", any(target_os = "linux", windows)))]
     pose: PoseSlot,
     gateway_wg_key: String,
     client_wg_key: String,
@@ -70,6 +75,7 @@ impl NegotiationHandler for Handler {
             None,
             timeout,
         )?;
+        #[cfg(all(feature = "wireguard", any(target_os = "linux", windows)))]
         (self.pose)(GatewaySlot {
             gateway_private_key: &self.gateway_wg_private_key,
             client_public_key: &self.client_wg_key,
@@ -161,13 +167,17 @@ fn pq_certificate(
 /// Serves a gateway until the test ends; returns the profile that reaches it
 /// and the identity it admits.
 pub(super) fn serve_a_gateway() -> (ClientProfile, Arc<dyn IdentityProvider>) {
-    serve_a_gateway_posing(Duration::from_secs(30), Arc::new(|_| {}))
+    serve_a_gateway_posing(
+        Duration::from_secs(30),
+        #[cfg(all(feature = "wireguard", any(target_os = "linux", windows)))]
+        Arc::new(|_| {}),
+    )
 }
 
 /// The same gateway, `pose` receiving the slot of every negotiation.
 pub(super) fn serve_a_gateway_posing(
     confirmation_timeout: Duration,
-    pose: PoseSlot,
+    #[cfg(all(feature = "wireguard", any(target_os = "linux", windows)))] pose: PoseSlot,
 ) -> (ClientProfile, Arc<dyn IdentityProvider>) {
     let mut ca_params = CertificateParams::new(Vec::<String>::new()).unwrap();
     ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
@@ -227,8 +237,10 @@ pub(super) fn serve_a_gateway_posing(
     tokio::spawn(serve(
         endpoint,
         Arc::new(Handler {
+            #[cfg(all(feature = "wireguard", any(target_os = "linux", windows)))]
             gateway_wg_private_key: gateway_wg.private_key.expose().to_string(),
             confirmation_timeout,
+            #[cfg(all(feature = "wireguard", any(target_os = "linux", windows)))]
             pose,
             gateway_wg_key: gateway_wg.public_key.clone(),
             client_wg_key: client_wg.public_key.clone(),
