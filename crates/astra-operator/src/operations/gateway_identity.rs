@@ -1531,10 +1531,10 @@ fn submit(
     }
 }
 
-/// The recorded decision, if one is waiting. A decision whose campaign has expired before
-/// Astra accepted the deposit is discarded: an expired campaign cannot take it. Once it is
-/// deposited it waits for the installation and the publication whatever the clock says.
-pub fn pending(vault_path: &Path, now: u64) -> Result<Option<SignedGatewayDecision>> {
+/// The recorded decision, if one is waiting, whatever its age. Reading drops nothing: the
+/// resume discards a decision whose campaign closed before Astra confirmed the deposit, and
+/// says that Astra may hold it.
+pub fn pending(vault_path: &Path, _now: u64) -> Result<Option<SignedGatewayDecision>> {
     let path = record_path(vault_path);
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
@@ -1547,12 +1547,6 @@ pub fn pending(vault_path: &Path, now: u64) -> Result<Option<SignedGatewayDecisi
             path.display()
         )
     })?;
-    // A cancellation that may be at Astra is kept: its resume says so and hands over the
-    // document, which a silent discard would take with it.
-    if now >= signed.expires_at && !signed.deposited && !was_sent(vault_path, &signed) {
-        clear(vault_path)?;
-        return Ok(None);
-    }
     Ok(Some(signed))
 }
 
@@ -1705,12 +1699,6 @@ fn record_path(vault_path: &Path) -> std::path::PathBuf {
         .parent()
         .unwrap_or_else(|| Path::new("."))
         .join(PENDING_FILE)
-}
-
-fn was_sent(vault_path: &Path, decision: &SignedGatewayDecision) -> bool {
-    decision.kind == GatewayDecisionKind::Abort
-        && abort_of(decision)
-            .is_ok_and(|abort| deposit_was_attempted(vault_path, &abort.fingerprint().to_hex()))
 }
 
 /// Writes the signed cancellation as `heliosd abort-gateway-transition` reads it.

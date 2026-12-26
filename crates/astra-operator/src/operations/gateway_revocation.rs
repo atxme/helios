@@ -480,10 +480,9 @@ fn probe_expired_revocation(
     }
 }
 
-/// The recorded gateway revocation, if one waits. A replacement that no campaign can deposit
-/// any more is discarded with the record. An unapplied revocation past its campaign stays: the
-/// next carry decides whether it applied.
-pub fn pending_revocation(vault_path: &Path, now: u64) -> Result<Option<SignedGatewayRevocation>> {
+/// The recorded gateway revocation, if one waits, whatever its age. Reading drops no decision:
+/// past its campaign, the next carry says what became of it.
+pub fn pending_revocation(vault_path: &Path, _now: u64) -> Result<Option<SignedGatewayRevocation>> {
     let path = record_path(vault_path);
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
@@ -496,14 +495,6 @@ pub fn pending_revocation(vault_path: &Path, now: u64) -> Result<Option<SignedGa
             path.display()
         )
     })?;
-    if signed
-        .replacement
-        .as_ref()
-        .is_some_and(|r| !r.deposited && now >= r.expires_at)
-    {
-        clear(vault_path)?;
-        return Ok(None);
-    }
     if signed.replacement.is_none() && signed.revocation.is_none() {
         clear(vault_path)?;
         return Ok(None);
@@ -571,8 +562,8 @@ pub fn force_discard_pending_revocation(
     }
 }
 
-/// The record as it is stored, whatever its steps. The forced discard has no clock to drop an
-/// expired replacement with, as [`pending_revocation`] does: the view decides.
+/// The record as it is stored, whatever its steps. The forced discard takes no clock: the view
+/// decides.
 fn stored_record(vault_path: &Path) -> Result<Option<SignedGatewayRevocation>, GatewayRefusal> {
     let path = record_path(vault_path);
     let bytes = match std::fs::read(&path) {
