@@ -117,16 +117,16 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 
 | Verdict | Nombre |
 | --- | --- |
-| vérifiée | 9 |
-| à jouer sur cible | 12 |
-| à inspecter | 12 |
+| vérifiée | 25 |
+| à jouer sur cible | 13 |
+| à inspecter | 13 |
 | à relire | 324 |
-| partielle | 31 |
-| non vérifiée | 21 |
-| non conforme | 3 |
+| partielle | 35 |
+| non vérifiée | 0 |
+| non conforme | 2 |
 | **total** | **412** |
 
-- **Non conformes** : SRS-ADM-006, SRS-PKI-048, SRS-PSK-053. Causes et priorités : [ECARTS](ECARTS.md).
+- **Non conformes** : SRS-ADM-006, SRS-PSK-053. Causes et priorités : [ECARTS](ECARTS.md).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
   remplace VTR-05 et VTR-06. Tests verts ne veut pas dire exigence vérifiée : le
   corps de la plupart des tests reste à comparer au critère d'acceptation.

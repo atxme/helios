@@ -108,7 +108,7 @@ Ces points demandent une décision du responsable. Deux acceptations sont consig
 | SEC-RIS-03 | un seul opérateur : deux clés matérielles ne prouvent pas deux personnes | SRS-PKI-018 | SDD-LIM-07 | accepter, ou prévoir un quorum |
 | SEC-RIS-04 | Astra et la gateway partagent la même machine | SYS-19 | SDD-LIM-06 | accepter, ou séparer |
 | SEC-RIS-05 | première installation fondée sur une vérification humaine | SYS-25 | SDD-LIM-10 | accepter |
-| SEC-RIS-06 | certificat PQ trop long accepté à la vérification | SRS-PKI-048 | ECA-04 | refuser après inventaire |
+| SEC-RIS-06 | certificat PQ trop long accepté à la vérification | SRS-PKI-048 | ECA-04 | **réglé le 26 décembre 2026** : la vérification le refuse |
 | SEC-RIS-07 | aucun audit de sécurité externe n'est consigné dans le dépôt | toutes | constat du 23 décembre 2026 | en commander un, ou accepter |
 | SEC-RIS-08 | révoquer sans retirer laisse le tunnel monté, sans limite de durée en `static_psk` | SYS-31 | V5 et ROTATION §10.2 | accepter avec consigne, ou lier les deux gestes sur la gateway |
 | SEC-RIS-09 | une configuration préparée avant un retrait et reposée après, à la main ou par `helios network load`, réadmet le poste | SYS-15 | V5 §11.2 | accepter avec consigne : relire la liste des pairs avant de reposer un fichier |

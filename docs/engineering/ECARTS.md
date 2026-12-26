@@ -28,7 +28,6 @@ est au §3.
 
 | ID | Priorité | Écart | Exigences | Conséquence | État |
 | --- | --- | --- | --- | --- | --- |
-| ECA-04 | P1 | certificat PQ trop long accepté | SRS-PKI-048 | une identité peut durer plus que prévu | décidé, à corriger |
 | ECA-46 | P1 | retrait par l'API annoncé avant d'être appliqué | SRS-ADM-006 | un échec de l'orchestrateur laisse le pair actif après une réponse de succès | correction annoncée |
 | ECA-47 | P2 | interface montante réécrite par une requête en cours | aucune | une interface montante peut reprendre son ancienne valeur si elle change pendant le traitement d'une requête | correction annoncée |
 | ECA-48 | P2 | épingles contredites par retrait puis réadmission | aucune | l'ancien certificat reste accepté ; l'API refuse ensuite toute modification | correction annoncée |
@@ -47,7 +46,6 @@ identifiants, et qui corrige quoi, sont dans
 
 | ID | Constat | Choix à faire | Preuve attendue |
 | --- | --- | --- | --- |
-| ECA-04 | V5 §3.4 borne un certificat PQ à 825 jours. L'émission l'applique partout ; la vérification, non. V5 le reconnaît (D-65). | **décidé le 23 décembre 2026 (DEC-23) :** refuser à la vérification au-delà de 825 jours. Reste à confirmer que la règle vaut pour la gateway comme pour le client, et à compter d'abord les certificats déployés qui la dépassent | test de refus à la vérification, des deux côtés |
 | ECA-46 | (D-125) Le retrait par l'API répond `200` après deux contrôles. Si l'orchestrateur échoue ensuite, le pair reste actif (par lecture). Un pair admis au fichier mais pas encore appliqué reçoit `404`. | dire l'échec à l'appelant, comme la commande locale ; **décidé le 26 décembre 2026 :** le pair est coupé si le pare-feu échoue pendant un changement d'identité | orchestrateur en échec : la réponse ou l'état le dit |
 | ECA-47 | (D-126, D-131) Un corps de `POST /api/network` préparé avant un retrait réadmettait le pair : corrigé le 25 décembre 2026, par décision du responsable, avec une version que `GET` rend et que `POST` exige (SRS-ADM-043). Reste D-131 : une requête déjà en cours quand `wan_iface` change rétablit l'ancienne valeur. | la campagne compare aussi les interfaces montantes sous le verrou, et corrige V5 §11.2 qui les exclut | interface changée pendant la requête : `409` |
 | ECA-48 | (D-127) Retirer un pair puis le rajouter avec d'autres épingles garde la fiche du registre. Des épingles refusées restent au fichier, et toute modification par l'API répond `409`. | contrôler aussi les pairs ajoutés ; dire au journal comment débloquer ; **décidé le 26 décembre 2026 :** réadmission par `peer add` seulement, refus conservé au redémarrage par une marque dans le registre | réadmission sous d'autres épingles refusée |
@@ -98,3 +96,5 @@ identifiants, et qui corrige quoi, sont dans
 | ECA-22 | ROTATION §8.1.1 calculait l'empreinte d'un chunk sur les objets complets ; le code hache leurs empreintes. | corrigé le 25 décembre 2026, par décision du responsable : le texte donne les octets du code |
 | ECA-23 | ROTATION §8.4 signait le document hors ligne sous une forme JCS ; le code signe une forme binaire. | corrigé le 25 décembre 2026, par décision du responsable : le texte donne les octets du code |
 | ECA-35 | La spécification prévoyait une révocation programmée, que ni Astra ni la gateway ne réalisent. | corrigé le 25 décembre 2026, par décision du responsable : retirée de ROTATION §10. Astra refuse toute révocation à effet futur (SRS-PKI-044) |
+| ECA-58 | Des refus de négociation ne nommaient pas le pair au journal, contrairement à V5 §5.3 : défi absent, périmé ou étranger, second défi, version inconnue, confirmation absente ou refusée. Deux refus ne donnaient aucune cause : pair retiré ou plancher relevé pendant la préparation. | corrigé le 26 décembre 2026 : chaque ligne nomme le pair admis et la cause (SRS-OPS-001). La réponse au client ne change pas |
+| ECA-04 | (D-65) V5 §3.4 borne un certificat PQ à 825 jours. L'émission l'appliquait ; la vérification, non. | corrigé le 26 décembre 2026, par décision du responsable (DEC-23), qui indique qu'aucun certificat en service ne dépasse cette durée : toute vérification refuse un certificat plus long, côté gateway, Orion et Astra (SRS-PKI-048) |

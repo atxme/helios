@@ -62,7 +62,7 @@ Bilan : 49 complètes, 2 divergences, déjà tranchées.
 | IDE-01 | complète | NEG-002, NEG-024, NEG-035, NEG-037, NEG-039 | — |
 | IDE-02 | complète | NEG-006, ADM-001, ADM-002, ADM-023, ADM-039 | — |
 | IDE-03 | complète | NEG-023, NEG-035, PKI-006, PKI-007, PKI-010, PKI-017 | — |
-| IDE-04 | complète | NEG-029, PKI-010, PKI-025, PKI-048, PKI-056, PKI-057 | ECA-04 |
+| IDE-04 | complète | NEG-029, PKI-010, PKI-025, PKI-048, PKI-056, PKI-057 | aucun |
 | FIL-01 | complète | NEG-007, NEG-012, NEG-018, NEG-026, NEG-028, NEG-029 | — |
 | FIL-02 | complète | NEG-003, NEG-029, NEG-040 | — |
 | FIL-03 | complète | NEG-007, NEG-022, NEG-034 | — |
@@ -214,7 +214,7 @@ branche de la campagne à `149d1e7c`, le 26 décembre 2026.
 
 | Campagne | Écart | Sujet | État côté campagne |
 | --- | --- | --- | --- |
-| D-65 | ECA-04 | certificat PQ de plus de 825 jours | décidé par le responsable (DEC-23), correction à faire |
+| D-65 | ECA-04 | certificat PQ de plus de 825 jours | décidé par le responsable (DEC-23), corrigé le 26 décembre 2026 |
 | D-66 | ECA-27 | certificat de gateway auto-signé | décidé et corrigé, voir ci-dessous |
 | D-70 | ECA-28 | cadence des négociations d'Orion | décidé et corrigé, voir ci-dessous |
 | D-71 | ECA-34 | magasin d'identité sous Windows | preuve disponible, voir ci-dessous |
@@ -301,7 +301,7 @@ relâche une garantie, change un format ou coupe un parc déployé.
 | 4 | refuser de démarrer si un registre a déjà existé (ECA-54) | faite, à part |
 | 6 | clé aléatoire au lieu d'une clé nulle pour un pair `ml_kem` sans PSK (ECA-53, SRS-PSK-068) ; un modèle où le slot vide vaut « clé nulle » est à reprendre | faite, à part |
 | 7 | essai sur un vrai poste Windows avant tout déploiement d'Orion | responsable |
-| 11 | refuser au-delà de 825 jours (ECA-04), après inventaire des certificats en service | après l'inventaire |
+| 11 | refuser au-delà de 825 jours (ECA-04), après inventaire des certificats en service | faite, à part ; aucun certificat en service ne dépasse, selon le responsable |
 | 12 | non : adresse, droit `admin`, PSK statique et plancher ne valent pas une nouvelle admission (V5 §11.1) | aucune |
 | 15, 16 | réglées par ECA-25 | faite, Helios 6.9.5 |
 | 17 | dernière révocation gardée en mémoire, rien sur disque (ECA-38) | faite, à part |

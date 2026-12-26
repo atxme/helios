@@ -65,12 +65,7 @@ const STATIC_PSK_COMMITMENT_LABEL: &[u8] = b"helios-static-psk-commitment-v5";
 /// and is refused outright — the migration reissues the whole PKI.
 pub const PQ_CERTIFICATE_VERSION: u16 = 2;
 /// Longest life of a [`PqCertificate`], `not_before_unix` to `not_after_unix`, in
-/// days (spec §3.4).
-///
-/// Known limitation (D-65): only issuance applies it. [`PqCertificate::verify`]
-/// still accepts a longer leaf, because refusing it would cut off leaves already
-/// deployed; the fleet's lifetimes must be inventoried and the longer leaves
-/// reissued first.
+/// days (spec §3.4). Issuance and every verification apply it.
 pub const MAX_PQ_CERTIFICATE_LIFETIME_DAYS: u64 = 825;
 /// [`MAX_PQ_CERTIFICATE_LIFETIME_DAYS`] in seconds.
 pub const MAX_PQ_CERTIFICATE_LIFETIME_SECS: u64 = MAX_PQ_CERTIFICATE_LIFETIME_DAYS * 86_400;

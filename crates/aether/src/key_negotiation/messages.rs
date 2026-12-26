@@ -88,6 +88,9 @@ impl PqCertificate {
         {
             return Err(KeyNegotiationError::InvalidPqCertificate);
         }
+        if self.exceeds_maximum_lifetime() {
+            return Err(KeyNegotiationError::PqCertificateLifetimeExceeded);
+        }
         crate::wg::validate_canonical_key(&self.wireguard_public_key)
             .map_err(|_| KeyNegotiationError::InvalidPqCertificate)?;
         let subject_public_key = decode_exact::<{ ml_dsa::PUBLIC_KEY_LEN }>(
@@ -115,6 +118,14 @@ impl PqCertificate {
             }
             _ => KeyNegotiationError::InvalidPqCertificateSignature,
         })
+    }
+
+    /// Does it last more than [`MAX_PQ_CERTIFICATE_LIFETIME_SECS`] (spec §3.4)?
+    pub(crate) fn exceeds_maximum_lifetime(&self) -> bool {
+        // An end that cannot be represented lies beyond every `not_after_unix`.
+        self.not_before_unix
+            .checked_add(MAX_PQ_CERTIFICATE_LIFETIME_SECS)
+            .is_some_and(|latest| self.not_after_unix > latest)
     }
 
     pub fn verify_self_signed(

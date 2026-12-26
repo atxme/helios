@@ -207,12 +207,7 @@ pub fn issue_pq_certificate(
 ) -> Result<PqCertificate, KeyNegotiationError> {
     certificate.ml_dsa_87_signature.clear();
     let signing_bytes = pq_certificate_signing_bytes(&certificate)?;
-    // An end that cannot be represented lies beyond every `not_after_unix`.
-    if certificate
-        .not_before_unix
-        .checked_add(MAX_PQ_CERTIFICATE_LIFETIME_SECS)
-        .is_some_and(|latest| certificate.not_after_unix > latest)
-    {
+    if certificate.exceeds_maximum_lifetime() {
         return Err(KeyNegotiationError::PqCertificateLifetimeExceeded);
     }
     certificate.ml_dsa_87_signature =

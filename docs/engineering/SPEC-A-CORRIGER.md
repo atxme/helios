@@ -18,7 +18,6 @@ seul logiciel n'apparaissent que là-bas.
 | --- | --- | --- | --- | --- |
 | VIE-01 | catalogue formel, ligne VIE-01 | le renouvellement passe toujours par le tunnel | sauf si la MTU est trop étroite pour QUIC : alors par le port public, comme V5 §7.6 | la campagne |
 | VIE-09 | catalogue formel, ligne VIE-09 | après un échec, l'adaptateur reste monté | l'échec d'une connexion demandée ou un plantage d'Orion rétablit l'accès ; un tunnel établi puis perdu reste protégé | la campagne |
-| ECA-04 | V5 §3.4, note de non-conformité D-65 | le logiciel accepte encore un certificat PQ de plus de 825 jours | retirer la note | le code du refus |
 
 ## 3. À décider : corriger le texte ou le code
 
