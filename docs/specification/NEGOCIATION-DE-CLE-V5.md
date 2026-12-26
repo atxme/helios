@@ -1765,16 +1765,32 @@ Les priorités sont normatives :
    de nouveau par `peer add`. Le journal le dit.
    Les épingles d'avant un renouvellement promu sont celles d'une génération
    que la fiche n'a plus : un pair retiré puis rétabli avec sa ligne est alors
-   refusé.
+   refusé, et il faut `peer add` (comportement décidé par le responsable,
+   `DEC-26`).
    Limite : un renouvellement n'écrit pas `network.toml`. Rejouer `peer add`
    sur un pair qu'il déclare (ajout de l'IPv6 compris) exige donc les épingles
    de sa ligne et les certificats qu'elles nomment, non les certificats
    renouvelés ; sans eux, `peer remove` puis `peer add` avec les certificats
    actuels.
-   Au démarrage, rien n'est comparé : les épingles d'un pair qui a une fiche
-   sont ignorées, et un pair laissé hors d'une publication est alors admis. Si
-   la fiche qui contredisait ses épingles n'est pas révoquée, son ancien
-   certificat est alors accepté et le nouveau refusé.
+   Le refus survit au redémarrage (`DEC-26`). Quand une publication ajoute un
+   pair et le laisse hors pour ses épingles, sa fiche reçoit la marque
+   `pins_refused`, écrite avec le registre. Au démarrage, un pair marqué que
+   sa fiche contredit toujours n'est pas admis, et le journal le dit. La marque
+   est levée quand une publication ou un démarrage trouve des épingles que la
+   fiche accepte, ou une réadmission `peer add` en attente ; une admission
+   enregistrée remplace la fiche, donc la marque.
+   Au démarrage, rien d'autre n'est comparé : un renouvellement n'écrit pas
+   les épingles, et les comparer couperait tout pair renouvelé. Restent donc
+   admis après un redémarrage : un pair gardé sous ses anciennes épingles (le
+   registre décide de ses certificats, comme avant), un pair retiré puis
+   rétabli pendant que le démon était arrêté, et un pair dont la marque n'a pas
+   pu être écrite (journalisé en erreur).
+   Limite de retour arrière : `pins_refused` n'est écrit que posé, et un
+   registre sans ce champ se lit comme non marqué. Une version de `heliosd`
+   qui ne le connaît pas refuse un registre qui le porte : elle ne démarre
+   pas, et ne le réécrit pas. Avant un retour arrière, lever chaque marque :
+   remettre dans `network.toml` les épingles de la fiche, ou réadmettre le pair
+   par `peer add`. Retirer le pair ne suffit pas.
    Une préparation dont l'identité a été résolue avant la publication qui
    retire le pair, ou change son identité, ne réserve rien après elle.
    La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits
@@ -2178,7 +2194,9 @@ retraits : les pairs retirés ou admis de nouveau quittent le plan de données e
 la configuration courante, et le journal le dit. Un pair ainsi retiré pour un
 changement d'identité n'est rétabli qu'à la prochaine écriture de
 `network.toml`, une révocation comprise, ou au redémarrage ; d'ici là, l'API
-refuse toute modification, sauf la révocation.
+refuse toute modification, sauf la révocation. Une panne passagère du
+firewall pendant un changement d'identité coupe donc un pair sain jusque-là :
+comportement décidé par le responsable (`DEC-26`).
 
 L'API publie dans l'ordre où elle écrit, et le veilleur lit et publie sous le
 même verrou. Il n'attend un détenteur qu'une période : passé ce délai, il lit
