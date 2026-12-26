@@ -812,7 +812,7 @@ bibliothèque du pilote Windows l'exige.
 | --- | --- |
 | demande de connexion | résoudre le nom de la gateway, monter l'adaptateur, puis négocier |
 | nouvel essai | réutiliser l'adresse déjà résolue ; l'adaptateur reste |
-| la connexion demandée échoue | retirer l'adaptateur, puis afficher l'échec : l'accès est rétabli |
+| la connexion demandée échoue | retirer l'adaptateur, puis afficher l'échec : l'accès est rétabli dès le retrait, jusqu'à deux secondes avant l'affichage sous Windows (constaté) |
 | connexion classique sans handshake après PAR-60 | échec, comme ci-dessus |
 | un tunnel établi se perd | l'adaptateur reste, même si la reprise automatique échoue |
 | changement de profil | l'ancien tunnel reste jusqu'au montage du nouveau |
@@ -843,10 +843,13 @@ de l'adaptateur et le démarrage du moteur retirent ces routes. Si le moteur meu
 restent, et le poste reste coupé pour ces préfixes jusqu'au prochain démarrage du moteur :
 limite acceptée par le responsable le 26 décembre 2026.
 
-**Écart ouvert (ECA-61).** Sous Windows, les adresses et les routes restent. Mais la
-bibliothèque arrêtait puis relançait l'adaptateur pour changer sa MTU, et le trafic sortait
-entre les deux. Orion pose maintenant la MTU à part, sans arrêt ; l'essai avec le vrai pilote
-de Windows reste à jouer.
+Sous Windows, les adresses et les routes restent (ECA-61). La bibliothèque arrêtait puis
+relançait l'adaptateur pour changer sa MTU, et le trafic sortait entre les deux : Orion pose la
+MTU à part, sans arrêt.
+
+**Écart ouvert (ECA-65).** Sous Windows, rien ne retire l'adresse et les routes du profil
+précédent à un changement de profil sans déconnexion : ce que seul l'ancien profil captait
+reste bloqué jusqu'à la déconnexion.
 
 | Profil | Ce que voit l'utilisateur pendant une connexion qui échoue |
 | --- | --- |
@@ -866,9 +869,9 @@ noms se résolvent encore.
 **Risques acceptés** : SEC-RIS-01 et SEC-RIS-10.
 
 Sous Linux, un essai avec le vrai pilote confirme la capture, la sortie de la négociation
-et le rétablissement. Restent à vérifier sous Windows : la négociation avec les routes déjà
-posées et l'absence de trafic en clair à la pose de la vraie clé, que la CI joue avec le
-vrai pilote ; une récupération par Astra après une connexion échouée.
+et le rétablissement. La CI le confirme avec celui de Windows, vraies connexions vers
+Internet comprises : négociation routes posées, pose de la vraie clé, reconfiguration. Reste
+à vérifier une récupération par Astra après une connexion échouée.
 
 ## 5. Limites connues
 
