@@ -5678,7 +5678,13 @@ fixes:
 - id: D-182
   source: corrections/reviews/B62-vague-31.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Fiche scindée au classement : le premier sujet (fiche de certificats conservée après `peer remove`) passe en D-186. Reste ici, gravité moyenne : dans l’état bloqué de D-177, c’est le démon entier qui ne démarre pas (`heliosd/src/daemon.rs:369`, `:381`), et aucune révocation ne peut plus l’atteindre. Suspendu à la question 30 au responsable (commande locale d’abandon tardif) ; rien d’autre à faire avant.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-19.md
   proposition: >-
     Par lecture. Après `peer remove`, l’ancienne fiche de certificats du pair reste au
     registre de la gateway (`certificates.json` n’est pas touché) ; effet sur les campagnes de
@@ -5693,7 +5699,13 @@ fixes:
 - id: D-183
   source: corrections/reviews/B62-vague-31.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible : ajouter l’essai du renvoi périodique d’une session en mémoire ; le reste (attente après `403`, tunnel instable) en limites écrites.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-19.md
   proposition: >-
     Restes de D-175, côté Orion. Le renvoi périodique d’une session encore en mémoire n’est
     pas essayé (seul le fichier après redémarrage l’est) ; après un `403`, la demande suivante
@@ -5706,7 +5718,13 @@ fixes:
 - id: D-184
   source: corrections/reviews/B62-vague-32.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité moyenne et non haute. Redemande immédiate tant que le lot appliqué portait des objets, quatre au plus, rien après une erreur, seulement tunnel monté. La route de confiance reste joignable après la révocation (par lecture). Restent hors de cette fiche : les six heures avant la révocation, la publication (D-185) et le redémarrage qui vide les PSK.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-19.md
   proposition: >-
     Reste de D-179, côté Orion. Après avoir appliqué un lot de confiance, Orion attend sa
     période ordinaire (six heures) avant de redemander ; le remplaçant d’une identité de
@@ -5720,7 +5738,13 @@ fixes:
 - id: D-185
   source: corrections/reviews/B62-vague-32.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité haute. Sans le responsable : écrire la procédure (révoquer, publier, laisser les postes recevoir, puis installer et redémarrer), le message « non confirmé attendu », un essai de bout en bout. Ne PAS traiter « rien de préparé » comme un succès du relais : on confirmerait une transition jamais promue. Question 31 au responsable pour le poste sans tunnel et la publication dans le parcours.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-19.md
   proposition: >-
     Restes de D-179, côté opérateur et Astra. Le parcours de révocation de l’opérateur ne
     publie pas le remplaçant ; `astra gateway-identity publish` le marque mais son relais
@@ -5734,3 +5758,23 @@ fixes:
   - ROTATION §8.4
   adr: []
   batch: B62
+- id: D-186
+  source: corrections/reviews/B62-classement-19.md
+  nature: écart
+  status: classe
+  proposition: >-
+    Scindée de D-182. Après `peer remove`, l’ancienne fiche de certificats du pair reste au
+    registre de la gateway : c’est voulu (la branche de D-125 l’écrit et D-127 s’en sert),
+    mais le pair reste dans les campagnes de flotte (`astra/src/door/resolve.rs:31-45`),
+    sans accès. À écrire au contrat avec le lot D-125 / D-127.
+  clauses:
+  - ROTATION §7.3
+  adr: []
+  batch: B62
+  disposition: contrat
+  decided_by: Fable
+  rationale: >-
+    Gravité faible ; limite à écrire, à joindre au lot D-125 / D-127 (suspendu à la
+    question 27).
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-19.md

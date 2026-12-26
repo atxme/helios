@@ -361,6 +361,19 @@ Question qui la remplace :
     été publiée ? Cela modifie le §6.3. Le relecteur recommande oui : aucun
     poste ne détient cette transition.
 
+31. **Sortie d’urgence après révocation de l’identité de la gateway (D-185).**
+    Elle n’est pas prouvée de bout en bout (ROTATION §10.2). Après la
+    révocation, un poste qui n’a plus de tunnel avant d’avoir reçu le
+    remplaçant doit être réenrôlé. (a) L’acceptez-vous comme procédure
+    d’urgence, ou (b) voulez-vous un import hors ligne (§8.4 : export signé
+    par Astra, import dans Orion, aujourd’hui sans appelant) ? Et le parcours
+    de révocation de l’opérateur doit-il publier lui-même le remplaçant,
+    geste irréversible ? Le relecteur recommande (a), avec la publication
+    dans le parcours. Sans attendre, la campagne écrit la procédure
+    (révoquer, publier, laisser les postes recevoir, puis installer et
+    redémarrer) et fait redemander Orion tout de suite après une révocation
+    appliquée (D-184).
+
 ## 4. Non exécuté
 
 Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de
