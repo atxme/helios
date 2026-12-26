@@ -1892,3 +1892,111 @@ fn force_discard_without_the_view_discards_nothing() {
     assert_eq!(refusal, GatewayRefusal::Unreachable);
     assert!(record_on_disk(&scenario.domain), "the record stays");
 }
+
+/// A cancellation signed while the gateway could still apply it.
+fn signed_abort_of(remote: &Remote<'_>, domain: &Domain) -> SignedGatewayDecision {
+    let mut opened = open_abort(remote, &domain.path, NOW).expect("opened");
+    opened.approve(&domain.keys[0], NOW).expect("approved");
+    opened.sign_and_record(&domain.path, NOW).expect("signed")
+}
+
+/// Astra serves an abort as soon as it holds it, and the gateway still promotes
+/// a transition whose abort never reached it: nothing is deposited unless the
+/// gateway can apply it.
+#[test]
+fn an_abort_the_gateway_cannot_apply_is_not_deposited() {
+    let scenario = Scenario::new(false);
+    let transition = staged(&scenario);
+    let activation = transition.window.activation_at;
+    let domain = &scenario.domain;
+
+    for (clock, unreachable) in [(activation - 60, false), (activation, false), (NOW, true)] {
+        let mut remote = remote_with(&scenario, &transition, Some(NOW), false);
+        let decision = signed_abort_of(&remote, domain);
+        remote.gateway.now_unix = Some(clock);
+        remote.gateway_unreachable.set(unreachable);
+
+        let error = carry_abort(&remote, &domain.path, decision, NOW).expect_err("not sent");
+
+        let expected = if unreachable {
+            GatewayRefusal::Unreachable
+        } else {
+            GatewayRefusal::AbortNotSent(activation)
+        };
+        assert_eq!(error, expected);
+        assert!(!remote.called("submit_campaign") && !remote.called("abort"));
+        let waiting = pending(&domain.path, NOW)
+            .expect("read")
+            .expect("the abort still waits");
+        assert!(!waiting.deposited);
+        discard_pending(&domain.path).expect("discarded");
+    }
+
+    let mut remote = remote_with(&scenario, &transition, Some(NOW), false);
+    let decision = signed_abort_of(&remote, domain);
+    remote.gateway.now_unix = Some(activation - 61);
+    carry_abort(&remote, &domain.path, decision, NOW).expect("still in time");
+}
+
+/// An abort already applied on the gateway, by hand or before a lost answer:
+/// Orion does not hold it back; Astra still refuses past activation_at.
+#[test]
+fn an_abort_the_gateway_applied_is_still_deposited() {
+    let scenario = Scenario::new(false);
+    let transition = staged(&scenario);
+    let domain = &scenario.domain;
+    let mut remote = remote_with(&scenario, &transition, Some(NOW), false);
+    let decision = signed_abort_of(&remote, domain);
+    remote.staged = None;
+    remote.gateway.gateway_transition_pending = false;
+    remote.gateway.now_unix = Some(transition.window.activation_at);
+
+    carry_abort(&remote, &domain.path, decision, NOW).expect("carried");
+
+    assert!(remote.called("submit_campaign"));
+}
+
+/// A deposit whose answer was lost may have reached Astra, which then serves the
+/// abort: the refusal of the resume must not say the transition stands.
+#[test]
+fn an_abort_refused_on_resume_does_not_claim_astra_never_got_it() {
+    let scenario = Scenario::new(false);
+    let transition = staged(&scenario);
+    let activation = transition.window.activation_at;
+    let domain = &scenario.domain;
+    let mut remote = remote_with(&scenario, &transition, Some(NOW), false);
+    remote.submit_replies.borrow_mut().push_back(Err(500));
+    let decision = signed_abort_of(&remote, domain);
+    carry_abort(&remote, &domain.path, decision, NOW).expect_err("the answer was lost");
+    let waiting = pending(&domain.path, NOW)
+        .expect("read")
+        .expect("the abort waits");
+    remote.gateway.now_unix = Some(activation - 30);
+
+    let error = carry_abort(&remote, &domain.path, waiting, NOW).expect_err("not sent");
+
+    assert_eq!(error, GatewayRefusal::AbortNotSent(activation));
+    let said = error.to_string();
+    assert!(said.contains("Astra la détient peut-être déjà"), "{said}");
+    assert!(!said.contains("n'est pas annulée"), "{said}");
+}
+
+/// Only the transition the abort cancels holds its deposit back: a gateway that
+/// holds another one has nothing left to apply it to.
+#[test]
+fn another_transition_held_by_the_gateway_does_not_hold_the_abort_back() {
+    let scenario = Scenario::new(false);
+    let transition = staged(&scenario);
+    let activation = transition.window.activation_at;
+    let domain = &scenario.domain;
+    let mut remote = remote_with(&scenario, &transition, Some(NOW), false);
+    let decision = signed_abort_of(&remote, domain);
+    let mut other = transition.clone();
+    other.gateway_identity_epoch += 1;
+    remote.staged = Some(other);
+    remote.gateway.now_unix = Some(activation);
+
+    carry_abort(&remote, &domain.path, decision, NOW).expect("carried");
+
+    assert!(remote.called("submit_campaign"));
+}

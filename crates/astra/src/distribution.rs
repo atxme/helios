@@ -49,10 +49,8 @@
 //! A client CA-TLS transition is accepted only after its active anchor is
 //! pinned with `astra pin-ca-tls`. Gateway transitions are selected only after
 //! publication and for peers naming the preceding decision and active leaf.
-//! Gateway abort distribution is incomplete: accepted aborts stay unpublished,
-//! and peers lacking the staged transition cannot apply the tombstone. A
-//! durable gateway acknowledgement and receiver support for sequential
-//! tombstones are needed to complete the recovery path described in §6.3.
+//! An accepted gateway abort stays unpublished and travels alone, one per
+//! batch; the aborts a peer may still need take turns (§6.3).
 
 use std::sync::Arc;
 
@@ -216,10 +214,18 @@ pub async fn prepare(
         }
 
         let mut objects = select_objects(state, &relayed.request, now_unix);
-        if let Some(abort) = pending_abort(state, &relayed.request, now_unix) {
-            let mut served = service.batches_before_abort.lock().await;
-            objects = take_turns(abort, objects, &mut served, caller.to_base64())
-                .map_err(PrepareError::Internal)?;
+        let aborts = pending_aborts(state, &relayed.request, now_unix);
+        if !aborts.is_empty() {
+            let mut turns = service.batches_before_abort.lock().await;
+            let peer = caller.to_base64();
+            if let Some(abort) = next_abort(&aborts, turns.aborts.get(&peer)) {
+                let fingerprint = abort.fingerprint().map_err(PrepareError::Internal)?;
+                objects = take_turns(abort.clone(), objects, &mut turns.batches, peer.clone())
+                    .map_err(PrepareError::Internal)?;
+                if objects == [abort] {
+                    turns.aborts.insert(peer, fingerprint);
+                }
+            }
         }
 
         (
@@ -284,28 +290,17 @@ pub async fn prepare(
     Ok(Some(built))
 }
 
-/// The abort this peer may still need: the one of its own decision while it
-/// could be holding the cancelled transition, that is before that transition's
-/// `activation_at`, else the one of the very next decision.
-fn pending_abort(
+/// The aborts this peer may still need, by epoch: that of each decision it has
+/// reached while it could be holding the cancelled transition, that is before
+/// that transition's `activation_at`, and that of the very next decision.
+///
+/// A decision already passed is included: a client whose answer was lost may
+/// have taken a later tombstone while still holding the earlier transition.
+fn pending_aborts(
     state: &crate::registry::AstraState,
     request: &AuthenticatedTrustUpdateRequest,
     now_unix: u64,
-) -> Option<TrustUpdateObject> {
-    let abort_at = |epoch: u64| {
-        state
-            .transitions
-            .iter()
-            .find_map(|stored| match &stored.object {
-                TrustUpdateObject::GatewayTransitionAbort(abort)
-                    if abort.gateway_identity_epoch == epoch
-                        && abort.ca_epoch == request.request.ca_epoch =>
-                {
-                    Some((stored, abort))
-                }
-                _ => None,
-            })
-    };
+) -> Vec<TrustUpdateObject> {
     let cancellable = |fingerprint: &Fingerprint| {
         state.transitions.iter().any(|stored| {
             matches!(&stored.object, TrustUpdateObject::GatewayIdentityTransition(held)
@@ -314,10 +309,51 @@ fn pending_abort(
         })
     };
     let decision = request.request.gateway_decision_epoch;
-    abort_at(decision)
-        .filter(|(_, abort)| cancellable(&abort.gateway_transition_fingerprint))
-        .or_else(|| abort_at(decision.checked_add(1)?))
-        .map(|(stored, _)| stored.object.clone())
+    let next = decision.checked_add(1);
+    let mut aborts: Vec<_> = state
+        .transitions
+        .iter()
+        .filter_map(|stored| match &stored.object {
+            TrustUpdateObject::GatewayTransitionAbort(abort)
+                if abort.ca_epoch == request.request.ca_epoch
+                    && (Some(abort.gateway_identity_epoch) == next
+                        || (abort.gateway_identity_epoch <= decision
+                            && cancellable(&abort.gateway_transition_fingerprint))) =>
+            {
+                Some((abort.gateway_identity_epoch, stored.object.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    aborts.sort_by_key(|(epoch, _)| *epoch);
+    aborts.into_iter().map(|(_, abort)| abort).collect()
+}
+
+/// What this authority remembers of the trust updates of a peer an abort is
+/// pending for, by WireGuard key. Lost on restart, which only starts the turns
+/// over.
+#[derive(Debug, Default)]
+pub struct AbortTurns {
+    /// The last batch served in place of the abort.
+    batches: std::collections::BTreeMap<String, Fingerprint>,
+    /// The last abort served.
+    aborts: std::collections::BTreeMap<String, Fingerprint>,
+}
+
+/// The abort whose turn it is: the one after the last served, else the first.
+fn next_abort(
+    aborts: &[TrustUpdateObject],
+    last: Option<&Fingerprint>,
+) -> Option<TrustUpdateObject> {
+    let served = |abort: &TrustUpdateObject| {
+        last.is_some_and(|last| {
+            abort
+                .fingerprint()
+                .is_ok_and(|fingerprint| fingerprint.matches(last))
+        })
+    };
+    let following = aborts.iter().skip_while(|abort| !served(abort)).nth(1);
+    following.or_else(|| aborts.first()).cloned()
 }
 
 /// The rest first; the abort alone when there is nothing else, or when this
@@ -1039,7 +1075,7 @@ mod tests {
             let mut request = request(ca_epoch);
             request.request.gateway_decision_epoch = decision;
             assert!(select_objects(&state, &request, 2_000).is_empty());
-            pending_abort(&state, &request, 2_000).is_some()
+            !pending_aborts(&state, &request, 2_000).is_empty()
         };
 
         assert!(at(1, 1));
@@ -1047,6 +1083,30 @@ mod tests {
         assert!(!at(2, 1));
         assert!(!at(3, 1));
         assert!(!at(1, 2));
+    }
+
+    /// At `activation_at` a holder of the cancelled transition can no longer
+    /// drop it, so the client that reached its decision is offered nothing.
+    #[test]
+    fn an_abort_stops_being_offered_at_the_activation() {
+        let mut state = state_with_gateway_transition(false);
+        let TrustUpdateObject::GatewayIdentityTransition(transition) = &state.transitions[0].object
+        else {
+            panic!("a transition");
+        };
+        let fingerprint = transition.fingerprint().expect("fingerprint");
+        let activation_at = transition.window.activation_at;
+        let mut abort = state_with_gateway_abort(false).transitions.remove(0);
+        let TrustUpdateObject::GatewayTransitionAbort(object) = &mut abort.object else {
+            panic!("an abort");
+        };
+        object.gateway_transition_fingerprint = fingerprint;
+        state.transitions.push(abort);
+        let mut request = request(1);
+        request.request.gateway_decision_epoch = 2;
+
+        assert!(!pending_aborts(&state, &request, activation_at - 1).is_empty());
+        assert!(pending_aborts(&state, &request, activation_at).is_empty());
     }
 
     #[test]
