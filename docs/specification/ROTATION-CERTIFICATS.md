@@ -3368,10 +3368,9 @@ attend sa demande suivante.
 L'outil de l'opérateur fixe `activation_at` à sept jours. Passé cette date, le
 remplacement n'est plus offert ; la révocation continue de l'être. Le parcours
 de révocation ne publie pas le remplaçant : il faut lancer
-`astra gateway-identity publish`, qui, d'après le code, signale une
-non-confirmation (commande non exécutée), la gateway ayant installé le
-remplacement et ne préparant plus rien. La publication est néanmoins
-enregistrée par Astra.
+`astra gateway-identity publish`, qui signale une non-confirmation, la gateway
+ayant installé le remplacement et ne préparant plus rien. La publication est
+néanmoins enregistrée par Astra.
 
 **Limite connue :** la sortie d'urgence n'est pas prouvée de bout en bout. Après
 la révocation, Orion attend sa période ordinaire (six heures) avant de
@@ -3381,6 +3380,37 @@ jusqu'à la renégociation sous la nouvelle identité ; la publication du
 remplaçant dans le parcours ; une nouvelle demande d'Orion dès la révocation
 appliquée ; une voie pour un poste sans tunnel, le document hors ligne du §8.4
 n'ayant aucun appelant.
+
+**Procédure d'urgence.** Elle vaut dans cet ordre ; chaque étape n'est établie
+que séparément, par des essais en processus d'Astra, d'Orion et de la gateway.
+
+1. Sur la gateway encore saine, ouvrir la révocation avec remplacement : la
+   demande du remplaçant est préparée, sa transition signée et déposée à Astra.
+2. Signer la révocation. Le même geste la dépose puis installe le remplaçant
+   sur la gateway : l'installation ne se diffère pas. Relever à l'approbation
+   l'empreinte du remplaçant, que la commande suivante exige sans espaces, avec
+   l'époque de la décision de gateway qu'il prend. S'il s'arrête avant
+   l'installation, ne pas redémarrer la gateway et reprendre le parcours : une
+   gateway révoquée ne sert plus son identité.
+3. Publier, sans redémarrer : `astra gateway-identity publish --epoch <époque>
+   --transition <empreinte>`. La commande échoue sur une non-confirmation
+   attendue ; la publication est enregistrée par Astra et la relancer n'y
+   change rien. La gateway n'en confirme aucune à aucune étape, puisqu'elle ne
+   prépare rien.
+4. Laisser les postes recevoir la révocation puis le remplaçant, dans le tunnel
+   encore monté. La procédure n'établit aucun moyen de savoir quels postes les
+   ont reçus.
+5. Redémarrer la gateway. Le balayage du cycle de vie, au plus une minute après
+   l'installation ou au démarrage, a fait des clés scellées pour le remplaçant
+   les clés actives ; le redémarrage les sert. Il coupe tous les tunnels : un
+   poste qui n'a pas reçu le remplaçant doit alors être réenrôlé.
+
+Entre l'installation et le redémarrage, d'après le code, la gateway en service
+présente encore la feuille retirée et refuse les nouvelles négociations.
+Restent non prouvés : la chaîne entière d'un seul tenant, le parcours de
+l'opérateur contre une gateway et une Astra réelles, le relais des demandes par
+`heliosd` avant ce redémarrage, la tenue du tunnel jusqu'à la seconde demande et la
+renégociation sous la nouvelle identité.
 
 **Limite connue :** une révocation signée sous l'ancre `CA-PQ` sortante, qu'un
 poste n'a pas reçue avant sa bascule vers la nouvelle ancre, ne lui est plus
