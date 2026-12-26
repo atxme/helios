@@ -1,6 +1,6 @@
 [package]
 name = "orion-engine"
-version = "1.16.11"
+version = "1.16.12"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
