@@ -520,3 +520,174 @@ async fn closing_the_engine_stops_the_retries() {
     assert!(kept.exists(), "kept for the next start");
     std::fs::write(directory.join("ran"), b"").expect("proof of the run");
 }
+
+/// Answers every call, the validation route with the next of `commits` and
+/// anything else with `503`. Counts the validations received.
+fn gateway(
+    listener: TcpListener,
+    commits: Vec<u16>,
+) -> (
+    tokio::task::JoinHandle<()>,
+    Arc<std::sync::atomic::AtomicUsize>,
+) {
+    let received = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = Arc::clone(&received);
+    let task = tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.expect("accept");
+            let mut request = Vec::new();
+            let mut chunk = [0u8; 4096];
+            while !request.windows(4).any(|part| part == b"\r\n\r\n") {
+                let read = stream.read(&mut chunk).await.expect("read");
+                if read == 0 {
+                    break;
+                }
+                request.extend_from_slice(&chunk[..read]);
+            }
+            let status = if String::from_utf8_lossy(&request).contains("stage-commit") {
+                let n = count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                commits.get(n).copied().unwrap_or(503)
+            } else {
+                503
+            };
+            let head =
+                format!("HTTP/1.1 {status} X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            // A client gone before its answer is its own affair.
+            let _ = stream.write_all(head.as_bytes()).await;
+        }
+    });
+    (task, received)
+}
+
+const QUICK: ReplaySchedule = ReplaySchedule {
+    first: std::time::Duration::from_millis(10),
+    ceiling: std::time::Duration::from_millis(40),
+    idle: std::time::Duration::from_millis(10),
+};
+
+/// The trust requests of a mounted connection, and what runs beside them,
+/// until the kept commit is dealt with. Returns the validations sent.
+async fn connected_until_settled(directory: &Path, commits: Vec<u16>) -> (usize, PathBuf) {
+    let (listener, url) = loopback().await;
+    let (settings, kept) = left_on_disk(directory, &url, serde_json::Value::Null, 300);
+    let (server, received) = gateway(listener, commits);
+    let controller = Arc::new(super::super::automatic::controller());
+    super::super::automatic::mount(&controller, "bureau").await;
+    let renewals = Arc::new(Mutex::new(std::collections::HashMap::new()));
+    let (task, _first) = spawn_gateway_trust(
+        Arc::clone(&controller),
+        "bureau".into(),
+        settings,
+        url,
+        Arc::clone(&renewals),
+        QUICK,
+        Arc::new(|_| {}),
+    );
+
+    gone(&kept).await;
+    // Long past the ceiling: nothing more is sent once it is decided.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    task.abort();
+    server.abort();
+    assert!(renewals.lock().await.is_empty(), "nothing new is opened");
+    (received.load(std::sync::atomic::Ordering::SeqCst), kept)
+}
+
+#[tokio::test]
+async fn an_unanswered_renewal_is_sent_again_while_the_tunnel_is_up() {
+    let Some(directory) = in_child("an_unanswered_renewal_is_sent_again_while_the_tunnel_is_up")
+    else {
+        return;
+    };
+    let (sent, kept) = connected_until_settled(&directory, vec![503, 500, 204]).await;
+
+    assert_eq!(sent, 3);
+    assert_eq!(adopted(&kept), Some(5));
+    std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+}
+
+#[tokio::test]
+async fn a_refusal_ends_the_retries_and_opens_nothing() {
+    let Some(directory) = in_child("a_refusal_ends_the_retries_and_opens_nothing") else {
+        return;
+    };
+    let (sent, kept) = connected_until_settled(&directory, vec![503, 403]).await;
+
+    assert_eq!(sent, 2);
+    assert_eq!(adopted(&kept), None);
+    std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+}
+
+/// One profile's kept commit opens no other profile's trust store.
+#[tokio::test]
+async fn a_replay_opens_no_store_but_the_profile_s_own() {
+    let Some(directory) = in_child("a_replay_opens_no_store_but_the_profile_s_own") else {
+        return;
+    };
+    let (mut settings, _) = left_on_disk(
+        &directory,
+        "http://127.0.0.1:1",
+        serde_json::Value::Null,
+        300,
+    );
+    let other = TrustDomainId::new([0x77; 16]).expect("domain");
+    settings.trust.as_mut().expect("trust").trust_domain_id = other.to_hex();
+
+    let renewal = orion_core::certificate_renewal::replay_kept_commit(
+        &settings,
+        "http://127.0.0.1:1",
+        now_unix(),
+    )
+    .await;
+    let recovery =
+        orion_core::certificate_recovery::replay_kept_commit(&settings, now_unix()).await;
+
+    assert!(matches!(renewal, Ok(None)), "{renewal:?}");
+    assert!(matches!(recovery, Ok(None)), "{recovery:?}");
+    std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+}
+
+/// 30 s, then twice as long each time, never more than an hour.
+#[tokio::test(start_paused = true)]
+async fn the_delay_between_two_sends_doubles_up_to_an_hour() {
+    let started = tokio::time::Instant::now();
+    let sends = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (recorded, seen) = (Arc::clone(&sends), Arc::clone(&sends));
+
+    follow_unanswered_renewal(
+        ReplaySchedule::default(),
+        move || std::future::ready((seen.lock().unwrap().len() < 9).then_some(true)),
+        || std::future::ready(true),
+        move || {
+            recorded.lock().unwrap().push(started.elapsed().as_secs());
+            std::future::ready(())
+        },
+    )
+    .await;
+
+    assert_eq!(
+        *sends.lock().unwrap(),
+        [30, 90, 210, 450, 930, 1_890, 3_810, 7_410, 11_010]
+    );
+}
+
+/// Nothing is sent over a tunnel that is down, nor when nothing is pending.
+#[tokio::test(start_paused = true)]
+async fn nothing_is_sent_without_a_tunnel_or_a_pending_commit() {
+    for (up, pending) in [(false, true), (true, false)] {
+        let started = tokio::time::Instant::now();
+        let looked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = Arc::clone(&looked);
+        follow_unanswered_renewal(
+            ReplaySchedule::default(),
+            move || {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                std::future::ready((started.elapsed().as_secs() < 7_200).then_some(up))
+            },
+            move || std::future::ready(pending),
+            || async { panic!("sent") },
+        )
+        .await;
+        assert!(looked.load(std::sync::atomic::Ordering::SeqCst) > 1);
+    }
+}

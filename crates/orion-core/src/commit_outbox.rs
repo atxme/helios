@@ -62,11 +62,17 @@ pub(crate) struct KeptCommit {
 }
 
 pub(crate) fn path(store: &TrustStore) -> PathBuf {
-    store.path().with_extension("commit.json")
+    beside(store.path())
+}
+
+/// Where the commit of the store at `store_path` is kept, known without
+/// opening it.
+pub(crate) fn beside(store_path: &Path) -> PathBuf {
+    store_path.with_extension("commit.json")
 }
 
 /// Whether any store of `directory` has a commit kept beside it. Asked before
-/// an identity is opened or a trust store seeded for the sake of a replay.
+/// an identity is unsealed for the sake of a replay.
 pub(crate) fn any_kept(directory: &Path) -> bool {
     std::fs::read_dir(directory).is_ok_and(|entries| {
         entries.flatten().any(|entry| {

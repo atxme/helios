@@ -28,6 +28,8 @@ async fn a_trust_refresh_refusal_is_reported_without_attempting_network_access()
             "profil".into(),
             key_negotiation(" "),
             url,
+            Arc::default(),
+            ReplaySchedule::default(),
             sink,
         )
         .0,

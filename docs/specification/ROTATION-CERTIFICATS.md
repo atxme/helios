@@ -1904,6 +1904,15 @@ dernier commit pris, génération active et ses deux empreintes de certificat
 renouvellement, ce rejeu voyage dans le tunnel : il ne sert que tant que
 celui-ci le porte encore.
 
+Tant que le tunnel est monté, Orion redépose de lui-même un commit de
+renouvellement resté sans réponse : après trente secondes, puis en doublant le
+délai à chaque envoi, sans dépasser une heure ; chaque remontée du tunnel
+repart de trente secondes. L'envoi cesse sur `204`, `400`, `403` ou à
+l'échéance, et n'ouvre jamais de demande. Tant que le commit reste sans
+décision, aucune nouvelle demande ne s'ouvre : elle écraserait les clés d'un
+candidat peut-être pris. Un commit jamais arrivé reçoit `403` une fois le bail
+échu, ce qui lève ce blocage pour la demande suivante.
+
 Orion efface le fichier à la réponse, confirmation ou refus. Il l'efface aussi,
 sans rien envoyer, quand il le relit illisible, échu ou nommant un autre
 candidat que celui qu'il garde : l'échéance est le `not_after` du grant, fin du

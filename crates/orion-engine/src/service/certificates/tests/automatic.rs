@@ -26,7 +26,7 @@ fn certificate(phase: CertificatePhase) -> CertificateFacts {
     }
 }
 
-fn controller() -> VpnController {
+pub(super) fn controller() -> VpnController {
     let mut backend = DryRunBackend::default();
     backend.negotiate_delay = Duration::ZERO;
     VpnController::new(Arc::new(backend))
@@ -42,7 +42,7 @@ fn event_sink() -> (EventSink, mpsc::UnboundedReceiver<ClientEvent>) {
     )
 }
 
-async fn mount(controller: &VpnController, name: &str) {
+pub(super) async fn mount(controller: &VpnController, name: &str) {
     let (sink, mut events) = event_sink();
     let pair = aether::wg::generate_keypair().expect("fixture WireGuard key pair");
     controller

@@ -27,7 +27,7 @@ use crate::identity_store::{ClientIdentityBundle, ProtectedIdentityStore};
 use crate::KeyNegotiationSettings;
 
 use super::promotion::{candidate_identity_of, due_promotion, promote_due};
-use super::trust_store::open_identity_store;
+use super::trust_store::{open_identity_store, open_store_with_kept_commit};
 use super::RenewalError;
 
 /// The renewal's narrow write boundary for the candidate identity.
@@ -1049,24 +1049,21 @@ pub async fn replay_kept_commit(
     heliosd_url: &str,
     now_unix: u64,
 ) -> Result<Option<u64>, RenewalError> {
-    let identity = settings.identity.trim();
-    if identity.is_empty() || settings.trust.is_none() {
-        return Ok(None);
-    }
-    let config = crate::config::ClientConfig::path()
-        .map_err(|error| RenewalError::Identity(error.to_string()))?;
-    let directory = config.parent().unwrap_or_else(|| Path::new("."));
-    if !crate::commit_outbox::any_kept(directory) {
-        return Ok(None);
-    }
-    let identities = ProtectedIdentityStore::for_current_user()
-        .map_err(|error| RenewalError::Identity(error.to_string()))?;
-    // `begin` reports an unreadable identity itself.
-    let Ok(bundle) = identities.load(identity) else {
+    let Some(mut store) = open_store_with_kept_commit(settings)? else {
         return Ok(None);
     };
-    let mut store = open_identity_store(directory, settings, &bundle)?;
     replay_over(&mut store, heliosd_url, now_unix).await
+}
+
+/// Whether [`replay_kept_commit`] has a commit to send. One that can no longer
+/// be sent is removed on the way.
+pub fn has_kept_commit(
+    settings: &KeyNegotiationSettings,
+    now_unix: u64,
+) -> Result<bool, RenewalError> {
+    Ok(open_store_with_kept_commit(settings)?.is_some_and(|store| {
+        crate::commit_outbox::load(&store, now_unix).is_some_and(|kept| kept.recovery.is_none())
+    }))
 }
 
 /// Takes one more step on a renewal already opened.
