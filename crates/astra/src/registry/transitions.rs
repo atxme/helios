@@ -551,10 +551,6 @@ impl AstraRegistry {
             self.save()?;
             return Ok(*transition);
         }
-        // Kept past its window for its abort alone.
-        if now_unix >= transition.window.not_after {
-            return Err(RegistryError::GatewayTransitionExpired);
-        }
         // An aborted decision never becomes publishable: the tombstone that
         // cancelled it is itself a stored object at the same epoch.
         let cancelled = self
@@ -573,6 +569,10 @@ impl AstraRegistry {
                     "this transition was aborted; the epoch stays consumed",
                 ),
             ));
+        }
+        // Kept past its window for its abort alone.
+        if now_unix >= transition.window.not_after {
+            return Err(RegistryError::GatewayTransitionExpired);
         }
         let stored = self
             .state

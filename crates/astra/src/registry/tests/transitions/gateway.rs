@@ -391,10 +391,13 @@ fn an_unpublished_transition_is_still_aborted_after_its_activation() {
                 .expect("redone after a lost answer"),
             1
         );
-        assert!(anchored
-            .registry
-            .publish_gateway_transition(5, &fingerprint, late)
-            .is_err());
+        // Aborted, and said so even once expired.
+        assert!(matches!(
+            anchored
+                .registry
+                .publish_gateway_transition(5, &fingerprint, late),
+            Err(RegistryError::Transition(_))
+        ));
     }
 }
 
