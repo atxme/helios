@@ -5273,7 +5273,7 @@ fixes:
 - id: D-168
   source: corrections/reviews/B62-vague-24.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5290,10 +5290,22 @@ fixes:
   - ROTATION §6.3
   adr: []
   batch: B62
+  branch: fix/formal-D-169
+  commits:
+  - dc8c2916
+  - d4678dd3
+  - 9f0ef5cc
+  - b5d63b25
+  tests:
+  - 'astra : registry/tests/transitions/abort_follow.rs (tour de rôle, ordre, bornes)'
+  - 'régression complète : main 985f6c56 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.4 / Orion 7.11.3'
+  merged_in: 985f6c56
+  reexamen: 'Deux abandons sont servis à tour de rôle, la plus basse époque d’abord. Relecture : corrections/reviews/B62-vague-28.md.'
 - id: D-169
   source: corrections/reviews/B62-vague-24.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5310,6 +5322,20 @@ fixes:
   - ROTATION §6.3
   adr: []
   batch: B62
+  branch: fix/formal-D-169
+  commits:
+  - 157eb4fc
+  - 994cae55
+  - 8f3679c0
+  - b5fbc1eb
+  - dd2d93a4
+  - 461fab9a
+  tests:
+  - 'astra-operator : abandon refusé gateway muette ou à 60 s de activation_at ; astra : abandon non pris pour une époque non atteinte'
+  - 'régression complète : main 985f6c56 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.4 / Orion 7.11.3'
+  merged_in: 985f6c56
+  reexamen: 'Premier cas non reproduit ; l’outil ne dépose plus un abandon que la gateway ne peut pas appliquer. Restes : D-177 (question 29), D-178, D-179. Relecture : corrections/reviews/B62-vague-28.md.'
 - id: D-170
   source: corrections/reviews/B62-vague-24.md
   nature: écart
@@ -5452,5 +5478,50 @@ fixes:
     Orion (qui retire session et fichier sur `403` depuis D-163). Gravité proposée : faible.
   clauses:
   - ROTATION §7.5
+  adr: []
+  batch: B62
+- id: D-177
+  source: corrections/reviews/B62-vague-28.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par essai sur l’état `aether` (maintenance `heliosd` lue). `promote_if_due` ne regarde pas
+    `published` : une transition d’identité de gateway préparée, jamais publiée aux postes ou
+    abandonnée dans Astra sans que l’abandon soit appliqué à temps sur la gateway, est mise en
+    service à `not_after`. Aucun poste ne la détient : plus aucun ne reconnaît la gateway, et
+    aucune sortie automatique n’est connue après la promotion. Antérieur à D-136 / D-139.
+    Gravité proposée : haute. Décision du responsable demandée (question 29) : refuser de
+    promouvoir ce qui n’a pas été publié.
+  clauses:
+  - ROTATION §6.3
+  - ROTATION §4.2
+  adr: []
+  batch: B62
+- id: D-178
+  source: corrections/reviews/B62-vague-28.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-169. Dépôt d’abandon reçu par Astra, réponse perdue, reprise dans la dernière
+    minute avant `activation_at` : l’outil n’applique plus l’abandon sur la gateway. Le fermer
+    demande une marque « dépôt tenté » hors de `SignedGatewayDecision` (`deny_unknown_fields`),
+    par exemple un fichier à côté. Un abandon appliqué à la main sur la gateway n’est plus
+    déposable chez Astra après `activation_at` ou l’expiration de la campagne. Gravité
+    proposée : faible.
+  clauses:
+  - ROTATION §6.3
+  adr: []
+  batch: B62
+- id: D-179
+  source: corrections/reviews/B62-vague-28.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par essai du relecteur. Orion refuse en bloc un lot portant la révocation de l’identité
+    en service et son remplaçant, puis accepte le remplaçant si la révocation est passée
+    seule ; le parcours de révocation de l’opérateur ne publie pas le remplaçant, qu’Astra ne
+    sert donc pas. La sortie d’urgence du §10 n’a pas de voie de distribution prouvée.
+  clauses:
+  - ROTATION §10
   adr: []
   batch: B62

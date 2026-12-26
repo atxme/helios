@@ -127,6 +127,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-166, D-171 | code (essais pour D-171) | `a57535d5`, `af539f5e` (`main` `91e01a86`) | Helios 6.11.1 / Orion 7.11.0 | B62, `DEC-22`. La passe d’entretien de la gateway tente toutes ses étapes et remonte la première erreur ; essai instable de `xtask` stabilisé. Aucun effet pour un déploiement. |
 | D-165, D-167 | code + contrat | `2ffd2c18`, `e091cd8a`, `225f7e77`, `27d2b48f`, `51e30c49` (`main` `6ba2eff1`) | Helios 6.11.2 / Orion 7.11.1 | B62, `DEC-22`. La gateway répond par un succès sans effet au rejeu identique d’un commit de certificat déjà pris (validation du poste après promotion ; relais de récupération dont la réponse s’est perdue) ; ROTATION §7.3 et §7.5 précisés. Aucun format ne change. |
 | D-163, D-164 | code + contrat | `fc0c4646`, `829a6979`, `733a2d87`, `c4a30163`, `84a5d4ec`, `5b42adc5`, `2ec81af2`, `0291df41`, `1841ae2d`, `d08ecec6`, `ef18dc29`, `66ab7e8a`, `be31bb72`, `16924177`, `1c3f0d15`, `ab39accb` (`main` `167316bf`) | Helios 6.11.3 / Orion 7.11.2 | B62, `DEC-22`, `DEC-25`. Une récupération en échec définitif est retirée ; Orion garde sur disque la validation signée et la renvoie à l’identique après un redémarrage ; ROTATION §7.3 et §7.5 précisés. |
+| D-168, D-169 | code + contrat | `157eb4fc`, `dc8c2916`, `994cae55`, `b5d63b25`, `d4678dd3`, `9f0ef5cc`, `8f3679c0`, `b5fbc1eb`, `dd2d93a4`, `461fab9a` (`main` `985f6c56`) | Helios 6.11.4 / Orion 7.11.3 | B62, `DEC-22`. Astra sert deux abandons à tour de rôle ; l’outil de l’opérateur ne dépose plus chez Astra un abandon que la gateway ne peut pas appliquer ; ROTATION §4.2, §6.3 précisés. Aucun format ne change. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -592,6 +593,17 @@ l’API n’est toujours ni refusée ni retardée au-delà de 2 secondes. Effet 
 fichier est coupé dès la première révocation passée par l’API. Les écritures faites par la
 CLI, des scripts ou à la main restent hors de cette exclusion. Relectures :
 [`corrections/reviews/B62-vague-20.md`](corrections/reviews/B62-vague-20.md).
+
+### D-168, D-169 (B62 sur `main`)
+
+Effets pour un déploiement : l’abandon d’une rotation d’identité de gateway est refusé par
+l’outil de l’opérateur quand la gateway ne répond pas ou à moins de 60 s de `activation_at`
+(horloge de la gateway) ; le message dit que la transition n’est pas annulée. Consigne :
+appliquer l’abandon bien avant `activation_at`. Reste ouvert et grave, question 29 au
+responsable : une transition préparée et jamais publiée est promue par la gateway à
+`not_after` (D-177). Lignes de `docs/engineering/` à relire par le responsable :
+SRS-PKI-015 ; `ECARTS.md` et `FORMAL-MAPPING.md`, lignes ECA-45. Relectures :
+[`corrections/reviews/B62-vague-28.md`](corrections/reviews/B62-vague-28.md).
 
 ### D-163, D-164 (B62 sur `main`)
 
