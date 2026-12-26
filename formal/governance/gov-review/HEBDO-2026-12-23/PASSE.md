@@ -433,6 +433,16 @@ d’abandon dès la signature ? Cela ne relâche aucune borne, mais un abandon
 appliqué à la main et jamais reçu par Astra fait perdre la gateway aux postes
 à la rotation suivante ; la campagne ne le fait pas avant la réponse.
 
+**Question 35 au responsable, 2026-12-26 (D-196).** Une révocation d’identité
+de gateway reçue par Astra, non relayée à la gateway, puis refaite par
+l’opérateur passé la campagne, donne deux révocations différentes au même
+compteur : le poste refuse le lot entier (`GenerationConflict`, par essai),
+remplaçant compris, tant qu’Astra sert les deux (par lecture). Correction la
+plus sûre selon le relecteur : Astra refuse une seconde révocation différente
+au même compteur **et relaie lui-même la première à la gateway**. Le refus
+seul rendrait la révocation impossible. Astra appliquerait alors seul une
+révocation qui coupe le parc : le responsable l’accepte-t-il ?
+
 ## 4. Non exécuté
 
 Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de

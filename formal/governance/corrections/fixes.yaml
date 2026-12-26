@@ -5935,7 +5935,7 @@ fixes:
 - id: D-187
   source: corrections/reviews/B62-vague-33.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5953,10 +5953,20 @@ fixes:
   - NEGOCIATION §12.5
   adr: []
   batch: B62
+  branch: fix/formal-D-188
+  commits:
+  - 36b96e40
+  - b4b9ab70
+  tests:
+  - 'orion-core, orion-engine : suites du lot (voir la relecture)'
+  - 'régression complète : main 17b8f631 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.18 / Orion 7.11.13'
+  merged_in: 17b8f631
+  reexamen: 'Remontage depuis Failed avec reçu. Windows non compilé. Relecture : corrections/reviews/B62-vague-42.md.'
 - id: D-188
   source: corrections/reviews/B62-vague-34.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5974,6 +5984,17 @@ fixes:
   - ROTATION §10.2
   adr: []
   batch: B62
+  branch: fix/formal-D-188
+  commits:
+  - f2552212
+  - 118d865d
+  - ddf56618
+  tests:
+  - 'orion-core, orion-engine : suites du lot (voir la relecture)'
+  - 'régression complète : main 17b8f631 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.18 / Orion 7.11.13'
+  merged_in: 17b8f631
+  reexamen: 'Redemande toutes les cinq minutes quand la gateway est révoquée sans remplaçant. Windows non compilé. Relecture : corrections/reviews/B62-vague-42.md.'
 - id: D-189
   source: corrections/reviews/B62-vague-35.md
   nature: écart
@@ -6032,7 +6053,7 @@ fixes:
 - id: D-191
   source: corrections/reviews/B62-vague-37.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: contrat
   decided_by: Fable
   rationale: >-
@@ -6045,10 +6066,21 @@ fixes:
   - NEGOCIATION §11
   adr: []
   batch: B62
+  branch: fix/formal-D-188
+  commits:
+  - b5c6f020
+  - bb24002a
+  - ddf56618
+  tests:
+  - 'orion-core, orion-engine : suites du lot (voir la relecture)'
+  - 'régression complète : main 17b8f631 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.18 / Orion 7.11.13'
+  merged_in: 17b8f631
+  reexamen: 'Essai d’annulation pendant la retenue et textes du §11.4. La contradiction avec ADR-001:213 après un plantage est soumise au responsable (question 33). Windows non compilé. Relecture : corrections/reviews/B62-vague-42.md.'
 - id: D-192
   source: corrections/reviews/B62-vague-37.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -6061,6 +6093,19 @@ fixes:
   - NEGOCIATION §11
   adr: []
   batch: B62
+  branch: fix/formal-D-188
+  commits:
+  - 699cb2d4
+  - 83fd2d69
+  - 6c775e3d
+  - 6a537c96
+  - ddf56618
+  tests:
+  - 'orion-core, orion-engine : suites du lot (voir la relecture)'
+  - 'régression complète : main 17b8f631 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.18 / Orion 7.11.13'
+  merged_in: 17b8f631
+  reexamen: 'Tunnel complet écrit sans /0 routé comme /0 sous Linux ; (a) sans défaut. Reste : D-197. Windows non compilé. Relecture : corrections/reviews/B62-vague-42.md.'
 - id: D-193
   source: corrections/reviews/B62-vague-38.md
   nature: écart
@@ -6125,5 +6170,36 @@ fixes:
     destruction du candidat, que le rejeu ne nettoie pas. Gravité proposée : moyenne.
   clauses:
   - ROTATION §6.3
+  adr: []
+  batch: B62
+- id: D-196
+  source: corrections/reviews/B62-vague-43.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par essai côté poste (`orion-core` : `GenerationConflict`, les deux ensemble comme la
+    seconde après la première), par lecture côté Astra (aucun compteur de gateway,
+    `astra/src/registry/transitions.rs:89-108` ; sert les deux, `distribution.rs:475` ; le
+    balayage ne relaie pas). Une révocation de gateway reçue par Astra, non relayée, puis
+    refaite passé la campagne donne deux révocations au même compteur : lots entiers
+    refusés par les postes, remplaçant compris ; un poste neuf n’apprend jamais la
+    révocation. Atteignable aussi avec remplaçant (`gateway_revocation.rs:339-342`,
+    `:470-477`), par lecture. Gravité proposée : moyenne, proche de haute. Correction
+    proposée : Astra refuse la seconde et relaie la première ; question 35 au responsable.
+  clauses:
+  - ROTATION §10.2
+  adr: []
+  batch: B62
+- id: D-197
+  source: corrections/reviews/B62-vague-42.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par lecture, non essayé. Orion, Linux : un profil partagé dont les préfixes couvrent
+    l’adresse de la gateway sans couvrir toute la famille fait probablement boucler la
+    négociation dans le tunnel : la connexion échoue, sans fuite. Le DNS et l’écran voient
+    toujours partagé un tunnel complet écrit en deux moitiés. Gravité proposée : faible.
+  clauses:
+  - NEGOCIATION §11.4
   adr: []
   batch: B62
