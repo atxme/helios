@@ -472,9 +472,11 @@ pub(super) fn restart_reason(
 /// Selects the private slot a fresh daemon may serve.
 ///
 /// A staged leaf is never selected merely because the wall clock moved: Astra
-/// must first have persisted `published`. At `not_after` the overlap is over,
-/// so startup refuses an unpromoted state rather than reviving either side of
-/// a decision whose finalization should already be durable.
+/// must first have persisted `published`. Until then the identity in service
+/// stays the one served, past `not_after` included. Once published, the overlap
+/// ends at `not_after`: startup refuses an unpromoted state rather than
+/// reviving either side of a decision whose finalization should already be
+/// durable.
 ///
 /// A service rollback in force turns the overlap back to the outgoing leaf
 /// (spec §4.4). It is read **here**, at startup, because the identity served
@@ -518,6 +520,11 @@ pub(super) fn select_served_identity_slot(
     let activation_at = activation_at.context("a staged gateway identity has no activation_at")?;
     let retire_active_at =
         retire_active_at.context("a staged gateway identity has no retire_active_at")?;
+    // Never offered to a workstation: the identity in service is the only one
+    // they expect, whatever the clock says (spec §6.3).
+    if !published {
+        return Ok(ServedIdentitySlot::Active);
+    }
     anyhow::ensure!(
         now_unix < retire_active_at,
         "gateway identity epoch {epoch} reached not_after without being promoted"
@@ -525,10 +532,6 @@ pub(super) fn select_served_identity_slot(
     if now_unix < activation_at {
         return Ok(ServedIdentitySlot::Active);
     }
-    anyhow::ensure!(
-        published,
-        "gateway identity epoch {epoch} reached activation_at before publication"
-    );
     // The selection is bounded and the promotion is not: at `not_after` the
     // ensure above still fires, so a rollback can postpone which leaf is
     // served but never the end of the decision it lives in.

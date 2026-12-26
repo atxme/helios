@@ -330,6 +330,11 @@ relâche une garantie, change un format ou coupe un parc déployé.
 | 30 | oui (D-182, ECA-55) : la gateway accepte, après `activation_at`, l'abandon d'une transition d'identité **jamais publiée**, et d'elle seule. ROTATION §6.3 est à changer | faite, à part ; Astra l'accepte aussi, car l'outil y dépose d'abord |
 | 31 | (a) (D-185, ECA-56) : un poste sans tunnel qui n'a pas reçu le remplaçant est réenrôlé ; pas d'import hors ligne. Le parcours de révocation de l'opérateur publie lui-même le remplaçant, geste irréversible à annoncer comme tel | faite, à part, avec D-188 (demande toutes les cinq minutes) |
 | 32 | non au refus d'office (D-189, ECA-57) : la gateway révoquée continue de négocier jusqu'à son redémarrage, pour distribuer le remplaçant. Les journaux et l'alerte doivent le dire, un délai maximal de redémarrage est écrit, et l'opérateur a une option explicite « couper maintenant » | faite, à part : délai de 24 heures |
+| 33 | acceptée (D-191) : sous Linux, si le moteur d'Orion meurt pendant une connexion, les routes de garde restent jusqu'à son prochain démarrage | aucune ; la mort du moteur avec un tunnel monté reste ECA-60 |
+| 34 | oui (D-182) : Astra et l'outil opérateur acceptent aussi l'abandon tardif | déjà faite, à part |
+| décision du 26 décembre | une identité préparée, jamais publiée, date passée : `heliosd` redémarre avec son identité actuelle (ROTATION §6.3) | faite, à part |
+| décision du 26 décembre | la gateway garde la trace de ses propres certificats révoqués ; liste pleine, elle révoque quand même, avec une erreur au journal (ECA-64, ROTATION §10.2) | faite, à part |
+| décision du 26 décembre | la propriété `PROP-CLE` reste à la campagne | campagne |
 
 La question 29 a été retirée par la campagne. Risque accepté avec la réponse 32 : une clé de
 gateway volée reste utilisable jusqu'au redémarrage. « Couper maintenant » doit prévenir que

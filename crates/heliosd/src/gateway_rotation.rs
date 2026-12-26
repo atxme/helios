@@ -575,6 +575,19 @@ fn maintain_gateway_identity_in(
         && gateway.next_gateway_identity_epoch.is_some();
     let recovering = gateway.next_gateway_identity_epoch.is_none()
         && transition.gateway_identity_epoch == gateway.active_gateway_identity_epoch;
+    if !recovering && !gateway.published {
+        // Never promoted, and no reason to stop: the identity in service is the
+        // one the workstations expect (spec §6.3). It still blocks the next one.
+        if gateway.activation_at.is_some_and(|at| now_unix >= at) {
+            tracing::warn!(
+                gateway_identity_epoch = transition.gateway_identity_epoch,
+                "a staged gateway identity reached its activation without being published: the \
+                 identity in service is kept, and no other can be prepared until this one is \
+                 cancelled"
+            );
+        }
+        return Ok(false);
+    }
     if !due && !recovering {
         return Ok(false);
     }
@@ -606,13 +619,6 @@ fn maintain_gateway_identity_in(
             "the gateway promotion marker does not name the promoted transition"
         );
     } else {
-        // The state question before the machine one: a transition that was
-        // never distributed must be refused for that reason, and not for a
-        // sealed vault the operator would then go looking at.
-        anyhow::ensure!(
-            !due || registry.state().gateway.published,
-            "the gateway transition reached not_after without being published"
-        );
         let secret = secret.context(
             "TPM secret unavailable: the due gateway identity cannot be promoted or unsealed",
         )?;

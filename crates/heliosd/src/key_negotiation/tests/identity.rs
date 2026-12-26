@@ -222,10 +222,14 @@ fn a_restart_selects_only_a_published_candidate_inside_the_overlap() {
             .expect("published overlap"),
         ServedIdentitySlot::Candidate { epoch: 2 }
     );
-    assert!(
-        select_served_identity_slot(false, Some(2), Some(200), Some(300), false, false, 200,)
-            .is_err()
-    );
+    // Never published: the identity in service, whatever the clock says.
+    for now in [199, 200, 300, 9_000] {
+        assert_eq!(
+            select_served_identity_slot(false, Some(2), Some(200), Some(300), false, false, now)
+                .expect("unpublished"),
+            ServedIdentitySlot::Active
+        );
+    }
     assert!(
         select_served_identity_slot(false, Some(2), Some(200), Some(300), true, false, 300,)
             .is_err()
@@ -233,20 +237,15 @@ fn a_restart_selects_only_a_published_candidate_inside_the_overlap() {
 }
 
 #[test]
-fn a_restart_rejects_revocation_and_publication_after_the_activation_boundary() {
+fn a_restart_rejects_a_revocation_and_a_published_overlap_never_promoted() {
     let revoked = select_served_identity_slot(true, None, None, None, false, false, 100)
         .expect_err("revocation closes the listener even without a staged identity");
     assert!(format!("{revoked:#}").contains("identity is revoked"));
 
-    let unpublished =
-        select_served_identity_slot(false, Some(7), Some(200), Some(300), false, false, 200)
-            .expect_err("the candidate cannot be served before Astra publishes it");
-    assert!(format!("{unpublished:#}").contains("before publication"));
-
-    // At the retirement boundary the overlap is over, even when the
-    // candidate was never published or a service rollback is active.
+    // At the retirement boundary the overlap is over, even when a service
+    // rollback is active.
     let retired =
-        select_served_identity_slot(false, Some(7), Some(200), Some(300), false, true, 300)
+        select_served_identity_slot(false, Some(7), Some(200), Some(300), true, true, 300)
             .expect_err("rollback cannot extend the overlap");
     assert!(format!("{retired:#}").contains("reached not_after"));
 }

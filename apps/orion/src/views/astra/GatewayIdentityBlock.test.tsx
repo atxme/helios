@@ -447,7 +447,7 @@ describe('GatewayIdentityBlock', () => {
     fireEvent.click(block().getByRole('button', { name: 'Abandonner la décision' }))
     expect(
       screen.getByText(
-        'La transition reste installée sur la gateway, sans publication. heliosd ne redémarrera pas tant qu\'elle n\'est pas annulée, ou la gateway révoquée sans remplaçant.',
+        'La transition reste installée sur la gateway, sans publication. La gateway garde son identité actuelle, mais ne peut en préparer aucune autre tant que celle-ci n\'est pas annulée, ou la gateway révoquée sans remplaçant.',
       ),
     ).toBeTruthy()
     expect(confirmation().getByRole('button', { name: 'Abandonner la décision' }).hasAttribute('disabled')).toBe(true)

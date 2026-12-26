@@ -457,14 +457,19 @@ async fn negotiate_past_a_revocation(test: &str, replaced: bool, cut: Cut) {
         let named = replacement
             .as_ref()
             .map(|replacement| replacement.fingerprint().expect("fingerprint"));
-        assert!(registry
-            .revoke_gateway(
-                Some(&tls_fingerprint),
-                Some(&pq_fingerprint),
-                serving.revocation_epoch + 1,
-                named.as_ref(),
-            )
-            .expect("revocation"));
+        let mut revocation = crate::certificates::tests::gateway_revocation(
+            registry.state(),
+            &ca_private,
+            serving.revocation_epoch + 1,
+            pq_fingerprint,
+        );
+        revocation.revoked_tls_not_after = revocation.revoked_pq_not_after;
+        revocation.revoked_tls_fingerprint = Some(tls_fingerprint);
+        revocation.replacement_transition_fingerprint = named;
+        let revoked = registry
+            .revoke_gateway(&revocation, now)
+            .expect("revocation");
+        assert!(revoked.hit && revoked.remembered);
         assert!(registry.state().gateway.revoked);
         assert!(served_identity_slot(Some(&registry.state().gateway), now).is_err());
         if let Some(replacement) = replacement {

@@ -1039,9 +1039,10 @@ fn malformed_retained_transition_fails_without_changing_the_registry() {
 }
 
 /// §11.1 forbids promoting what was never distributed: the fleet would be
-/// asked to follow a decision it was never offered.
+/// asked to follow a decision it was never offered. Nor does it stop the daemon,
+/// whose identity in service is still the one expected.
 #[test]
-fn a_due_transition_that_was_never_published_is_refused() {
+fn a_due_transition_that_was_never_published_is_kept_and_stops_nothing() {
     let directory = tempfile::tempdir().expect("temp dir");
     let documents = documents_in(directory.path());
     write_document(&documents.transition, &staged_transition(4), "transition").expect("write");
@@ -1052,9 +1053,17 @@ fn a_due_transition_that_was_never_published_is_refused() {
     gateway.published = false;
     let mut registry = registry_in(directory.path(), gateway);
 
-    let refusal = maintain_gateway_identity_in(&mut registry, None, NOW + 2_000, &documents)
-        .expect_err("an unpublished promotion");
-    assert!(refusal.to_string().contains("published"));
+    for now in [NOW + 1_000, NOW + 2_000, NOW + 9_000] {
+        assert!(
+            !maintain_gateway_identity_in(&mut registry, None, now, &documents)
+                .expect("nothing to promote, nothing to refuse")
+        );
+    }
+    assert!(documents.transition.exists(), "it stays there to cancel");
+    assert_eq!(
+        registry.state().gateway.next_gateway_identity_epoch,
+        Some(4)
+    );
     assert_eq!(
         registry.state().gateway.active_gateway_identity_epoch,
         3,
@@ -1472,9 +1481,17 @@ fn an_installed_emergency_replacement_is_served_after_the_next_sweep() {
     // Round 2: the revocation, naming it.
     let tls = registry.state().gateway.active_tls_fingerprint();
     let pq = registry.state().gateway.active_pq_fingerprint().unwrap();
-    assert!(registry
-        .revoke_gateway(Some(&tls), Some(&pq), 1, Some(&named))
-        .expect("revoked"));
+    let mut revocation =
+        crate::certificates::tests::gateway_revocation(registry.state(), &ca_private, 1, pq);
+    revocation.revoked_tls_not_after = revocation.revoked_pq_not_after;
+    revocation.revoked_tls_fingerprint = Some(tls);
+    revocation.replacement_transition_fingerprint = Some(named);
+    assert!(
+        registry
+            .revoke_gateway(&revocation, now)
+            .expect("revoked")
+            .hit
+    );
     unconfirmed(&mut registry);
     let serves = |registry: &CertificateRegistry| {
         crate::key_negotiation::served_identity_for_test(

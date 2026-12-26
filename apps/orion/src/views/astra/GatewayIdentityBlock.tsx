@@ -102,7 +102,7 @@ export function termsError(draft: TermsDraft): string | null {
 const FORCE_REPLACEMENT =
   'La révocation est appliquée ; le remplaçant ne sera jamais installé. La gateway ne servira plus et le domaine devra être reconstruit.'
 const FORCE_PUBLICATION =
-  'La transition reste installée sur la gateway, sans publication. heliosd ne redémarrera pas tant qu\'elle n\'est pas annulée, ou la gateway révoquée sans remplaçant.'
+  'La transition reste installée sur la gateway, sans publication. La gateway garde son identité actuelle, mais ne peut en préparer aucune autre tant que celle-ci n\'est pas annulée, ou la gateway révoquée sans remplaçant.'
 
 type Mode = 'with' | 'without'
 

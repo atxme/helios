@@ -525,9 +525,10 @@ async fn start_daemon(network: NetworkConfig) -> Result<(), String> {
     }
 }
 
-/// A gateway stuck on a never published transition: the daemon does not start,
-/// the late abort command unblocks it, and it serves its former identity.
-async fn recovers_by_the_late_abort(activation_in: i64, not_after_in: i64, refusal: &str) {
+/// A transition staged, never published, and past its instants (spec §6.3): the
+/// daemon starts and serves its identity, the transition stays to cancel, and
+/// the late abort command cancels it.
+async fn starts_on_its_identity(activation_in: i64, not_after_in: i64) {
     use aether::certificates::authority::RotationReason;
     use aether::certificates::encoding::{Fingerprint, MlDsa87Signature};
     use aether::certificates::gateway::{
@@ -629,42 +630,46 @@ async fn recovers_by_the_late_abort(activation_in: i64, not_after_in: i64, refus
     };
     network.save_for_development().expect("network.toml");
 
-    let stuck = start_daemon(network.duplicate())
-        .await
-        .expect_err("stuck on the transition");
-    assert!(stuck.contains(refusal), "{stuck}");
-
-    crate::commands::trust::abort_gateway_transition(&abort_path).expect("late abort");
-
     start_daemon(network).await.expect("starts");
-    let registry = CertificateRegistry::load(&registry_path)
-        .expect("load")
-        .expect("registry");
-    let gateway = &registry.state().gateway;
-    assert!(gateway.next_gateway_identity_epoch.is_none());
-    assert_eq!(gateway.active_gateway_identity_epoch, 1);
-    assert_eq!(gateway.active_gateway_tls_certificate, former);
+    let gateway = || {
+        let registry = CertificateRegistry::load(&registry_path)
+            .expect("load")
+            .expect("registry");
+        registry.state().gateway.clone()
+    };
+    let kept = gateway();
+    assert_eq!(kept.next_gateway_identity_epoch, Some(2));
+    assert_eq!(kept.active_gateway_identity_epoch, 1);
+    assert_eq!(kept.active_gateway_tls_certificate, former);
     let served = SERVED_LEAVES.get().expect("a listener");
     assert_eq!(
         *served,
-        ServedLeaves::of_slot(gateway, ServedIdentitySlot::Active).expect("leaves")
+        ServedLeaves::of_slot(&kept, ServedIdentitySlot::Active).expect("leaves")
     );
+
+    crate::commands::trust::abort_gateway_transition(&abort_path).expect("late abort");
+
+    let cancelled = gateway();
+    assert!(cancelled.next_gateway_identity_epoch.is_none());
+    assert_eq!(cancelled.active_gateway_tls_certificate, former);
 }
 
 #[tokio::test]
-async fn a_start_stuck_past_activation_recovers_by_the_late_abort() {
+async fn a_start_past_the_activation_of_an_unpublished_transition_keeps_the_identity() {
     if in_child(
-        "key_negotiation::tests::wiring::a_start_stuck_past_activation_recovers_by_the_late_abort",
+        "key_negotiation::tests::wiring::\
+         a_start_past_the_activation_of_an_unpublished_transition_keeps_the_identity",
     ) {
-        recovers_by_the_late_abort(-600, 900, "reached activation_at before publication").await;
+        starts_on_its_identity(-600, 900).await;
     }
 }
 
 #[tokio::test]
-async fn a_start_stuck_past_not_after_recovers_by_the_late_abort() {
+async fn a_start_past_the_end_of_an_unpublished_transition_keeps_the_identity() {
     if in_child(
-        "key_negotiation::tests::wiring::a_start_stuck_past_not_after_recovers_by_the_late_abort",
+        "key_negotiation::tests::wiring::\
+         a_start_past_the_end_of_an_unpublished_transition_keeps_the_identity",
     ) {
-        recovers_by_the_late_abort(-600, -60, "without being published").await;
+        starts_on_its_identity(-600, -60).await;
     }
 }

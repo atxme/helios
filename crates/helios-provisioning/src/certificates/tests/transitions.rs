@@ -560,8 +560,9 @@ fn revoking_the_served_leaf_is_terminal_for_the_gateway() {
 
     let hit = fixture
         .registry
-        .revoke_gateway(None, Some(&active_pq), 1, None)
-        .expect("revoked");
+        .revoke_gateway(&revocation(None, Some(active_pq), 1, None), 1_500)
+        .expect("revoked")
+        .hit;
 
     assert!(hit);
     let gateway = &fixture.registry.state().gateway;
@@ -587,10 +588,13 @@ fn a_revocation_naming_a_replacement_lets_the_gateway_come_back() {
         .active_pq_fingerprint()
         .expect("active fingerprint");
 
-    assert!(fixture
-        .registry
-        .revoke_gateway(None, Some(&active_pq), 1, Some(&named))
-        .expect("revoked"));
+    assert!(
+        fixture
+            .registry
+            .revoke_gateway(&revocation(None, Some(active_pq), 1, Some(named)), 1_500)
+            .expect("revoked")
+            .hit
+    );
     assert!(fixture.registry.state().gateway.revoked);
 
     assert!(matches!(
@@ -619,7 +623,7 @@ fn a_revocation_naming_a_replacement_lets_the_gateway_come_back() {
 
 /// A decision about a leaf this gateway never held is not an error — an
 /// offline document carries the fleet's decisions — but its counter is
-/// consumed, which is what stops that leaf arriving later by transition.
+/// consumed.
 #[test]
 fn revoking_a_leaf_this_gateway_never_held_consumes_the_counter() {
     let mut fixture = fixture();
@@ -627,8 +631,9 @@ fn revoking_a_leaf_this_gateway_never_held_consumes_the_counter() {
 
     let hit = fixture
         .registry
-        .revoke_gateway(Some(&stranger), None, 4, None)
-        .expect("recorded");
+        .revoke_gateway(&revocation(Some(stranger), None, 4, None), 1_500)
+        .expect("recorded")
+        .hit;
 
     assert!(!hit);
     let gateway = &fixture.registry.state().gateway;
@@ -657,12 +662,127 @@ fn revoking_the_staged_candidate_leaves_the_served_identity_active() {
 
     let hit = fixture
         .registry
-        .revoke_gateway(None, Some(&staged), 2, None)
-        .expect("revoked");
+        .revoke_gateway(&revocation(None, Some(staged), 2, None), 1_500)
+        .expect("revoked")
+        .hit;
 
     assert!(hit);
     let gateway = &fixture.registry.state().gateway;
     assert!(!gateway.revoked);
     assert_eq!(gateway.next_gateway_identity_epoch, None);
     assert_eq!(gateway.revocation_epoch, 2);
+}
+
+/// A revocation of the gateway, already verified: the registry does not check
+/// its signature again.
+pub(super) fn revocation(
+    tls: Option<Fingerprint>,
+    pq: Option<Fingerprint>,
+    epoch: u64,
+    replacement: Option<Fingerprint>,
+) -> EmergencyCertificateRevocation {
+    EmergencyCertificateRevocation {
+        format_version: CERTIFICATE_FORMAT_VERSION,
+        trust_domain_id: domain(),
+        ca_epoch: 1,
+        scope: RevocationScope::Gateway,
+        identity_key: gateway_key(),
+        server_name: Some(SERVER_NAME.into()),
+        revocation_epoch: epoch,
+        revoked_tls_fingerprint: tls,
+        revoked_tls_not_after: tls.map(|_| 100_000),
+        revoked_pq_fingerprint: pq,
+        revoked_pq_not_after: pq.map(|_| 100_000),
+        effective_at: 1_500,
+        reason: RevocationReason::KeyCompromise,
+        replacement_transition_fingerprint: replacement,
+        ca_signature: MlDsa87Signature::placeholder(),
+    }
+}
+
+/// ECA-64, spec §10.2: whatever the authority signs later, a revoked leaf of the
+/// gateway does not come back, whether it was staged here or never seen. A
+/// reopened registry still refuses it.
+#[test]
+fn a_revoked_gateway_leaf_never_comes_back_through_a_later_transition() {
+    for staged_first in [true, false] {
+        let mut fixture = fixture();
+        let next = keys();
+        let transition = gateway_transition(&fixture, &next, 2, window());
+        let leaf = aether::certificates::gateway::pq_certificate_fingerprint(
+            transition
+                .next_gateway_certificate
+                .as_ref()
+                .expect("a leaf"),
+        )
+        .expect("fingerprint");
+        if staged_first {
+            fixture
+                .registry
+                .install_gateway_transition(&transition, 1_500)
+                .expect("install");
+        }
+        let revoked = fixture
+            .registry
+            .revoke_gateway(&revocation(None, Some(leaf), 2, None), 1_500)
+            .expect("revoked");
+        assert_eq!(
+            revoked,
+            GatewayRevoked {
+                hit: staged_first,
+                remembered: true
+            }
+        );
+
+        let mut again = transition.clone();
+        again.gateway_identity_epoch = 3;
+        let again = again.sign(&fixture.ca.private).expect("signed again");
+        let mut registry = CertificateRegistry::load(&fixture.registry.path)
+            .expect("load")
+            .expect("registry on disk");
+
+        assert!(
+            matches!(
+                registry.install_gateway_transition(&again, 1_500),
+                Err(RegistryError::Certificate(CertificateError::Revoked))
+            ),
+            "staged first: {staged_first}"
+        );
+    }
+}
+
+/// A full ledger refuses the revocation of a peer, never that of the gateway:
+/// it applies, and says that it was not remembered.
+#[test]
+fn a_full_ledger_does_not_keep_a_compromised_gateway_in_service() {
+    let mut fixture = fixture();
+    let fill = |seed: u64| {
+        let leaf = |half: &str| Some(Fingerprint::of(format!("{half} {seed}").as_bytes()));
+        revocation(leaf("tls"), leaf("pq"), seed, None)
+    };
+    let half = aether::certificates::state::MAX_REVOCATION_TOMBSTONES as u64 / 2;
+    for seed in 1..=half {
+        let revoked = fixture.registry.revoke_gateway(&fill(seed), 1_500);
+        assert!(revoked.expect("recorded").remembered);
+    }
+    let active = fixture
+        .registry
+        .state()
+        .gateway
+        .active_pq_fingerprint()
+        .expect("active fingerprint");
+
+    let revoked = fixture
+        .registry
+        .revoke_gateway(&revocation(None, Some(active), half + 1, None), 1_500)
+        .expect("applied");
+
+    assert_eq!(
+        revoked,
+        GatewayRevoked {
+            hit: true,
+            remembered: false
+        }
+    );
+    assert!(fixture.registry.state().gateway.revoked);
 }

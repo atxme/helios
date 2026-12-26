@@ -2474,11 +2474,18 @@ async fn a_new_gateway_revocation_is_asked_about_at_once() {
         poll_current(&service, session).await.expect("answer");
     }
     assert_eq!(authority.asked(), 3);
+    let (ca_private, _) = generate_ml_dsa_87_keypair().expect("CA keypair");
+    let never_held = gateway_revocation(
+        service.registry.lock().await.state(),
+        &ca_private,
+        2,
+        Fingerprint::of(b"never held"),
+    );
     service
         .registry
         .lock()
         .await
-        .revoke_gateway(Some(&Fingerprint::of(b"never held")), None, 2, None)
+        .revoke_gateway(&never_held, 1_000)
         .expect("revoked");
 
     poll_current(&service, 5).await.expect("answer");
