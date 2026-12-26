@@ -1638,8 +1638,11 @@ recevoir : il reste à l'appliquer sur la gateway, avant `activation_at`, par
 Le même renvoi des mêmes octets vaut pour un renouvellement, un remplaçant et
 une révocation de la gateway reçus sans réponse, tant que la campagne n'a pas
 expiré, sans marque : Orion apprend à la relecture que la campagne est
-approuvée. Passé la campagne, une décision dont le dépôt n'est pas confirmé est
-jetée, et Astra a pu la recevoir.
+approuvée. Passé la campagne, un renouvellement, un remplaçant ou une
+révocation sans remplaçant dont le dépôt n'est pas confirmé est jeté, et Astra
+a pu le recevoir. Une révocation dont le remplaçant est déposé est gardée : sa
+reprise lit la gateway, ou tente l'installation, pour savoir si elle s'est
+appliquée.
 
 Un avortement déposé et non appliqué reste à reprendre sur le poste de
 l'opérateur, avant `activation_at`. Un avortement appliqué à la main sur la
