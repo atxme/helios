@@ -245,6 +245,7 @@ branche de la campagne à `149d1e7c`, le 26 décembre 2026.
 | D-182 | ECA-55 | gateway bloquée par une transition jamais publiée | corrigé (question 30) : côté gateway par la campagne (Helios 6.11.17), côté Astra et outil opérateur à part ; répond à D-195, où aucun outil ne signait un abandon tardif |
 | D-185 | ECA-56 | sortie d'urgence d'une gateway révoquée | publication par le parcours : corrigée à part (question 31) ; demande toutes les cinq minutes (D-188) : par la campagne (Orion 7.11.13) ; la chaîne entière reste à prouver |
 | D-189 | ECA-57 | gateway révoquée qui négocie encore | corrigé (question 32) |
+| D-198 | ECA-63 | restes de D-185 et D-189 : confirmation, ordre, délai, refus de publier | corrigé, à part ; le `network.toml` amputé est un comportement voulu, écrit en V5 §11.1 |
 | D-190 | ECA-59, ECA-61 | routes retirées à chaque nouvelle pose | corrigé sous Linux : pair seul remplacé, à part (ECA-59), et routes de garde de la campagne (Orion 7.11.11) ; reste Windows (ECA-61) |
 | D-191 | ECA-60 | textes de la retenue ; plantage sous Linux | SDD et V5 §11.4 corrigées ; le plantage reste à la campagne |
 | D-194 | ECA-48 | pair remis démon arrêté | corrigé si le retrait a été vu par le démon, à chaud ou à un démarrage ; retiré puis remis pendant un même arrêt, il reste admis (limite de la V5 §11.1) |

@@ -1786,7 +1786,9 @@ Les priorités sont normatives :
    les épingles, et les comparer couperait tout pair renouvelé. Reste donc
    admis après un redémarrage un pair gardé sous ses anciennes épingles : le
    registre décide de ses certificats, comme avant. Un fichier `network.toml`
-   absent ne marque personne.
+   absent ne marque personne ; un fichier lisible mais amputé de pairs marque
+   ceux qui n'y sont plus, car rien ne le distingue de leur retrait. Leur
+   remise au fichier avec leurs certificats actuels lève la marque.
    Limites : un pair retiré puis remis pendant un même arrêt du démon n'est pas
    marqué, et est admis ; seuls les certificats de la fiche sont alors acceptés.
    Il en va de même d'un retrait publié par un démon qui ne sert pas la

@@ -1834,7 +1834,7 @@ fn clock_at(remote: &mut Remote, now_unix: Option<u64>, activation: Option<u64>)
 /// A renewal installed on the gateway, and refused by Astra's publication for good.
 fn publication_refused(scenario: &Scenario) -> Remote<'_> {
     let remote = Remote::new(scenario);
-    remote.publish_replies.borrow_mut().push_back(Err(409));
+    remote.publish_replies.borrow_mut().push_back(Err(403));
     let decision = signed_decision(&remote, &scenario.domain, options());
     carry(&remote, &scenario.domain.path, decision, NOW).expect_err("the publication is refused");
     remote
@@ -1845,7 +1845,7 @@ fn a_definitive_publication_refusal_is_recorded() {
     let scenario = Scenario::new(false);
     let remote = Remote::new(&scenario);
     let domain = &scenario.domain;
-    remote.publish_replies.borrow_mut().push_back(Err(409));
+    remote.publish_replies.borrow_mut().push_back(Err(403));
     let decision = signed_decision(&remote, domain, options());
 
     let refusal = carry(&remote, &domain.path, decision, NOW).expect_err("refused");

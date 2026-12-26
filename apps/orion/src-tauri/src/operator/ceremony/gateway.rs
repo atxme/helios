@@ -133,6 +133,10 @@ pub fn run_gateway(
     )
 }
 
+/// The revocation publishes its replacement, which cannot be undone (spec §10.2).
+const PUBLICATION_UNCONFIRMED: &str =
+    "la révocation publie le remplaçant, geste irréversible : le confirmer. Rien n'a été signé.";
+
 /// What a gateway gesture reaches outside this process, and the time it reads.
 struct Reach<'a> {
     remote: &'a dyn GatewayIdentityRemote,
@@ -446,7 +450,19 @@ impl<'a> GatewayRun<'a> {
             GatewayGesture::Rollback { hours, reason } => self.rollback(hours, reason.trim()),
             GatewayGesture::Revoke {
                 reason,
+                with_replacement: true,
+                publication_confirmed: false,
+            } => {
+                tracing::warn!(
+                    ?reason,
+                    "gateway revocation refused: publication unconfirmed"
+                );
+                Err(self.fail(Refusal::Internal, PUBLICATION_UNCONFIRMED.to_string()))
+            }
+            GatewayGesture::Revoke {
+                reason,
                 with_replacement,
+                ..
             } => self.revoke(reason, with_replacement),
             GatewayGesture::Resume => self.resume(),
             GatewayGesture::Discard | GatewayGesture::ForceDiscard => {

@@ -595,7 +595,7 @@ async fn negotiate_past_a_revocation(test: &str, replaced: bool, cut: Cut) {
 
 /// The emergency replacement of both leaves of `serving`, signed as the
 /// authority signs it.
-fn emergency_replacement(
+pub(super) fn emergency_replacement(
     serving: &aether::certificates::state::GatewayCertificateState,
     ca_private: &[u8],
     now: u64,

@@ -370,6 +370,8 @@ impl CertificateService {
                 classify(RegistryError::Certificate(error))
             })?;
 
+        let already_withdrawn =
+            crate::key_negotiation::served_identity_withdrawn(&registry.state().gateway);
         let hit = registry
             .revoke_gateway(
                 revocation.revoked_tls_fingerprint.as_ref(),
@@ -381,9 +383,33 @@ impl CertificateService {
                 tracing::warn!(%error, "gateway revocation could not be applied");
                 classify(error)
             })?;
-        if hit {
+        let gateway = &registry.state().gateway;
+        let withdrawn =
+            !already_withdrawn && crate::key_negotiation::served_identity_withdrawn(gateway);
+        if hit && !gateway.revoked && withdrawn {
+            // Started during the overlap: the revoked successor is what it serves.
             tracing::error!(
                 revocation_epoch = revocation.revocation_epoch,
+                "staged gateway identity revoked, and this process serves it: restart heliosd to \
+                 serve the active identity again"
+            );
+        } else if hit && !gateway.revoked {
+            tracing::warn!(
+                revocation_epoch = revocation.revocation_epoch,
+                "staged gateway identity revoked: its transition is cancelled, and the identity \
+                 in service is unchanged"
+            );
+        } else if hit {
+            crate::key_negotiation::note_gateway_revoked(now_unix());
+            let next = if gateway.awaited_replacement.is_some() {
+                "do not restart before the replacement is installed and published, then restart \
+                 within 24 hours"
+            } else {
+                "no replacement is named: do not restart, the trust domain has to be rebuilt"
+            };
+            tracing::error!(
+                revocation_epoch = revocation.revocation_epoch,
+                next,
                 "gateway certificate identity revoked: a workstation that receives the \
                  revocation refuses it, but this process still negotiates under it until it is \
                  restarted or its negotiations are cut"
@@ -392,7 +418,7 @@ impl CertificateService {
             tracing::warn!(
                 revocation_epoch = revocation.revocation_epoch,
                 "gateway revocation recorded for a leaf this gateway does not hold; its counter \
-                 is consumed and the leaf can no longer arrive through a transition"
+                 is consumed"
             );
         }
         Ok(())
@@ -459,7 +485,7 @@ impl CertificateService {
             }
         }
         if let Some(reason) =
-            crate::key_negotiation::restart_due(Some(&registry.state().gateway), now_unix)
+            crate::key_negotiation::restart_due(&registry.state().gateway, now_unix)
         {
             // Loud, and repeated every sweep: the gateway is presenting a leaf
             // the domain has moved past, and nothing in this process will fix

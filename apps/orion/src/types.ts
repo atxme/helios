@@ -1421,7 +1421,13 @@ export type GatewayGesture =
     } & GatewayRenewTerms)
   | { gesture: 'abort' }
   | { gesture: 'rollback'; hours: number; reason: string }
-  | { gesture: 'revoke'; reason: RevocationReasonChoice; with_replacement: boolean }
+  | {
+      gesture: 'revoke'
+      reason: RevocationReasonChoice
+      with_replacement: boolean
+      /** La publication du remplaçant est confirmée : Rust refuse un remplaçant sans elle. */
+      publication_confirmed: boolean
+    }
   | { gesture: 'resume' }
   | { gesture: 'discard' }
   | { gesture: 'force_discard' }

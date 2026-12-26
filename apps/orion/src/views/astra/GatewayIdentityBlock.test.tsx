@@ -134,13 +134,20 @@ describe('GatewayIdentityBlock', () => {
     fireEvent.click(block().getByRole('button', { name: 'Révoquer la gateway' }))
     fireEvent.click(block().getByRole('button', { name: 'Compromis' }))
     expect(screen.getByRole('button', { name: 'Avec remplaçant' }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('Deux séries de touches : le remplaçant, puis la révocation. Le remplaçant est ensuite publié aux postes, sans retour possible.')).toBeTruthy()
-    fireEvent.click(confirmation().getByRole('button', { name: 'Révoquer la gateway' }))
+    expect(screen.getByText('Deux séries de touches : le remplaçant, puis la révocation.')).toBeTruthy()
+    expect(
+      screen.getByText('Le remplaçant est ensuite publié aux postes, sans retour possible.'),
+    ).toBeTruthy()
+    const revoke = () => confirmation().getByRole('button', { name: 'Révoquer la gateway' })
+    expect(revoke().hasAttribute('disabled')).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Je confirme la publication du remplaçant' }))
+    fireEvent.click(revoke())
     await waitFor(() =>
       expect(api.beginGatewayCeremony).toHaveBeenCalledWith({
         gesture: 'revoke',
         reason: 'compromised',
         with_replacement: true,
+        publication_confirmed: true,
       }),
     )
   })
@@ -163,6 +170,7 @@ describe('GatewayIdentityBlock', () => {
         gesture: 'revoke',
         reason: 'stolen_or_lost',
         with_replacement: false,
+        publication_confirmed: false,
       }),
     )
   })
@@ -212,6 +220,7 @@ describe('GatewayIdentityBlock', () => {
         gesture: 'revoke',
         reason: 'compromised',
         with_replacement: false,
+        publication_confirmed: false,
       }),
     )
   })
@@ -230,12 +239,19 @@ describe('GatewayIdentityBlock', () => {
     fireEvent.click(block().getByRole('button', { name: 'Remplacé' }))
     expect(screen.queryByRole('button', { name: 'Sans remplaçant' })).toBeNull()
     expect(screen.getByText('Une série de touches : la révocation.')).toBeTruthy()
-    fireEvent.click(confirmation().getByRole('button', { name: 'Révoquer la gateway' }))
+    expect(
+      screen.getByText('Le remplaçant est ensuite publié aux postes, sans retour possible.'),
+    ).toBeTruthy()
+    const revoke = () => confirmation().getByRole('button', { name: 'Révoquer la gateway' })
+    expect(revoke().hasAttribute('disabled')).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Je confirme la publication du remplaçant' }))
+    fireEvent.click(revoke())
     await waitFor(() =>
       expect(api.beginGatewayCeremony).toHaveBeenCalledWith({
         gesture: 'revoke',
         reason: 'replaced',
         with_replacement: true,
+        publication_confirmed: true,
       }),
     )
   })
@@ -249,6 +265,37 @@ describe('GatewayIdentityBlock', () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled())
     expect(api.operatorCeremonyStatus).not.toHaveBeenCalled()
     expect(onCeremony).not.toHaveBeenCalled()
+  })
+
+  it('discarding_a_replacement_never_published_says_what_is_left_to_do', () => {
+    renderBlock(
+      withDomain({ gateway_restart_due: 'this process is serving a revoked gateway leaf' }, {
+        gatewayPending: pending({
+          kind: 'revocation',
+          decision_kind: null,
+          installed: true,
+          revocation_applied: true,
+          publication_refused: true,
+        }),
+      }),
+    )
+    fireEvent.click(block().getByRole('button', { name: 'Jeter la décision en attente' }))
+    expect(
+      confirmation().getByText(/redémarrer heliosd dans les 24 heures .* puis réenrôler les postes/),
+    ).toBeTruthy()
+  })
+
+  it('a_confirmation_does_not_survive_its_closed_panel', () => {
+    renderBlock(withDomain())
+    const box = () =>
+      screen.getByRole('checkbox', { name: 'Je confirme la publication du remplaçant' }) as HTMLInputElement
+    fireEvent.click(block().getByRole('button', { name: 'Révoquer la gateway' }))
+    fireEvent.click(block().getByRole('button', { name: 'Compromis' }))
+    fireEvent.click(box())
+    expect(box().checked).toBe(true)
+    fireEvent.click(block().getAllByRole('button', { name: 'Révoquer la gateway' })[0])
+    fireEvent.click(block().getByRole('button', { name: 'Révoquer la gateway' }))
+    expect(box().checked).toBe(false)
   })
 
   it('discard_shows_the_sentence_the_rust_side_refuses_with', async () => {

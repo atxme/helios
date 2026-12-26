@@ -3,7 +3,7 @@
 use super::super::*;
 use super::fixtures::*;
 use aether::certificates::{
-    encoding::{DerCertificate, TrustDomainId, WireGuardKey},
+    encoding::{DerCertificate, Fingerprint, TrustDomainId, WireGuardKey},
     state::GatewayCertificateState,
 };
 
@@ -188,7 +188,7 @@ pub(super) fn due(
 ) -> Option<String> {
     let slot = served_identity_slot(Some(at_start), start).expect("a start");
     let served = ServedLeaves::of_slot(at_start, slot).expect("served leaves");
-    restart_reason(&served, later, now)
+    restart_reason(&served, later, None, now)
 }
 
 /// The promotion does not make the leaves this process serves current again:
@@ -272,6 +272,54 @@ fn a_refused_start_is_said_rather_than_a_restart() {
         assert!(reason.starts_with("a restart would refuse"), "{reason}");
         assert!(reason.contains(expected), "{reason}");
     }
+}
+
+/// Spec §10.2: a revoked leaf whose replacement is installed is not an ordinary
+/// retirement. The notice asks for the publication before the restart, and gives
+/// the delay, then its end.
+#[test]
+fn a_revoked_leaf_asks_for_the_publication_then_a_restart_in_time() {
+    let staged = rotating(true, true);
+    let replaced = promoted(staged.clone());
+    let mut revoked = staged.clone();
+    revoked.revoked = true;
+    let mut awaiting = revoked.clone();
+    awaiting.awaited_replacement = Some(Fingerprint::of(b"the replacement"));
+    let served = ServedLeaves::of_slot(&staged, ServedIdentitySlot::Active).expect("leaves");
+    let since = RETIRE_ACTIVE_AT;
+    // The consoles read these first words.
+    for (gateway, first_words, publish) in [
+        (
+            &replaced,
+            "this process is serving a revoked gateway leaf",
+            "First publish the replacement",
+        ),
+        (
+            &awaiting,
+            "a restart would refuse",
+            "Install then publish the replacement",
+        ),
+    ] {
+        for (elapsed, overdue) in [(0, false), (86_399, false), (86_400, true)] {
+            let reason = restart_reason(&served, gateway, Some(since), since + elapsed)
+                .expect("a restart is due");
+            assert!(reason.starts_with(first_words), "{reason}");
+            assert!(reason.contains("still negotiates under"), "{reason}");
+            let publish = reason.find(publish).expect("the publication");
+            let restart = reason.find("then restart within 24 hours");
+            assert!(restart.is_some_and(|at| at > publish), "{reason}");
+            assert_eq!(reason.ends_with("OVERDUE"), overdue, "{reason}");
+        }
+    }
+    // Nothing to install, publish or wait for: only the domain can be rebuilt.
+    let reason = restart_reason(&served, &revoked, Some(since), since + 86_400).expect("a notice");
+    assert!(reason.starts_with("a restart would refuse"), "{reason}");
+    assert!(
+        reason.contains("do not restart, the trust domain"),
+        "{reason}"
+    );
+    assert!(!reason.contains("ublish the"), "{reason}");
+    assert!(!reason.contains("OVERDUE"), "{reason}");
 }
 
 /// What a start records is what the comparison derives from the registry for

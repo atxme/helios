@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 
 use super::super::*;
 use super::fixtures::*;
+use super::interop::emergency_replacement;
 use super::server_startup::gateway_state;
 use crate::certificates::{CertificateService, StageReceiptSigner};
 use aether::certificates::encoding::DerCertificate;
@@ -58,6 +59,7 @@ impl std::io::Write for Journal {
 struct Daemon {
     registry: Arc<tokio::sync::Mutex<CertificateRegistry>>,
     service: CertificateService,
+    ca_private: Zeroizing<Vec<u8>>,
     _directory: tempfile::TempDir,
 }
 
@@ -122,6 +124,9 @@ async fn daemon(now: u64, records: Option<ServedIdentitySlot>) -> Daemon {
     let mut state = crate::certificates::tests::state();
     let mut gateway = gateway_state();
     gateway.trust_domain_id = state.trust_domain_id;
+    let (ca_private, ca_public) = generate_ml_dsa_87_keypair().expect("CA key");
+    gateway.current_ca_public_key =
+        aether::certificates::encoding::MlDsa87PublicKey::new(ca_public).expect("CA public key");
     gateway.active_gateway_tls_certificate =
         DerCertificate::new(tls.cert.der().to_vec()).expect("TLS leaf");
     gateway.next_gateway_identity_epoch = Some(2);
@@ -168,6 +173,7 @@ async fn daemon(now: u64, records: Option<ServedIdentitySlot>) -> Daemon {
     Daemon {
         registry,
         service,
+        ca_private,
         _directory: directory,
     }
 }
@@ -219,6 +225,115 @@ async fn the_sweep_and_the_view_say_that_a_promoted_leaf_needs_a_restart() {
         assert!(said.contains(OUT_OF_DATE), "{said}");
         assert!(said.contains("still negotiates under that leaf"), "{said}");
     }
+}
+
+/// D-198, spec §10.2: the order and the delay after a revocation, from the
+/// authority's signed document to the journal and the view. The replacement
+/// arrives before the next sweep, which then finds nothing revoked.
+#[tokio::test]
+async fn a_revoked_identity_is_said_with_its_order_and_its_delay() {
+    if !in_child(
+        "key_negotiation::tests::wiring::a_revoked_identity_is_said_with_its_order_and_its_delay",
+    ) {
+        return;
+    }
+    let journal = Journal::default();
+    let writer = journal.clone();
+    let _capture = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish(),
+    );
+    let now = unix_time_now().expect("clock");
+    let daemon = daemon(now, None).await;
+    let state = daemon.registry.lock().await.state().clone();
+    let replacement =
+        emergency_replacement(&state.gateway, &daemon.ca_private, now).expect("replacement");
+    let mut revocation = crate::certificates::tests::gateway_revocation(
+        &state,
+        &daemon.ca_private,
+        state.gateway.revocation_epoch + 1,
+        state.gateway.active_pq_fingerprint().expect("PQ leaf"),
+    );
+    revocation.replacement_transition_fingerprint =
+        Some(replacement.fingerprint().expect("fingerprint"));
+    let revocation = revocation.sign(&daemon.ca_private).expect("signed");
+
+    astra_channel::AstraChannelHandler::revoke(&daemon.service, Box::new(revocation))
+        .await
+        .expect("revoked");
+
+    let said = journal.taken();
+    assert!(said.contains("do not restart before"), "{said}");
+    assert!(said.contains("within 24 hours"), "{said}");
+    let reason = daemon.published(now).await.expect("a published reason");
+    assert!(reason.starts_with("a restart would refuse"), "{reason}");
+
+    daemon
+        .registry
+        .lock()
+        .await
+        .install_gateway_transition(&replacement, now)
+        .expect("replacement installed");
+    for (at, overdue) in [(now, false), (now + 25 * 3_600, true)] {
+        let reason = daemon.published(at).await.expect("a published reason");
+        assert!(
+            reason.starts_with("this process is serving a revoked gateway leaf"),
+            "{reason}"
+        );
+        assert!(reason.contains("First publish the replacement"), "{reason}");
+        assert_eq!(reason.ends_with("OVERDUE"), overdue, "{reason}");
+    }
+    daemon.service.maintain(now).await.expect("sweep");
+    assert!(journal.taken().contains("First publish the replacement"));
+}
+
+/// Only the successor is revoked, and this process already serves it: a restart
+/// serves the active identity again, with nothing to publish first.
+#[tokio::test]
+async fn a_revoked_successor_already_served_asks_for_a_plain_restart() {
+    if !in_child(
+        "key_negotiation::tests::wiring::a_revoked_successor_already_served_asks_for_a_plain_restart",
+    ) {
+        return;
+    }
+    let journal = Journal::default();
+    let writer = journal.clone();
+    let _capture = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish(),
+    );
+    let now = unix_time_now().expect("clock");
+    let daemon = daemon(now, Some(ServedIdentitySlot::Candidate { epoch: 2 })).await;
+    let state = daemon.registry.lock().await.state().clone();
+    let successor = state
+        .gateway
+        .next_gateway_tls_certificate
+        .as_ref()
+        .expect("a successor")
+        .fingerprint();
+    let mut revocation = crate::certificates::tests::gateway_revocation(
+        &state,
+        &daemon.ca_private,
+        state.gateway.revocation_epoch + 1,
+        successor,
+    );
+    revocation.revoked_tls_not_after = revocation.revoked_pq_not_after.take();
+    revocation.revoked_tls_fingerprint = revocation.revoked_pq_fingerprint.take();
+    let revocation = revocation.sign(&daemon.ca_private).expect("signed");
+
+    astra_channel::AstraChannelHandler::revoke(&daemon.service, Box::new(revocation))
+        .await
+        .expect("revoked");
+
+    let said = journal.taken();
+    assert!(said.contains("and this process serves it"), "{said}");
+    let reason = daemon.published(now).await.expect("a published reason");
+    assert!(reason.contains("the registry has retired"), "{reason}");
+    assert!(!reason.contains("ublish the"), "{reason}");
 }
 
 /// From `not_after` the sweep promotes before it compares: a start would do the

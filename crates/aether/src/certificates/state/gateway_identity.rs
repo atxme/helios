@@ -619,9 +619,9 @@ impl GatewayCertificateState {
         }
         // A revocation naming a leaf this state never held is not an error —
         // an offline document may carry the fleet's decisions — but its epoch
-        // is still consumed by the caller, so it can never be replayed. The
-        // tombstone written beside it is what stops that leaf from arriving
-        // later through a transition.
+        // is still consumed, so it can never be replayed. Only a tombstone the
+        // caller writes beside it stops that leaf from arriving later through a
+        // transition.
         self.revocation_epoch = self.revocation_epoch.max(revocation_epoch);
         Ok(false)
     }

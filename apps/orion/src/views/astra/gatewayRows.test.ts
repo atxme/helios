@@ -222,6 +222,46 @@ describe('gatewayRow', () => {
     expect(row.forceKind).toBeNull()
   })
 
+  const REVOKED_LEAF =
+    'this process is serving a revoked gateway leaf, and its replacement is installed: it still negotiates under that leaf until heliosd is restarted'
+
+  it('an_unpublished_replacement_asks_for_no_restart', () => {
+    const row = gatewayRow(
+      withGateway({ gateway_restart_due: REVOKED_LEAF }, { gatewayPending: revocation() }),
+      NOW,
+    )
+    expect(row.state).toBe('Remplaçant installé, à publier')
+    expect(row.restart).toBe('Ne pas redémarrer heliosd : publier d’abord le remplaçant.')
+    expect(row.actions[0]).toBe('resume')
+  })
+
+  it('a_replacement_never_to_be_published_asks_for_the_restart_at_once', () => {
+    const said = (gateway_restart_due: string | null) =>
+      gatewayRow(
+        withGateway({ gateway_restart_due }, { gatewayPending: revocation({ publication_refused: true }) }),
+        NOW,
+      )
+    expect(said(null).restart).toBeNull()
+    expect(said(`${REVOKED_LEAF}. OVERDUE`).restart).toBe(
+      'Le remplaçant ne sera pas publié et le délai de 24 heures est dépassé : redémarrer heliosd maintenant, puis réenrôler les postes.',
+    )
+    const row = said(REVOKED_LEAF)
+    expect(row.state).toBe('Remplaçant installé, publication refusée')
+    expect(row.restart).toBe(
+      'Le remplaçant ne sera pas publié : redémarrer heliosd dans les 24 heures qui suivent la révocation, puis réenrôler les postes.',
+    )
+  })
+
+  it('a_revoked_leaf_gives_the_delay_then_its_end', () => {
+    const said = (gateway_restart_due: string) => gatewayRow(withGateway({ gateway_restart_due }), NOW).restart
+    expect(said(REVOKED_LEAF)).toBe(
+      'Une fois le remplaçant publié aux postes, redémarrer heliosd dans les 24 heures qui suivent la révocation.',
+    )
+    expect(said(`${REVOKED_LEAF}. OVERDUE`)).toBe(
+      'Délai de 24 heures dépassé : redémarrer heliosd dès que le remplaçant est publié aux postes.',
+    )
+  })
+
   it('revoked_awaiting_another_replacement_offers_force_discard', () => {
     const row = gatewayRow(
       withGateway(

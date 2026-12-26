@@ -602,7 +602,9 @@ le remplaçant : « Avec remplaçant » (par défaut) ou « Sans remplaçant ».
   2. La révocation, sous son propre libellé. Son manifeste affiche l'empreinte
      du remplaçant, lue sur l'objet signé et non saisie. Les deux moitiés, TLS et
      PQ, sont révoquées.
-  Le remplaçant est installé après la révocation, dans cet ordre (étape 4 ci-dessous).
+  Le remplaçant est installé après la révocation, dans cet ordre (étape 4 ci-dessous),
+  puis publié aux postes, sans retour possible. La case « Je confirme la publication
+  du remplaçant » doit être cochée avant la première touche.
 - **Sans remplaçant : une série de touches.** La confirmation dit « La gateway
   ne servira plus. Le domaine devra être reconstruit. » ; la case « Je confirme
   la révocation sans remplaçant » doit être cochée.
@@ -854,6 +856,8 @@ ne demande aucune clé.
 | Révocation à signer | remplaçant déposé, révocation à signer, gateway non révoquée. « Révoquer la gateway », « Jeter la décision en attente » ; sur une gateway révoquée, voir les états « Révoquée » |
 | Révocation à reprendre | révocation en attente, non appliquée. « Reprendre », « Jeter la décision en attente » |
 | Révocation appliquée, reprise à faire | révocation appliquée, remplaçant à installer. « Reprendre », « Jeter la décision en attente » |
+| Remplaçant installé, à publier | ne pas redémarrer `heliosd` avant la publication. « Reprendre », « Jeter la décision en attente » |
+| Remplaçant installé, publication refusée | Astra ne publiera pas ce remplaçant : redémarrer `heliosd` dans les 24 heures qui suivent la révocation, puis réenrôler les postes. « Reprendre », « Jeter la décision en attente » |
 | Révoquée, remplaçant à installer | gateway révoquée, qui attend le remplaçant du registre. « Reprendre », seul |
 | Révoquée, remplaçant attendu | gateway révoquée, qui attend un autre remplaçant, ou aucun registre. Détail : « Le remplaçant nommé par la révocation n'est pas sur ce poste. ». Sans registre, aucun geste ; avec un registre, l'impasse A : « Abandonner la décision » |
 | Révoquée | gateway révoquée, sans remplaçant attendu. Détail : « La gateway ne sert plus. Le domaine doit être reconstruit. ». Sans registre, aucun geste ; avec un registre, « Abandonner la décision » |
@@ -870,7 +874,9 @@ son état du lot 6b. La console web porte la même révocation sur sa ligne d'id
 
 Quand la gateway signale un redémarrage à faire (`gateway_restart_due`), la ligne
 affiche « Redémarrer heliosd sur la gateway. », avec la raison donnée par la
-gateway en « Détail technique : … ». Rien ne redémarre à sa place.
+gateway en « Détail technique : … ». Rien ne redémarre à sa place. Après une
+révocation, la phrase donne l'ordre à suivre : publier d'abord le remplaçant, puis
+redémarrer dans les 24 heures qui suivent la révocation ; elle signale le délai dépassé.
 
 **Limites de cette version.** Les termes d'une révocation avec remplaçant restent fixes,
 à 7, 7 et 365 jours : c'est un geste d'urgence (§7.1). Une gateway révoquée sans

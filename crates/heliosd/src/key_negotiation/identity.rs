@@ -304,11 +304,44 @@ pub(super) static SERVED_LEAVES: std::sync::OnceLock<ServedLeaves> = std::sync::
 /// gateway went on presenting the outgoing leaf with no trace of why. This
 /// compares, on every sweep, the leaves this process serves with those a fresh
 /// start would serve, and says so in the log and on the console.
+///
+/// A revoked leaf also has a delay, which runs from [`note_gateway_revoked`].
 pub fn restart_due(
-    gateway: Option<&aether::certificates::state::GatewayCertificateState>,
+    gateway: &aether::certificates::state::GatewayCertificateState,
     now_unix: u64,
 ) -> Option<String> {
-    restart_reason(SERVED_LEAVES.get()?, gateway?, now_unix)
+    restart_reason(
+        SERVED_LEAVES.get()?,
+        gateway,
+        REVOKED_SINCE.get().copied(),
+        now_unix,
+    )
+}
+
+/// When the identity this process serves was revoked.
+///
+/// In memory, as the leaf itself: a restart serves the replacement or refuses to
+/// start. The registry keeps no trace once the replacement is installed.
+static REVOKED_SINCE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+
+/// Starts the delay of spec §10.2 for the identity in service, once.
+pub fn note_gateway_revoked(now_unix: u64) {
+    REVOKED_SINCE.get_or_init(|| now_unix);
+}
+
+/// How long a gateway may go on under a revoked leaf (spec §10.2): the longest
+/// life of a negotiated PSK.
+const RESTART_DELAY_HOURS: u64 = 24;
+
+/// What to do about a revoked leaf, in order, and whether its delay is over.
+fn revoked_steps(since: Option<u64>, now_unix: u64, first: &str) -> String {
+    let overdue =
+        since.is_some_and(|since| now_unix.saturating_sub(since) >= RESTART_DELAY_HOURS * 3_600);
+    let overdue = if overdue { ". OVERDUE" } else { "" };
+    format!(
+        "{first} the replacement to the workstations, then restart within {RESTART_DELAY_HOURS} \
+         hours of the revocation{overdue}"
+    )
 }
 
 /// Whether the leaves this process serves are revoked or in neither slot of the
@@ -362,6 +395,7 @@ impl NegotiationCut {
 pub(super) fn restart_reason(
     served: &ServedLeaves,
     gateway: &aether::certificates::state::GatewayCertificateState,
+    revoked_since: Option<u64>,
     now_unix: u64,
 ) -> Option<String> {
     let compared = served_identity_slot(Some(gateway), now_unix).and_then(|slot| {
@@ -373,24 +407,31 @@ pub(super) fn restart_reason(
             ServedLeaves::of_slot(gateway, ServedIdentitySlot::Candidate { epoch: 0 })?,
         ))
     });
-    let (slot, fresh, active, next) =
-        match compared {
-            Ok(compared) => compared,
-            // A fresh start would refuse outright — the identity is revoked, or an
-            // overlap ran past `not_after` unpromoted. Restarting is exactly what
-            // must not be done blind, so the reason travels rather than the verdict.
-            Err(_) if gateway.revoked => return Some(
-                "a restart would refuse to serve this identity: it is revoked and no replacement \
-                 is installed. Until then this process still negotiates under it, unless the \
-                 negotiations are cut"
-                    .to_string(),
-            ),
-            Err(error) => {
-                return Some(format!(
-                    "a restart would refuse to serve this identity: {error}"
-                ))
-            }
-        };
+    let (slot, fresh, active, next) = match compared {
+        Ok(compared) => compared,
+        // A fresh start would refuse outright — the identity is revoked, or an
+        // overlap ran past `not_after` unpromoted. Restarting is exactly what
+        // must not be done blind, so the reason travels rather than the verdict.
+        Err(_) if gateway.revoked => {
+            return Some(format!(
+                "a restart would refuse to serve this identity: it is revoked and no \
+                     replacement is installed. Until then this process still negotiates under it, \
+                     unless the negotiations are cut. {}",
+                if gateway.awaited_replacement.is_some() {
+                    revoked_steps(revoked_since, now_unix, "Install then publish")
+                } else {
+                    "The revocation names no replacement: do not restart, the trust domain has \
+                     to be rebuilt"
+                        .to_string()
+                }
+            ))
+        }
+        Err(error) => {
+            return Some(format!(
+                "a restart would refuse to serve this identity: {error}"
+            ))
+        }
+    };
     if fresh == *served {
         return None;
     }
@@ -403,6 +444,14 @@ pub(super) fn restart_reason(
         } else {
             ""
         };
+        if revoked_since.is_some() {
+            return Some(format!(
+                "this process is serving a revoked gateway leaf, and its replacement is \
+                 installed: {renewals}it still negotiates under that leaf until heliosd is \
+                 restarted, unless the negotiations are cut. {}",
+                revoked_steps(revoked_since, now_unix, "First publish")
+            ));
+        }
         return Some(format!(
             "this process is serving a gateway leaf that the registry has retired: {renewals}it \
              still negotiates under that leaf until heliosd is restarted, unless the negotiations \
