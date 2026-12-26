@@ -3503,14 +3503,16 @@ que séparément, par des essais en processus d'Astra, d'Orion et de la gateway.
    demande du remplaçant est préparée, sa transition signée et déposée à Astra.
 2. Signer la révocation, après avoir confirmé la publication irréversible du
    remplaçant. Le même geste la dépose, installe le remplaçant sur la gateway
-   puis le publie : ni l'installation ni la publication ne se diffèrent. S'il
-   s'arrête avant l'installation, ne pas redémarrer la gateway et reprendre le
-   parcours : une gateway révoquée ne sert plus son identité. S'il s'arrête
-   avant la publication, le reprendre : les postes ne reçoivent le remplaçant
-   qu'une fois publié.
-3. Ne pas lancer `astra gateway-identity publish` : le parcours l'a fait. La
-   commande reste sans effet de plus sur un remplaçant déjà publié et signale la
-   même non-confirmation.
+   puis le publie : ni l'installation ni la publication ne se diffèrent. Relever
+   l'époque N de la cible à la première approbation (`--epoch` vaut N+1) et, à la
+   seconde, l'empreinte du remplaçant, à saisir sans espaces. S'il s'arrête
+   avant l'installation, ne pas redémarrer la gateway et reprendre le parcours :
+   une gateway révoquée ne sert plus son identité. S'il s'arrête avant la
+   publication, le reprendre : les postes ne reçoivent le remplaçant qu'une fois
+   publié.
+3. Ne pas redémarrer avant la publication. Si le tunnel est perdu avant, publier
+   depuis Astra : `astra gateway-identity publish --epoch <époque> --transition
+   <empreinte>` ; sinon ne pas la lancer.
 4. Laisser les postes recevoir la révocation puis le remplaçant, dans le tunnel
    encore monté. Un poste connecté redemande au plus six heures après ; aucune
    durée ne garantit la réception. La procédure n'établit aucun moyen de savoir
