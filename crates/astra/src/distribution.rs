@@ -229,8 +229,14 @@ pub async fn prepare(
             let peer = caller.to_base64();
             if let Some(object) = next_alone(&alone, turns.alone.get(&peer)) {
                 let fingerprint = object.fingerprint().map_err(PrepareError::Internal)?;
-                objects = take_turns(object.clone(), objects, &mut turns.batches, peer.clone())
-                    .map_err(PrepareError::Internal)?;
+                objects = take_turns(
+                    object.clone(),
+                    objects,
+                    &relayed.request.request.base_state_fingerprint,
+                    &mut turns.batches,
+                    peer.clone(),
+                )
+                .map_err(PrepareError::Internal)?;
                 if objects == [object] {
                     turns.alone.insert(peer, fingerprint);
                 }
@@ -355,9 +361,19 @@ fn is_emergency_replacement(object: &TrustUpdateObject) -> bool {
 #[derive(Debug, Default)]
 pub struct AloneTurns {
     /// The last batch served in place of an object that travels alone.
-    batches: std::collections::BTreeMap<String, Fingerprint>,
+    batches: std::collections::BTreeMap<String, ServedBatch>,
     /// The last object served alone.
     alone: std::collections::BTreeMap<String, Fingerprint>,
+}
+
+/// A batch served ahead of an object that travels alone.
+#[derive(Debug)]
+struct ServedBatch {
+    batch: Fingerprint,
+    /// The peer's base state when it asked for it.
+    base: Fingerprint,
+    /// Whether it was served a second time on that same base state.
+    resent: bool,
 }
 
 /// The object whose turn it is: the one after the last served, else the first.
@@ -379,6 +395,12 @@ fn next_alone(
 /// The rest first; `object` alone when there is nothing else, or when this
 /// very batch was the last one served.
 ///
+/// Before an emergency replacement, a batch whose taking left the peer's base
+/// state where it was is served once more: the answer may have been lost, and
+/// the replacement it would then refuse costs it a whole period before the
+/// revocation comes back. A peer that held the batch already loses one request,
+/// never more.
+///
 /// A client older than this rule refuses an abort of a transition it does not
 /// hold, and any client refuses an emergency replacement before the revocation
 /// that awaits it; the whole transaction goes with it. Batched with a
@@ -388,7 +410,8 @@ fn next_alone(
 fn take_turns(
     object: TrustUpdateObject,
     others: Vec<TrustUpdateObject>,
-    served: &mut std::collections::BTreeMap<String, Fingerprint>,
+    base: &Fingerprint,
+    served: &mut std::collections::BTreeMap<String, ServedBatch>,
     peer: String,
 ) -> Result<Vec<TrustUpdateObject>, CertificateError> {
     if others.is_empty() {
@@ -399,13 +422,22 @@ fn take_turns(
         batch.extend_from_slice(other.fingerprint()?.as_bytes());
     }
     let batch = Fingerprint::of(&batch);
-    if served
+    let mut resent = false;
+    if let Some(last) = served
         .remove(&peer)
-        .is_some_and(|last| last.matches(&batch))
+        .filter(|last| last.batch.matches(&batch))
     {
-        return Ok(vec![object]);
+        resent = is_emergency_replacement(&object) && last.base.matches(base) && !last.resent;
+        if !resent {
+            return Ok(vec![object]);
+        }
     }
-    served.insert(peer, batch);
+    let record = ServedBatch {
+        batch,
+        base: *base,
+        resent,
+    };
+    served.insert(peer, record);
     Ok(others)
 }
 
@@ -562,7 +594,10 @@ mod tests {
             .clone();
         let mut served = Default::default();
         let mut offer = |others: Vec<TrustUpdateObject>| {
-            take_turns(abort.clone(), others, &mut served, "peer".into()).expect("fingerprints")
+            // An abort takes its turn whether the base state moved or not.
+            let base = Fingerprint::of(b"local state");
+            take_turns(abort.clone(), others, &base, &mut served, "peer".into())
+                .expect("fingerprints")
         };
 
         let old = vec![owed.clone()];

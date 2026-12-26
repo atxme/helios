@@ -114,24 +114,103 @@ async fn a_client_takes_the_revocation_then_the_replacement() {
     assert_eq!(served_leaf(&client), installed);
 }
 
-/// A first answer lost on the way: the replacement served next is refused by a
-/// client that is not revoked, and the revocation comes back right after.
+/// A first answer lost on the way leaves the client's base state where it was:
+/// the revocation is served again before the replacement.
 #[tokio::test]
 async fn a_lost_revocation_is_served_again() {
     let world = World::new().await;
     let installed = publish_emergency(&world, 5, 3_000).await;
-    let mut lost = world.client(2).await;
-    world.update(&mut lost).await.expect("an answer then lost");
     let mut client = world.client(2).await;
+    let before = client.store.state().clone();
+    world
+        .update(&mut client)
+        .await
+        .expect("an answer then lost");
+    client.store = TrustStore::new(client._directory.path().join("trust.json"), before);
+    client.store.save().expect("the state before the answer");
 
-    let refused = world.update(&mut client).await;
-    assert!(refused.is_err(), "{refused:?}");
-    assert!(!revoked(&client));
-
-    world.update(&mut client).await.expect("the revocation");
+    world
+        .update(&mut client)
+        .await
+        .expect("the revocation again");
     assert!(revoked(&client));
+
     world.update(&mut client).await.expect("the replacement");
     assert_eq!(served_leaf(&client), installed);
+}
+
+/// A client that held the revocation before the replacement was published
+/// does not move its base state by taking it again: it waits one request
+/// more, and no longer.
+#[tokio::test]
+async fn a_client_already_revoked_gets_the_replacement_on_the_third_request() {
+    let world = World::new().await;
+    let installed = publish_emergency(&world, 5, 3_000).await;
+    let mut client = world.client(2).await;
+    let revocation: Vec<_> = world
+        .service
+        .registry
+        .lock()
+        .await
+        .state()
+        .transitions
+        .iter()
+        .map(|stored| stored.object.clone())
+        .filter(|object| matches!(object, TrustUpdateObject::CertificateRevocation(_)))
+        .collect();
+    client.store.apply(&revocation, NOW).expect("held");
+
+    for _ in 0..2 {
+        world.update(&mut client).await.expect("the revocation");
+        assert!(revoked(&client));
+    }
+    world.update(&mut client).await.expect("the replacement");
+
+    assert_eq!(served_leaf(&client), installed);
+}
+
+/// A published ordinary transition is no longer offered from its activation,
+/// and does not take the rest of the batch with it.
+#[tokio::test]
+async fn an_expired_transition_does_not_hold_a_revocation_back() {
+    let world = World::new().await;
+    let TrustUpdateObject::GatewayIdentityTransition(mut transition) = gateway_transition(
+        &world.anchored,
+        5,
+        world.gateway_tls.fingerprint(),
+        world.pq(),
+    ) else {
+        panic!("not a gateway transition");
+    };
+    transition.window = TransitionWindow::new(1_000, NOW, 5_000).expect("window");
+    let transition = TrustUpdateObject::GatewayIdentityTransition(Box::new(
+        transition
+            .sign(&world.anchored.ca_private)
+            .expect("signing"),
+    ));
+    world
+        .service
+        .registry
+        .lock()
+        .await
+        .accept_transitions(
+            &world.campaign(4),
+            std::slice::from_ref(&transition),
+            None,
+            2_000,
+        )
+        .expect("stored");
+    world.publish(5, &transition).await;
+    world.revoke_a_retired_leaf().await;
+    let mut client = world.client(2).await;
+
+    let outcome = world.update(&mut client).await;
+
+    assert!(
+        matches!(outcome, Ok(TrustUpdateOutcome::Applied { objects: 1 })),
+        "{outcome:?}"
+    );
+    assert_eq!(client.store.state().gateway.revocation_epoch, 1);
 }
 
 /// Past its activation the replacement can no longer be delivered; the
@@ -163,11 +242,15 @@ async fn an_abort_and_a_replacement_take_turns_behind_the_revocation() {
     assert!(revoked(&client));
     world.update(&mut client).await.expect("the abort");
     assert_eq!(client.store.state().gateway.gateway_decision_epoch, 5);
-    world
-        .update(&mut client)
-        .await
-        .expect("the revocation again");
-    assert!(revoked(&client));
+    // The revocation replayed leaves the base state alone, so it is served
+    // once more before the replacement.
+    for _ in 0..2 {
+        world
+            .update(&mut client)
+            .await
+            .expect("the revocation again");
+        assert!(revoked(&client));
+    }
     world.update(&mut client).await.expect("the replacement");
 
     assert!(!revoked(&client));
