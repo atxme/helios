@@ -622,6 +622,55 @@ fn registry_refuses_pins(
         && !crate::certificates::admission_is_queued(registry, peer)
 }
 
+/// Records, for each named record, whether a publication or a start refused its
+/// pins (spec §11.1). A failed write is only reported: the refusal stands for
+/// this process, and would not survive a restart.
+fn record_pin_refusals(
+    registry: &mut helios_provisioning::certificates::CertificateRegistry,
+    marks: &[(String, bool)],
+) {
+    if let Err(error) = registry.mark_pins_refused(marks) {
+        tracing::error!(
+            %error,
+            "the certificate registry did not record which pins are refused: \
+             a restart would not remember it"
+        );
+    }
+}
+
+/// Takes out of the configuration the daemon starts with the peers whose record
+/// says their pins were refused, and still refuses them (spec §11.1). Nothing
+/// else is compared at a start: a renewal leaves the pins behind, unmarked.
+pub(crate) async fn leave_out_refused_peers(
+    registry: &crate::certificates::SharedRegistry,
+    network: &mut NetworkConfig,
+) {
+    let mut registry = registry.lock().await;
+    let mut marks = Vec::new();
+    network.peers.retain(|peer| {
+        let marked = registry
+            .state()
+            .peers
+            .get(peer.public_key.trim())
+            .is_some_and(|record| record.pins_refused);
+        if !marked {
+            return true;
+        }
+        let refused = registry_refuses_pins(&registry, peer);
+        marks.push((peer.public_key.clone(), refused));
+        if refused {
+            tracing::error!(
+                peer = %peer.public_key,
+                "peer not admitted: its pins were refused before this start. Put in \
+                 network.toml the pins of its current certificates, or remove it and admit \
+                 it again with `heliosd peer add` (the only way if they are revoked)"
+            );
+        }
+        !refused
+    });
+    record_pin_refusals(&mut registry, &marks);
+}
+
 pub(super) fn elevate_security_floor(
     network: &mut NetworkConfig,
     public_key: &str,
@@ -726,25 +775,34 @@ impl GatewayHandler {
         issuers
     }
 
-    /// Those of `repinned` whose new pins in `published` the certificate
-    /// registry refuses ([`registry_refuses_pins`]).
+    /// Those of `checked` whose new pins in `published` the certificate
+    /// registry refuses ([`registry_refuses_pins`]). The records of the
+    /// `added` ones keep the answer for the next start; a peer the running
+    /// configuration keeps is not marked.
     pub async fn contradicted_pins(
         &self,
         published: &NetworkConfig,
-        repinned: &[String],
+        checked: &[String],
+        added: &[String],
     ) -> Vec<String> {
-        let Some(registry) = self.registry.as_ref().filter(|_| !repinned.is_empty()) else {
+        let Some(registry) = self.registry.as_ref().filter(|_| !checked.is_empty()) else {
             return Vec::new();
         };
         // One lock for both reads: the queue is emptied after the record.
-        let registry = registry.lock().await;
-        published
+        let mut registry = registry.lock().await;
+        let refused: Vec<String> = published
             .peers
             .iter()
-            .filter(|peer| repinned.contains(&peer.public_key))
+            .filter(|peer| checked.contains(&peer.public_key))
             .filter(|peer| registry_refuses_pins(&registry, peer))
             .map(|peer| peer.public_key.clone())
-            .collect()
+            .collect();
+        let marks: Vec<(String, bool)> = added
+            .iter()
+            .map(|key| (key.clone(), refused.contains(key)))
+            .collect();
+        record_pin_refusals(&mut registry, &marks);
+        refused
     }
 
     /// Records the peers a published configuration dropped or re-identified.

@@ -791,6 +791,7 @@ mod trust_domain_seeding_tests {
                 active_pq_certificate: state.gateway.active_gateway_certificate.clone(),
                 staged_pq_certificate: None,
                 distribution: None,
+                pins_refused: false,
             },
         );
         let registry =

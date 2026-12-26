@@ -33,6 +33,74 @@ fn a_bootstrapped_registry_reloads_identically() {
     assert_eq!(reloaded.state(), &state);
 }
 
+/// The refused-pins mark is absent from a registry until set, so one written
+/// before it reads unmarked; set, it outlives a reload and a later write, and
+/// a new admission of the peer drops it.
+#[test]
+fn the_refused_pins_mark_is_written_only_when_set() {
+    let fixture = fixture();
+    let directory = tempfile::tempdir().expect("temp dir");
+    let path = directory.path().join("certificates.json");
+    let mut registry =
+        CertificateRegistry::bootstrap(path.clone(), fixture.registry.state().clone())
+            .expect("bootstrap");
+    let peer = client_key(2).to_base64();
+    let file = || std::fs::read_to_string(&path).expect("registry");
+    let marked = || {
+        let reloaded = CertificateRegistry::load(&path)
+            .expect("load")
+            .expect("registry on disk");
+        reloaded.state().peers[&peer].pins_refused
+    };
+    let unmarked = file();
+    assert!(!unmarked.contains("pins_refused"));
+    assert!(!marked());
+
+    registry
+        .mark_pins_refused(&[(peer.clone(), false), ("unknown".into(), true)])
+        .expect("nothing to mark");
+    assert_eq!(file(), unmarked, "no change, no write");
+
+    registry
+        .mark_pins_refused(&[(peer.clone(), true)])
+        .expect("mark");
+    assert!(file().contains("\"pins_refused\": true"));
+    assert!(marked());
+
+    registry
+        .revoke(&client_key(2), 1, 1_100)
+        .expect("a later write");
+    assert!(marked(), "kept by a write that is not about it");
+
+    registry
+        .mark_pins_refused(&[(peer.clone(), false)])
+        .expect("lift");
+    assert!(!file().contains("pins_refused"));
+}
+
+/// Why an older `heliosd` refuses a registry holding the mark: a record with a
+/// field it does not know is corrupt to it, and it leaves the file as it is.
+#[test]
+fn a_record_with_an_unknown_field_is_refused_and_left_alone() {
+    let fixture = fixture();
+    let directory = tempfile::tempdir().expect("temp dir");
+    let path = directory.path().join("certificates.json");
+    CertificateRegistry::bootstrap(path.clone(), fixture.registry.state().clone())
+        .expect("bootstrap");
+    let written = std::fs::read_to_string(&path).expect("registry").replacen(
+        "\"active_pq_certificate\"",
+        "\"a_later_field\": true, \"active_pq_certificate\"",
+        1,
+    );
+    std::fs::write(&path, &written).expect("a later registry");
+
+    assert!(matches!(
+        CertificateRegistry::load(&path),
+        Err(RegistryError::Corrupt(_))
+    ));
+    assert_eq!(std::fs::read_to_string(&path).expect("registry"), written);
+}
+
 /// The crash matrix of the client staging path (spec §14.1).
 ///
 /// A gateway can die at any instant of a rotation. What comes back off

@@ -733,7 +733,9 @@ pub(super) async fn handle_external_cmd(
                 let added = added_peers(&*shared_network.read().await, &new_cfg);
                 let mut checked = other_pins(&*shared_network.read().await, &new_cfg);
                 checked.extend(added.iter().cloned());
-                let refused = negotiation.contradicted_pins(&new_cfg, &checked).await;
+                let refused = negotiation
+                    .contradicted_pins(&new_cfg, &checked, &added)
+                    .await;
                 let running = shared_network.read().await;
                 keep_running_pins(&running, &mut new_cfg, &refused, event_tx);
                 leave_out_refused_additions(&running, &mut new_cfg, &added, &refused, event_tx);

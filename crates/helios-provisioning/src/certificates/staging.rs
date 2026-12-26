@@ -51,9 +51,27 @@ impl CertificateRegistry {
                 active_pq_certificate,
                 staged_pq_certificate: None,
                 distribution: None,
+                pins_refused: false,
             },
         );
         self.persist(candidate)
+    }
+
+    /// Sets or lifts the refused-pins mark of each named record, and writes
+    /// the registry only when one of them changes.
+    pub fn mark_pins_refused(&mut self, marks: &[(String, bool)]) -> Result<(), RegistryError> {
+        let mut candidate = self.state.clone();
+        let mut changed = false;
+        for (wg_public_key, refused) in marks {
+            if let Some(record) = candidate.peers.get_mut(wg_public_key.trim()) {
+                changed |= record.pins_refused != *refused;
+                record.pins_refused = *refused;
+            }
+        }
+        if changed {
+            self.persist(candidate)?;
+        }
+        Ok(())
     }
 
     /// Persists a candidate generation and returns the receipt to be signed.

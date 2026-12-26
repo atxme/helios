@@ -138,6 +138,7 @@ pub(crate) fn peer() -> PeerCertificates {
         active_pq_certificate: signed_leaf(PqCertificateRole::Client, "workstation", 2),
         staged_pq_certificate: None,
         distribution: None,
+        pins_refused: false,
     }
 }
 

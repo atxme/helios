@@ -443,6 +443,10 @@ async fn new_pins_the_registry_contradicts_are_refused_and_the_rest_applied() {
         "no removal from the data plane"
     );
     assert!(gateway.holds_a_committed_slot().await);
+    assert!(
+        !gateway.record_on_disk_is_marked().await,
+        "a peer kept is not marked"
+    );
 }
 
 /// `peer remove` then `peer add` within one look of the watcher reads as a
@@ -2270,6 +2274,51 @@ async fn a_readmission_under_pins_the_registry_contradicts_is_not_admitted() {
 
     assert!(shared.read().await.peers.is_empty());
     assert_eq!(synced(&wireguard).last().map(Vec::len), Some(0));
+    assert!(
+        gateway.record_on_disk_is_marked().await,
+        "kept for the next start"
+    );
+}
+
+/// The mark goes with the refusal: pins the record accepts, restored after a
+/// refused readmission, or a readmission on the console, admit the peer and
+/// leave no mark.
+#[tokio::test]
+async fn pins_the_registry_accepts_lift_the_mark_of_a_refusal() {
+    for case in ["restored", "queued", "recorded"] {
+        let gateway =
+            within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+        let shared = gateway.network();
+        let wireguard = brought_up(&shared).await;
+        let former = shared.read().await.peers[0].duplicate();
+        removed_then_published(&gateway, &wireguard, &shared, |peer| {
+            peer.key_negotiation_certificate_sha256 = Some("c".repeat(64));
+            peer.key_negotiation_pq_certificate_sha256 = Some("d".repeat(64));
+        })
+        .await;
+        assert!(gateway.record_on_disk_is_marked().await, "{case}");
+
+        let mut again = former.duplicate();
+        again.preshared_key = None;
+        if case != "restored" {
+            let (tls, pq) = within(gateway.readmit_on_the_console(case == "recorded")).await;
+            again.key_negotiation_certificate_sha256 = Some(tls);
+            again.key_negotiation_pq_certificate_sha256 = Some(pq);
+        }
+        let (mut published, seen) = built_from(&shared, gateway.epochs()).await;
+        published.peers.push(again);
+        apply(
+            &wireguard,
+            (published, seen),
+            &shared,
+            gateway.epochs(),
+            Some(gateway.handler()),
+        )
+        .await;
+
+        assert_eq!(shared.read().await.peers.len(), 1, "{case}");
+        assert!(!gateway.record_on_disk_is_marked().await, "{case}");
+    }
 }
 
 /// The same pair the record holds, and a console readmission queued or
@@ -2295,6 +2344,7 @@ async fn a_readmission_the_registry_does_not_contradict_is_admitted() {
         .await;
 
         assert_eq!(shared.read().await.peers.len(), 1, "{case}");
+        assert!(!gateway.record_on_disk_is_marked().await, "{case}");
     }
 }
 
