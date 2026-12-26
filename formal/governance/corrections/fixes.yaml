@@ -5504,7 +5504,13 @@ fixes:
 - id: D-177
   source: corrections/reviews/B62-vague-28.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: contrat
+  decided_by: Fable
+  rationale: >-
+    PRÉMISSE INFIRMÉE en relecture de classement, et vérifiée par le coordinateur sur `main` `78936e80` : la gateway refuse déjà de promouvoir une transition non publiée (`helios-provisioning/src/certificates/transitions.rs:126-132`, `heliosd/src/gateway_rotation.rs:610-613`, essai `gateway_rotation/tests.rs`) ; l’essai de la vague 28 ne portait que sur l’état `aether`. La question 29 est retirée. À corriger : la phrase fausse du §6.3 écrite par `b5fbc1eb` (« à `not_after` elle promeut »). Reste réel, gravité moyenne : abandonnée dans Astra et non appliquée avant `activation_at`, la gateway reste bloquée sur l’ancienne identité et un redémarrage n’écoute plus ; question 30 au responsable (accepter l’abandon tardif d’une transition jamais publiée, qui modifie le §6.3).
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-18.md
   proposition: >-
     Par essai sur l’état `aether` (maintenance `heliosd` lue). `promote_if_due` ne regarde pas
     `published` : une transition d’identité de gateway préparée, jamais publiée aux postes ou
@@ -5521,7 +5527,13 @@ fixes:
 - id: D-178
   source: corrections/reviews/B62-vague-28.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. Un fichier marqueur à côté, écrit avant le dépôt, ne change aucun format existant ; il ne permet que le même abandon, et son absence vaut le refus actuel.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-18.md
   proposition: >-
     Reste de D-169. Dépôt d’abandon reçu par Astra, réponse perdue, reprise dans la dernière
     minute avant `activation_at` : l’outil n’applique plus l’abandon sur la gateway. Le fermer
@@ -5536,7 +5548,13 @@ fixes:
 - id: D-179
   source: corrections/reviews/B62-vague-28.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité haute, côté Astra. Publier le remplaçant aujourd’hui fait rejeter le lot entier par Orion, révocation comprise ; et `activation_at` passée, Astra n’envoie rien. Servir la révocation seule puis le remplaçant, écarter l’objet échu ; atomicité et règle d’Orion inchangées. Bout en bout non prouvé ; le document hors ligne du §8.4 n’a aucun appelant.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-18.md
   proposition: >-
     Par essai du relecteur. Orion refuse en bloc un lot portant la révocation de l’identité
     en service et son remplaçant, puis accepte le remplaçant si la révocation est passée
@@ -5549,7 +5567,13 @@ fixes:
 - id: D-180
   source: corrections/reviews/B62-vague-29.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité moyenne. Garder la perte en mémoire jusqu’à ce que l’adaptateur soit remonté, réessayer sous le budget du §12.5, effacer sur une action de l’utilisateur, jamais `up` sans commit vérifié. À coordonner avec D-111.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-18.md
   proposition: >-
     Reste de D-160, confirmé par essai. Quand le remontage après la disparition de
     l’interface échoue avant toute pose (reçu échu), Orion passe en `Failed`, adaptateur
@@ -5563,7 +5587,13 @@ fixes:
 - id: D-181
   source: corrections/reviews/B62-vague-29.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. Zone de notification et lecture croisant un `down` : code, essayable sous Linux. Découverte sous Windows : limite, à rattacher aux essais de D-111.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-18.md
   proposition: >-
     Restes de D-160, par lecture. La zone de notification dit « Connexion… » sans dire que
     le poste est exposé ; sous Windows la disparition de l’interface sous un tunnel n’est pas

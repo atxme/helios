@@ -610,9 +610,9 @@ le remontage), SyRS lignes 55 à 59 (« bloqué »), SDD-LIM-11. Relectures :
 Effets pour un déploiement : l’abandon d’une rotation d’identité de gateway est refusé par
 l’outil de l’opérateur quand la gateway ne répond pas ou à moins de 60 s de `activation_at`
 (horloge de la gateway) ; le message dit que la transition n’est pas annulée. Consigne :
-appliquer l’abandon bien avant `activation_at`. Reste ouvert et grave, question 29 au
-responsable : une transition préparée et jamais publiée est promue par la gateway à
-`not_after` (D-177). Lignes de `docs/engineering/` à relire par le responsable :
+appliquer l’abandon bien avant `activation_at`. Rectification : la gateway ne promeut PAS une transition non publiée ; la phrase du §6.3
+qui le dit, écrite par ce lot, est fausse et sera corrigée (D-177). Question 30 au
+responsable : abandon tardif d’une transition jamais publiée. Lignes de `docs/engineering/` à relire par le responsable :
 SRS-PKI-015 ; `ECARTS.md` et `FORMAL-MAPPING.md`, lignes ECA-45. Relectures :
 [`corrections/reviews/B62-vague-28.md`](corrections/reviews/B62-vague-28.md).
 

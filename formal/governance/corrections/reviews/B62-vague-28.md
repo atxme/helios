@@ -41,6 +41,14 @@ réels.
   qu’il n’est pas publié ; après la promotion, les postes refusent le
   remplaçant. Écrit au contrat.
 
+## Rectification du 2026-12-26
+
+Le constat « la gateway promeut à `not_after` une transition jamais publiée »
+est FAUX : `heliosd` refuse cette promotion (voir
+`B62-classement-18.md`). L’essai `994cae55` ne porte que sur l’état `aether`.
+La phrase du §6.3 écrite par `b5fbc1eb` est à corriger ; la question 29 est
+retirée et remplacée par la question 30.
+
 ## Restes
 
 - D-177 (question 29 au responsable) : la gateway promeut à `not_after` une
