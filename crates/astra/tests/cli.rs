@@ -1646,6 +1646,10 @@ fn an_unconfirmed_publication_says_when_that_is_expected() {
         stderr.contains("emergency replacement of a revoked gateway identity this is expected"),
         "{stderr}"
     );
+    assert!(
+        stderr.contains("does not tell a refusal from an unreachable gateway"),
+        "{stderr}"
+    );
     let registry =
         AstraRegistry::load(&directory.path().join("registry.json"), None).expect("registry");
     assert!(registry

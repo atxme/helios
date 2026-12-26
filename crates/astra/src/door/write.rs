@@ -192,7 +192,7 @@ pub(super) async fn relay_gateway_publication(
                 epoch = mark.epoch,
                 bound_ms = gateway_bound.as_millis(),
                 "the publication is recorded but the gateway did not answer within the bound; \
-                 ask for the same publication again"
+                 except for an emergency replacement, ask for the same publication again"
             );
             false
         }
