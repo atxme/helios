@@ -269,7 +269,7 @@ describe('GatewayIdentityBlock', () => {
 
   it('discarding_a_replacement_never_published_says_what_is_left_to_do', () => {
     renderBlock(
-      withDomain({}, {
+      withDomain({ gateway_restart_due: 'this process is serving a revoked gateway leaf' }, {
         gatewayPending: pending({
           kind: 'revocation',
           decision_kind: null,
@@ -280,7 +280,9 @@ describe('GatewayIdentityBlock', () => {
       }),
     )
     fireEvent.click(block().getByRole('button', { name: 'Jeter la décision en attente' }))
-    expect(screen.getByText(/redémarrer heliosd dans les 24 heures .* puis réenrôler les postes/)).toBeTruthy()
+    expect(
+      confirmation().getByText(/redémarrer heliosd dans les 24 heures .* puis réenrôler les postes/),
+    ).toBeTruthy()
   })
 
   it('a_confirmation_does_not_survive_its_closed_panel', () => {

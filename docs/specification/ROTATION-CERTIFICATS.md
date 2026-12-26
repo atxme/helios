@@ -3491,10 +3491,11 @@ La gateway, qui ne prépare plus rien, ne confirme pas cette publication ; Astra
 l'a néanmoins enregistrée. Si la réponse d'Astra se perd, le parcours reste à
 reprendre et ne redemande que la publication. Si Astra la refuse pour de bon, par
 exemple parce qu'elle a oublié la transition, le parcours peut être abandonné :
-les postes ne recevront pas ce remplaçant par Astra. Un refus « interdit » ne vaut
-refus définitif que si l'opérateur lit encore l'état de la gateway, donc s'il est
-encore administrateur ; un défaut d'authentification ou une erreur de serveur ne
-l'est jamais.
+les postes ne recevront pas ce remplaçant par Astra. Seul un refus « interdit »
+(403) peut être définitif, et seulement si l'opérateur lit encore l'état de la
+gateway, donc s'il est encore administrateur. Tout autre refus se reprend. Une fois
+le parcours abandonné, ni la gateway ni Orion ne savent plus que la publication a
+été refusée : leur alerte demande de nouveau de publier d'abord.
 
 Orion redemande aussitôt après un lot appliqué (§8.1.1) : la révocation reçue,
 il demande le remplacement dans la foulée, puis une dernière fois sans rien

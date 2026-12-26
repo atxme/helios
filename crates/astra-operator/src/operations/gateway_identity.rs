@@ -1776,23 +1776,22 @@ pub(super) fn refused_by_gateway(error: anyhow::Error) -> GatewayRefusal {
 /// The refusal of a publication, and its sentence when it is Astra's last word on it.
 ///
 /// Narrower than [`refused_by_gateway`]: that word lets the record be discarded, and with it
-/// the last means to publish. A 403 is Astra's refusal, or that of a caller who is no
-/// administrator any more: only an administrator reads the gateway's view, which tells them
-/// apart. A 401 and every 5xx say nothing of the transition.
+/// the last means to publish. Astra answers 403 to a transition it does not hold, or holds
+/// cancelled or expired. The gateway answers 403 too, to a caller who is no administrator any
+/// more: only an administrator reads the gateway's view, which tells them apart. Any other
+/// status says nothing of the transition.
 pub(super) fn refused_publication(
     remote: &dyn GatewayIdentityRemote,
     error: anyhow::Error,
 ) -> (GatewayRefusal, Option<String>) {
-    let status = error
+    let forbidden = error
         .downcast_ref::<TunnelRefusal>()
-        .map(|refusal| refusal.status);
+        .is_some_and(|refusal| refusal.status == 403);
     let refusal = refused_by_gateway(error);
-    let for_good = match (&refusal, status) {
-        (GatewayRefusal::GatewayRefused(_), Some(401 | 500..)) => None,
-        (GatewayRefusal::GatewayRefused(reason), Some(403)) => {
-            remote.gateway().is_ok().then(|| reason.clone())
+    let for_good = match &refusal {
+        GatewayRefusal::GatewayRefused(reason) if forbidden && remote.gateway().is_ok() => {
+            Some(reason.clone())
         }
-        (GatewayRefusal::GatewayRefused(reason), _) => Some(reason.clone()),
         _ => None,
     };
     (refusal, for_good)

@@ -370,6 +370,8 @@ impl CertificateService {
                 classify(RegistryError::Certificate(error))
             })?;
 
+        let already_withdrawn =
+            crate::key_negotiation::served_identity_withdrawn(&registry.state().gateway);
         let hit = registry
             .revoke_gateway(
                 revocation.revoked_tls_fingerprint.as_ref(),
@@ -382,7 +384,9 @@ impl CertificateService {
                 classify(error)
             })?;
         let gateway = &registry.state().gateway;
-        if hit && !gateway.revoked && crate::key_negotiation::served_identity_withdrawn(gateway) {
+        let withdrawn =
+            !already_withdrawn && crate::key_negotiation::served_identity_withdrawn(gateway);
+        if hit && !gateway.revoked && withdrawn {
             // Started during the overlap: the revoked successor is what it serves.
             tracing::error!(
                 revocation_epoch = revocation.revocation_epoch,

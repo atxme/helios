@@ -3,7 +3,7 @@
 use super::super::*;
 use super::fixtures::*;
 use aether::certificates::{
-    encoding::{DerCertificate, TrustDomainId, WireGuardKey},
+    encoding::{DerCertificate, Fingerprint, TrustDomainId, WireGuardKey},
     state::GatewayCertificateState,
 };
 

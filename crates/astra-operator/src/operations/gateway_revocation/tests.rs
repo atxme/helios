@@ -685,6 +685,8 @@ fn a_publication_refused_for_good_can_be_discarded_and_a_passing_one_cannot() {
         (403, true, true),
         (403, false, false),
         (401, true, false),
+        (404, true, false),
+        (409, true, false),
         (429, true, false),
         (500, true, false),
         (502, true, false),

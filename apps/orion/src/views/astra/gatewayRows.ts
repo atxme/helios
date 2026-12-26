@@ -58,6 +58,8 @@ export const PUBLISH_BEFORE_RESTART_SENTENCE =
   'Ne pas redémarrer heliosd : publier d’abord le remplaçant.'
 export const NEVER_PUBLISHED_SENTENCE =
   'Le remplaçant ne sera pas publié : redémarrer heliosd dans les 24 heures qui suivent la révocation, puis réenrôler les postes.'
+export const NEVER_PUBLISHED_OVERDUE_SENTENCE =
+  'Le remplaçant ne sera pas publié et le délai de 24 heures est dépassé : redémarrer heliosd maintenant, puis réenrôler les postes.'
 /** How heliosd names a revoked leaf whose replacement is installed, then the end of its delay. */
 const REVOKED_LEAF = 'this process is serving a revoked gateway leaf'
 const OVERDUE = 'OVERDUE'
@@ -141,7 +143,9 @@ export function gatewayRow(o: RotationsOverview, local: number): GatewayRow {
     else if (waiting.revocation_applied) state = 'Révocation appliquée, reprise à faire'
     let step = restart
     if (restart && unpublished) step = PUBLISH_BEFORE_RESTART_SENTENCE
-    else if (restart && neverPublished) step = NEVER_PUBLISHED_SENTENCE
+    else if (restart && neverPublished) {
+      step = restart === RESTART_OVERDUE_SENTENCE ? NEVER_PUBLISHED_OVERDUE_SENTENCE : NEVER_PUBLISHED_SENTENCE
+    }
     return {
       state,
       due: true,
