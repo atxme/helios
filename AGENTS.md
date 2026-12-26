@@ -181,7 +181,7 @@ CI (`version` job) fails on a push to `main` when code changed without a new num
 
 ## Validation
 
-Run the narrowest relevant checks while iterating, then broaden according to impact:
+For iteration, preview `bash scripts/regression.sh --mode impacted --base "$(git merge-base main HEAD)" --explain`, then omit `--explain` to run. FAST checks direct inputs only. Report exclusions and any escalation to FULL. See [selection rules](docs/testing/TESTING.md).
 
 ```sh
 cargo fmt --check
@@ -196,7 +196,7 @@ Build disk budget (WSL): every Cargo build goes through `scripts/wsl-cargo` or a
 * Never open another target directory: no `CARGO_TARGET_DIR` override, no build inside a worktree's own `target/`.
 * Exceeding or raising the budget (`HELIOS_WSL_BUILD_OVER_BUDGET=1`) happens only on the user's explicit request. On a refusal, stop and report; run `scripts/clean-wsl-targets` only with the user's agreement.
 
-For cross-crate, security/protocol, release-tooling changes, or before claiming repository-wide regression safety, run `bash scripts/regression.sh`. It is the canonical full check.
+For cross-crate, security/protocol, release-tooling changes, before merging or claiming repository-wide regression safety, run `bash scripts/regression.sh`. It is the canonical full check.
 
 Do not claim hardware validation from WSL2 or dry-run tests. Kernel networking, TPM, WireGuard-NT and installation behavior require the target environments described in `docs/testing/TESTING.md`.
 
