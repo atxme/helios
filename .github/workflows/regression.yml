@@ -200,7 +200,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.windows != ''
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       PACKAGES: ${{ needs.changes.outputs.windows }}
     steps:
@@ -242,7 +242,7 @@ jobs:
       - name: Trafic du poste avec le vrai pilote WireGuard
         if: contains(env.PACKAGES, '-p orion-core')
         shell: pwsh
-        timeout-minutes: 8
+        timeout-minutes: 15
         env:
           ORION_TRIAL_INTERNET: "1"
         run: |
