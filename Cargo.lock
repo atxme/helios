@@ -2270,7 +2270,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "helios"
-version = "6.11.8"
+version = "6.11.9"
 dependencies = [
  "aether",
  "aether-key-negotiation",
@@ -2445,7 +2445,7 @@ dependencies = [
 
 [[package]]
 name = "heliosd"
-version = "6.11.8"
+version = "6.11.9"
 dependencies = [
  "aether",
  "aether-key-negotiation",
@@ -3958,7 +3958,7 @@ dependencies = [
 
 [[package]]
 name = "orion"
-version = "7.11.5"
+version = "7.11.6"
 dependencies = [
  "aether",
  "aether-fido",
@@ -3986,7 +3986,7 @@ dependencies = [
 
 [[package]]
 name = "orion-core"
-version = "4.6.3"
+version = "4.6.4"
 dependencies = [
  "aether",
  "aether-fido",
