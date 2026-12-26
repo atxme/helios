@@ -258,6 +258,23 @@ pub(crate) fn read_candidate_tls_certificate(
     }
 }
 
+/// Where the identity in service lives: the slot a promotion writes over.
+pub(crate) struct ActiveIdentitySlot {
+    pub(crate) keystore: std::path::PathBuf,
+    pub(crate) certificate: std::path::PathBuf,
+    pub(crate) pq_certificate: std::path::PathBuf,
+}
+
+impl ActiveIdentitySlot {
+    pub(crate) fn installed() -> Self {
+        Self {
+            keystore: PRIVATE_KEYSTORE_PATH.into(),
+            certificate: CERTIFICATE_PATH.into(),
+            pq_certificate: PQ_CERTIFICATE_PATH.into(),
+        }
+    }
+}
+
 /// Opens both sealed slots and proves they can form the transition's result.
 ///
 /// Called before the registry promotion is persisted. A missing or malformed
@@ -267,8 +284,9 @@ pub(crate) fn assert_candidate_identity_promotable(
     secret: &SecretKey,
     gateway_wg_public_key: &str,
     transition: &aether::certificates::gateway::GatewayIdentityTransition,
+    slot: &ActiveIdentitySlot,
 ) -> Result<()> {
-    let active = load_active_private_identity_with_secret(secret, gateway_wg_public_key)?;
+    let active = unseal_active_identity(&slot.keystore, secret, gateway_wg_public_key)?;
     let candidate = load_candidate_private_identity(
         secret,
         gateway_wg_public_key,
@@ -293,11 +311,12 @@ pub(crate) fn promote_candidate_identity(
     secret: &SecretKey,
     gateway: &aether::certificates::state::GatewayCertificateState,
     transition: &aether::certificates::gateway::GatewayIdentityTransition,
+    slot: &ActiveIdentitySlot,
 ) -> Result<()> {
     validate_promoted_gateway_identity(gateway, transition)?;
 
     let gateway_wg_public_key = gateway.gateway_wg_public_key.to_base64();
-    let active = load_active_private_identity_with_secret(secret, &gateway_wg_public_key)?;
+    let active = unseal_active_identity(&slot.keystore, secret, &gateway_wg_public_key)?;
     let candidate = load_candidate_private_identity(
         secret,
         &gateway_wg_public_key,
@@ -315,23 +334,20 @@ pub(crate) fn promote_candidate_identity(
 
     // The registry is already promoted. Only now may this atomic replacement
     // destroy the outgoing private slot (§11.1 step 9).
-    SealedKeystore::new(
-        PRIVATE_KEYSTORE_PATH,
-        helios_tpm::DOMAIN_KEY_NEGOTIATION_IDENTITY,
-    )
-    .store(
-        secret,
-        &negotiation_identity_context(&gateway_wg_public_key),
-        encoded.as_slice(),
-    )
-    .context("installing the promoted gateway private identity")?;
+    SealedKeystore::new(&slot.keystore, helios_tpm::DOMAIN_KEY_NEGOTIATION_IDENTITY)
+        .store(
+            secret,
+            &negotiation_identity_context(&gateway_wg_public_key),
+            encoded.as_slice(),
+        )
+        .context("installing the promoted gateway private identity")?;
     write_public_atomic(
-        Path::new(CERTIFICATE_PATH),
+        &slot.certificate,
         gateway.active_gateway_tls_certificate.as_bytes(),
     )
     .context("installing the promoted gateway TLS certificate")?;
     write_public_atomic(
-        Path::new(PQ_CERTIFICATE_PATH),
+        &slot.pq_certificate,
         &serde_json::to_vec_pretty(&gateway.active_gateway_certificate)
             .context("encoding the promoted gateway PQ certificate")?,
     )

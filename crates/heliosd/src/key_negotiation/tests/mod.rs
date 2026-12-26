@@ -394,7 +394,7 @@ pub(crate) fn client_key() -> &'static str {
 }
 
 /// Uses the configured software backend without a TPM device or host paths.
-pub(super) fn isolated_boot(directory: &std::path::Path) -> Option<helios_tpm::BootDecision> {
+pub(crate) fn isolated_boot(directory: &std::path::Path) -> Option<helios_tpm::BootDecision> {
     let path = |name| directory.join(name).to_string_lossy().into_owned();
     #[cfg(feature = "tpm")]
     let device = {
