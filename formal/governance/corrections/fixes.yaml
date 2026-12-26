@@ -5786,7 +5786,8 @@ fixes:
   disposition: code
   decided_by: Fable
   rationale: >-
-    Gravité haute. Sans le responsable : écrire la procédure (révoquer, publier, laisser les postes recevoir, puis installer et redémarrer), le message « non confirmé attendu », un essai de bout en bout. Ne PAS traiter « rien de préparé » comme un succès du relais : on confirmerait une transition jamais promue. Question 31 au responsable pour le poste sans tunnel et la publication dans le parcours.
+    PART FAITE le 2026-12-27 (branche `fix/formal-D-185`, `main` `0caecfde`, Helios 6.11.11, commits `96d3285b`, `c0f6685d`, `0f4e051a`, `6e596c87`, `0e372d96`, `f936aa51`, relecture `corrections/reviews/B62-vague-35.md`) : procédure au §10.2, message de la commande de publication, essais côté gateway. RESTE, d’où le statut : l’essai de bout en bout, et ce qui dépend des questions 31 et 32.
+       Gravité haute. Sans le responsable : écrire la procédure (révoquer, publier, laisser les postes recevoir, puis installer et redémarrer), le message « non confirmé attendu », un essai de bout en bout. Ne PAS traiter « rien de préparé » comme un succès du relais : on confirmerait une transition jamais promue. Question 31 au responsable pour le poste sans tunnel et la publication dans le parcours.
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-19.md
   proposition: >-
@@ -5848,6 +5849,24 @@ fixes:
     poste restant révoqué (essai du relecteur, Astra réel et client Orion). Aucun essai ne
     joint la boucle d’Orion, la gateway et Astra. La gateway ne consulte Astra que trois
     fois par minute et par poste (lu), contre quatre redemandes immédiates.
+  clauses:
+  - ROTATION §10.2
+  adr: []
+  batch: B62
+- id: D-189
+  source: corrections/reviews/B62-vague-35.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par essai (vrai `start()` de `heliosd`, écouteur QUIC, client Orion réel jusqu’au
+    commit ; essais durables de `6e596c87`). Quand l’identité en service de la gateway est
+    révoquée au registre, un `heliosd` non redémarré continue d’accepter les négociations
+    sous cette identité, même une fois le remplaçant installé : un poste qui n’a pas reçu
+    la révocation négocie encore sous l’identité compromise. Deux journaux affirment le
+    contraire (`heliosd/src/key_negotiation/identity.rs:349` « negotiations are refused »,
+    `heliosd/src/certificates/service.rs:393` « no client will negotiate with it again »).
+    Gravité proposée : haute. Question 32 au responsable : le refus immédiat couperait la
+    seule voie de distribution du remplaçant.
   clauses:
   - ROTATION §10.2
   adr: []

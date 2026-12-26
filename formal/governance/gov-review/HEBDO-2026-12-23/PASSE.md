@@ -374,6 +374,22 @@ Question qui la remplace :
     redémarrer) et fait redemander Orion tout de suite après une révocation
     appliquée (D-184).
 
+32. **Gateway dont l’identité est révoquée (D-189), gravité haute.** Établi
+    par essai avec le vrai démarrage de `heliosd`, son écouteur et le client
+    Orion : quand l’identité de la gateway est révoquée, celle-ci continue
+    d’accepter les négociations sous cette identité jusqu’à son redémarrage,
+    même remplaçant installé ; deux journaux disent le contraire. Doit-elle
+    les refuser immédiatement ? Si oui, plus aucun poste à PSK négociée ne
+    négocie jusqu’à l’installation du remplaçant ET le redémarrage ; leurs
+    tunnels tombent, et ceux qui n’ont pas reçu le remplaçant par le tunnel
+    doivent être réenrôlés. Le relecteur recommande de ne pas livrer le
+    refus immédiat seul (il couperait la seule voie de distribution, faute
+    d’import hors ligne) : garder le comportement, corriger les journaux,
+    redémarrer au plus tôt avec un délai maximal écrit, et offrir à
+    l’opérateur une option explicite « couper maintenant » quand la clé est
+    réellement compromise. Le refus d’office redevient préférable si
+    l’import hors ligne de la question 31 (b) existe.
+
 ## 4. Non exécuté
 
 Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de
