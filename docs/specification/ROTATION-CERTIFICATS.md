@@ -1928,6 +1928,11 @@ décision, aucune nouvelle demande ne s'ouvre : elle écraserait les clés d'un
 candidat peut-être pris. Un commit jamais arrivé reçoit `403` une fois le bail
 échu, ce qui lève ce blocage pour la demande suivante.
 
+**Limites connues :** après un `403`, cette demande suivante n'est pas ouverte
+par la boucle : elle attend la connexion suivante ou l'utilisateur. Le délai de
+trente secondes repart à chaque remontée : un tunnel qui tombe plus souvent que
+toutes les trente secondes n'envoie jamais par cette boucle.
+
 Orion efface le fichier à la réponse, confirmation ou refus. Il l'efface aussi,
 sans rien envoyer, quand il le relit illisible, échu ou nommant un autre
 candidat que celui qu'il garde : l'échéance est le `not_after` du grant, fin du
@@ -2216,10 +2221,14 @@ puis toutes les six heures, moins un aléa d'au plus dix minutes, tant qu'il le
 reste. Sur un `503`, un échec de transport ou un état de base changé pendant
 l'aller-retour, il reprend après 5, 15 puis 60 minutes, puis revient à la
 période ; une réponse remet ces reprises à zéro. Tout autre refus attend la
-période. L'avertissement n'est pas répété tant que le texte de l'erreur ne
-change pas (les échecs sans réponse comptent comme un seul), pour une même
-boucle et jusqu'à la prochaine réponse : une chute du tunnel suivie d'un
-retour à `up`, ou deux erreurs qui alternent, avertissent de nouveau. Chaque
+période. Après un lot appliqué portant au moins un objet, Orion redemande
+aussitôt, tunnel `up`, quatre fois de suite au plus avant de revenir à la
+période : une reprise après échec ne renouvelle pas ce compte. Un lot vide ou
+fait d'objets déjà tenus ne déclenche rien, un échec ou un refus non plus.
+L'avertissement n'est pas répété tant que le texte de l'erreur ne change pas
+(les échecs sans réponse comptent comme un seul), pour une même boucle et
+jusqu'à la prochaine réponse : une chute du tunnel suivie d'un retour à `up`,
+ou deux erreurs qui alternent, avertissent de nouveau. Chaque
 interrogation est une requête nouvelle, de même forme et sur la même route.
 Aucune n'a lieu hors `up` ; la déconnexion et le changement de profil y
 mettent fin, et un tunnel qui redevient `up` après une chute interroge
@@ -3373,14 +3382,24 @@ non-confirmation (commande non exécutée), la gateway ayant installé le
 remplacement et ne préparant plus rien. La publication est néanmoins
 enregistrée par Astra.
 
-**Limite connue :** la sortie d'urgence n'est pas prouvée de bout en bout. Après
-la révocation, Orion attend sa période ordinaire (six heures) avant de
-redemander, ne demande que sur un tunnel établi, et une nouvelle connexion
-négociée est refusée. Il manque : un essai avec `heliosd` et un tunnel réels
-jusqu'à la renégociation sous la nouvelle identité ; la publication du
-remplaçant dans le parcours ; une nouvelle demande d'Orion dès la révocation
-appliquée ; une voie pour un poste sans tunnel, le document hors ligne du §8.4
-n'ayant aucun appelant.
+Orion redemande aussitôt après un lot appliqué (§8.1.1) : la révocation reçue,
+il demande le remplacement dans la foulée, puis une dernière fois sans rien
+recevoir de neuf, et s'arrête. Cela vaut si le remplacement est publié à ce
+moment. Sinon il faut attendre la période ; le poste tenant alors déjà la
+révocation, Astra la lui sert encore deux fois, à une période d'écart, avant le
+remplacement à la troisième demande. Une réponse perdue coûte la reprise de
+cinq minutes. Un Astra d'une version antérieure qui joint les deux objets
+obtient le même refus qu'auparavant, sans nouvelle demande immédiate.
+
+**Limite connue :** la sortie d'urgence n'est pas prouvée de bout en bout. La
+boucle d'Orion est essayée avec des réponses simulées, et les comptes d'objets
+servis par Astra avec le client réel, séparément. Il manque : un essai joignant
+les deux, avec `heliosd` et un tunnel réels, jusqu'à la renégociation sous la
+nouvelle identité ; la publication du remplaçant dans le parcours ; une voie
+pour un poste sans tunnel, le document hors ligne du §8.4 n'ayant aucun
+appelant. Avant la révocation elle-même, un poste connecté peut attendre six
+heures, et un redémarrage de la gateway efface les PSK : aucune nouvelle
+connexion n'est alors négociée pour redemander.
 
 **Limite connue :** une révocation signée sous l'ancre `CA-PQ` sortante, qu'un
 poste n'a pas reçue avant sa bascule vers la nouvelle ancre, ne lui est plus
