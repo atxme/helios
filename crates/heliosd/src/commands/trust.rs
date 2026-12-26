@@ -132,6 +132,64 @@ pub(crate) fn abort_gateway_transition(source: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Restarts `heliosd` so that it stops negotiating under an identity the
+/// registry has withdrawn (§10.2).
+pub(crate) fn cut_gateway_identity(leave_gateway_down: bool) -> anyhow::Result<()> {
+    let registry = CertificateRegistry::read(&CertificateRegistry::path())
+        .context("reading the certificate registry")?;
+    let network = NetworkConfig::load().context("loading the network config")?;
+    cut_identity(
+        registry.as_ref().map(|registry| &registry.state().gateway),
+        network.key_negotiation_port.is_some(),
+        leave_gateway_down,
+        now_unix()?,
+        || {
+            let status = std::process::Command::new("systemctl")
+                .args(["restart", "heliosd.service"])
+                .status()
+                .context("invoking systemctl restart")?;
+            anyhow::ensure!(
+                status.success(),
+                "systemctl restart heliosd failed ({status})"
+            );
+            Ok(())
+        },
+    )
+}
+
+/// The restart of [`cut_gateway_identity`], behind its warning: a daemon that
+/// negotiates does not start on an identity no start would serve (§10.2).
+fn cut_identity(
+    gateway: Option<&aether::certificates::state::GatewayCertificateState>,
+    negotiates: bool,
+    leave_gateway_down: bool,
+    now_unix: u64,
+    restart: impl FnOnce() -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    let refusal = gateway
+        .filter(|_| negotiates)
+        .and_then(|gateway| key_negotiation::start_refusal(gateway, now_unix));
+    if let Some(refusal) = refusal {
+        let consequence = format!(
+            "a start would refuse to serve the identity in the registry ({refusal}): with a \
+             key_negotiation_port declared, heliosd would not start at all, for no peer, \
+             negotiated or classic, and systemd would restart it in a loop until a \
+             replacement is installed"
+        );
+        anyhow::ensure!(
+            leave_gateway_down,
+            "nothing was restarted: {consequence}. Install the replacement first, or pass \
+             --leave-gateway-down to cut anyway"
+        );
+        warn!("{consequence}");
+    }
+    println!(
+        "restarting heliosd: tunnels on a negotiated PSK drop once, and a peer that has not \
+         received the replacement identity must be enrolled again"
+    );
+    restart()
+}
+
 pub(crate) fn install_ca_transition(source: &Path) -> anyhow::Result<()> {
     use aether::certificates::state::InstallOutcome;
 

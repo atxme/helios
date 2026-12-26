@@ -405,26 +405,31 @@ async fn negotiate_past_a_revocation(test: &str, replaced: bool) {
     // The revocation, applied to the registry this listener was started on,
     // followed by the daemon's own sweep.
     let now = unix_time_now().expect("clock");
-    {
-        let mut registry = registry.lock().await;
+    let service = crate::certificates::CertificateService::new(
+        Arc::clone(&registry),
+        Arc::clone(&handler) as Arc<dyn crate::certificates::StageReceiptSigner>,
+    );
+    let (serving, revocation, replacement) = {
+        let registry = registry.lock().await;
         let serving = registry.state().gateway.clone();
-        let tls_fingerprint = serving.active_tls_fingerprint();
-        let pq_fingerprint = serving.active_pq_fingerprint().expect("active PQ leaf");
         let replacement = replaced.then(|| {
             emergency_replacement(&serving, ca_private.as_slice(), now)
                 .expect("sign the replacement")
         });
-        let named = replacement
-            .as_ref()
-            .map(|replacement| replacement.fingerprint().expect("fingerprint"));
-        assert!(registry
-            .revoke_gateway(
-                Some(&tls_fingerprint),
-                Some(&pq_fingerprint),
-                serving.revocation_epoch + 1,
-                named.as_ref(),
-            )
-            .expect("revocation"));
+        let revocation = gateway_revocation(
+            &serving,
+            ca_private.as_slice(),
+            replacement
+                .as_ref()
+                .map(|replacement| replacement.fingerprint().expect("fingerprint")),
+        );
+        (serving, revocation, replacement)
+    };
+    ::astra_channel::AstraChannelHandler::revoke(&service, Box::new(revocation))
+        .await
+        .expect("revocation");
+    {
+        let mut registry = registry.lock().await;
         assert!(registry.state().gateway.revoked);
         assert!(served_identity_slot(Some(&registry.state().gateway), now).is_err());
         if let Some(replacement) = replacement {
@@ -433,16 +438,19 @@ async fn negotiate_past_a_revocation(test: &str, replaced: bool) {
                 .expect("install the replacement");
             let installed = &registry.state().gateway;
             assert!(!installed.revoked);
-            assert_ne!(installed.active_tls_fingerprint(), tls_fingerprint);
+            assert_ne!(
+                installed.active_tls_fingerprint(),
+                serving.active_tls_fingerprint()
+            );
         }
     }
-    crate::certificates::CertificateService::new(
-        Arc::clone(&registry),
-        Arc::clone(&handler) as Arc<dyn crate::certificates::StageReceiptSigner>,
-    )
-    .maintain(now)
-    .await
-    .expect("sweep");
+    service.maintain(now).await.expect("sweep");
+    // Said whether or not the registry already holds the replacement.
+    let reason =
+        crate::key_negotiation::restart_due(Some(&registry.lock().await.state().gateway), now)
+            .expect("a restart is due");
+    assert!(reason.contains("still negotiates"), "{reason}");
+    assert!(reason.contains("served identity is revoked"), "{reason}");
 
     // A workstation that has received nothing: the profile and pins of before.
     let identities = TestIdentities(orion_core::key_negotiation::ClientIdentity {
@@ -565,6 +573,33 @@ fn emergency_replacement(
         ca_signature: MlDsa87Signature::placeholder(),
     }
     .sign(ca_private)
+}
+
+/// The revocation of both leaves of `serving`, signed as the authority signs it.
+fn gateway_revocation(
+    serving: &aether::certificates::state::GatewayCertificateState,
+    ca_private: &[u8],
+    replacement: Option<aether::certificates::encoding::Fingerprint>,
+) -> aether::certificates::revocation::EmergencyCertificateRevocation {
+    aether::certificates::revocation::EmergencyCertificateRevocation {
+        format_version: aether::certificates::CERTIFICATE_FORMAT_VERSION,
+        trust_domain_id: serving.trust_domain_id,
+        ca_epoch: serving.ca_epoch,
+        scope: aether::certificates::revocation::RevocationScope::Gateway,
+        identity_key: serving.gateway_wg_public_key,
+        server_name: Some(serving.server_name.clone()),
+        revocation_epoch: serving.revocation_epoch + 1,
+        revoked_tls_fingerprint: Some(serving.active_tls_fingerprint()),
+        revoked_tls_not_after: Some(u64::from(u32::MAX)),
+        revoked_pq_fingerprint: Some(serving.active_pq_fingerprint().expect("active PQ leaf")),
+        revoked_pq_not_after: Some(serving.active_gateway_certificate.not_after_unix),
+        effective_at: 0,
+        reason: aether::certificates::revocation::RevocationReason::KeyCompromise,
+        replacement_transition_fingerprint: replacement,
+        ca_signature: aether::certificates::encoding::MlDsa87Signature::placeholder(),
+    }
+    .sign(ca_private)
+    .expect("sign the revocation")
 }
 
 /// A self-signed TLS leaf a gateway may install.

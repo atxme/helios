@@ -127,8 +127,9 @@ pub(crate) use candidate::{
 #[cfg(test)]
 pub(crate) use candidate::{read_candidate_tls_certificate, validate_promoted_gateway_identity};
 pub use identity::{
-    gateway_bootstrap_request, initialize, install_gateway_bootstrap_certificate, public_material,
-    restart_due, served_identity,
+    gateway_bootstrap_request, initialize, install_gateway_bootstrap_certificate,
+    note_gateway_revocation, public_material, restart_due, restart_overdue, served_identity,
+    start_refusal,
 };
 #[cfg(test)]
 pub(crate) use identity::{seal_active_identity_for_test, served_identity_for_test};

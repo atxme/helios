@@ -54,9 +54,9 @@ use crate::commands::ipv6_prefix::init_ipv6_prefix;
 use crate::commands::peer::{peer_command, peer_remove};
 use crate::commands::tpm::{provision_tpm, tpm_command};
 use crate::commands::trust::{
-    abort_gateway_transition, export_enrolment, init_trust_domain, install_astra_credentials,
-    install_astra_issuer, install_ca_transition, install_client_tls_ca, install_gateway_transition,
-    prepare_gateway_certificate, repair_client_tls_ca_bootstrap,
+    abort_gateway_transition, cut_gateway_identity, export_enrolment, init_trust_domain,
+    install_astra_credentials, install_astra_issuer, install_ca_transition, install_client_tls_ca,
+    install_gateway_transition, prepare_gateway_certificate, repair_client_tls_ca_bootstrap,
 };
 use crate::commands::wan::{resolve_uplink, show_uplink};
 use crate::daemon::run;
@@ -297,6 +297,17 @@ enum Command {
     AbortGatewayTransition {
         /// Signed `GatewayTransitionAbort`, as JSON.
         abort: PathBuf,
+    },
+    /// Restarts `heliosd` now, so that it stops negotiating under a revoked
+    /// gateway identity (§10.2).
+    ///
+    /// A running daemon keeps the identity it loaded. Without an installed
+    /// replacement and with a `key_negotiation_port` declared, it does not
+    /// start again, for any peer: the command then restarts nothing unless
+    /// `--leave-gateway-down` is given.
+    CutGatewayIdentity {
+        #[arg(long)]
+        leave_gateway_down: bool,
     },
     /// Installs a signed rotation of the domain anchor `CA-PQ` (§9.1).
     ///
@@ -704,6 +715,9 @@ async fn main() -> anyhow::Result<()> {
         } => prepare_gateway_certificate(rotate_tls, new_key, key_recovery),
         Command::InstallGatewayTransition { transition } => install_gateway_transition(&transition),
         Command::AbortGatewayTransition { abort } => abort_gateway_transition(&abort),
+        Command::CutGatewayIdentity { leave_gateway_down } => {
+            cut_gateway_identity(leave_gateway_down)
+        }
         Command::InstallCaTransition { transition } => install_ca_transition(&transition),
         Command::InstallClientTlsCa { transition } => install_client_tls_ca(&transition),
         Command::InstallAstraIssuer { delegation } => install_astra_issuer(&delegation),

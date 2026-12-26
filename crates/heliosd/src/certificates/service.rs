@@ -331,9 +331,9 @@ impl CertificateService {
 
     /// Withdraws this gateway's own identity (spec §10.1, §6.3 `revoked`).
     ///
-    /// Terminal, and nothing local repairs it: a revoked gateway offers no
-    /// acceptable leaf, so a client refuses the handshake rather than
-    /// negotiating with an identity the authority has withdrawn. The counter
+    /// Terminal for the identity: a client that holds the revocation refuses
+    /// its leaves. The running listener keeps them until its restart and still
+    /// negotiates with a client that does not (spec §10.2). The counter
     /// is the gateway's own axis (§4.2) and is read from the state this
     /// process holds, never from the object being checked.
     pub(super) async fn revoke_gateway_identity(
@@ -373,9 +373,17 @@ impl CertificateService {
                 classify(error)
             })?;
         if hit {
+            crate::key_negotiation::note_gateway_revocation(
+                revocation.revoked_tls_fingerprint.as_ref(),
+                revocation.revoked_pq_fingerprint.as_ref(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |since| since.as_secs()),
+            );
             tracing::error!(
                 revocation_epoch = revocation.revocation_epoch,
-                "gateway certificate identity revoked: no client will negotiate with it again"
+                "gateway certificate identity revoked: a heliosd serving it still negotiates \
+                 under it until restarted; restart within 6 h 30 (heliosd cut-gateway-identity)"
             );
         } else {
             tracing::warn!(
@@ -454,7 +462,11 @@ impl CertificateService {
             // the domain has moved past, and nothing in this process will fix
             // it. Silence here is what turned an expired rollback into a
             // gateway that quietly kept serving the outgoing identity.
-            tracing::warn!(%reason, "the key-negotiation identity in service is out of date");
+            if crate::key_negotiation::restart_overdue(now_unix) {
+                tracing::error!(%reason, "the key-negotiation identity in service is out of date");
+            } else {
+                tracing::warn!(%reason, "the key-negotiation identity in service is out of date");
+            }
         }
         let mut failures = failures.into_iter();
         let first = failures.next();

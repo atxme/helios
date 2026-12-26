@@ -211,10 +211,10 @@ async fn the_sweep_and_the_view_say_that_a_promoted_leaf_needs_a_restart() {
     for at in [now + 2_060, now + 2_120] {
         daemon.service.maintain(at).await.expect("sweep");
         let reason = daemon.published(at).await.expect("a published reason");
-        assert!(reason.contains("negotiations are refused"), "{reason}");
+        assert!(reason.contains("still negotiates"), "{reason}");
         let said = journal.taken();
         assert!(said.contains(OUT_OF_DATE), "{said}");
-        assert!(said.contains("negotiations are refused"), "{said}");
+        assert!(said.contains("still negotiates"), "{said}");
     }
 }
 
@@ -549,4 +549,98 @@ async fn a_start_stuck_past_not_after_recovers_by_the_late_abort() {
     ) {
         recovers_by_the_late_abort(-600, -60, "without being published").await;
     }
+}
+
+/// §10.2: what the operator is told when the served identity is revoked, then
+/// once the restart delay has passed.
+#[tokio::test]
+async fn a_revoked_identity_still_served_is_said_and_overdue_after_the_delay() {
+    if !in_child(
+        "key_negotiation::tests::wiring::\
+         a_revoked_identity_still_served_is_said_and_overdue_after_the_delay",
+    ) {
+        return;
+    }
+    let journal = Journal::default();
+    let writer = journal.clone();
+    let _capture = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish(),
+    );
+    let now = unix_time_now().expect("clock");
+    let daemon = daemon(now, None).await;
+    let (tls, pq) = {
+        let registry = daemon.registry.lock().await;
+        let gateway = &registry.state().gateway;
+        (
+            gateway.active_tls_fingerprint(),
+            gateway.active_pq_fingerprint().expect("PQ fingerprint"),
+        )
+    };
+    daemon
+        .registry
+        .lock()
+        .await
+        .revoke_gateway(Some(&tls), Some(&pq), 1, None)
+        .expect("revoked");
+
+    daemon.service.maintain(now).await.expect("sweep");
+    let reason = daemon.published(now).await.expect("a published reason");
+    assert!(reason.starts_with("a restart would refuse"), "{reason}");
+    assert!(reason.contains("still negotiates"), "{reason}");
+    assert!(reason.contains("within 6 h 30"), "{reason}");
+    assert!(!reason.contains("OVERDUE"), "{reason}");
+    assert!(!journal.taken().contains("ERROR"));
+
+    let late = now + 6 * 3600 + 30 * 60;
+    daemon.service.maintain(late).await.expect("sweep");
+    let reason = daemon.published(late).await.expect("a published reason");
+    assert!(reason.starts_with("a restart would refuse"), "{reason}");
+    assert!(reason.contains("OVERDUE"), "{reason}");
+    let said = journal.taken();
+    assert!(said.contains("ERROR") && said.contains("OVERDUE"), "{said}");
+}
+
+/// The warning of the cut command: with a negotiation port and a revoked
+/// identity, the daemon does not start.
+#[tokio::test]
+async fn a_revoked_identity_with_no_replacement_does_not_start() {
+    if !in_child(
+        "key_negotiation::tests::wiring::a_revoked_identity_with_no_replacement_does_not_start",
+    ) {
+        return;
+    }
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let root = directory.path();
+    let mut state = crate::certificates::tests::state();
+    let mut gateway = dev_gateway(root).expect("first call");
+    gateway.trust_domain_id = state.trust_domain_id;
+    gateway.revoked = true;
+    state.gateway = gateway;
+    CertificateRegistry::bootstrap(root.join("certificates.json"), state).expect("registry");
+    std::env::set_var(
+        "HELIOS_CERTIFICATE_REGISTRY",
+        root.join("certificates.json"),
+    );
+    std::env::set_var("HELIOS_NETWORK_CONFIG", root.join("network.toml"));
+    std::env::set_var("HELIOS_IDENTITY_DIR", root);
+    let network = NetworkConfig {
+        wg_private_key: SecretString::new(GATEWAY_KEY),
+        wg_address: "100.64.1.1/24".into(),
+        wan_ifaces: vec!["wan-test".into()],
+        key_negotiation_port: Some(
+            std::net::UdpSocket::bind("127.0.0.1:0")
+                .and_then(|socket| socket.local_addr())
+                .expect("a free port")
+                .port(),
+        ),
+        ..NetworkConfig::default()
+    };
+    network.save_for_development().expect("network.toml");
+
+    let refused = start_daemon(network).await.expect_err("no start");
+
+    assert!(refused.contains("revoked"), "{refused}");
 }

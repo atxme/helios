@@ -288,6 +288,51 @@ pub(super) fn certificates_of(
 /// [`restart_due`].
 pub(super) static SERVED_LEAVES: std::sync::OnceLock<ServedLeaves> = std::sync::OnceLock::new();
 
+/// The longest a `heliosd` serving a revoked gateway identity is to run before
+/// its restart (spec §10.2): six hours, the period at which a connected client
+/// asks for its trust updates, plus its first two retries and a margin. Nothing
+/// restarts or refuses by itself at this deadline; the notice says it passed.
+pub(super) const RESTART_DEADLINE_SECS: u64 = 6 * 60 * 60 + 30 * 60;
+
+/// When this process first knew that the identity it serves was revoked. Held in
+/// memory only: the restart that ends the exposure ends the process.
+static WITHDRAWN_AT: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+
+/// Records a gateway revocation that names a leaf this process serves. Read from
+/// the revocation itself, since a replacement installed in the same gesture
+/// leaves no trace of it in the registry's identity.
+pub fn note_gateway_revocation(
+    revoked_tls: Option<&Fingerprint>,
+    revoked_pq: Option<&Fingerprint>,
+    now_unix: u64,
+) {
+    let Some(served) = SERVED_LEAVES.get() else {
+        return;
+    };
+    if revoked_tls.is_some_and(|tls| tls.matches(&served.tls))
+        || revoked_pq.is_some_and(|pq| pq.matches(&served.pq))
+    {
+        WITHDRAWN_AT.get_or_init(|| now_unix);
+    }
+}
+
+/// Whether the maximum delay to restart after a revocation has passed.
+pub fn restart_overdue(now_unix: u64) -> bool {
+    WITHDRAWN_AT
+        .get()
+        .is_some_and(|since| now_unix >= since.saturating_add(RESTART_DEADLINE_SECS))
+}
+
+/// Why a start would refuse to serve the identity of `gateway`, if it would.
+pub fn start_refusal(
+    gateway: &aether::certificates::state::GatewayCertificateState,
+    now_unix: u64,
+) -> Option<String> {
+    served_identity_slot(Some(gateway), now_unix)
+        .err()
+        .map(|error| error.to_string())
+}
+
 /// Why a restart is due, or `None` while the served leaves are still the right
 /// ones.
 ///
@@ -308,7 +353,26 @@ pub fn restart_due(
     gateway: Option<&aether::certificates::state::GatewayCertificateState>,
     now_unix: u64,
 ) -> Option<String> {
-    restart_reason(SERVED_LEAVES.get()?, gateway?, now_unix)
+    let gateway = gateway?;
+    let reason = restart_reason(SERVED_LEAVES.get()?, gateway, now_unix)?;
+    if gateway.revoked {
+        WITHDRAWN_AT.get_or_init(|| now_unix);
+    }
+    Some(match WITHDRAWN_AT.get() {
+        None => reason,
+        Some(_) => {
+            let delay = if restart_overdue(now_unix) {
+                "OVERDUE: the maximum delay of 6 h 30 to restart it has passed"
+            } else {
+                "restart it within 6 h 30 of the revocation"
+            };
+            // Appended: the console reads how the reason begins.
+            format!(
+                "{reason}. The served identity is revoked and this process still negotiates \
+                 under it until it restarts; {delay} (heliosd cut-gateway-identity)"
+            )
+        }
+    })
 }
 
 /// The comparison [`restart_due`] makes, without the process-wide selection.
@@ -343,14 +407,14 @@ pub(super) fn restart_reason(
     // A leaf the registry holds in neither slot: nobody accepts it any more.
     let pq_retired = served.pq != active.pq && served.pq != next.pq;
     if pq_retired || served.tls != active.tls && served.tls != next.tls {
-        let refused = if pq_retired {
-            "negotiations and client certificate renewals are refused"
+        let renewals = if pq_retired {
+            " and refuses client certificate renewals"
         } else {
-            "negotiations are refused"
+            ""
         };
         return Some(format!(
             "this process is serving a gateway leaf that the registry has retired: \
-             {refused} until heliosd is restarted"
+             it still negotiates under that identity{renewals}, until heliosd is restarted"
         ));
     }
     Some(match slot {

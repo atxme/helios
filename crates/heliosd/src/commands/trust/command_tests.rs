@@ -818,6 +818,43 @@ fn pending_request(fixture: &Fixture, epoch: u64) -> GatewayCertificateRequest {
     }
 }
 
+/// §10.2: cutting with no replacement installed leaves the gateway down, and
+/// takes a second, explicit word.
+#[test]
+fn cutting_without_a_replacement_warns_that_heliosd_will_not_start() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let mut gateway = Fixture::new(directory.path()).state.gateway;
+    gateway.revoked = true;
+    let restarts = std::cell::Cell::new(0);
+    let restart = || {
+        restarts.set(restarts.get() + 1);
+        Ok(())
+    };
+
+    let refused = cut_identity(Some(&gateway), true, false, 1, restart)
+        .expect_err("not without the second word")
+        .to_string();
+
+    assert_eq!(restarts.get(), 0);
+    for said in [
+        "nothing was restarted",
+        "would not start",
+        "for no peer",
+        "in a loop",
+        "--leave-gateway-down",
+    ] {
+        assert!(refused.contains(said), "{said}: {refused}");
+    }
+    cut_identity(Some(&gateway), true, true, 1, restart).expect("cut on the second word");
+    assert_eq!(restarts.get(), 1);
+    // Without a negotiation port the daemon starts: nothing to confirm.
+    cut_identity(Some(&gateway), false, false, 1, restart).expect("cut");
+    // Replacement installed: the identity of the registry is served.
+    gateway.revoked = false;
+    cut_identity(Some(&gateway), true, false, 1, restart).expect("cut");
+    assert_eq!(restarts.get(), 3);
+}
+
 #[test]
 fn client_tls_rotation_rejects_wrong_domain_epoch_and_sequence_without_mutation() {
     isolated(

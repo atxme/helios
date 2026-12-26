@@ -199,14 +199,14 @@ fn a_daemon_started_before_activation_stays_due_after_the_promotion() {
         (
             true,
             true,
-            "negotiations and client certificate renewals are refused",
+            "still negotiates under that identity and refuses client certificate renewals",
         ),
         (
             false,
             true,
-            "negotiations and client certificate renewals are refused",
+            "still negotiates under that identity and refuses client certificate renewals",
         ),
-        (true, false, "negotiations are refused"),
+        (true, false, "still negotiates under that identity, until"),
     ] {
         let staged = rotating(tls, pq);
         let after = promoted(staged.clone());
