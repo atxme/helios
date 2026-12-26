@@ -532,7 +532,7 @@ lots:
   open: "Aucune trace. TPM réel (gateway) et stockage protégé Windows (client) requis ; l'inspection mémoire est un instrument à choisir par le lot."
 - id: EXP-09
   title: Pare-feu et routage IPv4/IPv6
-  obligations: [VIE-01, VIE-04, VIE-09]
+  obligations: [VIE-01, VIE-04, VIE-09, OBS-05]
   contracts: [IFC-07]
   variants: []
   clauses: [IFC-07.c1, IFC-07.c2, IFC-07.c3, IFC-07.c4]
