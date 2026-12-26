@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "astra"
-version = "1.11.4"
+version = "1.11.5"
 dependencies = [
  "aether",
  "aether-vault",
@@ -1613,7 +1613,7 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "orion-core"
-version = "4.6.4"
+version = "4.6.5"
 dependencies = [
  "aether",
  "aether-fido",
@@ -1645,7 +1645,7 @@ dependencies = [
 
 [[package]]
 name = "orion-engine"
-version = "1.16.9"
+version = "1.16.10"
 dependencies = [
  "aether",
  "async-trait",

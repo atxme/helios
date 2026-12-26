@@ -1,6 +1,6 @@
 [package]
 name = "heliosd"
-version = "6.11.9"
+version = "6.11.10"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
