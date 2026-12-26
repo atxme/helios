@@ -122,3 +122,8 @@ cases:
 - {id: OBI-118, expect: O-08, message: "OBS-05-P09: claimed profiles", patch: [{set: properties/OBS-05-P09/claim/profiles, value: []}]}
 - {id: OBI-119, expect: O-13, message: "CF-OBS-01: OBS-03-E01 is not an elementary card with events", patch: [{append: conforming_traces/CF-OBS-01/targets, value: OBS-03-E01}]}
 - {id: OBI-120, expect: O-15, message: "OBS-02-P03: no reachability in static_psk for ReleaseResponded", patch: [{set: properties/OBS-02-P03/reachability, value: [OBS-02-E01, OBS-02-E99]}]}
+- {id: OBI-121, expect: O-05, message: "CF-OBS-02: rank_source is", patch: [{set: conforming_traces/CF-OBS-02/trace/5/repeat, value: 40}, {set: conforming_traces/CF-OBS-02/trace_facts, value: {functions: {rank_source: {u33|60: 1, u34|60: 1, u35|60: 1, u36|60: 1, u37|60: 1, u38|60: 1, u39|60: 1, u40|60: 1}}}}]}
+- {id: OBI-122, expect: O-13, message: "CF-OBS-02: OBS-03-P05 is false on this conforming trace", patch: [{set: conforming_traces/CF-OBS-02/trace/5/repeat, value: 40}, {set: conforming_traces/CF-OBS-02/trace_facts, value: {functions: {rank_source: {u33|60: 1, u34|60: 1, u35|60: 1, u36|60: 1, u37|60: 1, u38|60: 1, u39|60: 1, u40|60: 1}}}}]}
+- {id: OBI-123, expect: O-16, message: "F-05 is declared twice", patch: [{append: findings, value: {id: F-05, quote: "second", document: docs/absent.md, revision: ""}}]}
+- {id: OBI-124, expect: O-16, message: "R-05 is declared twice", patch: [{append: revisions, value: {id: R-05, change: "second", reason: "second", properties: [OBS-03-P05]}}]}
+- {id: OBI-125, expect: O-16, message: "CF-OBS-01 is declared twice", patch: [{append: conforming_traces, value: {id: CF-OBS-01, targets: [], trace: []}}]}

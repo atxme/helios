@@ -1,6 +1,6 @@
 # B17 tâche 2, PROP-OBS : rapport du producteur
 
-Statut : DONE_WITH_CONCERNS (écarts contrat/code à ficher). Corrigé après la relecture distincte (`t2-review.md`) : voir « Correction après relecture ». Branche `formal-v5/B17`, non poussée ; révision lue `d44d569b`, dont `crates/` et `docs/` sont ceux de `61e194db`.
+Statut : DONE_WITH_CONCERNS (écarts contrat/code à ficher). Corrigé après la relecture distincte (`t2-review.md`) : voir « Correction après relecture », puis après la seconde (`t2-review-2.md`) : voir « Seconde relecture ». Branche `formal-v5/B17`, non poussée ; révision lue `4e66feec`, dont `crates/` et `docs/` sont ceux de `27be942c`.
 Livrables, dans `formal/properties/prop-obs/` : `prop-obs.yaml`, `PROP-OBS.md`, `check_obs.py`, `invalid-cases.yaml`.
 Contenu : 41 propriétés élémentaires (OBS-01 : 9, OBS-02 : 6, OBS-03 : 9, OBS-04 : 6, OBS-05 : 11), 20 atteignabilités, 20 traces par profil, 35 contre-traces, 2 traces conformes, 11 bornes, 6 écarts. Aucun modèle, test ou essai exécuté ; tous les verdicts sont « ouverte ».
 
@@ -26,6 +26,22 @@ Aucun constat de la relecture n'est contesté.
 
 **Contrat et code relus à la révision lue.** Depuis `75681d83`, le contrat ne change qu'aux §11.1, §11.2 et §11.4 ; aucune citation du lot n'est touchée. `server.rs`, `protocol.rs` et l'API du `release` n'ont pas changé ; `transaction.rs` a changé et ses ancres sont recalculées. **F-01 à F-06 tiennent toujours**, par lecture seule.
 
+## Seconde relecture
+
+| Constat | Correction |
+| --- | --- |
+| N-1 | O-05 recalcule aussi les compteurs des traces conformes, et une valeur calculée l'emporte sur une valeur écrite. La variante acceptée à tort (40 admissions, rangs déclarés à 1) est rejetée : OBI-121 (O-05) et OBI-122 (O-13). Une trace conforme réduite qui ne distingue plus les ancrages reste acceptée : dit dans les limites. |
+| N-2 | Un identifiant déclaré deux fois est refusé, pour les écarts, révisions, bornes, réceptions et traces (O-16) : OBI-123 à OBI-125. Le reste non contrôlé est dit dans les limites. |
+| N-3 | Un test de l'observateur est une recette sans valeur propre à une session : dans la définition et dans la portée d'OBS-01-P07. |
+| N-4 | Les trois événements sont ajoutés à la ligne EXP-09 du plan. **La dépendance à `PROP-OBS` n'est pas ajoutée** : `validate_registry.py` la refuse (`B48: task EXP-09 depends on PROP-OBS, whose last batch B17 is not B48 or an ancestor`). |
+| N-5 | F-06 passe à faible, avec sa raison. Classement arrêté inscrit au registre : F-01, F-02, F-03 et F-06 au code ; F-04 (CT-37) et F-05 au contrat. |
+
+Relu depuis `d44d569b` : `server.rs`, `protocol.rs` et l'API du `release` n'ont pas changé ; `transaction.rs` a une fonction de plus, ses ancres sont recalculées ; aucune citation du contrat n'est touchée. F-01 à F-06 tiennent.
+
+Mutants des quatre fonctions touchées, rejoués sur un seul processus (`result-round3.txt`) : 78, 70 tués, 8 survivants (7 valeurs par défaut, 1 filtre sans effet sur ce registre). La campagne entière n'a pas été rejouée.
+
+Contrôles : `check_obs.py` : `invalid cases: 125`, `errors: 0` ; `check_props.py` sur `prop-obs.yaml` : `errors: 0` ; `check_exp_plan.py` : `errors: 0` ; `validate_registry.py` : `tasks=114 batches=61 errors=0`. `check-all.sh`, une fois, un seul processus : mêmes lignes qu'au premier tour, sauf les compteurs de `check_corrections.py` (200 fiches, `errors=0`), changés par la fusion `27be942c`. Les six mêmes scripts restent en échec, avec les mêmes nombres d'erreurs.
+
 ## Choix
 
 - **Trois niveaux séparés** : modèle, code, mesure. Le champ `level` est contrôlé contre les natures et les lots porteurs. Tout temps observable est de nature Cible.
@@ -38,14 +54,14 @@ Aucun constat de la relecture n'est contesté.
 
 ## Sources lues et non lues
 
-- Lues : contrat au blob `614f0398`, §2, §4.1 à §4.5, §5, §6, §7.5, §7.6, §9.1, §11.2, §11.3, §13, §15.4, §16, §17, §20 à §22, et la ligne du §8 sur le transport du `release` ; catalogue (OBS, MEN, HYP, compromissions, fiche attendue) ; schéma ; `prop-fra.yaml`, `prop-ide.yaml` ; `events.yaml` ; parties utiles de `semantics.yaml`, `adversary.yaml`, `hypotheses.yaml`, `interfaces.yaml`, `spec-gate.yaml`, `gate.yaml`, `EXP-PLAN.md`, `TASK-REGISTRY.yaml` ; `fixes.yaml` par recherche.
-- Rust à `d44d569b`, aux ancres et autour : `aether-key-negotiation` (`server.rs`, `framing.rs`, configuration du transport), `heliosd/src/key_negotiation/protocol.rs` et `transaction.rs`, `helios-api/src/key_negotiation.rs`, `aether/src/secret.rs`, `config.rs` et les certificats en partie.
+- Lues : contrat au blob `5d0ba7d2`, §2, §4.1 à §4.5, §5, §6, §7.5, §7.6, §9.1, §11.2, §11.3, §13, §15.4, §16, §17, §20 à §22, et la ligne du §8 sur le transport du `release` ; catalogue (OBS, MEN, HYP, compromissions, fiche attendue) ; schéma ; `prop-fra.yaml`, `prop-ide.yaml` ; `events.yaml` ; parties utiles de `semantics.yaml`, `adversary.yaml`, `hypotheses.yaml`, `interfaces.yaml`, `spec-gate.yaml`, `gate.yaml`, `EXP-PLAN.md`, `TASK-REGISTRY.yaml` ; `fixes.yaml` par recherche.
+- Rust à `4e66feec`, aux ancres et autour : `aether-key-negotiation` (`server.rs`, `framing.rs`, configuration du transport), `heliosd/src/key_negotiation/protocol.rs` et `transaction.rs`, `helios-api/src/key_negotiation.rs`, `aether/src/secret.rs`, `config.rs` et les certificats en partie.
 - Non lues : reste du contrat (§1, §3, §10, §12 hors PSK, §14, §18, §19) ; écriture sur disque de l'identité gateway et du profil client ; sources d'AWS-LC ; Orion, sauf la configuration commune du transport. Les fiches OBS-05-P04, P05 et P07 disent « non examinée ».
 
 ## Ce que le validateur contrôle et ne contrôle pas
 
-- Contrôle : les règles communes X-01 à X-27, importées de `check_props.py` ; les règles O-01 à O-16, décrites en tête de `check_obs.py`. Chaque règle O a au moins un cas invalide ; 120 cas en tout.
-- Ne contrôle pas : la vérité d'un énoncé dans le protocole ; le sens donné à un prédicat (`twin_*`, `worst_case`) ; les énoncés des neuf fiches sans événement, qui ne sont pas évalués ; qu'une mutation produise l'effet annoncé ; que deux refus jumeaux soient de la même phase ; tous les tests d'un observateur (OBS-01-P07 n'est évaluée que sur ceux d'une trace) ; que le code fasse ce qu'une fiche en dit, au-delà de la présence du texte à la ligne citée ; les transmissions que `PROP-CLE` pourrait adresser à ce lot, seulement comptées dans une note.
+- Contrôle : les règles communes X-01 à X-27, importées de `check_props.py` ; les règles O-01 à O-16, décrites en tête de `check_obs.py`. Chaque règle O a au moins un cas invalide ; 125 cas en tout. Aucun identifiant n'est déclaré deux fois.
+- Ne contrôle pas : la vérité d'un énoncé dans le protocole ; le sens donné à un prédicat (`twin_*`, `worst_case`) ; les énoncés des neuf fiches sans événement, qui ne sont pas évalués ; qu'une mutation produise l'effet annoncé ; que deux refus jumeaux soient de la même phase ; les identifiants mal formés et les propriétés inexistantes cités dans un texte ; la prose de `PROP-OBS.md` ; qu'une trace conforme distingue encore les deux ancrages ; tous les tests d'un observateur (OBS-01-P07 n'est évaluée que sur ceux d'une trace) ; que le code fasse ce qu'une fiche en dit, au-delà de la présence du texte à la ligne citée ; les transmissions que `PROP-CLE` pourrait adresser à ce lot, seulement comptées dans une note.
 
 ## Mutations du validateur
 
@@ -59,7 +75,7 @@ Script `~/.cache/helios-formal/b17/mut-t2/mutate.py`, hors dépôt, trois proces
   - 3 ne touchent que du texte ou la note sur `PROP-CLE` ;
   - 2 rendent une règle trop stricte (citation « paraphrase : », transmission « refusée ») : ce registre n'emploie ni l'une ni l'autre.
 
-## Contrôles
+## Contrôles (premier tour de correction)
 
 - `check_obs.py` : `elementary=41 reachability=20 profile_traces=20 counter_traces=35 conforming_traces=2 bounds=11 findings=6`, `invalid cases: 120`, `errors: 0`. `check_props.py` sur `prop-obs.yaml` : `errors: 0`.
 - `validate_registry.py` : `tasks=114 batches=61 errors=0`. `check_exp_plan.py` : `errors: 0` (1 erreur R-02 avant l'alignement de sa table).
@@ -80,18 +96,17 @@ R-01 à R-12, dans le registre et dans `PROP-OBS.md`. Celles qui changent une po
 
 ## Écarts contrat/code trouvés
 
-Lus à `d44d569b`, non corrigés. Les gravités sont des propositions ; le classement revient à la session hôte. Le texte exact, les ancres et la contre-trace de chacun sont dans `PROP-OBS.md`. Une recherche dans `fixes.yaml` n'a trouvé aucune fiche pour F-01, F-02, F-03, F-05 et F-06.
+Lus à `4e66feec`, non corrigés. Gravités et classes sont celles que la session hôte a arrêtées. Le texte exact, les ancres et la contre-trace de chacun sont dans `PROP-OBS.md`. Une recherche dans `fixes.yaml` n'a trouvé aucune fiche pour F-01, F-02, F-03, F-05 et F-06.
 
-- **F-01** (§5.3, moyenne) : le journal ne nomme pas le motif dans huit cas. Cinq refus `rejected` : signature de confirmation invalide ; confirmation muette, illisible ou étrangère ; transaction absente ; pair retiré ou plancher relevé juste avant la réservation ; pair absent à l'élévation du plancher (`transaction.rs:675`, trouvé en plus de la liste de la relecture). Trois refus `internal` : transaction ou génération changée au dernier verrou ; échec de signature du commit ; échec de lecture du plan de données.
-- **F-02** (§4.5, faible) : budget par empreinte de certificat ; deux certificats admis pour un pair pendant un recouvrement donnent jusqu'à 16 négociations par fenêtre au lieu de 8.
-- **F-03** (§5.3, faible) : une admission retirée entre les deux contrôles du commit reçoit `internal` au lieu de `rejected`.
-- **F-04** (§7.5, faible) : le statut 500 révèle que le slot était détenu. Déjà connu (CT-37).
-- **F-05** (§7.5, faible) : sans service de négociation, 204 est rendu sans comparer la clé nommée ni vérifier la signature. Un commentaire du code dit ce comportement voulu ; aucun secret ni slot n'est en jeu.
-- **F-06** (§4.5, moyenne) : une connexion fermée pendant l'attente du handshake garde son permis et sa place, 45 secondes au plus ; il en est de même pendant `prepare`. Le §11.3 compte pourtant la fermeture parmi les causes de rollback.
+- **F-01** (§5.3 ; code, moyenne) : le journal ne nomme pas le motif dans huit cas. Cinq refus `rejected` : signature de confirmation invalide ; confirmation muette, illisible ou étrangère ; transaction absente ; pair retiré ou plancher relevé juste avant la réservation ; pair absent à l'élévation du plancher (`transaction.rs:675`, trouvé en plus de la liste de la relecture). Trois refus `internal` : transaction ou génération changée au dernier verrou ; échec de signature du commit ; échec de lecture du plan de données.
+- **F-02** (§4.5 ; code, faible) : budget par empreinte de certificat ; deux certificats admis pour un pair pendant un recouvrement donnent jusqu'à 16 négociations par fenêtre au lieu de 8.
+- **F-03** (§5.3 ; code, faible) : une admission retirée entre les deux contrôles du commit reçoit `internal` au lieu de `rejected`.
+- **F-04** (§7.5 ; contrat, faible) : le statut 500 révèle que le slot était détenu. Déjà connu (CT-37).
+- **F-05** (§7.5 ; contrat, faible) : sans service de négociation, 204 est rendu sans comparer la clé nommée ni vérifier la signature. Un commentaire du code dit ce comportement voulu ; aucun secret ni slot n'est en jeu.
+- **F-06** (§4.5 ; code, faible) : une connexion fermée pendant l'attente du handshake garde son permis et sa place, 45 secondes au plus ; il en est de même pendant `prepare`. Le §11.3 compte pourtant la fermeture parmi les causes de rollback. Faible : une seule transaction est en vol par pair, donc un pair admis ne retient qu'une place dans `confirm` ; sa reconnexion est refusée pendant ce temps.
 
 Hors écart : HC-07 cite encore 8 négociations par adresse, le contrat dit 32 ; le commentaire du limiteur de débit dit « sliding window » alors que sa fenêtre est fixe.
 
 ## Questions
 
-1. F-05 : le contrat doit-il décrire une gateway sans service de négociation, ou le code doit-il refuser ?
-2. F-06 : la fermeture de la connexion doit-elle interrompre l'attente du handshake, comme le §11.3 le laisse lire ?
+1. N-4 : EXP-09 doit dépendre de `PROP-OBS`, mais son lot B48 ne suit pas B17 dans `BATCHES.yaml`. Placer B48 après B17, puis ajouter la dépendance au registre et au plan ?

@@ -1,9 +1,9 @@
 ---
 task: PROP-OBS
 batch: B17
-repo_sha: d44d569b7180ad63f39d2259954b0207be8695d0
+repo_sha: 4e66feec6c81f0b8c57d687652fa66038fd55304
 inputs:
-  - {path: docs/specification/NEGOCIATION-DE-CLE-V5.md, git_blob_or_sha256: 614f039825dae8da6025dc2d695fb94918b8a5ba}
+  - {path: docs/specification/NEGOCIATION-DE-CLE-V5.md, git_blob_or_sha256: 5d0ba7d23c558815e2a110c85807c2fcd761faf2}
   - {path: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md, git_blob_or_sha256: d23fc20fe759ae1b4e53a98f20eabcbac26fc08f}
   - {path: formal/properties/prop-schema/schema.yaml, git_blob_or_sha256: fc3d38c3865361f64e9ca574fcf8d666e8d1cd3a}
   - {path: formal/properties/prop-fra/check_props.py, git_blob_or_sha256: 11b448d37f930d5f84d45446239e77eb2918efc9}
@@ -18,7 +18,7 @@ inputs:
   - {path: formal/specification/audit/aud-gate/gate.yaml, git_blob_or_sha256: 32e560172e0a6ab23ff7d4ecad28721b74fd112d}
   - {path: formal/validation/exp-plan/EXP-PLAN.md, git_blob_or_sha256: 7d60d3587a331332d4a93bb4747ef74b34408581}
   - {path: formal/TASK-REGISTRY.yaml, git_blob_or_sha256: 2dc218848a07a15c52b577e4e15b048373e4c0aa}
-  - {path: formal/governance/corrections/fixes.yaml, git_blob_or_sha256: 5fcbdd8d6023f6c34efeb4d6932426e1dfea6166}
+  - {path: formal/governance/corrections/fixes.yaml, git_blob_or_sha256: 6545bda5163f29f08762f060a5208e0d315eb202}
 tool:
   name: python3 + PyYAML
   version: "3.14.4 / 6.0.3"
@@ -99,7 +99,7 @@ temps monotone de la gateway en secondes.
 | journal_reason | 1 | motif que le journal protégé permet de nommer pour le refus de la connexion s ; unnamed si aucune ligne ne le nomme |
 | largest_datagram | 1 | taille en octets du plus grand datagramme QUIC vu sur la connexion s |
 | legitimate | 1 | connexion d'un poste honnête de la charge de référence de l'essai |
-| observer_test | 1 | test que l'observateur sait calculer sur deux requêtes en clair, sans le PSK statique ; une trace en liste quelques-uns, TAM-11 les parcourt tous |
+| observer_test | 1 | test que l'observateur sait calculer sur deux requêtes en clair, sans le PSK statique, par une recette sans valeur propre à une session : comparer un nonce à une constante tirée d'une session n'en est pas un ; une trace en liste quelques-uns, TAM-11 les parcourt tous |
 | passes | 3 | le test x réussit sur le couple de requêtes donné |
 | rank_identity | 2 | rang de s dans la fenêtre du pair auquel TlsFingerprintResolved résout son certificat, même règle ; une empreinte résolue vers none ne compte pour aucun pair ; recalculé (O-05) |
 | rank_source | 2 | rang de la tentative s dans la fenêtre de sa source, de la durée donnée en secondes ; une tentative est comptée à QuicAddressValidated, donc même si elle est refusée ensuite ; la fenêtre s'ouvre à la première tentative comptée ; recalculé (O-05) |
@@ -241,7 +241,7 @@ Adversaire : ADV-PEER, ADV-REQ. Obtient : ses propres clés et ses propres conne
 - Atteignabilité : OBS-01-E01.
 - Réfutation : Un refus reçoit protocol, ou un refus de fond reçoit internal, ou un certificat non admis reçoit une trame.
 - Mutation : Répondre par le motif interne du gestionnaire sans passer par la table de §5.3. Attendu : OBS-01-P01 contredite ; OBS-01-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/server.rs:733`, `crates/aether-key-negotiation/src/server.rs:386`). refuse ramène Protocol à Rejected ; un certificat non admis et une trame indécodable ferment sans trame.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/server.rs:733`, `crates/aether-key-negotiation/src/server.rs:386`). refuse ramène Protocol à Rejected ; un certificat non admis et une trame indécodable ferment sans trame.
 
 #### OBS-01-P02 : Deux exécutions du même pair admis qui ne diffèrent que par le motif privé du refus donnent le même code et la même fermeture.
 
@@ -259,7 +259,7 @@ Adversaire : ADV-PEER. Obtient : ses propres clés et ses propres connexions (pa
 - Atteignabilité : OBS-01-E01.
 - Réfutation : Deux refus jumeaux, l'un pour signature invalide, l'autre pour plancher, ferment avec deux raisons ou deux codes différents.
 - Mutation : La raison de fermeture QUIC nomme l'étage du refus. Attendu : OBS-01-P02 contredite ; OBS-01-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/server.rs:717`, `crates/aether-key-negotiation/src/server.rs:658`). Une constante unique sert de raison de fermeture avant la réponse ; une autre après.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/server.rs:717`, `crates/aether-key-negotiation/src/server.rs:658`). Une constante unique sert de raison de fermeture avant la réponse ; une autre après.
 
 #### OBS-01-P03 : Un code public n'atteint qu'une connexion dont le certificat est résolu vers un pair admis.
 
@@ -277,7 +277,7 @@ Adversaire : ADV-NET. Obtient : rien : aucune clé. Présente : des paquets sur 
 - Atteignabilité : OBS-01-E01.
 - Réfutation : Un code public est émis sur une connexion sans certificat admis.
 - Mutation : Répondre par une trame d'erreur avant la résolution de l'empreinte. Attendu : OBS-01-P03 contredite ; OBS-01-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/server.rs:378`, `crates/aether-key-negotiation/src/server.rs:419`). La résolution précède accept_bi et toute écriture de trame.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/server.rs:378`, `crates/aether-key-negotiation/src/server.rs:419`). La résolution précède accept_bi et toute écriture de trame.
 
 #### OBS-01-P04 : Deux porteurs d'un certificat non admis reçoivent la même fermeture, quel que soit le motif.
 
@@ -295,7 +295,7 @@ Adversaire : ADV-REQ. Obtient : des certificats clients valides, jamais admis ou
 - Atteignabilité : OBS-01-E02.
 - Réfutation : Un certificat révoqué et un certificat inconnu ferment avec deux raisons différentes.
 - Mutation : Fermer un certificat révoqué avec une raison propre. Attendu : OBS-01-P04 contredite ; OBS-01-E02 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/server.rs:386`). Une seule branche ferme toute empreinte non résolue, avec la raison rejected.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/server.rs:386`). Une seule branche ferme toute empreinte non résolue, avec la raison rejected.
 
 #### OBS-01-P05 : Nommer la clé d'un autre pair donne le même refus, que cette clé soit admise ou inconnue.
 
@@ -313,7 +313,7 @@ Adversaire : ADV-PEER. Obtient : ses propres clés et ses propres connexions (pa
 - Atteignabilité : OBS-01-E03.
 - Réfutation : La requête qui nomme un pair admis atteint un étage plus lointain que celle qui nomme une clé inconnue.
 - Mutation : Chercher le pair par la clé de la requête avant de la comparer à celle du pair résolu. Attendu : OBS-01-P05 contredite ; OBS-01-E03 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/server.rs:555`). Le serveur compare la clé de la requête à celle du pair résolu par mTLS avant d'appeler le gestionnaire.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/server.rs:555`). Le serveur compare la clé de la requête à celle du pair résolu par mTLS avant d'appeler le gestionnaire.
 
 #### OBS-01-P06 : Un release qui nomme la clé d'un autre pair n'atteint aucun slot et ne reçoit ni 204 ni 500.
 
@@ -331,7 +331,7 @@ Adversaire : ADV-PEER. Obtient : ses propres clés et ses propres connexions (pa
 - Atteignabilité : OBS-01-E05.
 - Réfutation : Un release qui nomme un autre pair reçoit 204, ou agit sur le slot de ce pair.
 - Mutation : Appliquer le retrait au pair nommé par le corps. Attendu : OBS-01-P06 contredite ; OBS-01-E05 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/heliosd/src/key_negotiation/protocol.rs:873`). Le corps est comparé à la clé résolue par la VIP avant toute lecture de slot.
+- Rust : examinée à `4e66feec` (`crates/heliosd/src/key_negotiation/protocol.rs:873`). Le corps est comparé à la clé résolue par la VIP avant toute lecture de slot.
 
 #### OBS-01-P07 : Aucun test de l'observateur sur les requêtes de deux sessions du même pair ne distingue un PSK statique inchangé d'un PSK remplacé.
 
@@ -343,7 +343,7 @@ Adversaire : ADV-HNDL, ADV-G-TLS. Obtient : les requêtes en clair : déchiffrem
 ∀ s,u,s',u',req1,req2,req3,req4,x,a,b,c,d. twin_psk(s,u,s',u') ∧ RequestSent(s,_;_,_,_,static_psk,req1)@a ∧ RequestSent(u,_;_,_,_,static_psk,req2)@b ∧ RequestSent(s',_;_,_,_,static_psk,req3)@c ∧ RequestSent(u',_;_,_,_,static_psk,req4)@d ∧ observer_test(x) ∧ ¬ (∃ w,g,z,n,f,l. SecretDisclosed(static_psk,w,g,z,n,f)@l) ⇒ (passes(x,req1,req2) ⇒ passes(x,req3,req4)) ∧ (passes(x,req3,req4) ⇒ passes(x,req1,req2))
 ```
 
-- Portée : équivalence observationnelle de deux systèmes identiques sauf en un point : dans l'un, les deux sessions du pair emploient le même PSK statique ; dans l'autre, il a été remplacé entre elles. Les identités visibles sont les mêmes des deux côtés. TAM-11 la modélise par diff sur le PSK de la seconde session ; x parcourt tous les tests que l'observateur peut calculer sur les deux requêtes entières, sans se limiter à l'égalité des engagements ; aucune divulgation d'un PSK statique, à aucun instant.
+- Portée : équivalence observationnelle de deux systèmes identiques sauf en un point : dans l'un, les deux sessions du pair emploient le même PSK statique ; dans l'autre, il a été remplacé entre elles. Les identités visibles sont les mêmes des deux côtés. TAM-11 la modélise par diff sur le PSK de la seconde session ; x parcourt tous les tests que l'observateur peut calculer sur les deux requêtes entières par une recette sans valeur propre à une session (aucun nonce, identifiant ou instant d'une session donnée écrit comme constante), sans se limiter à l'égalité des engagements ; aucune divulgation d'un PSK statique, à aucun instant.
 - Trace nominale : Voir OBS-01-E04.
 - Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils cités par la fiche)) ; HYP-13 (HMAC-SHA-256 est une PRF pour une clé tirée par le pipeline de §4.3) ; HC-15 (le PSK statique reste une clé de PRF malgré son second usage dans WireGuard).
 - Atteignabilité : OBS-01-E04.
@@ -385,7 +385,7 @@ Adversaire : ADV-PEER. Obtient : ses propres clés et ses propres connexions (pa
 - Atteignabilité : OBS-01-E01.
 - Réfutation : Un refus dont le journal ne dit que « refusé », ou rien.
 - Mutation : Supprimer la ligne de journal d'une branche de refus. Attendu : OBS-01-P09 contredite ; OBS-01-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/server.rs:781`, `crates/heliosd/src/key_negotiation/protocol.rs:566`). La plupart des branches nomment leur motif ; huit cas ne le font pas (F-01).
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/server.rs:781`, `crates/heliosd/src/key_negotiation/protocol.rs:566`). La plupart des branches nomment leur motif ; huit cas ne le font pas (F-01).
 
 #### OBS-01-E01 : Deux requêtes du même pair sont refusées pour deux motifs privés différents.
 
@@ -480,7 +480,7 @@ Adversaire : ADV-PEER. Obtient : ses propres clés et ses propres connexions (pa
 - Atteignabilité : OBS-02-E01, OBS-02-E03.
 - Réfutation : Une commande sans effet reçoit 404, ou un échec d'écriture reçoit 204.
 - Mutation : Rendre un statut propre au slot vide. Attendu : OBS-02-P01 contredite ; OBS-02-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/helios-api/src/key_negotiation.rs:238`, `crates/helios-api/src/lib.rs:992`). Quatre classes de résultat du gestionnaire, trois refus de forme avant lui.
+- Rust : examinée à `4e66feec` (`crates/helios-api/src/key_negotiation.rs:238`, `crates/helios-api/src/lib.rs:992`). Quatre classes de résultat du gestionnaire, trois refus de forme avant lui.
 
 #### OBS-02-P02 : Un 204 suit le traitement : le retrait appliqué ou le constat sans effet de cette même commande.
 
@@ -498,7 +498,7 @@ Adversaire : ADV-PEER. Obtient : ses propres clés et ses propres connexions (pa
 - Atteignabilité : OBS-02-E01, OBS-02-E03.
 - Réfutation : Un 204 émis avant la décision, ou sans qu'aucune décision ait été prise.
 - Mutation : Répondre 204 dès la vérification de la signature. Attendu : OBS-02-P02 contredite ; OBS-02-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/heliosd/src/key_negotiation/protocol.rs:926`). Le statut est rendu après release_owned_slot.
+- Rust : examinée à `4e66feec` (`crates/heliosd/src/key_negotiation/protocol.rs:926`). Le statut est rendu après release_owned_slot.
 
 #### OBS-02-P03 : Une même commande authentifiée reçoit le même statut quel que soit l'état du slot.
 
@@ -516,7 +516,7 @@ Adversaire : ADV-PEER. Obtient : ses propres clés et ses propres connexions (pa
 - Atteignabilité : OBS-02-E01, OBS-02-E03.
 - Réfutation : Slot détenu par la commande et écriture en échec : 500 ; slot vide : 204.
 - Mutation : Rendre 409 quand le slot appartient à une autre transaction. Attendu : OBS-02-P03 contredite ; OBS-02-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/heliosd/src/key_negotiation/transaction.rs:1333`). L'échec d'écriture n'est possible que si la commande nomme le propriétaire committé.
+- Rust : examinée à `4e66feec` (`crates/heliosd/src/key_negotiation/transaction.rs:1356`). L'échec d'écriture n'est possible que si la commande nomme le propriétaire committé.
 
 #### OBS-02-P04 : Hors échec du plan de données, retrait appliqué et commande sans effet reçoivent le même statut.
 
@@ -534,7 +534,7 @@ Adversaire : ADV-PEER. Obtient : ses propres clés et ses propres connexions (pa
 - Atteignabilité : OBS-02-E01, OBS-02-E03.
 - Réfutation : Le retrait appliqué reçoit 200 et la commande sans effet 204.
 - Mutation : Rendre 200 pour un retrait appliqué. Attendu : OBS-02-P04 contredite ; OBS-02-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/heliosd/src/key_negotiation/protocol.rs:940`). Ok(true) et Ok(false) rendent tous deux Ok(()), donc 204.
+- Rust : examinée à `4e66feec` (`crates/heliosd/src/key_negotiation/protocol.rs:940`). Ok(true) et Ok(false) rendent tous deux Ok(()), donc 204.
 
 #### OBS-02-P05 : Un release présenté sur le port de négociation n'est jamais traité comme une commande de retrait.
 
@@ -552,7 +552,7 @@ Adversaire : ADV-PEER. Obtient : ses propres clés et ses propres connexions (pa
 - Atteignabilité : OBS-02-E02, OBS-02-E04.
 - Réfutation : Une commande de retrait a pour source une connexion QUIC.
 - Mutation : Décoder encore la variante release de la v4 sur le flux QUIC. Attendu : OBS-02-P05 contredite ; OBS-02-E02 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/framing.rs:21`). Le vocabulaire QUIC ne contient aucune variante release.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/framing.rs:21`). Le vocabulaire QUIC ne contient aucune variante release.
 
 #### OBS-02-P06 : Avant la demande, un release sur QUIC ferme la connexion sans trame.
 
@@ -570,7 +570,7 @@ Adversaire : ADV-PEER. Obtient : ses propres clés et ses propres connexions (pa
 - Atteignabilité : OBS-02-E02, OBS-02-E04.
 - Réfutation : Le release reçoit un code public.
 - Mutation : Répondre rejected à un type de message inconnu. Attendu : OBS-02-P06 contredite ; OBS-02-E02 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/server.rs:443`). L'erreur de décodage remonte sans écrire de trame.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/server.rs:443`). L'erreur de décodage remonte sans écrire de trame.
 
 #### OBS-02-E01 : Une commande retire le slot, la même commande ensuite est sans effet ; deux 204.
 
@@ -650,7 +650,7 @@ Adversaire : ADV-NET. Obtient : rien : aucune clé, une ou plusieurs adresses r�
 - Atteignabilité : OBS-03-E01.
 - Réfutation : Une source falsifiée occupe un permis.
 - Mutation : Prendre le permis à la réception du premier paquet. Attendu : OBS-03-P01 contredite ; OBS-03-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/server.rs:274`, `crates/aether-key-negotiation/src/server.rs:301`). Une adresse non validée reçoit Retry et la boucle passe à la suivante.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/server.rs:274`, `crates/aether-key-negotiation/src/server.rs:301`). Une adresse non validée reçoit Retry et la boucle passe à la suivante.
 
 #### OBS-03-P02 : TLS ne s'achève que sur une connexion qui tient un permis.
 
@@ -668,7 +668,7 @@ Adversaire : ADV-NET. Obtient : rien : aucune clé, une ou plusieurs adresses r�
 - Atteignabilité : OBS-03-E01.
 - Réfutation : Un échange TLS s'achève sans permis, ou après sa libération.
 - Mutation : Accepter TLS avant de consulter le plafond. Attendu : OBS-03-P02 contredite ; OBS-03-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/server.rs:369`). La poignée de main TLS est attendue après l'acquisition du permis.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/server.rs:369`). La poignée de main TLS est attendue après l'acquisition du permis.
 
 #### OBS-03-P03 : Au plus 128 connexions tiennent un permis en même temps.
 
@@ -686,7 +686,7 @@ Adversaire : ADV-NET, ADV-PEER. Obtient : rien : aucune clé, une ou plusieurs a
 - Atteignabilité : OBS-03-E01.
 - Réfutation : Une 129e connexion acquiert un permis pendant que 128 sont tenus.
 - Mutation : Ne pas décompter une connexion refusée après TLS. Attendu : OBS-03-P03 contredite ; OBS-03-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/lib.rs:77`, `crates/aether-key-negotiation/src/server.rs:253`). Un sémaphore de MAX_ACTIVE_NEGOTIATIONS places.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/lib.rs:77`, `crates/aether-key-negotiation/src/server.rs:253`). Un sémaphore de MAX_ACTIVE_NEGOTIATIONS places.
 
 #### OBS-03-P04 : Au plus 32 connexions d'une même source tiennent un permis en même temps.
 
@@ -704,7 +704,7 @@ Adversaire : ADV-NET. Obtient : un préfixe IPv6 /64 entier, aucune clé. Prése
 - Atteignabilité : OBS-03-E01.
 - Réfutation : Une 33e connexion d'un même /64 acquiert un permis.
 - Mutation : Compter par adresse IPv6 exacte. Attendu : OBS-03-P04 contredite ; OBS-03-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/lib.rs:108`, `crates/aether-key-negotiation/src/rate_limit.rs:26`). SourceSlots compte par rate_bucket ; la place est rendue à la fin de la tâche.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/lib.rs:108`, `crates/aether-key-negotiation/src/rate_limit.rs:26`). SourceSlots compte par rate_bucket ; la place est rendue à la fin de la tâche.
 
 #### OBS-03-P05 : Seules les 32 premières tentatives d'une source, par fenêtre de 60 secondes, peuvent obtenir un permis.
 
@@ -722,7 +722,7 @@ Adversaire : ADV-NET. Obtient : rien : aucune clé, une ou plusieurs adresses r�
 - Atteignabilité : OBS-03-E01.
 - Réfutation : Une 33e tentative de la même source dans la même fenêtre obtient un permis.
 - Mutation : Remettre le compteur à zéro à chaque fermeture. Attendu : OBS-03-P05 contredite ; OBS-03-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/server.rs:286`, `crates/aether-key-negotiation/src/lib.rs:99`, `crates/aether-key-negotiation/src/rate_limit.rs:61`). Le compteur est pris avant les deux plafonds ; il s'ouvre à la première tentative et se rouvre après 60 secondes.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/server.rs:286`, `crates/aether-key-negotiation/src/lib.rs:99`, `crates/aether-key-negotiation/src/rate_limit.rs:61`). Le compteur est pris avant les deux plafonds ; il s'ouvre à la première tentative et se rouvre après 60 secondes.
 
 #### OBS-03-P06 : Seules les 8 premières connexions résolues vers un pair, par fenêtre de 60 secondes, peuvent obtenir un challenge, quels que soient leur adresse et leur certificat.
 
@@ -740,7 +740,7 @@ Adversaire : ADV-PEER, ADV-C-TLS. Obtient : ses propres clés, ou la clé TLS di
 - Atteignabilité : OBS-03-E01.
 - Réfutation : La neuvième connexion résolue vers le même pair dans la même fenêtre reçoit un challenge, par une autre adresse ou un autre certificat admis.
 - Mutation : Compter par empreinte de certificat au lieu du pair. Attendu : OBS-03-P06 contredite ; OBS-03-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/lib.rs:116`, `crates/aether-key-negotiation/src/server.rs:395`). Le compteur est indexé par l'empreinte du certificat TLS, pas par le pair.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/lib.rs:116`, `crates/aether-key-negotiation/src/server.rs:395`). Le compteur est indexé par l'empreinte du certificat TLS, pas par le pair.
 
 #### OBS-03-P07 : Le permis est libéré au plus tard 90 secondes après la validation de l'adresse, quel que soit le progrès de la connexion.
 
@@ -758,7 +758,7 @@ Adversaire : ADV-PEER, ADV-NET. Obtient : rien : aucune clé, une ou plusieurs a
 - Atteignabilité : OBS-03-E02.
 - Réfutation : Une connexion envoie une trame partielle toutes les 40 secondes et tient encore son permis après 90 secondes.
 - Mutation : Réarmer l'échéance à chaque trame reçue. Attendu : OBS-03-P07 contredite ; OBS-03-E02 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/lib.rs:128`, `crates/aether-key-negotiation/src/server.rs:317`). La tâche entière, permis compris, est bornée par une seule minuterie armée à l'acceptation.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/lib.rs:128`, `crates/aether-key-negotiation/src/server.rs:317`). La tâche entière, permis compris, est bornée par une seule minuterie armée à l'acceptation.
 
 #### OBS-03-P08 : Une connexion fermée ne tient plus de permis quand une autre est admise.
 
@@ -776,7 +776,7 @@ Adversaire : ADV-PEER. Obtient : ses propres clés et ses propres connexions (pa
 - Atteignabilité : OBS-03-E01.
 - Réfutation : Un client ferme juste après sa confirmation ; la gateway garde le permis jusqu'à la fin de l'attente du handshake.
 - Mutation : Ne libérer le permis qu'à l'échéance absolue. Attendu : OBS-03-P08 contredite ; OBS-03-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/server.rs:675`, `crates/heliosd/src/key_negotiation/protocol.rs:619`). Le permis vit autant que la tâche de la connexion ; aucune branche n'observe la fermeture pendant les appels à prepare et à confirm.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/server.rs:675`, `crates/heliosd/src/key_negotiation/protocol.rs:619`). Le permis vit autant que la tâche de la connexion ; aucune branche n'observe la fermeture pendant les appels à prepare et à confirm.
 
 #### OBS-03-P09 : Sous la charge de référence, chaque client légitime achève TLS en moins de 10 secondes.
 
@@ -859,7 +859,7 @@ Adversaire : ADV-PEER. Obtient : ses propres clés et ses propres connexions (pa
 - Atteignabilité : OBS-04-E01.
 - Réfutation : Une longueur nulle ou de 65537 est allouée.
 - Mutation : Allouer avant de comparer la longueur à la borne. Attendu : OBS-04-P01 contredite ; OBS-04-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/framing.rs:90`, `crates/aether-key-negotiation/src/framing.rs:93`). La borne est comparée avant l'allocation du tampon.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/framing.rs:90`, `crates/aether-key-negotiation/src/framing.rs:93`). La borne est comparée avant l'allocation du tampon.
 
 #### OBS-04-P02 : Un corps de release de plus de 32768 octets est refusé avant désérialisation.
 
@@ -877,7 +877,7 @@ Adversaire : ADV-PEER. Obtient : ses propres clés et ses propres connexions (pa
 - Atteignabilité : OBS-04-E01.
 - Réfutation : Un corps de 32769 octets est lu par le décodeur JSON.
 - Mutation : Contrôler la taille après la désérialisation. Attendu : OBS-04-P02 contredite ; OBS-04-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/helios-api/src/key_negotiation.rs:51`, `crates/helios-api/src/key_negotiation.rs:204`). Borne posée par la route, puis reprise par le gestionnaire.
+- Rust : examinée à `4e66feec` (`crates/helios-api/src/key_negotiation.rs:51`, `crates/helios-api/src/key_negotiation.rs:204`). Borne posée par la route, puis reprise par le gestionnaire.
 
 #### OBS-04-P03 : La configuration du transport annonce un flux bidirectionnel, aucun flux unidirectionnel, des fenêtres de 196620 octets et des datagrammes de 1200 octets.
 
@@ -895,7 +895,7 @@ flux_bidi_client = 1 ∧ ∀ b ∈ {gateway, client}. flux_uni(b) = 0 ∧ fenetr
 - Atteignabilité : OBS-04-E01.
 - Réfutation : Une valeur par défaut de la bibliothèque remplace une limite du contrat.
 - Mutation : Retirer l'appel qui fixe le nombre de flux unidirectionnels. Attendu : OBS-04-P03 contredite ; OBS-04-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether-key-negotiation/src/endpoint.rs:63`, `crates/aether-key-negotiation/src/endpoint.rs:355`, `crates/aether-key-negotiation/src/endpoint.rs:67`). Une configuration commune aux deux bouts, complétée côté gateway.
+- Rust : examinée à `4e66feec` (`crates/aether-key-negotiation/src/endpoint.rs:63`, `crates/aether-key-negotiation/src/endpoint.rs:355`, `crates/aether-key-negotiation/src/endpoint.rs:67`). Une configuration commune aux deux bouts, complétée côté gateway.
 
 #### OBS-04-P04 : L'ouverture d'un flux supplémentaire ferme la connexion et n'apporte aucune requête.
 
@@ -931,7 +931,7 @@ Adversaire : ADV-PEER. Obtient : ses propres clés et ses propres connexions (pa
 - Atteignabilité : OBS-04-E01.
 - Réfutation : Un message valide dépasse sa borne et est refusé.
 - Mutation : Ramener la borne de trame à 16384 octets. Attendu : OBS-04-P05 contredite ; OBS-04-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether/src/key_negotiation/tests.rs:588`). Un test mesure la requête ml_kem.
+- Rust : examinée à `4e66feec` (`crates/aether/src/key_negotiation/tests.rs:588`). Un test mesure la requête ml_kem.
 
 #### OBS-04-P06 : Le pire message valide est livré et traité avec des datagrammes de 1200 octets au plus.
 
@@ -999,7 +999,7 @@ Adversaire : ADV-NET. Obtient : sans objet dans le noyau : voir le profil revend
 - Atteignabilité : OBS-05-E01.
 - Réfutation : Une erreur de décodage recopie la valeur refusée, qui contient un secret.
 - Mutation : Dériver Debug sur un type qui porte un secret. Attendu : OBS-05-P01 contredite ; OBS-05-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether/src/secret.rs:125`, `crates/helios-api/src/key_negotiation.rs:210`). Le type des secrets masque sa valeur ; les erreurs de décodage sont réécrites sans la valeur.
+- Rust : examinée à `4e66feec` (`crates/aether/src/secret.rs:125`, `crates/helios-api/src/key_negotiation.rs:210`). Le type des secrets masque sa valeur ; les erreurs de décodage sont réécrites sans la valeur.
 
 #### OBS-05-P02 : Chaque copie d'un secret du tableau de §16 est tenue dans un conteneur à effacement et effacée au moment indiqué.
 
@@ -1017,7 +1017,7 @@ Adversaire : ADV-NET. Obtient : sans objet dans le noyau : voir le profil revend
 - Atteignabilité : OBS-05-E01.
 - Réfutation : Une copie d'un secret dans une chaîne ordinaire, libérée sans effacement.
 - Mutation : Dériver Clone sur un type qui porte un secret. Attendu : OBS-05-P02 contredite ; OBS-05-E01 reste atteinte.
-- Rust : examinée à `d44d569b` (`crates/aether/src/secret.rs:115`, `crates/aether/src/secret.rs:75`). Le type des secrets efface à la destruction et n'est pas copiable implicitement.
+- Rust : examinée à `4e66feec` (`crates/aether/src/secret.rs:115`, `crates/aether/src/secret.rs:75`). Le type des secrets efface à la destruction et n'est pas copiable implicitement.
 
 #### OBS-05-P03 : Après l'effacement d'un secret, une image de la mémoire de la gateway ne le contient plus.
 
@@ -1353,14 +1353,14 @@ Adversaire : ADV-PEER. Obtient : ses propres clés. Présente : une commande par
 ## Écarts relevés entre contrat et code
 
 <!-- BEGIN:constats -->
-| Constat | Gravité proposée et suite | Écart relevé | Contrat | Code | Fiche | Contre-trace |
+| Constat | Gravité et classement | Écart relevé | Contrat | Code | Fiche | Contre-trace |
 | --- | --- | --- | --- | --- | --- | --- |
-| F-01 | moyenne ; à classer par la session hôte | Le motif d'un refus de négociation n'est pas nommé au journal dans les cas suivants. Refus rejected : (1) signature de confirmation invalide ; (2) confirmation muette, illisible ou étrangère, qu'aucune ligne ne distingue (la ligne de rollback ne dit pas pourquoi) ; (3) transaction absente du registre, à la confirmation ou à la relecture de confiance ; (4) pair retiré, ou plancher relevé, juste avant la réservation ; (5) pair absent ou sans plancher à l'élévation du plancher. Refus internal : (6) transaction absente, ou génération changée, au dernier verrou avant la signature ; (7) échec de la signature du commit, dont l'erreur est jetée ; (8) échec de lecture du plan de données pendant l'attente du handshake, dont l'erreur est jetée elle aussi. Au cas (4), la ligne générale dit seulement « refused by the gateway » ; aux cas (1), (3) et (5) à (8), elle dit seulement rejected ou internal. | §5.3 : Le motif réel est journalisé côté gateway, en clair et nommé, dans le journal protégé du service — jamais sur le réseau | `crates/heliosd/src/key_negotiation/protocol.rs:566`, `crates/aether-key-negotiation/src/server.rs:642`, `crates/heliosd/src/key_negotiation/protocol.rs:538`, `crates/heliosd/src/key_negotiation/protocol.rs:693`, `crates/heliosd/src/key_negotiation/protocol.rs:260`, `crates/heliosd/src/key_negotiation/protocol.rs:266`, `crates/heliosd/src/key_negotiation/transaction.rs:675`, `crates/heliosd/src/key_negotiation/protocol.rs:743`, `crates/heliosd/src/key_negotiation/protocol.rs:747`, `crates/heliosd/src/key_negotiation/protocol.rs:763`, `crates/heliosd/src/key_negotiation/protocol.rs:609`, `crates/heliosd/src/key_negotiation/transaction.rs:1819` à `d44d569b` | OBS-01-P09 | CT-OBS-09 |
-| F-02 | faible ; à classer par la session hôte | Le budget de 8 négociations par minute est compté par empreinte de certificat, non par pair. Pendant un recouvrement, l'empreinte active et la suivante se résolvent vers le même pair et ont chacune leur budget : jusqu'à 16 par fenêtre. | §4.5 : seconde limite porte sur l'empreinte admise et donc sur le pair, indépendamment des adresses qu'il utilise | `crates/aether-key-negotiation/src/server.rs:395`, `crates/aether/src/certificates/state/client_identity.rs:527` à `d44d569b` | OBS-03-P06 | CT-OBS-21 |
-| F-03 | faible ; à classer par la session hôte | Le retrait d'une admission reçoit rejected au premier contrôle du commit et internal au second (fenêtre entre les deux verrous) : une même cause privée donne deux codes, et un refus reçoit le code réservé aux pannes. | §5.3 : \| rejected \| demande refusée \| tout refus après authentification, hors internal \| | `crates/heliosd/src/key_negotiation/protocol.rs:743`, `crates/heliosd/src/key_negotiation/protocol.rs:648` à `d44d569b` | OBS-01-P01 | CT-OBS-01 |
-| F-04 | faible ; connu : CT-37 | Le statut 500 n'est atteint, pour l'écriture en échec, que si la commande nomme le propriétaire committé : il révèle l'état du slot, que §7.5 dit ne jamais révéler dans la phrase qui précède la table prévoyant 500. | §7.5 : Les statuts HTTP sont bornés et ne révèlent jamais l'état du slot | `crates/heliosd/src/key_negotiation/protocol.rs:949` à `d44d569b` | OBS-02-P03 | CT-OBS-12 |
-| F-05 | faible ; à classer par la session hôte | Sans service de négociation configuré, l'API répond 204 (comportement voulu, dit par un commentaire du code) à tout corps lisible de la bonne version, avant de comparer la clé nommée et de vérifier la signature ; §7.5 réserve 204 à une commande authentifiée et prévoit 403. | §7.5 : \| 204 \| commande authentifiée, qu'elle ait retiré le propriétaire courant ou produit un no-op \| | `crates/helios-api/src/key_negotiation.rs:223` à `d44d569b` | OBS-01-P06 | CT-OBS-29 |
-| F-06 | moyenne ; à classer par la session hôte | Pendant prepare, puis pendant l'attente du handshake dans confirm (45 secondes au plus), aucune branche n'observe la fermeture de la connexion : le permis global et la place de la source restent tenus après elle, jusqu'à la preuve, au délai ou aux 90 secondes. La fermeture, que §11.3 compte parmi les causes de rollback, n'en déclenche donc aucun avant la fin de ces appels. | §4.5 : La place est rendue dès que la connexion se termine, quelle qu'en soit la cause | `crates/aether-key-negotiation/src/server.rs:675`, `crates/heliosd/src/key_negotiation/protocol.rs:619`, `crates/aether-key-negotiation/src/server.rs:582` à `d44d569b` | OBS-03-P08 | CT-OBS-23 |
+| F-01 | moyenne ; classé : code | Le motif d'un refus de négociation n'est pas nommé au journal dans les cas suivants. Refus rejected : (1) signature de confirmation invalide ; (2) confirmation muette, illisible ou étrangère, qu'aucune ligne ne distingue (la ligne de rollback ne dit pas pourquoi) ; (3) transaction absente du registre, à la confirmation ou à la relecture de confiance ; (4) pair retiré, ou plancher relevé, juste avant la réservation ; (5) pair absent ou sans plancher à l'élévation du plancher. Refus internal : (6) transaction absente, ou génération changée, au dernier verrou avant la signature ; (7) échec de la signature du commit, dont l'erreur est jetée ; (8) échec de lecture du plan de données pendant l'attente du handshake, dont l'erreur est jetée elle aussi. Au cas (4), la ligne générale dit seulement « refused by the gateway » ; aux cas (1), (3) et (5) à (8), elle dit seulement rejected ou internal. | §5.3 : Le motif réel est journalisé côté gateway, en clair et nommé, dans le journal protégé du service — jamais sur le réseau | `crates/heliosd/src/key_negotiation/protocol.rs:566`, `crates/aether-key-negotiation/src/server.rs:642`, `crates/heliosd/src/key_negotiation/protocol.rs:538`, `crates/heliosd/src/key_negotiation/protocol.rs:693`, `crates/heliosd/src/key_negotiation/protocol.rs:260`, `crates/heliosd/src/key_negotiation/protocol.rs:266`, `crates/heliosd/src/key_negotiation/transaction.rs:675`, `crates/heliosd/src/key_negotiation/protocol.rs:743`, `crates/heliosd/src/key_negotiation/protocol.rs:747`, `crates/heliosd/src/key_negotiation/protocol.rs:763`, `crates/heliosd/src/key_negotiation/protocol.rs:609`, `crates/heliosd/src/key_negotiation/transaction.rs:1842` à `4e66feec` | OBS-01-P09 | CT-OBS-09 |
+| F-02 | faible ; classé : code | Le budget de 8 négociations par minute est compté par empreinte de certificat, non par pair. Pendant un recouvrement, l'empreinte active et la suivante se résolvent vers le même pair et ont chacune leur budget : jusqu'à 16 par fenêtre. | §4.5 : seconde limite porte sur l'empreinte admise et donc sur le pair, indépendamment des adresses qu'il utilise | `crates/aether-key-negotiation/src/server.rs:395`, `crates/aether/src/certificates/state/client_identity.rs:527` à `4e66feec` | OBS-03-P06 | CT-OBS-21 |
+| F-03 | faible ; classé : code | Le retrait d'une admission reçoit rejected au premier contrôle du commit et internal au second (fenêtre entre les deux verrous) : une même cause privée donne deux codes, et un refus reçoit le code réservé aux pannes. | §5.3 : \| rejected \| demande refusée \| tout refus après authentification, hors internal \| | `crates/heliosd/src/key_negotiation/protocol.rs:743`, `crates/heliosd/src/key_negotiation/protocol.rs:648` à `4e66feec` | OBS-01-P01 | CT-OBS-01 |
+| F-04 | faible ; classé : contrat ; connu, CT-37 : §7.5 doit nommer l'exception | Le statut 500 n'est atteint, pour l'écriture en échec, que si la commande nomme le propriétaire committé : il révèle l'état du slot, que §7.5 dit ne jamais révéler dans la phrase qui précède la table prévoyant 500. | §7.5 : Les statuts HTTP sont bornés et ne révèlent jamais l'état du slot | `crates/heliosd/src/key_negotiation/protocol.rs:949` à `4e66feec` | OBS-02-P03 | CT-OBS-12 |
+| F-05 | faible ; classé : contrat ; §7.5 doit décrire une gateway sans service de négociation | Sans service de négociation configuré, l'API répond 204 (comportement voulu, dit par un commentaire du code) à tout corps lisible de la bonne version, avant de comparer la clé nommée et de vérifier la signature ; §7.5 réserve 204 à une commande authentifiée et prévoit 403. | §7.5 : \| 204 \| commande authentifiée, qu'elle ait retiré le propriétaire courant ou produit un no-op \| | `crates/helios-api/src/key_negotiation.rs:223` à `4e66feec` | OBS-01-P06 | CT-OBS-29 |
+| F-06 | faible ; classé : code ; faible, car une seule transaction est en vol par pair : un pair admis retient une place dans confirm, 45 secondes au plus ; sa reconnexion est refusée pendant ce temps | Pendant prepare, puis pendant l'attente du handshake dans confirm (45 secondes au plus), aucune branche n'observe la fermeture de la connexion : le permis global et la place de la source restent tenus après elle, jusqu'à la preuve, au délai ou aux 90 secondes. La fermeture, que §11.3 compte parmi les causes de rollback, n'en déclenche donc aucun avant la fin de ces appels. | §4.5 : La place est rendue dès que la connexion se termine, quelle qu'en soit la cause | `crates/aether-key-negotiation/src/server.rs:675`, `crates/heliosd/src/key_negotiation/protocol.rs:619`, `crates/aether-key-negotiation/src/server.rs:582` à `4e66feec` | OBS-03-P08 | CT-OBS-23 |
 <!-- END:constats -->
 
 ## Réceptions
@@ -1422,6 +1422,9 @@ Adversaire : ADV-PEER. Obtient : ses propres clés. Présente : une commande par
 ## Limites
 
 <!-- BEGIN:limites -->
+- Une trace conforme n'est pas contrôlée comme capable de distinguer l'ancien ancrage des compteurs du nouveau : réduite à ses deux premiers éléments, CF-OBS-02 serait encore acceptée.
+- Ne sont pas contrôlés : les identifiants mal formés cités dans un texte (« F-7 »), les propriétés inexistantes citées dans un texte, la prose de PROP-OBS.md hors des blocs engendrés.
+- Aucune règle ne contrôle qu'un test de l'observateur est une recette sans valeur propre à une session ; TAM-11 l'obtient par sa modélisation par diff.
 - Aucun modèle, test Rust ou essai exécuté : tous les verdicts sont ouverts.
 - Aucun énoncé n'établit un temps constant ; OBS-01-P08 est une mesure et le contrat ne revendique rien à ce titre (§17.3, §21).
 - Le refus d'une connexion QUIC par le plafond global se voit du WAN : il révèle que la gateway est saturée. Le contrat n'en dit rien ; ce n'est pas un motif privé d'un pair.
@@ -1449,7 +1452,7 @@ Adversaire : ADV-PEER. Obtient : ses propres clés. Présente : une commande par
 | EXP-07 | L'essai du flux supplémentaire demande un client qui ignore la limite annoncée. |
 | EXP-10 | Paires à mesurer et seuil à fixer avant la campagne : OBS-01-P08. |
 | EXP-11 | Charge de référence d'OBS-03-P09 ; constater aussi sur cible les bornes B-04 et B-05. |
-| EXP-09 | Lot porteur d'OBS-05 depuis cette correction : pare-feu (P09, P10) et origine des paquets du tunnel (P11), en IPv4 et en IPv6 séparément. Fixer la liste des interfaces de l'essai et le nombre de sondes ; P11 mesure ce que HYP-08 suppose. |
+| EXP-09 | Lot porteur d'OBS-05 depuis cette correction : pare-feu (P09, P10) et origine des paquets du tunnel (P11), en IPv4 et en IPv6 séparément. Fixer la liste des interfaces de l'essai et le nombre de sondes ; P11 mesure ce que HYP-08 suppose. EXP-09 doit dépendre de PROP-OBS avant B48 : le registre ne l'admet qu'après avoir placé B48 après B17 dans BATCHES.yaml. |
 | EXP-08 | Le poste client Windows s'ajoute à la gateway : copie du disque sous DPAPI (OBS-05-P08). |
 | RUST-05 | Pire message valide (OBS-04-P05) : étendre la mesure aux noms de 255 octets, à la réponse et au corps du release. |
 | RUST-06 | Inventaire des sorties, copies et écritures de secrets (OBS-05-P01, P02, P04 pour le TPM, P07 pour DPAPI). |

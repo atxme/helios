@@ -29,7 +29,7 @@ O-13  every conforming trace makes the antecedent of each of its target cards fi
 O-14  an event_additions entry that prop-fra.yaml or prop-ide.yaml also declares is the same: one signature per event.
 O-15  for each mode of an elementary card, the reachabilities it names that declare this mode contain together its antecedent events;
       a reachability that declares static_psk has no ReleaseApplied, since only an ml_kem slot can be released (§7.5).
-O-16  the revision and its cards name each other, and every revision, finding, bound or trace identifier cited in the registry exists.
+O-16  no identifier is declared twice; the revision and its cards name each other, and every revision, finding, bound or trace identifier cited in the registry exists.
 """
 import copy
 import functools
@@ -125,7 +125,7 @@ def all_traces(doc):
     for c in doc.get("properties") or []:
         if c.get("kind") == "reachability":
             yield c["id"], c["formal"].get("trace"), c["formal"].get("trace_facts") or {}
-    for key in ("profile_traces", "counter_traces"):
+    for key in ("profile_traces", "counter_traces", "conforming_traces"):
         for t in doc.get(key) or []:
             yield t.get("id"), t.get("trace"), t.get("trace_facts") or {}
 
@@ -277,8 +277,8 @@ def check_counters(doc, ctx, err):
     for tid, lines, facts in all_traces(doc):
         given = {k: v for k, v in (facts.get("functions") or {}).items() if k in COUNTERS}
         want = counters(make_trace(ctx, lines, facts), windows)
-        if tid.startswith("CT-") and not given:
-            continue  # counter-traces are completed by the validator, see check_counter_traces
+        if tid.startswith(("CT-", "CF-")) and not given:
+            continue  # completed by the validator, see replay
         for name in COUNTERS:
             if given.get(name, {}) != want.get(name, {}):
                 err("O-05", f"{tid}: {name} is {given.get(name, {})}, the events give {want.get(name, {})}")
@@ -325,7 +325,7 @@ def replay(doc, ctx, card, rule, t, err):
     """(value, firings) of a card on a counter-trace or a conforming trace, whose counters the validator completes; None if it cannot be evaluated."""
     facts = copy.deepcopy(t.get("trace_facts") or {})
     made = counters(make_trace(ctx, t["trace"], facts), doc["conventions"].get("windows") or [])
-    facts["functions"] = {**made, **(facts.get("functions") or {})}
+    facts["functions"] = {**(facts.get("functions") or {}), **made}
     for e in make_trace(ctx, t["trace"], facts).ev:
         a = (doc.get("event_additions") or {}).get(e["name"]) or {}
         if len(e["args"]) != len(ctx["params"][e["name"]]) - len(a.get("dropped") or []) + len(a.get("added") or []):
@@ -409,7 +409,11 @@ def strings(node):
 
 
 def check_citations(doc, cards, err):
-    known = {x["id"] for key in CITABLE for x in doc.get(key) or []}
+    ids = [x["id"] for key in CITABLE for x in doc.get(key) or []]
+    known = set(ids)
+    for i in sorted(known):
+        if ids.count(i) > 1:
+            err("O-16", f"{i} is declared twice")
     for ref in sorted({r for x in strings(doc) for r in CITED.findall(x)} - known):
         err("O-16", f"{ref} is cited and does not exist")
     by_revision = {(r["id"], p) for r in doc.get("revisions") or [] for p in r.get("properties") or []}
@@ -461,7 +465,7 @@ def md_blocks(doc):
             "bornes": cp.table(["Borne", "Par", "Grandeur", "Valeur", "Section", "Texte du contrat", "Tenue (modèle ou code)", "Mesurée (cible)"], bounds),
             "contretraces": cp.table(["Contre-trace", "Fiche", "Ce qu'elle montre", "Événements"], [[t["id"], t["card"], t["summary"], compact(t["trace"])] for t in doc["counter_traces"]]),
             "conformes": cp.table(["Trace conforme", "Fiches qui restent vraies", "Ce qu'elle montre", "Événements"], [[t["id"], ", ".join(t["targets"]), t["summary"], compact(t["trace"])] for t in doc["conforming_traces"]]),
-            "constats": cp.table(["Constat", "Gravité proposée et suite", "Écart relevé", "Contrat", "Code", "Fiche", "Contre-trace"], finds),
+            "constats": cp.table(["Constat", "Gravité et classement", "Écart relevé", "Contrat", "Code", "Fiche", "Contre-trace"], finds),
             "receptions": cp.table(["Réception", "De", "Élément", "Suite", "Réponse", "Fiches"], [[r["id"], r["from"], r["item"], r["status"], r["answer"], ", ".join(r.get("properties") or [])] for r in doc["received"]])}
 
 
