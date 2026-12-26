@@ -90,6 +90,27 @@ fn dev_identity(directory: &std::path::Path) -> rcgen::CertifiedKey<rcgen::KeyPa
     tls
 }
 
+/// For a daemon test outside this module: the dev identity of a dry-run start
+/// in `directory`, and on its first call there the gateway state that serves it.
+pub(crate) fn dev_gateway(
+    directory: &std::path::Path,
+) -> Option<aether::certificates::state::GatewayCertificateState> {
+    if directory.join("dev-key.json").exists() {
+        // Alone in this process: the caller is a child of its test.
+        std::env::set_var(
+            "HELIOS_KEY_NEGO_DEV_KEY_DER",
+            directory.join("dev-key.json"),
+        );
+        std::env::set_var("HELIOS_TEST_LISTENER_ANCHORS", directory);
+        return None;
+    }
+    let tls = dev_identity(directory);
+    let mut gateway = gateway_state();
+    gateway.active_gateway_tls_certificate =
+        DerCertificate::new(tls.cert.der().to_vec()).expect("TLS leaf");
+    Some(gateway)
+}
+
 /// A daemon started now, in dry-run, before the activation of a transition
 /// that replaces the TLS leaf and is published. With `records`, the leaves of
 /// that slot are recorded first, as a start on it would: the dry-run cannot

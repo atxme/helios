@@ -852,6 +852,11 @@ pub(super) async fn handle_external_cmd(
             }
 
             info!("network config reloaded: {} peer(s)", new_cfg.peers.len());
+            if let Some(negotiation) = negotiation {
+                // Copied out: the registry is locked with no network guard held.
+                let running = shared_network.read().await.duplicate();
+                negotiation.mark_dropped_pins(&running, &new_cfg).await;
+            }
             // Copied out, so that no guard is held while the table is written.
             let (mut retired, repinned, identity) = {
                 let running = shared_network.read().await;
