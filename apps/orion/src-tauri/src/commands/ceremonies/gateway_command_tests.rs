@@ -231,7 +231,7 @@ async fn forced_discard_uses_the_gateways_activation_clock() {
     let scenario = Scenario::new(false);
     let domain = &scenario.domain;
     let remote = Remote::new(&scenario);
-    remote.publish_replies.borrow_mut().push_back(Err(409));
+    remote.publish_replies.borrow_mut().push_back(Err(403));
     let mut opened = open_renewal(&remote, &domain.path, renewal_terms().options(), NOW)
         .expect("fixture renewal");
     opened
