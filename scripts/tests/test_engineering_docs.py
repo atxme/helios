@@ -75,8 +75,10 @@ class EngineeringDocsTest(unittest.TestCase):
         self.assertIn("VTP-SYS-12: verifies SYS-13", found)
 
     def test_an_open_discrepancy_must_show_in_the_verdict(self):
-        found = self.after("ECARTS.md", r"^(\| ECA-\d+ \| P\d \| [^|]* \|) [^|]* \|", r"\1 SRS-TUN-002 |")
-        self.assertRegex(found, r"SRS-TUN-002: open discrepancies \['ECA-\d+'\], verdict «à relire»")
+        # A row of its own: there may be no open discrepancy left.
+        found = self.after("ECARTS.md", r"^(\| ID \| Priorité \|.*\n\| --- .*\|)$",
+                           r"\1\n| ECA-01 | P2 | essai | SRS-TUN-002 | aucune | à décider |")
+        self.assertIn("SRS-TUN-002: open discrepancies ['ECA-01'], verdict «à relire»", found)
 
     def test_a_verdict_may_not_exceed_its_coverage(self):
         found = self.after("RTM.md", r"^(\| SRS-TUN-002 .*) à relire \|$", r"\1 vérifiée |")
