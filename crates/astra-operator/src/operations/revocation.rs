@@ -473,8 +473,9 @@ impl OpenedRevocation {
 
 /// Sends the recorded decision, and clears the record once Astra holds it.
 ///
-/// A lost answer is replayed with the same bytes and no key: the campaign is asked
-/// again for a fresh token, and Astra treats the identical result as the same one.
+/// A deposit Astra never took is sent again with the same bytes and no key. One it took
+/// whose answer was lost is recognized by the peer being listed as revoked: the campaign
+/// read refuses an approved operation, so nothing else replays it here.
 pub fn deposit(
     remote: &dyn RevocationRemote,
     vault_path: &Path,
