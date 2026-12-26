@@ -2634,11 +2634,13 @@ capté, reconnexion ou réparation du même profil aux mêmes préfixes, rien n'
 posé avant la négociation : l'ancien PSK reste sur le pilote jusqu'à la pose du
 nouveau.
 
-Au changement de profil, cette retenue remplace les routes. Sous Linux, un
-préfixe IPv4 que seul l'ancien profil demandait est rendu dès cet instant et
-sort par la table ordinaire du poste, avant même que la nouvelle connexion ait
-réussi ; les routes IPv6 de l'ancien profil, elles, survivent au vidage des
-adresses et restent captées par l'interface.
+Au changement de profil, cette retenue remplace les adresses et les routes. Un
+préfixe que seul l'ancien profil demandait est rendu dès cet instant et sort
+par la table ordinaire du poste, avant même que la nouvelle connexion ait
+réussi. Orion retire lui-même ce que le système garde : les routes IPv6 sous
+Linux, les adresses et les routes sous Windows. Si un préfixe du nouveau profil
+n'a pas pu être posé, les anciennes routes de sa famille restent captées par
+l'interface.
 
 Le nom de la gateway est résolu **avant** la retenue, ainsi que celui de
 l'endpoint WireGuard s'il désigne un autre hôte : un nom irrésoluble est ainsi

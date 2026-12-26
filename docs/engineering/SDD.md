@@ -860,9 +860,18 @@ Sous Windows, les adresses et les routes restent (ECA-61). La bibliothèque arr�
 relançait l'adaptateur pour changer sa MTU, et le trafic sortait entre les deux : Orion pose la
 MTU à part, sans arrêt.
 
-**Écart ouvert (ECA-65).** Sous Windows, rien ne retire l'adresse et les routes du profil
-précédent à un changement de profil sans déconnexion : ce que seul l'ancien profil captait
-peut rester bloqué, et le poste garde l'ancienne adresse source, jusqu'à la déconnexion.
+**Changer de profil sans déconnexion (ECA-65).** Le système garde une partie de l'ancien
+profil : ses adresses et ses routes sous Windows, ses routes IPv6 sous Linux. Une fois le
+nouveau profil posé, Orion retire ce que lui seul demandait. Sous Windows, retirer une adresse
+emporte la route de son réseau, parfois la seule d'un préfixe voulu : d'autres routes couvrent
+donc chaque préfixe du nouveau profil pendant l'échange. Si le système refuse un retrait, le
+journal le dit et la pose suivante recommence.
+
+Limite : si une route du nouveau profil n'a pas pu être posée, celles de l'ancien dans la même
+famille, IPv4 ou IPv6, restent jusqu'à la déconnexion, même si la route revient. Ce trafic est
+bloqué, il ne sort pas en clair. L'interface signale la route qui manque, pas ces flux bloqués.
+Sous Windows, une route de couverture peut rester de même : pour une adresse seule, elle
+bloque aussi l'adresse voisine.
 
 | Profil | Ce que voit l'utilisateur pendant une connexion qui échoue |
 | --- | --- |
