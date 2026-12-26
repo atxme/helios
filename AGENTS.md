@@ -181,22 +181,19 @@ CI (`version` job) fails on a push to `main` when code changed without a new num
 
 ## Validation
 
-For iteration, preview `bash scripts/regression.sh --mode impacted --base "$(git merge-base main HEAD)" --explain`, then omit `--explain` to run. FAST checks direct inputs only. Report exclusions and any escalation to FULL. See [selection rules](docs/testing/TESTING.md).
+Choose one local campaign for the current goal. [Selection rules](docs/testing/TESTING.md#itération-locale-et-sélection) and target checks still apply.
 
-```sh
-cargo fmt --check
-scripts/wsl-cargo test -p <crate>
-scripts/wsl-cargo clippy -p <crate> --all-targets --all-features -- -D warnings
-npm run test:unit --prefix web
-npm run test:unit --prefix apps/orion
-```
+* **FAST** for a single edit in progress (theme, chart test, speedtest diagnostics). Run `bash scripts/regression.sh --mode fast --base HEAD` for uncommitted changes only.
+* **IMPACTED** by default for branch work, including docs, UI assets and dependents. Set `base=$(git merge-base main HEAD)`, preview `bash scripts/regression.sh --mode impacted --base "$base" --explain`, then omit `--explain` to run. Use the actual target branch in place of main when different.
+* **FULL** via `bash scripts/regression.sh` before merge, delivery, repository-wide claims or for cross-crate, security, crypto, protocol, dependencies, configuration, tooling and uncertain changes.
+* **EXTENDED** via `bash scripts/regression.sh --mode extended` when coverage is requested. Includes FULL. Fuzzing and formal checks run separately.
+
+Respect automatic escalation to FULL. Never narrow the base to avoid it. Report the effective mode, exclusions, skips and failures. A preview is not a run.
 
 Build disk budget (WSL): every Cargo build goes through `scripts/wsl-cargo` or a script that sources `scripts/cargo-budget.sh`. They share one cache, `~/.cache/helios-target`, and refuse to build once all Helios target directories together reach 65 GiB.
 
 * Never open another target directory: no `CARGO_TARGET_DIR` override, no build inside a worktree's own `target/`.
 * Exceeding or raising the budget (`HELIOS_WSL_BUILD_OVER_BUDGET=1`) happens only on the user's explicit request. On a refusal, stop and report; run `scripts/clean-wsl-targets` only with the user's agreement.
-
-For cross-crate, security/protocol, release-tooling changes, before merging or claiming repository-wide regression safety, run `bash scripts/regression.sh`. It is the canonical full check.
 
 Do not claim hardware validation from WSL2 or dry-run tests. Kernel networking, TPM, WireGuard-NT and installation behavior require the target environments described in `docs/testing/TESTING.md`.
 
