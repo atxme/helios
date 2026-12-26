@@ -539,7 +539,7 @@ lots:
   hypotheses: [HYP-08, HYP-18]
   platforms: [PLT-LINUX, PLT-WGNT]
   quantities: []
-  events: [TunnelConnectionClassified, ReleaseRequestedByOrion]
+  events: [TunnelConnectionClassified, ReleaseRequestedByOrion, QuicAddressValidated, AdversaryMessageInjected, ReleaseReceivedByGateway]
   measured: "provenance des paquets, règles du pare-feu sur les interfaces autorisées, routage IPv4 et IPv6, durée et effet de la coupure au renouvellement"
   label: protocole
   verdict: ouverte
