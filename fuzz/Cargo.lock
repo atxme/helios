@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "astra"
-version = "1.11.6"
+version = "1.11.7"
 dependencies = [
  "aether",
  "aether-vault",
@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "astra-operator"
-version = "3.7.1"
+version = "3.7.2"
 dependencies = [
  "aether",
  "aether-fido",
