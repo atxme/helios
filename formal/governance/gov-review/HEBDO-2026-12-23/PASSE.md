@@ -396,6 +396,14 @@ Question qui la remplace :
     de négociation déclaré, `heliosd` ne démarre plus du tout
     (`daemon.rs:381`), pour aucun pair, même classique.
 
+**Réponses du responsable aux questions 27 à 32, 2026-12-26** : consignées
+dans `DEC-26` (source : `docs/engineering/FORMAL-MAPPING.md` §8, `main`
+`70d4574a`). 27 (a), (b), (c) : oui, format accepté pour (c). 28 : non. 30 :
+oui, pour une transition jamais publiée et elle seule. 31 : (a), avec la
+publication dans le parcours de révocation. 32 : non au refus d’office ;
+journaux, alerte, délai maximal de redémarrage et option « couper
+maintenant ». Aucune question n’est ouverte à cette date.
+
 ## 4. Non exécuté
 
 Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de
