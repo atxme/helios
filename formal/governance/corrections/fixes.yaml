@@ -6109,7 +6109,7 @@ fixes:
 - id: D-193
   source: corrections/reviews/B62-vague-38.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -6127,10 +6127,21 @@ fixes:
   - ROTATION §6.3
   adr: []
   batch: B62
+  branch: fix/formal-D-193
+  commits:
+  - 8492cb2e
+  - 6a20eec9
+  - f8c8f452
+  tests:
+  - 'astra-operator, heliosd (daemon::run), helios-provisioning : suites du lot (voir la relecture)'
+  - 'régression complète : main df5e812d (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.19 / Orion 7.11.14'
+  merged_in: df5e812d
+  reexamen: 'La lecture ne jette plus une décision de gateway échue ; la reprise la jette et le dit. Reste : D-196. Relecture : corrections/reviews/B62-vague-43.md.'
 - id: D-194
   source: corrections/reviews/B62-vague-40.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -6146,6 +6157,18 @@ fixes:
   - NEGOCIATION §11.1
   adr: []
   batch: B62
+  branch: fix/formal-D-193
+  commits:
+  - a67e53f0
+  - b0dd5288
+  - 947a2e6a
+  - f8c8f452
+  tests:
+  - 'astra-operator, heliosd (daemon::run), helios-provisioning : suites du lot (voir la relecture)'
+  - 'régression complète : main df5e812d (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.19 / Orion 7.11.14'
+  merged_in: df5e812d
+  reexamen: 'Pair retiré démon en marche puis remis démon arrêté : refusé par la marque posée au retrait. Limite : retrait et remise tous deux démon arrêté. Plus de gateways marquées : retour arrière à signaler. Relecture : corrections/reviews/B62-vague-43.md.'
 - id: D-195
   source: corrections/reviews/B62-vague-41.md
   nature: écart
