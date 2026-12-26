@@ -260,7 +260,7 @@ jobs:
           $code = $LASTEXITCODE
           $output | ForEach-Object { "$_" }
           if ($code -ne 0) { throw "Un essai avec le vrai pilote a échoué." }
-          if (-not ($output -match '^test result: ok\. 6 passed')) { throw "Les six essais n'ont pas tous été joués." }
+          if (-not ($output -match '^test result: ok\. 7 passed')) { throw "Les sept essais n'ont pas tous été joués." }
 
   audit:
     name: Audit des dépendances

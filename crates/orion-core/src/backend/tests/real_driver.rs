@@ -455,6 +455,44 @@ async fn a_mounted_adapter_configured_again_lets_nothing_out() {
     assert_eq!(source_towards(OUTSIDE), Some(trial.physical), "given back");
 }
 
+/// Mounted for a connection, then given its real peer, thirty times: a new
+/// adapter captures as soon as it is announced, and the pose of the key changes
+/// no path. Once is not enough, a late capture is rare.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "moves the default route of this machine: see the module"]
+async fn every_new_adapter_captures_at_once_and_keeps_the_traffic() {
+    const PAUSE: Duration = Duration::from_millis(300);
+
+    let (profile, _) = serve_a_gateway_posing(Duration::from_secs(5), Arc::new(|_| {}));
+    let mut profile = silent(full_tunnel(profile));
+    profile.profile_type = Some(crate::config::ProfileKind::Classic);
+    profile.key_negotiation = None;
+    let keyed = ClientProfile {
+        preshared_key: Some(ANOTHER_KEY.into()),
+        ..profile.duplicate()
+    };
+    let trial = Trial::begin(&profile);
+    let (sink, _) = dated_sink();
+    let mut late = Vec::new();
+
+    for round in 0..30 {
+        let hold = trial.backend.hold_traffic(&profile, &sink).await;
+        hold.expect("held");
+        let watch = Watch::start();
+        tokio::time::sleep(PAUSE).await;
+        trial.backend.up(&keyed, &sink).await.expect("the real key");
+        tokio::time::sleep(PAUSE).await;
+        let (outside, inside, reached) = watch.stop();
+        let captured = [vec![trial.vip], vec![trial.vip]];
+        if [&outside, &inside] != [&captured[0], &captured[1]] || !reached.is_empty() {
+            late.push((round, outside, inside, reached.len()));
+        }
+        trial.backend.down(&sink).await.expect("removed");
+    }
+
+    assert!(late.is_empty(), "left in clear: {late:?}");
+}
+
 /// A machine without IPv6 never carries `::/0`: that gap must not have the
 /// whole interface configured again, in clear for a moment, at the pose of the
 /// key.
