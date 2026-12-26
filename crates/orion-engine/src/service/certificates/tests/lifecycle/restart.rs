@@ -691,3 +691,30 @@ async fn nothing_is_sent_without_a_tunnel_or_a_pending_commit() {
         assert!(looked.load(std::sync::atomic::Ordering::SeqCst) > 1);
     }
 }
+
+/// While the kept commit has no decision, nothing new is opened: a new request
+/// would overwrite the keys of a candidate the gateway may hold.
+#[tokio::test]
+async fn an_undecided_kept_commit_blocks_a_new_renewal() {
+    let Some(directory) = in_child("an_undecided_kept_commit_blocks_a_new_renewal") else {
+        return;
+    };
+    let (listener, url) = loopback().await;
+    let (settings, kept) = left_on_disk(&directory, &url, serde_json::Value::Null, 300);
+    let (server, received) = gateway(listener, vec![503]);
+    let renewals = Arc::new(Mutex::new(std::collections::HashMap::new()));
+
+    let error = drive_renewal_in_map(&renewals, "bureau", settings, url)
+        .await
+        .expect_err("no decision");
+
+    assert_eq!(
+        error,
+        orion_core::certificate_renewal::RenewalError::AuthorityUnavailable.to_string()
+    );
+    assert_eq!(received.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(renewals.lock().await.is_empty());
+    assert!(kept.exists());
+    server.abort();
+    std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+}
