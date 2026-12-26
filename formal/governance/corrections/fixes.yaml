@@ -5892,7 +5892,13 @@ fixes:
 - id: D-190
   source: corrections/reviews/B62-vague-37.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité haute. Établie par lecture (`defguard` 0.12.6 vide les adresses à chaque `configure_interface`, même identiques ; aucune route de secours), non observée sur le vrai pilote. Un échec après le vidage laisse la fuite jusqu’à la pose suivante. Correction en deux volets : ne changer que le pair quand clé, port, adresses et MTU sont identiques ; sinon, ou sur échec, une route `unreachable` dans la même table, retirée ensuite, jamais permanente (`ADR-001` règle 4). Condition : essai qui observe les routes pendant la pose ; Windows dit non couvert. Rien de relâché, ni format, ni parc (`DEC-25`).
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-21.md
   proposition: >-
     Par lecture et par une expérience sur interfaces factices, pas avec le vrai pilote. Sous Linux, chaque nouvelle pose sur l’adaptateur déjà monté vide d’abord ses adresses (`orion-core`, `backend/wireguard.rs:1224`) ; le noyau retire les routes IPv4 du tunnel jusqu’à leur remise, et le trafic sort en clair par l’interface physique pendant cet intervalle : à la pose du PSK après la retenue, aux essais 2 et 3, au renouvellement par port public. Gravité proposée : haute. Correction proposée : adaptateur déjà monté avec les mêmes adresses et la même MTU, ne changer que le pair ; sinon une route `unreachable` de dernier rang qui survit.
   clauses:
@@ -5902,7 +5908,13 @@ fixes:
 - id: D-191
   source: corrections/reviews/B62-vague-37.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: contrat
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. Textes du contrat après D-190, plus un essai d’annulation pendant la retenue. `ADR-001:213` (rien ne reste bloqué après un plantage) est une exigence du responsable : ne pas la réécrire pour suivre le code ; essayer le plantage sous Linux, puis escalader si le poste reste coupé. Les lignes de `docs/engineering/SDD.md` sont signalées au responsable.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-21.md
   proposition: >-
     Par lecture. Textes à corriger après `2c37d35b` : le nom de la gateway est résolu avant la retenue (`negotiation.rs:670-671`) ; au changement de profil les routes de l’ancien profil sont remplacées dès la retenue ; après un plantage sous Linux l’interface du noyau reste et le poste est coupé, à l’inverse de ce qu’écrivent `ADR-001:213` et `SDD.md:817` ; `NEGOCIATION-DE-CLE-V5.md:2262-2263` et `:2497` affirment plus que le code. Gravité proposée : faible. Aucun essai d’annulation pendant la retenue.
   clauses:
@@ -5912,7 +5924,13 @@ fixes:
 - id: D-192
   source: corrections/reviews/B62-vague-37.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité moyenne. Essai d’abord. Réparation : réutiliser la dernière adresse résolue, jamais de DNS hors tunnel. Tunnel complet sans `/0` : vérifier d’abord que le profil fonctionne.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-21.md
   proposition: >-
     Par lecture, à établir par essai. Restes de D-119 : en réparation d’un tunnel complet avec une gateway désignée par son nom, la résolution du nom passe par le tunnel mort ; un tunnel complet écrit sans préfixe `/0` ne reçoit aucune marque. Gravité proposée : moyenne.
   clauses:
