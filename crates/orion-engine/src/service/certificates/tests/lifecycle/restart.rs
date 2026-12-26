@@ -12,7 +12,10 @@ use crate::serve::Engine as _;
 use aether::certificates::client::ClientCertificateStageCommit;
 use aether::certificates::encoding::{Fingerprint, Id16, MlDsa87Signature, TrustDomainId};
 use aether::certificates::state::{ClientCertificatePendingStage, PendingStageState};
-use aether::certificates::transport::{ExpiredRecoveryOperationView, ExpiredRecoveryState};
+use aether::certificates::transport::{
+    ClientRenewalOperationState, ClientRenewalOperationView, ExpiredRecoveryOperationView,
+    ExpiredRecoveryState,
+};
 use aether::certificates::window::TransitionWindow;
 use aether::key_negotiation::{PqCertificate, PqCertificateRole, PQ_CERTIFICATE_VERSION};
 use base64::engine::general_purpose::STANDARD;
@@ -615,6 +618,123 @@ async fn a_refusal_ends_the_retries_and_opens_nothing() {
 
     assert_eq!(sent, 2);
     assert_eq!(adopted(&kept), None);
+    std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+}
+
+/// A renewal still in memory is the sender of its own commit: the periodic
+/// send goes through it, never beside it with the file (spec §7.3).
+///
+/// This proves the routing to the session, not that the engine sends a signed
+/// commit again: the session here has sent none. `orion-core` tests that a
+/// session which has sent one sends the same bytes.
+#[tokio::test]
+async fn the_periodic_send_goes_through_the_session_in_memory() {
+    let Some(directory) = in_child("the_periodic_send_goes_through_the_session_in_memory") else {
+        return;
+    };
+    let (listener, url) = loopback().await;
+    let (settings, kept) = left_on_disk(&directory, &url, serde_json::Value::Null, 300);
+    let state = PathBuf::from(kept.to_string_lossy().replace(".commit.json", ".json"));
+    let store = TrustStore::load(&state)
+        .expect("readable state")
+        .expect("saved state");
+    let mut session = orion_core::certificate_renewal::RenewalSession::prepare(
+        &store,
+        "CN=orion-test",
+        &url,
+        now_unix(),
+    )
+    .expect("session");
+    let view = serde_json::to_vec(&ClientRenewalOperationView {
+        operation_id: Id16::new(OPERATION).expect("operation"),
+        state: ClientRenewalOperationState::PendingGrant,
+        client_wg_public_key: store.state().client_wg_public_key,
+        request_fingerprint: session.request_fingerprint(),
+        operation_manifest_fingerprint: Fingerprint::of(b"manifest"),
+        created_at: now_unix(),
+        expires_at: now_unix() + 240,
+        signer_request_token: None,
+        signer_result_token: None,
+        grant: None,
+    })
+    .expect("view");
+    // Opens the operation, then stays unavailable.
+    let lines = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let seen = Arc::clone(&lines);
+    let server = tokio::spawn(async move {
+        answer(&listener, 200, view).await;
+        loop {
+            let (mut stream, _) = listener.accept().await.expect("accept");
+            let mut chunk = [0u8; 4096];
+            let read = stream.read(&mut chunk).await.expect("read");
+            let request = String::from_utf8_lossy(&chunk[..read]).into_owned();
+            seen.lock()
+                .unwrap()
+                .push(request.lines().next().unwrap_or_default().to_owned());
+            let head = "HTTP/1.1 503 X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            // A client gone before its answer is its own affair.
+            let _ = stream.write_all(head.as_bytes()).await;
+        }
+    });
+    session.open().await.expect("open");
+    let fingerprint = session.request_fingerprint();
+    let renewals = Arc::new(Mutex::new(std::collections::HashMap::from([(
+        "bureau".to_string(),
+        InFlightRenewal {
+            session,
+            store,
+            settings: settings.clone(),
+            approval: None,
+        },
+    )])));
+    let controller = Arc::new(super::super::automatic::controller());
+    super::super::automatic::mount(&controller, "bureau").await;
+
+    let (task, _first) = spawn_gateway_trust(
+        controller,
+        "bureau".into(),
+        settings,
+        url,
+        Arc::clone(&renewals),
+        QUICK,
+        Arc::new(|_| {}),
+    );
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while lines
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|line| line.contains("certificate-renewal"))
+            .count()
+            < 2
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("sent again periodically");
+    task.abort();
+    server.abort();
+
+    for line in lines.lock().unwrap().iter() {
+        if line.contains("certificate-renewal") {
+            let operation = Id16::new(OPERATION).expect("operation").to_hex();
+            assert!(
+                line.starts_with("GET ") && line.contains(&operation),
+                "{line}"
+            );
+        }
+    }
+    let renewals = renewals.lock().await;
+    assert_eq!(
+        renewals
+            .get("bureau")
+            .expect("still open")
+            .session
+            .request_fingerprint(),
+        fingerprint
+    );
+    assert!(kept.exists());
     std::fs::write(directory.join("ran"), b"").expect("proof of the run");
 }
 
