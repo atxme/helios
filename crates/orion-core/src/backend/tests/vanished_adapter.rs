@@ -323,3 +323,41 @@ async fn a_remounted_tunnel_no_longer_retries_the_loss() {
 
     assert_eq!(at.len(), 1, "{at:?}");
 }
+
+/// D-187: the loss found once the tunnel had already failed is remounted too,
+/// within the same budget, and never said `Up` before a verified commit.
+#[tokio::test(start_paused = true)]
+async fn an_adapter_found_gone_from_failed_is_remounted() {
+    let (dry, ctrl, _refuse, _next) = gone_and_unable_to_remount().await;
+    *ctrl.state.write().unwrap() = TunnelState::Failed;
+    let (sink, events) = recording();
+    ctrl.poll_renewal(sink.clone()).await;
+    assert!(!dry.adapter_is_up());
+
+    let at = poll_for(&ctrl, &sink, &events, Duration::from_secs(900)).await;
+
+    assert_eq!(at.len(), 3, "{at:?}");
+    assert!(dry.adapter_is_up(), "the traffic is held again");
+    assert!(!announced(&events).contains(&TunnelState::Up));
+}
+
+/// Without a receipt, the failure is that of a gesture of the user: the adapter
+/// gone after it is not mounted again.
+#[tokio::test(start_paused = true)]
+async fn a_failed_disconnection_whose_adapter_goes_is_not_remounted() {
+    let (dry, _backend, receipt) = mounted().await;
+    let ctrl = VpnController::new(dry.clone());
+    *ctrl.installed.lock().await = Some(receipt);
+    *ctrl.state.write().unwrap() = TunnelState::Up;
+    dry.refuse_down(true);
+    dry.vanish_after_rekeys(0);
+    let (sink, events) = recording();
+    ctrl.disconnect(sink.clone()).await.expect_err("refused");
+    assert!(ctrl.adapter_lost.load(Ordering::SeqCst));
+
+    let at = poll_for(&ctrl, &sink, &events, Duration::from_secs(600)).await;
+
+    assert!(at.is_empty(), "{at:?}");
+    assert!(!ctrl.adapter_lost.load(Ordering::SeqCst));
+    assert!(!dry.adapter_is_up());
+}

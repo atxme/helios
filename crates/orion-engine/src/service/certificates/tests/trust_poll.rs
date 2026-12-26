@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use aether::certificates::CertificateError;
 use orion_core::certificates::TrustError;
-use orion_core::trust_update::{TrustUpdateError, TrustUpdateOutcome};
-use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use orion_core::trust_update::{TrustRefresh, TrustUpdateError, TrustUpdateOutcome};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 use tokio::sync::{mpsc, oneshot};
@@ -59,6 +59,8 @@ struct Session {
     tunnel: Arc<AtomicU8>,
     /// What the wall clock has gained on the monotonic one: a suspend.
     slept: Arc<AtomicU64>,
+    /// Whether this client holds the gateway identity as revoked.
+    revoked: Arc<AtomicBool>,
     warnings: mpsc::UnboundedReceiver<ClientEvent>,
     task: tokio::task::JoinHandle<()>,
     start: Instant,
@@ -73,6 +75,11 @@ impl Session {
     /// The tunnel drops while the request of rank `dropping`, from zero, is
     /// being answered.
     async fn open_dropping(answers: Vec<Answer>, dropping: usize) -> Self {
+        Self::open_with(answers, dropping, false).await
+    }
+
+    /// `revoked`: this client holds the gateway identity as revoked.
+    async fn open_with(answers: Vec<Answer>, dropping: usize, revoked: bool) -> Self {
         let asked = Arc::new(Mutex::new(Vec::new()));
         let tunnel = Arc::new(AtomicU8::new(UP));
         let slept = Arc::new(AtomicU64::new(0));
@@ -86,6 +93,8 @@ impl Session {
         let (first_done, first) = oneshot::channel();
         let (record, state, offset) = (asked.clone(), tunnel.clone(), slept.clone());
         let dropped = tunnel.clone();
+        let revoked = Arc::new(AtomicBool::new(revoked));
+        let held = revoked.clone();
         let task = tokio::spawn(follow_gateway_trust(
             TrustSchedule {
                 jitter: Duration::ZERO,
@@ -106,7 +115,13 @@ impl Session {
                     dropped.store(NOT_UP, Ordering::SeqCst);
                 }
                 asked.push(Instant::now());
-                async move { answer() }
+                let gateway_revoked = held.load(Ordering::SeqCst);
+                async move {
+                    TrustRefresh {
+                        outcome: answer(),
+                        gateway_revoked,
+                    }
+                }
             },
             move || {
                 SystemTime::UNIX_EPOCH
@@ -121,6 +136,7 @@ impl Session {
             asked,
             tunnel,
             slept,
+            revoked,
             warnings,
             task,
             start,
@@ -331,4 +347,25 @@ async fn nothing_follows_an_applied_batch_while_the_tunnel_is_down() {
     session.tunnel.store(UP, Ordering::SeqCst);
 
     assert_eq!(session.after(2 * MINUTE).await.len(), 2);
+}
+
+/// A revoked gateway leaves a tunnel that lasts no longer than its PSK: the
+/// replacement is asked for every five minutes, whatever was answered, and the
+/// period comes back with it.
+#[tokio::test(start_paused = true)]
+async fn a_client_whose_gateway_is_revoked_asks_every_five_minutes() {
+    for answer in [nothing as Answer, replayed, unreachable, refused] {
+        let session = Session::open_with(vec![answer], usize::MAX, true).await;
+
+        let asked = session.after(30 * MINUTE + MINUTE / 2).await;
+
+        for (index, at) in asked.iter().enumerate() {
+            assert_eq!(*at, 5 * MINUTE * u32::try_from(index).unwrap());
+        }
+        assert_eq!(asked.len(), 7);
+    }
+
+    let session = Session::open_with(vec![nothing], usize::MAX, true).await;
+    session.revoked.store(false, Ordering::SeqCst);
+    assert_eq!(session.after(5 * HOUR).await.len(), 2);
 }

@@ -2,6 +2,7 @@
 //! its instant comes, and selecting the outgoing identity during the overlap.
 
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 use aether::certificates::client::ClientCertificateGeneration;
 use aether::certificates::gateway::pq_certificate_fingerprint;
@@ -57,12 +58,19 @@ pub(super) fn due_promotion(state: &TrustState, now_unix: u64) -> Option<(u64, u
 /// Returns whether anything moved. Called from the same place that refreshes
 /// the store, so a client that was offline across its own activation instant
 /// catches up at the next launch rather than at the next renewal.
+///
+/// One at a time in this process, each deciding on what the file holds then: a
+/// caller may have opened its store before another one promoted.
 pub fn promote_due(
     store: &mut TrustStore,
     identities: &ProtectedIdentityStore,
     identity: &str,
     now_unix: u64,
 ) -> Result<bool, RenewalError> {
+    static PROMOTIONS: Mutex<()> = Mutex::new(());
+    // Nothing is guarded but the files, whose writes are atomic.
+    let _promoting = PROMOTIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    store.reload()?;
     let due_window = due_promotion(store.state(), now_unix);
     let Some((activation_at, retire_at)) = due_window else {
         // Everything else the store promotes on its own schedule — anchors,

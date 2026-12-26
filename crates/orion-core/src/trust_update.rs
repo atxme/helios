@@ -375,6 +375,28 @@ pub async fn refresh(
     settings: &crate::KeyNegotiationSettings,
     heliosd_url: &str,
     now_unix: u64,
+) -> TrustRefresh {
+    let mut gateway_revoked = false;
+    let outcome = refresh_store(settings, heliosd_url, now_unix, &mut gateway_revoked).await;
+    TrustRefresh {
+        outcome,
+        gateway_revoked,
+    }
+}
+
+/// What one request left behind.
+pub struct TrustRefresh {
+    pub outcome: Result<TrustUpdateOutcome, TrustUpdateError>,
+    /// The store holds the gateway identity as revoked: this client negotiates
+    /// no more until it receives a replacement (rotation spec §10.2).
+    pub gateway_revoked: bool,
+}
+
+async fn refresh_store(
+    settings: &crate::KeyNegotiationSettings,
+    heliosd_url: &str,
+    now_unix: u64,
+    gateway_revoked: &mut bool,
 ) -> Result<TrustUpdateOutcome, TrustUpdateError> {
     use crate::certificate_renewal::{client_pq_leaf, open_identity_store, promote_due};
     use crate::identity_store::ProtectedIdentityStore;
@@ -402,6 +424,7 @@ pub async fn refresh(
     .map_err(|error| TrustUpdateError::Transport(error.to_string()))?;
     promote_due(&mut store, &identities, identity, now_unix)
         .map_err(|error| TrustUpdateError::Transport(error.to_string()))?;
+    *gateway_revoked = store.state().gateway.revoked;
 
     let certificate =
         client_pq_leaf(&bundle).map_err(|error| TrustUpdateError::Transport(error.to_string()))?;
@@ -416,7 +439,9 @@ pub async fn refresh(
     );
 
     let session = TrustUpdateSession::prepare(&store, heliosd_url, certificate, &private_key)?;
-    session.run(&mut store, now_unix).await
+    let outcome = session.run(&mut store, now_unix).await;
+    *gateway_revoked = store.state().gateway.revoked;
+    outcome
 }
 
 #[cfg(test)]

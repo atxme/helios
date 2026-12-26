@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime};
 use aether::certificates::approval::AstraRenewalApproval;
 use aether::TunnelState;
 use orion_core::certificate_approval::{ApprovalManifest, ApprovalMaterial, VerifiedApproval};
-use orion_core::trust_update::{TrustUpdateError, TrustUpdateOutcome};
+use orion_core::trust_update::{TrustRefresh, TrustUpdateError, TrustUpdateOutcome};
 use orion_core::{backend::EventSink, ClientEvent, VpnController};
 use tokio::sync::{oneshot, Mutex};
 
@@ -38,6 +38,8 @@ pub(super) struct TrustSchedule {
     jitter: Duration,
     /// After a `503` or a transport failure, before the period takes over.
     retries: [Duration; 3],
+    /// At most this long, while the gateway identity is revoked.
+    revoked: Duration,
     /// How often the deadline and the tunnel are looked at.
     tick: Duration,
 }
@@ -51,6 +53,7 @@ impl Default for TrustSchedule {
             period: minutes(360),
             jitter: minutes(10),
             retries: [minutes(5), minutes(15), minutes(60)],
+            revoked: minutes(5),
             tick: minutes(1),
         }
     }
@@ -72,7 +75,10 @@ const AT_ONCE: u8 = 4;
 /// What one batch carries may be what the next one waits for: an authority
 /// serves a gateway revocation alone, and the replacement it names only
 /// afterwards. An applied batch is therefore followed by the next request at
-/// once, [`AT_ONCE`] times at most before the period.
+/// once, [`AT_ONCE`] times at most before the period. That replacement may also
+/// be published later, or its answer be lost, while the tunnel lasts no longer
+/// than its PSK: a client that holds the gateway as revoked asks every five
+/// minutes instead of every six hours.
 ///
 /// `tunnel` answers `Some(true)` while the tunnel is up for this profile,
 /// `Some(false)` while it is not up and nothing is to be asked, `None` once the
@@ -94,12 +100,13 @@ pub(super) async fn follow_gateway_trust<T, TF, R, RF>(
     T: FnMut() -> TF,
     TF: Future<Output = Option<bool>>,
     R: FnMut() -> RF,
-    RF: Future<Output = Result<TrustUpdateOutcome, TrustUpdateError>>,
+    RF: Future<Output = TrustRefresh>,
 {
     let mut episode = TrustEpisode::default();
     let mut first_done = Some(first_done);
     loop {
-        let next = episode.report(refresh().await, &schedule, &sink);
+        let refreshed = refresh().await;
+        let next = episode.report(refreshed.outcome, &schedule, &sink);
         if let Some(done) = first_done.take() {
             // The renewal waiting for it may already be gone.
             let _ = done.send(());
@@ -109,6 +116,13 @@ pub(super) async fn follow_gateway_trust<T, TF, R, RF>(
             Next::Period => schedule
                 .period
                 .saturating_sub(jitter_up_to(schedule.jitter)),
+        };
+        let delay = if refreshed.gateway_revoked {
+            // A fifth of it at most is taken off, for the same reason.
+            let spread = schedule.jitter.min(schedule.revoked / 5);
+            delay.min(schedule.revoked.saturating_sub(jitter_up_to(spread)))
+        } else {
+            delay
         };
 
         let since = tokio::time::Instant::now();

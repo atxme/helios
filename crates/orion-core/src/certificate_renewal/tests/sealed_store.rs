@@ -521,3 +521,55 @@ async fn the_gateway_trust_is_read_through_the_sealed_identity() {
     );
     child_ran(TEST);
 }
+
+/// D-152: two callers opened the trust state before either promoted. By the time
+/// the second one runs, the overlap is over and the next renewal has sealed its
+/// own candidate under the same name: the old copy must not install it.
+#[test]
+fn a_promotion_decided_on_an_old_copy_installs_nothing() {
+    let test = "a_promotion_decided_on_an_old_copy_installs_nothing";
+    if !in_child(test) {
+        return;
+    }
+    let mut machine = machine();
+    let candidate = machine.commit_next(machine.now - 3_600, machine.now - 1);
+    let mut first = machine.trust_store();
+    let mut late = machine.trust_store();
+    let promote = |store: &mut TrustStore| {
+        crate::certificate_renewal::promote_due(store, &machine.identities, SUBJECT, machine.now)
+    };
+    assert!(promote(&mut first).expect("the first promotes"));
+    assert!(first.state().certificates.next.is_none());
+    let (uncommitted, _) = machine.seal_candidate(TransitionWindow {
+        not_before: machine.now + 3_540,
+        activation_at: machine.now + 3_600,
+        not_after: machine.now + 7_200,
+    });
+    assert_ne!(uncommitted, candidate);
+
+    assert!(!promote(&mut late).expect("nothing is left to promote"));
+
+    let served = machine.identities.load(SUBJECT).expect("still promoted");
+    assert_eq!(fingerprint(&served), candidate);
+    assert_eq!(late.state(), first.state());
+    child_ran(test);
+}
+
+/// A change of a sealed identity waits for the one under way.
+#[test]
+fn changes_of_a_sealed_identity_are_one_at_a_time() {
+    let test = "changes_of_a_sealed_identity_are_one_at_a_time";
+    if !in_child(test) {
+        return;
+    }
+    let machine = machine();
+    let under_way = crate::identity_store::changing();
+    std::thread::scope(|scope| {
+        let retiring = scope.spawn(|| machine.identities.retire_previous(SUBJECT, machine.now));
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!retiring.is_finished(), "it must wait");
+        drop(under_way);
+        assert!(!retiring.join().expect("thread").expect("nothing to retire"));
+    });
+    child_ran(test);
+}
