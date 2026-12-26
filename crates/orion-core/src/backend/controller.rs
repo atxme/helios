@@ -65,7 +65,7 @@ async fn first_handshake(backend: &Arc<dyn VpnBackend>) -> FirstHandshake {
 }
 
 /// Does this classic tunnel start a handshake on its own? Without a keep-alive
-/// and without the default route, it stays silent until the user sends
+/// and without a family captured whole, it stays silent until the user sends
 /// something, and that silence is not a failure.
 pub(super) fn handshakes_by_itself(profile: &ClientProfile) -> bool {
     profile.persistent_keepalive > 0

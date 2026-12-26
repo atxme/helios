@@ -23,6 +23,8 @@ pub use document::{
     complete_profile_import, parse_profile_import, read_profile_document, read_profile_import_path,
     CompletedImport, ProfileImport, MAX_PROFILE_IMPORT_BYTES,
 };
+#[cfg(feature = "wireguard")]
+pub(crate) use field_rules::covers_family;
 pub use field_rules::{
     normalize_cidr_list, split_cidr_list, tunnel_capture, validate_address_v6,
     validate_allowed_ips, validate_ssh_target, TunnelCapture,

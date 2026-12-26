@@ -3453,6 +3453,24 @@ offerte à tous les postes. Astra n'offre pas une révocation dont le
 vérifier. Un poste qui reçoit de nouveau une révocation qu'il a déjà
 appliquée, aux octets signés identiques, n'en tire aucun effet (§4.2).
 
+Une révocation de gateway qu'Astra a reçue sans pouvoir la relayer peut être
+signée une seconde fois, au même compteur. Un poste refuse tout lot portant
+deux révocations différentes à ce compteur : des révocations de gateway de même
+effet, Astra ne sert donc que la première dans l'ordre de son registre. Même
+effet veut dire mêmes `ca_epoch`, clé, nom, compteur, empreintes et échéances
+des deux feuilles, et même remplaçant nommé ; la date d'effet, le motif et la
+signature ne comptent pas. Un poste dont l'horloge retarde attend donc la date
+d'effet de la première. Le dépôt de la seconde est accepté et relayé à la
+gateway comme tout dépôt.
+
+**Limite connue :** une seconde révocation qui nomme un autre remplaçant, ou
+aucun, ou dont les feuilles ou les échéances diffèrent, est servie avec la
+première, et le lot entier est refusé. Un poste neuf n'apprend alors pas la
+révocation. Un poste qui tenait la première, son remplaçant publié, ne le
+reçoit seul qu'après deux refus. Et une première révocation non relayée n'est
+appliquée par la gateway que si le même dépôt est rejoué tant que sa campagne
+dure (« Reprendre »), ou si elle est signée de nouveau.
+
 Le remplacement d'urgence d'une gateway (`emergency_replacement`) n'est offert
 par Astra qu'une fois publié, avant `activation_at`, et toujours seul : un
 poste qui n'a pas encore appliqué la révocation le refuse, et avec lui toute la

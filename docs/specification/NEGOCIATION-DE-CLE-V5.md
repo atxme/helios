@@ -2375,9 +2375,16 @@ Sous Linux, une famille dont les préfixes couvrent ensemble tout l'espace,
 `0.0.0.0/1` et `128.0.0.0/1` par exemple, est routée comme sa route par défaut :
 sans cela les paquets chiffrés repartiraient dans le tunnel. Les autres préfixes
 de cette famille ne sont alors plus routés un à un : une route locale plus
-précise l'emporte sur le tunnel, même pour un préfixe que le profil liste. Le
-choix des
-résolveurs, lui, ne voit toujours qu'un préfixe `/0`.
+précise l'emporte sur le tunnel, même pour un préfixe que le profil liste. La
+même lecture vaut pour les résolveurs et pour l'alerte « IPv6 non capté » : une
+famille couverte en entier, avec ou sans `/0`, compte comme capturée.
+
+Limite connue : sous Linux, un tunnel partagé dont les préfixes couvrent
+l'adresse de la gateway, sans couvrir la famille, ne reçoit aucune règle de
+politique pour cette famille. Sans route locale plus précise vers elle, les
+paquets chiffrés repartent dans le tunnel et aucun ne quitte le poste (essayé
+sur le pilote noyau, en IPv4). Sans keepalive, ce tunnel partagé peut rester
+affiché monté sans rien transmettre (par lecture).
 
 Essayé sur le pilote noyau, dans un espace de noms réseau, pour le trafic IPv4,
 en tunnel complet et partagé. IPv6, la mort du processus (simulée par l'abandon
