@@ -4834,7 +4834,7 @@ fixes:
 - id: D-152
   source: corrections/reviews/B62-classement-11.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -4848,10 +4848,19 @@ fixes:
   - ROTATION §8
   adr: []
   batch: B62
+  branch: fix/formal-D-152
+  commits:
+  - 0e3cf0db
+  tests:
+  - 'orion-core : identité (retrait pendant une sélection ; copie périmée et promotion)'
+  - 'régression complète : main 3abb2ed1 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.13 / Orion 7.11.9'
+  merged_in: 3abb2ed1
+  reexamen: 'Écritures d’identité sérialisées par un verrou de processus ; le verrou de promotion seul n’a pas d’essai. Relecture : corrections/reviews/B62-vague-36.md.'
 - id: D-153
   source: corrections/reviews/B62-vague-17.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -4867,6 +4876,18 @@ fixes:
   - §12.3
   adr: []
   batch: B62
+  branch: fix/formal-D-152
+  commits:
+  - 663ce45d
+  - 2f43db9e
+  - bb844b0a
+  - eb12e73d
+  tests:
+  - 'heliosd : key_negotiation, transaction (candidat non restauré jugé au plafond ; préparation non terminée non jugée ; volume sur renouvellement non restauré)'
+  - 'régression complète : main 3abb2ed1 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.13 / Orion 7.11.9'
+  merged_in: 3abb2ed1
+  reexamen: 'Le candidat ml_kem posé et non restauré a le plafond et la coupure du PSK en service. Non essayé : redémarrage, plan de données réel. Relecture : corrections/reviews/B62-vague-36.md.'
 - id: D-154
   source: corrections/reviews/B62-vague-18.md
   nature: écart
