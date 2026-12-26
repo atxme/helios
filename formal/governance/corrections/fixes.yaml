@@ -5721,7 +5721,7 @@ fixes:
 - id: D-183
   source: corrections/reviews/B62-vague-31.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5737,10 +5737,21 @@ fixes:
   - ROTATION §7.3
   adr: []
   batch: B62
+  branch: fix/formal-D-184
+  commits:
+  - 8f27a310
+  - 41f09742
+  - 689d0c83
+  tests:
+  - 'orion-core et orion-engine : renvoi d’une session en mémoire'
+  - 'régression complète : main 2cd9aee2 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.10 / Orion 7.11.7'
+  merged_in: 2cd9aee2
+  reexamen: 'Essais ajoutés, limites écrites au §7.3. Relecture : corrections/reviews/B62-vague-34.md.'
 - id: D-184
   source: corrections/reviews/B62-vague-32.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5757,6 +5768,17 @@ fixes:
   - ROTATION §10.2
   adr: []
   batch: B62
+  branch: fix/formal-D-184
+  commits:
+  - dd02cdef
+  - 41f09742
+  - 689d0c83
+  tests:
+  - 'orion-engine : tests/trust_poll.rs (redemande immédiate, borne de quatre, rien après refus ou lot vide)'
+  - 'régression complète : main 2cd9aee2 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.10 / Orion 7.11.7'
+  merged_in: 2cd9aee2
+  reexamen: 'Orion redemande tout de suite après un lot appliqué ; le remplaçant arrive à la deuxième demande. Reste : D-188. Relecture : corrections/reviews/B62-vague-34.md.'
 - id: D-185
   source: corrections/reviews/B62-vague-32.md
   nature: écart
@@ -5813,5 +5835,20 @@ fixes:
     affirmé sans le savoir.
   clauses:
   - NEGOCIATION §12.5
+  adr: []
+  batch: B62
+- id: D-188
+  source: corrections/reviews/B62-vague-34.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Restes de D-184 et D-179. Quand la réponse portant le remplaçant d’une identité de
+    gateway révoquée se perd, ou quand le remplaçant est publié après que le poste a reçu la
+    révocation, il n’arrive qu’à la troisième demande, environ douze heures plus tard, le
+    poste restant révoqué (essai du relecteur, Astra réel et client Orion). Aucun essai ne
+    joint la boucle d’Orion, la gateway et Astra. La gateway ne consulte Astra que trois
+    fois par minute et par poste (lu), contre quatre redemandes immédiates.
+  clauses:
+  - ROTATION §10.2
   adr: []
   batch: B62
