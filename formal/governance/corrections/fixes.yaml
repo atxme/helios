@@ -5407,7 +5407,7 @@ fixes:
 - id: D-172
   source: corrections/reviews/B62-vague-25.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5424,10 +5424,19 @@ fixes:
   - ROTATION §6.3
   adr: []
   batch: B62
+  branch: fix/formal-D-172
+  commits:
+  - 416c4cd2
+  tests:
+  - 'heliosd : a_due_candidate_is_loaded_with_its_own_leaves_and_keys (features par défaut)'
+  - 'régression complète : main d0417bb2 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.6 / Orion 7.11.4'
+  merged_in: d0417bb2
+  reexamen: 'Un essai rougit si l’identité candidate est chargée depuis l’actif ; sans effet avec la feature tpm sans swtpm. Relecture : corrections/reviews/B62-vague-30.md.'
 - id: D-173
   source: corrections/reviews/B62-vague-25.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5442,6 +5451,15 @@ fixes:
   - §17.1
   adr: []
   batch: B62
+  branch: fix/formal-D-172
+  commits:
+  - 4342c4cd
+  tests:
+  - 'xtask : scripts écrits par un processus fils, 30 passes'
+  - 'régression complète : main d0417bb2 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.6 / Orion 7.11.4'
+  merged_in: d0417bb2
+  reexamen: 'Les essais n’exécutent plus un script qu’ils ont eux-mêmes ouvert en écriture. Relecture : corrections/reviews/B62-vague-30.md.'
 - id: D-174
   source: corrections/reviews/B62-vague-27.md
   nature: écart
