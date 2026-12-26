@@ -644,7 +644,7 @@ fn covers_family(prefixes: &[IpAddrMask], all: u128) -> bool {
 /// path marks the tunnel's own packets; main-table routes over the gateway's
 /// address would send them back into the tunnel. The peer keeps the prefixes
 /// as written.
-fn routed_prefixes(requested: &[IpAddrMask]) -> Vec<IpAddrMask> {
+fn linux_routed_prefixes(requested: &[IpAddrMask]) -> Vec<IpAddrMask> {
     let mut routed = requested.to_vec();
     for (all, unspecified) in [
         (
@@ -675,7 +675,7 @@ fn routed_prefixes(requested: &[IpAddrMask]) -> Vec<IpAddrMask> {
 /// every table, so that one is expected. The read proves a route exists, not
 /// the policy rules that steer traffic to its table.
 fn linux_expected_routes(requested: &[IpAddrMask]) -> Vec<IpAddrMask> {
-    let requested = routed_prefixes(requested);
+    let requested = linux_routed_prefixes(requested);
     let default_v4 = requested
         .iter()
         .any(|prefix| prefix.address.is_ipv4() && is_default_route(prefix));
@@ -920,7 +920,7 @@ fn routing_peers(peers: &[Peer]) -> Vec<Peer> {
         .cloned()
         .map(|mut peer| {
             if cfg!(target_os = "linux") {
-                peer.allowed_ips = routed_prefixes(&peer.allowed_ips);
+                peer.allowed_ips = linux_routed_prefixes(&peer.allowed_ips);
                 peer.endpoint = None;
             }
             peer
@@ -1353,7 +1353,7 @@ fn lift_guard(
     allowed_ips: &[IpAddrMask],
     sink: &EventSink,
 ) {
-    let asked: std::collections::HashSet<_> = routed_prefixes(allowed_ips)
+    let asked: std::collections::HashSet<_> = linux_routed_prefixes(allowed_ips)
         .iter()
         .map(canonical_prefix)
         .map(|p| (p.address, p.cidr))
@@ -2855,7 +2855,7 @@ mod tests {
             ("0.0.0.0/1, ::/1", "0.0.0.0/1, ::/1"),
         ] {
             assert_eq!(
-                routed_prefixes(&prefixes(written)),
+                linux_routed_prefixes(&prefixes(written)),
                 prefixes(routed),
                 "{written}"
             );
