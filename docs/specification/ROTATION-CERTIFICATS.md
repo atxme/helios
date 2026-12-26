@@ -1619,15 +1619,28 @@ elle aussi, même si Astra détient déjà le tombstone. Un avortement appliqué
 la main sur la gateway n'est plus déposable chez Astra après `activation_at`
 ni après l'expiration de sa campagne.
 
-Passé `activation_at` la gateway refuse l'avortement. Jusqu'à `not_after` un
-redémarrage n'écoute plus, et à `not_after` elle promeut une identité qu'aucun
-client n'a reçue par Astra. Aucune campagne ne couvre la révocation des seules
-leaves préparées. La révocation de l'identité en service avec son remplaçant
-(§10) n'est une sortie qu'avant `not_after` ; Astra ne distribue pas ce
-remplaçant, car le parcours de révocation ne le publie pas, et Astra ne sert
-qu'une transition publiée. Après la promotion, les postes, qui n'ont pas reçu
-la transition avortée, ne détiennent pas la feuille révoquée et refusent le
-remplaçant : aucune sortie automatique n'est connue.
+Passé `activation_at` la gateway refuse l'avortement, et elle ne promeut jamais
+une transition non publiée. La transition reste préparée et l'identité en
+service reste la même. Un processus `heliosd` déjà lancé continue de la servir,
+signale dès `activation_at` qu'un redémarrage la refuserait, et échoue à chaque
+passe de maintenance à partir de `not_after` à la promouvoir. Aucune nouvelle
+demande d'identité gateway ni aucune nouvelle transition n'est acceptée tant
+que celle-ci est préparée. Un redémarrage de `heliosd` échoue : à partir de
+`activation_at` quand un port de négociation est déclaré, et à partir de
+`not_after` dans tous les cas. Quand les feuilles servies expirent, les postes
+ne se connectent plus. Aucune campagne ne couvre la révocation des seules
+leaves préparées.
+
+La révocation de l'identité en service (§10) retire la transition préparée,
+avant comme après `not_after`, mais elle n'arrive à la gateway que par le canal
+d'Astra, donc à un `heliosd` encore lancé. La gateway n'installe ensuite un
+remplaçant que si une révocation le nomme et qu'elle en détient la clé
+candidate ; une nouvelle clé (`--key-recovery`) ne se prépare qu'une fois la
+transition préparée retirée, ce qui demande alors une première révocation,
+avant celle qui nomme le remplaçant. Jusqu'à l'installation, un redémarrage
+échoue. Le parcours de révocation ne publie pas ce remplaçant, et Astra ne sert
+qu'une transition publiée : aucune sortie de bout en bout n'a été essayée ni
+n'est établie.
 
 Une transition avortée n'est jamais publiée : un client ne la détient que par
 un import hors ligne. S'il ne reçoit pas son tombstone avant `activation_at`,
@@ -1929,8 +1942,12 @@ feuille, désormais refusée, avec laquelle le tunnel ne se renégocie plus. Seu
 un poste dont l'horloge retarde sur celle de Helios, et dont le tunnel tient
 encore, peut obtenir la confirmation ci-dessus. La récupération du §7.5 ne
 s'applique pas : elle exige la dernière génération enregistrée, que ce poste
-n'a pas. La seule sortie est de retirer le pair (`peer remove`), puis de
-l'enrôler de nouveau sous une clé WireGuard neuve.
+n'a pas. La seule sortie est de retirer le pair (`peer remove`), puis
+de l'enrôler de nouveau sous une clé WireGuard neuve, avec deux certificats
+liés à cette clé (`peer add --certificate --pq-certificate`). La même clé ne
+convient pas : la gateway l'accepte et repart à la génération 1, mais Astra
+garde la génération promue et refuse ensuite ce pair au renouvellement et à la
+récupération.
 
 À `stage_expires_at`, Helios purge automatiquement un `pending_grant` non
 committé : retrait du candidat puis persistance de l'état vide sous le verrou,
