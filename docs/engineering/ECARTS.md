@@ -24,7 +24,7 @@ que le logiciel ne tient pas encore ; les textes à changer sont dans
 
 État : `à décider` ; `correction annoncée` quand la campagne formelle en propose une ;
 `décidé, à corriger` ou `décidé en partie` quand le responsable a tranché. La décision
-est au §3.
+est au §3. Aucun écart n'est ouvert au 26 décembre 2026.
 
 | ID | Priorité | Écart | Exigences | Conséquence | État |
 | --- | --- | --- | --- | --- | --- |
