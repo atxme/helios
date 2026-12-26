@@ -823,10 +823,13 @@ instant ses adresses, donc ses routes. Orion ne remplace donc que le pair quand
 l'interface porte déjà les mêmes adresses, les mêmes préfixes et le même pair : c'est le cas
 à la pose de la vraie clé et au renouvellement. Avant de s'y fier, il relit les routes de
 l'adaptateur et, sous Windows, ses adresses ; sous Linux, la route par défaut IPv4, posée
-dans une table à part, n'est pas relue. Ce que la dernière configuration n'a pas pu poser,
+dans une table à part, n'est pas relue, et une adresse retirée par un autre programme
+n'est pas vue. Ce que la dernière configuration n'a pas pu poser,
 par exemple l'IPv6 sur un poste qui n'en a pas, ne provoque pas de nouvelle
-configuration. Une MTU de lien qui change est réglée seule ; elle ne descend pas sous
-1280 octets si le profil capte de l'IPv6, que le système retirerait en dessous.
+configuration ; ce qui est revenu depuis, puis disparaît encore, en provoque une. Une MTU
+de lien qui change est réglée seule, à la pose suivante de l'interface ; un simple
+renouvellement ne la relit pas. La MTU de l'interface ne descend jamais sous 1280 octets si
+le profil capte de l'IPv6, que le système retirerait en dessous.
 
 **Écart ouvert (ECA-61).** L'interface est encore reconfigurée, avec ce court passage en clair,
 quand l'un de ces réglages change alors qu'elle est montée, soit à un changement de profil

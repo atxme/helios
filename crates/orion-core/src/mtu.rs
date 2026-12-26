@@ -91,6 +91,7 @@ mod windows_impl {
     use std::net::IpAddr;
 
     use windows_sys::Win32::{
+        Foundation::ERROR_NOT_FOUND,
         NetworkManagement::IpHelper::{
             GetIpInterfaceEntry, InitializeIpInterfaceEntry, SetIpInterfaceEntry,
             MIB_IPINTERFACE_ROW,
@@ -166,16 +167,22 @@ mod windows_impl {
     }
 
     /// Sets the MTU of each IP family the adapter carries. One it lacks is not
-    /// an error: IPv6 can be off on the whole machine.
+    /// an error: IPv6 can be off on the whole machine. IPv6 takes no less than
+    /// its minimum, even when the profile captures none. On an error, a family
+    /// may have taken the new value.
     pub(super) fn set_interface_mtu(ifname: &str, mtu: u32) -> Result<(), String> {
         let index = interface_index(ifname).ok_or("adaptateur introuvable")?;
         let mut set = false;
         for family in [AF_INET, AF_INET6] {
-            let Ok(mut row) = ip_interface(index, family) else {
-                continue;
+            let mut row = match ip_interface(index, family) {
+                Ok(row) => row,
+                Err(ERROR_NOT_FOUND) => continue,
+                Err(status) => return Err(format!("lecture : erreur Windows {status}")),
             };
             row.NlMtu = mtu;
-            if family == AF_INET {
+            if family == AF_INET6 {
+                row.NlMtu = mtu.max(aether::mtu::MTU_MIN_IPV6);
+            } else {
                 // As documented: any other value is refused for IPv4.
                 row.SitePrefixLength = 0;
             }

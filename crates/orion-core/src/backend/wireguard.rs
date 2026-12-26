@@ -127,8 +127,8 @@ pub struct WireGuardBackend {
     /// `dns_applied` is forgotten without their removal, lowered by a removal
     /// or a pose that succeeds.
     dns_left: AtomicBool,
-    /// The MTU the last `up` passed to the interface, `None` when the link's
-    /// MTU could not be read. Kept for the renewal path choice.
+    /// The MTU of the packets that really pass, `None` when neither the link's
+    /// nor an earlier one is known. Kept for the renewal path choice.
     tunnel_mtu: Mutex<Option<u32>>,
     /// What the interface was last configured with, forgotten as soon as it is
     /// configured again, removed or found gone.
@@ -154,6 +154,9 @@ struct Mounted {
     addresses: Vec<IpAddrMask>,
     /// Set on its own when only the link's changes (see [`Mounted::carries`]).
     mtu: Option<u32>,
+    /// The last change of the MTU failed, maybe after one IP family took it:
+    /// `mtu` is then the lower of the two, and the next pose sets it again.
+    mtu_unsure: bool,
     peer_key: Key,
     allowed_ips: Vec<IpAddrMask>,
     /// The gateway's address when it listens on the DNS port: Windows exempts
@@ -173,6 +176,7 @@ impl Mounted {
                 .public_key(),
             addresses: config.addresses.clone(),
             mtu: config.mtu,
+            mtu_unsure: false,
             peer_key: peer.public_key.clone(),
             allowed_ips: peer.allowed_ips.clone(),
             #[cfg(windows)]
@@ -191,9 +195,29 @@ impl Mounted {
         now.is_subset(&self.lacking)
             && Self {
                 mtu: wanted.mtu,
+                mtu_unsure: wanted.mtu_unsure,
                 lacking: wanted.lacking.clone(),
                 ..self.clone()
             } == *wanted
+    }
+
+    /// What a change of the MTU to `mtu` left on the interface.
+    fn record_mtu(&mut self, mtu: u32, set: bool) {
+        self.mtu = Some(if set {
+            mtu
+        } else {
+            self.mtu.map_or(mtu, |before| before.min(mtu))
+        });
+        self.mtu_unsure = !set;
+    }
+
+    /// A gap filled since the last configuration is a gap no more: were it to
+    /// open again, a configuration would be due. A read that failed in part
+    /// proves nothing filled.
+    fn forget_filled(&mut self, observations: &[CaptureObservation], now: &HashSet<String>) {
+        if observations.iter().all(|read| read.applied.is_ok()) {
+            self.lacking.retain(|gap| now.contains(gap));
+        }
     }
 }
 
@@ -1175,6 +1199,16 @@ fn mtu_keeping_ipv6(mtu: u32, requested: &RequestedCapture<'_>) -> u32 {
     }
 }
 
+/// The MTU of the packets that really pass a mounted interface: the link's or
+/// the interface's, the lower one. A link that cannot be read tells nothing
+/// new.
+fn passing_mtu(link: Option<u32>, interface: Option<u32>, before: Option<u32>) -> Option<u32> {
+    match link {
+        Some(link) => Some(interface.map_or(link, |interface| interface.min(link))),
+        None => before,
+    }
+}
+
 /// Changes the MTU of a mounted interface, its addresses and routes untouched.
 #[cfg(target_os = "linux")]
 fn set_interface_mtu(ifname: &str, mtu: u32) -> Result<(), String> {
@@ -1383,7 +1417,7 @@ impl WireGuardBackend {
         // Up to the creation of the interface included, a failure has posed
         // nothing and says so (§12.2): the peer the driver carried, it still
         // carries. From the configuration on, it may have gone through in part.
-        let (config, peer, tunnel_mtu, api) = self
+        let (mut config, peer, link_mtu, api) = self
             .prepare_up(profile, sink)
             .map_err(super::NothingPosed::wrap)?;
         // The peer now about to be posed, not before: the reads of the previous
@@ -1399,16 +1433,18 @@ impl WireGuardBackend {
         //    And only when it still does: a route or an address that another
         //    program took off since is put back by a configuration. The peer
         //    table is not asked, a replacement rewrites it.
-        let mut wanted = Mounted::of(&config, &peer)?;
-        let carried = self.mounted().take();
+        let addresses = config.addresses.clone();
         let requested = RequestedCapture {
             allowed_ips: &peer.allowed_ips,
-            addresses: &config.addresses,
+            addresses: &addresses,
         };
+        config.mtu = link_mtu.map(|mtu| mtu_keeping_ipv6(mtu, &requested));
+        let mut wanted = Mounted::of(&config, &peer)?;
+        let carried = self.mounted().take();
         let now = gap_of(&assess_capture(&requested, &self.observe_interface()));
         let carried = carried.filter(|carried| carried.carries(&wanted, &now));
         let configured = carried.is_none();
-        let mut tunnel_mtu = tunnel_mtu;
+        let mut tunnel_mtu = link_mtu;
         if let Some(mut carried) = carried {
             if let Err(error) = self.replace_peer(&api, &peer) {
                 // The addresses and routes are untouched: the next pose may
@@ -1416,23 +1452,24 @@ impl WireGuardBackend {
                 *self.mounted() = Some(carried);
                 return Err(error);
             }
-            let fitting = wanted.mtu.map(|mtu| mtu_keeping_ipv6(mtu, &requested));
-            if let Some(mtu) = fitting.filter(|_| fitting != carried.mtu) {
-                match set_interface_mtu(&self.ifname, mtu) {
-                    Ok(()) => carried.mtu = Some(mtu),
-                    Err(error) => sink(ClientEvent::log(
+            if let Some(mtu) = wanted
+                .mtu
+                .filter(|_| carried.mtu_unsure || carried.mtu != wanted.mtu)
+            {
+                let outcome = set_interface_mtu(&self.ifname, mtu);
+                if let Err(error) = &outcome {
+                    sink(ClientEvent::log(
                         "warn",
                         format!(
-                            "MTU du lien changée, celle du tunnel non : des paquets peuvent se \
-                             perdre jusqu'à la prochaine connexion ({error})"
+                            "MTU du lien changée, celle du tunnel en partie ou pas du tout : des \
+                             paquets peuvent se perdre ({error})"
                         ),
-                    )),
+                    ));
                 }
+                carried.record_mtu(mtu, outcome.is_ok());
             }
-            // The renewal path is chosen from what really passes.
-            tunnel_mtu = wanted.mtu.into_iter().chain(carried.mtu).min();
-            wanted.mtu = carried.mtu;
-            wanted.lacking = carried.lacking;
+            tunnel_mtu = passing_mtu(link_mtu, carried.mtu, self.tunnel_mtu());
+            wanted = carried;
         } else {
             api.configure_interface(&config)
                 .map_err(|e| anyhow::anyhow!("configuration de l'interface : {e}"))?;
@@ -1491,9 +1528,12 @@ impl WireGuardBackend {
         //      silent retry is precisely what must not hide the gap.
         //    So the tunnel keeps what it carries, and the gap is stated where
         //    the user looks: an error on screen and an amber posture row.
-        let capture = assess_capture(&requested, &self.observe_capture(&api, &peer.public_key));
+        let observed = self.observe_capture(&api, &peer.public_key);
+        let capture = assess_capture(&requested, &observed);
         if configured {
             wanted.lacking = gap_of(&capture);
+        } else {
+            wanted.forget_filled(&observed, &gap_of(&capture));
         }
         *self.mounted() = Some(wanted);
         let decision = decide(profile, self.retained_for(profile).as_ref());
@@ -1627,6 +1667,9 @@ impl VpnBackend for WireGuardBackend {
             },
             &observed,
         );
+        if let Some(carried) = self.mounted().as_mut() {
+            carried.forget_filled(&observed, &gap_of(&capture));
+        }
         for event in capture_events(&capture) {
             sink(event);
         }
@@ -2333,6 +2376,7 @@ mod tests {
             interface_key: Key::new([1; 32]),
             addresses: vec!["100.64.0.2/32".parse().unwrap()],
             mtu: Some(1420),
+            mtu_unsure: false,
             peer_key: Key::new([2; 32]),
             allowed_ips: vec!["0.0.0.0/0".parse().unwrap(), "::/0".parse().unwrap()],
             #[cfg(windows)]
@@ -2371,6 +2415,52 @@ mod tests {
         let mut wanted = mounted_with(&[]);
         wanted.peer_key = Key::new([3; 32]);
         assert!(!carried.carries(&wanted, &now));
+    }
+
+    #[test]
+    fn a_gap_filled_since_then_open_again_asks_for_a_configuration() {
+        let wanted = mounted_with(&[]);
+        let lacking: HashSet<String> = ["::/0".to_string()].into();
+        let read = |applied| CaptureObservation {
+            source: "routes",
+            observed: Observed::AllowedIps,
+            applied,
+        };
+
+        // Nothing is known to be filled while a source cannot be read.
+        let mut carried = mounted_with(&["::/0"]);
+        carried.forget_filled(
+            &[read(Ok(Vec::new())), read(Err("illisible".into()))],
+            &HashSet::new(),
+        );
+        assert!(carried.carries(&wanted, &lacking));
+
+        carried.forget_filled(&[read(Ok(Vec::new()))], &lacking);
+        assert!(carried.carries(&wanted, &lacking));
+
+        carried.forget_filled(&[read(Ok(Vec::new()))], &HashSet::new());
+        assert!(!carried.carries(&wanted, &lacking));
+    }
+
+    #[test]
+    fn a_failed_mtu_change_keeps_the_lower_one_and_is_tried_again() {
+        let mut carried = mounted_with(&[]);
+
+        carried.record_mtu(1220, false);
+        assert_eq!((carried.mtu, carried.mtu_unsure), (Some(1220), true));
+        // The link is back: not known to pass until the change succeeds.
+        carried.record_mtu(1420, false);
+        assert_eq!((carried.mtu, carried.mtu_unsure), (Some(1220), true));
+        carried.record_mtu(1420, true);
+        assert_eq!((carried.mtu, carried.mtu_unsure), (Some(1420), false));
+    }
+
+    #[test]
+    fn the_passing_mtu_is_the_lower_one_and_survives_an_unreadable_link() {
+        assert_eq!(passing_mtu(Some(1220), Some(1280), Some(1420)), Some(1220));
+        assert_eq!(passing_mtu(Some(1420), Some(1220), Some(1220)), Some(1220));
+        assert_eq!(passing_mtu(Some(1420), None, None), Some(1420));
+        assert_eq!(passing_mtu(None, Some(1280), Some(1220)), Some(1220));
     }
 
     #[test]

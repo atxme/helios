@@ -436,4 +436,11 @@ async fn a_narrower_link_narrows_the_tunnel_without_a_gap() {
     let (outside, ..) = watch.stop();
     assert_eq!(outside, [trial.vip]);
     trial.backend.down(&sink).await.expect("removed");
+
+    // Mounted on the narrow link from the start: the same floor.
+    trial.backend.up(&profile, &sink).await.expect("mounted");
+    let carried = std::fs::read_to_string(mtu_of("orion0")).expect("mounted");
+    assert_eq!(carried.trim(), "1280");
+    assert_eq!(trial.backend.tunnel_mtu(), Some(1220));
+    trial.backend.down(&sink).await.expect("removed");
 }

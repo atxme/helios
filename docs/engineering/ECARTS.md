@@ -42,7 +42,7 @@ identifiants, et qui corrige quoi, sont dans
 | ID | Constat | Choix à faire | Preuve attendue |
 | --- | --- | --- | --- |
 | ECA-60 | (D-191, par lecture) L'interface WireGuard de Linux appartient au noyau : la mort du moteur ne la retire pas, ni ses routes. L'ADR-001 §3 bis, règle 4, veut l'inverse, et la SDD-MEC-19 l'affirmait. Sous Windows, l'adaptateur disparaît avec le moteur. | aucun : l'exigence est celle du responsable, le code est à corriger (la campagne essaie d'abord le plantage) | un essai avec le vrai pilote de Linux : moteur tué, tunnel complet monté, l'accès revient |
-| ECA-61 | (D-190, reste d'ECA-59) Le pair seul est remplacé quand le reste est inchangé. Sinon la bibliothèque vide d'abord les adresses, donc les routes : changement de profil sans déconnexion, adresse ou route manquante. Si la reconfiguration échoue ensuite, les routes manquent jusqu'à la pose suivante. | aucun : une route `unreachable` temporaire, dans la même table, retirée dès le routage refait (proposition de la campagne) | un essai avec le vrai pilote de Linux, au changement de profil et sur un échec provoqué |
+| ECA-61 | (D-190, reste d'ECA-59) Le pair seul est remplacé quand le reste est inchangé. Sinon la bibliothèque vide d'abord les adresses, donc les routes : changement de profil sans déconnexion, adresse ou route disparue depuis. Si la reconfiguration échoue ensuite, les routes manquent jusqu'à la pose suivante. | aucun : une route `unreachable` temporaire, dans la même table, retirée dès le routage refait (proposition de la campagne) | un essai avec le vrai pilote de Linux, au changement de profil et sur un échec provoqué |
 
 ## 4. Écarts soldés
 
