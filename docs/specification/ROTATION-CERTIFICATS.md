@@ -2224,7 +2224,9 @@ période ; une réponse remet ces reprises à zéro. Tout autre refus attend la
 période. Après un lot appliqué portant au moins un objet, Orion redemande
 aussitôt, tunnel `up`, quatre fois de suite au plus avant de revenir à la
 période : une reprise après échec ne renouvelle pas ce compte. Un lot vide ou
-fait d'objets déjà tenus ne déclenche rien, un échec ou un refus non plus.
+fait d'objets déjà tenus ne déclenche rien, un échec ou un refus non plus. La
+gateway ne consulte Astra que trois fois par minute et par poste, tant que son
+propre état ne change pas : au-delà elle répond sans lui.
 L'avertissement n'est pas répété tant que le texte de l'erreur ne change pas
 (les échecs sans réponse comptent comme un seul), pour une même boucle et
 jusqu'à la prochaine réponse : une chute du tunnel suivie d'un retour à `up`,
@@ -3387,8 +3389,10 @@ il demande le remplacement dans la foulée, puis une dernière fois sans rien
 recevoir de neuf, et s'arrête. Cela vaut si le remplacement est publié à ce
 moment. Sinon il faut attendre la période ; le poste tenant alors déjà la
 révocation, Astra la lui sert encore deux fois, à une période d'écart, avant le
-remplacement à la troisième demande. Une réponse perdue coûte la reprise de
-cinq minutes. Un Astra d'une version antérieure qui joint les deux objets
+remplacement à la troisième demande. Une réponse perdue coûte cinq minutes si
+c'est la révocation ; si c'est le remplacement, la reprise ne reçoit rien de
+neuf et il arrive à la troisième demande comptée depuis elle, environ douze
+heures plus tard. Un Astra d'une version antérieure qui joint les deux objets
 obtient le même refus qu'auparavant, sans nouvelle demande immédiate.
 
 **Limite connue :** la sortie d'urgence n'est pas prouvée de bout en bout. La

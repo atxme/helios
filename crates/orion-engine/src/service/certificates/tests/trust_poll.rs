@@ -20,6 +20,9 @@ const UP: u8 = 0;
 const NOT_UP: u8 = 1;
 const GONE: u8 = 2;
 
+/// No test asks this often: past it the loop has lost its bound.
+const MOST_ASKED: usize = 32;
+
 type Answer = fn() -> Result<TrustUpdateOutcome, TrustUpdateError>;
 
 fn nothing() -> Result<TrustUpdateOutcome, TrustUpdateError> {
@@ -93,6 +96,10 @@ impl Session {
                 async move { (state != GONE).then_some(state == UP) }
             },
             move || {
+                // A loop that no longer waits never yields to the test: only
+                // a panic ends it.
+                let so_far = record.lock().unwrap().len();
+                assert!(so_far < MOST_ASKED, "asked {so_far} times");
                 let mut asked = record.lock().unwrap();
                 let answer = answers[asked.len().min(answers.len() - 1)];
                 if asked.len() == dropping {
@@ -301,6 +308,18 @@ async fn a_short_retry_does_not_renew_the_requests_made_at_once() {
 
     assert_eq!(asked.len(), 6);
     assert_eq!(asked[5], 5 * MINUTE);
+}
+
+/// A refusal leaves the next request to the period, which allows four more.
+#[tokio::test(start_paused = true)]
+async fn a_refusal_renews_the_requests_made_at_once_at_the_period() {
+    let answers = vec![applied, applied, applied, refused, applied];
+    let session = Session::open(answers).await;
+
+    let asked = session.after(7 * HOUR).await;
+
+    assert_eq!(asked[..4], [Duration::ZERO; 4]);
+    assert_eq!(asked[4..], [6 * HOUR; 5]);
 }
 
 /// The request after an applied batch waits for the tunnel like any other.

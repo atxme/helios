@@ -623,6 +623,10 @@ async fn a_refusal_ends_the_retries_and_opens_nothing() {
 
 /// A renewal still in memory is the sender of its own commit: the periodic
 /// send goes through it, never beside it with the file (spec §7.3).
+///
+/// This proves the routing to the session, not that the engine sends a signed
+/// commit again: the session here has sent none. `orion-core` tests that a
+/// session which has sent one sends the same bytes.
 #[tokio::test]
 async fn the_periodic_send_goes_through_the_session_in_memory() {
     let Some(directory) = in_child("the_periodic_send_goes_through_the_session_in_memory") else {
