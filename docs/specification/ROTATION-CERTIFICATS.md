@@ -2010,9 +2010,9 @@ grant.
 
 Limite : `peer remove` garde la fiche de certificats du pair au registre de la
 gateway, qui lui compare tout pair rétabli par `POST /api/network` ou
-`network.toml` ([V5 §11.1](NEGOCIATION-DE-CLE-V5.md#111-états-gateway)). Tant que la fiche
-n'est pas révoquée, ce pair reste donc parmi les cibles des campagnes de
-flotte, sans accès au tunnel.
+`network.toml` ([V5 §11.1](NEGOCIATION-DE-CLE-V5.md#111-états-gateway)).
+Tant que la fiche n'est pas révoquée, ce pair reste donc parmi les cibles des
+campagnes de flotte, sans accès au tunnel.
 
 ### 7.4 Compromission cliente
 
