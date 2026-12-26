@@ -2362,6 +2362,11 @@ précise l'emporte sur le tunnel, même pour un préfixe que le profil liste. La
 même lecture vaut pour les résolveurs et pour l'alerte « IPv6 non capté » : une
 famille couverte en entier, avec ou sans `/0`, compte comme capturée.
 
+Limite connue : sous Linux, un tunnel partagé dont les préfixes couvrent
+l'adresse de la gateway, sans couvrir la famille, ne porte aucune marque. Sans
+route locale plus précise vers elle, les paquets chiffrés repartent dans le
+tunnel et aucun ne quitte le poste (essayé sur le pilote noyau, en IPv4).
+
 Essayé sur le pilote noyau, dans un espace de noms réseau, pour le trafic IPv4,
 en tunnel complet et partagé. IPv6, la mort du processus (simulée par l'abandon
 du backend) et l'échec du pilote en cours de configuration (simulé après elle)
