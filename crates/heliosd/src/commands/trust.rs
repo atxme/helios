@@ -166,6 +166,11 @@ fn cut_identity(
     now_unix: u64,
     restart: impl FnOnce() -> anyhow::Result<()>,
 ) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        gateway.is_some_and(|gateway| gateway.revocation_epoch > 0),
+        "nothing was restarted: no gateway revocation is recorded here; use systemctl restart \
+         heliosd"
+    );
     let refusal = gateway
         .filter(|_| negotiates)
         .and_then(|gateway| key_negotiation::start_refusal(gateway, now_unix));
@@ -174,7 +179,7 @@ fn cut_identity(
             "a start would refuse to serve the identity in the registry ({refusal}): with a \
              key_negotiation_port declared, heliosd would not start at all, for no peer, \
              negotiated or classic, and systemd would restart it in a loop until a \
-             replacement is installed"
+             replacement is installed with heliosd install-gateway-transition on this host"
         );
         anyhow::ensure!(
             leave_gateway_down,

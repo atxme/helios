@@ -825,6 +825,7 @@ fn cutting_without_a_replacement_warns_that_heliosd_will_not_start() {
     let directory = tempfile::tempdir().expect("temp dir");
     let mut gateway = Fixture::new(directory.path()).state.gateway;
     gateway.revoked = true;
+    gateway.revocation_epoch = 1;
     let restarts = std::cell::Cell::new(0);
     let restart = || {
         restarts.set(restarts.get() + 1);
@@ -842,6 +843,7 @@ fn cutting_without_a_replacement_warns_that_heliosd_will_not_start() {
         "for no peer",
         "in a loop",
         "--leave-gateway-down",
+        "heliosd install-gateway-transition on this host",
     ] {
         assert!(refused.contains(said), "{said}: {refused}");
     }
@@ -853,6 +855,28 @@ fn cutting_without_a_replacement_warns_that_heliosd_will_not_start() {
     gateway.revoked = false;
     cut_identity(Some(&gateway), true, false, 1, restart).expect("cut");
     assert_eq!(restarts.get(), 3);
+}
+
+/// The command cuts a revoked identity; a gateway with no revocation is not
+/// restarted by it.
+#[test]
+fn cutting_a_gateway_with_no_revocation_is_refused() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let gateway = Fixture::new(directory.path()).state.gateway;
+    for (gateway, negotiates) in [
+        (Some(&gateway), true),
+        (Some(&gateway), false),
+        (None, true),
+    ] {
+        for leave_down in [false, true] {
+            let refused = cut_identity(gateway, negotiates, leave_down, 1, || {
+                panic!("restarted a gateway with no revocation")
+            })
+            .expect_err("refused")
+            .to_string();
+            assert!(refused.contains("use systemctl restart"), "{refused}");
+        }
+    }
 }
 
 #[test]

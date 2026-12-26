@@ -161,6 +161,8 @@ describe('GatewayIdentityBlock', () => {
     expect(
       screen.getByText('La gateway ne servira plus. Le domaine devra être reconstruit.'),
     ).toBeTruthy()
+    expect(screen.getByText(/Sans remplaçant, heliosd ne redémarrerait plus : ne couper qu’avec --leave-gateway-down/)).toBeTruthy()
+    expect(screen.queryByText(/sous 6 h 30/)).toBeNull()
     const revoke = () => confirmation().getByRole('button', { name: 'Révoquer la gateway' })
     expect(revoke().hasAttribute('disabled')).toBe(true)
     fireEvent.click(screen.getByRole('checkbox', { name: 'Je confirme la révocation sans remplaçant' }))

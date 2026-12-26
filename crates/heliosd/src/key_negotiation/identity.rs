@@ -361,15 +361,30 @@ pub fn restart_due(
     Some(match WITHDRAWN_AT.get() {
         None => reason,
         Some(_) => {
-            let delay = if restart_overdue(now_unix) {
-                "OVERDUE: the maximum delay of 6 h 30 to restart it has passed"
+            let overdue = restart_overdue(now_unix);
+            // A restart is advised only when a start would serve an identity.
+            let advice = if start_refusal(gateway, now_unix).is_some() {
+                let delay = if overdue {
+                    "OVERDUE: the maximum delay of 6 h 30 to restart it has passed"
+                } else {
+                    "the maximum delay to restart it is 6 h 30 from the revocation"
+                };
+                format!(
+                    "install the replacement before restarting: heliosd would not start; \
+                     heliosd cut-gateway-identity --leave-gateway-down cuts anyway. {delay}"
+                )
+            } else if overdue {
+                "OVERDUE: the maximum delay of 6 h 30 to restart it has passed \
+                 (heliosd cut-gateway-identity)"
+                    .to_string()
             } else {
-                "restart it within 6 h 30 of the revocation"
+                "restart it within 6 h 30 of the revocation (heliosd cut-gateway-identity)"
+                    .to_string()
             };
             // Appended: the console reads how the reason begins.
             format!(
                 "{reason}. The served identity is revoked and this process still negotiates \
-                 under it until it restarts; {delay} (heliosd cut-gateway-identity)"
+                 under it until it restarts; {advice}"
             )
         }
     })

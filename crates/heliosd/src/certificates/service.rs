@@ -383,7 +383,8 @@ impl CertificateService {
             tracing::error!(
                 revocation_epoch = revocation.revocation_epoch,
                 "gateway certificate identity revoked: a heliosd serving it still negotiates \
-                 under it until restarted; restart within 6 h 30 (heliosd cut-gateway-identity)"
+                 under it until restarted; install the replacement, then restart within 6 h 30 \
+                 (heliosd cut-gateway-identity)"
             );
         } else {
             tracing::warn!(

@@ -451,6 +451,12 @@ async fn negotiate_past_a_revocation(test: &str, replaced: bool) {
             .expect("a restart is due");
     assert!(reason.contains("still negotiates"), "{reason}");
     assert!(reason.contains("served identity is revoked"), "{reason}");
+    assert_eq!(
+        reason.contains("install the replacement before restarting"),
+        !replaced,
+        "{reason}"
+    );
+    assert_eq!(reason.contains("restart it within"), replaced, "{reason}");
 
     // A workstation that has received nothing: the profile and pins of before.
     let identities = TestIdentities(orion_core::key_negotiation::ClientIdentity {

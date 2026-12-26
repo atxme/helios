@@ -421,7 +421,10 @@ export function CertificateDomainPanel() {
       {domain.gateway_restart_due?.startsWith(RESTART_REFUSED) && (
         <KnownLimit register="danger" title="Un redémarrage serait refusé">
           {domain.gateway_restart_due}. Ne pas redémarrer <code>heliosd</code> avant d’avoir levé
-          cette cause.
+          cette cause
+          {domain.gateway_restart_due.includes('--leave-gateway-down')
+            ? ', sauf pour couper en laissant la gateway à l’arrêt.'
+            : '.'}
         </KnownLimit>
       )}
 

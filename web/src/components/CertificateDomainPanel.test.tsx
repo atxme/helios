@@ -118,6 +118,18 @@ describe('CertificateDomainPanel', () => {
     expect(screen.queryByText('systemctl restart heliosd')).toBeNull()
   })
 
+  it('réserve à la coupure le seul redémarrage possible sans remplaçant', async () => {
+    answer({
+      ...DOMAIN,
+      gateway_restart_due:
+        'a restart would refuse to serve this identity: revoked. install the replacement before restarting: heliosd would not start; heliosd cut-gateway-identity --leave-gateway-down cuts anyway',
+    })
+    mount()
+
+    expect(await screen.findByText('Un redémarrage serait refusé')).toBeTruthy()
+    expect(screen.getByText(/sauf pour couper en laissant la gateway à l’arrêt/)).toBeTruthy()
+  })
+
   it('ne dit rien tant que la feuille servie est la bonne', async () => {
     answer(DOMAIN)
     mount()

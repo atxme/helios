@@ -590,7 +590,15 @@ async fn a_revoked_identity_still_served_is_said_and_overdue_after_the_delay() {
     let reason = daemon.published(now).await.expect("a published reason");
     assert!(reason.starts_with("a restart would refuse"), "{reason}");
     assert!(reason.contains("still negotiates"), "{reason}");
-    assert!(reason.contains("within 6 h 30"), "{reason}");
+    // No replacement: a restart is not to be advised.
+    for said in [
+        "install the replacement before restarting: heliosd would not start",
+        "cut-gateway-identity --leave-gateway-down cuts anyway",
+        "6 h 30",
+    ] {
+        assert!(reason.contains(said), "{said}: {reason}");
+    }
+    assert!(!reason.contains("restart it within"), "{reason}");
     assert!(!reason.contains("OVERDUE"), "{reason}");
     assert!(!journal.taken().contains("ERROR"));
 

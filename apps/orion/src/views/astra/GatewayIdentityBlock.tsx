@@ -109,6 +109,9 @@ const PUBLISHES_REPLACEMENT =
 const RESTART_AFTER_REVOCATION =
   'La gateway négocie encore sous l’identité retirée jusqu’au redémarrage de heliosd, à faire sous 6 h 30.'
 
+const NO_RESTART_WITHOUT_REPLACEMENT =
+  'Sans remplaçant, heliosd ne redémarrerait plus : ne couper qu’avec --leave-gateway-down.'
+
 type Mode = 'with' | 'without'
 
 const MODES: { value: Mode; label: string }[] = [
@@ -394,7 +397,9 @@ export function GatewayIdentityBlock({
         {motif && decided && (
           <Paper component="section" aria-label="Confirmation" variant="outlined" sx={{ px: 1.5, py: 1 }}>
             <Typography sx={{ mb: 0.75, fontSize: 12 }}>{touches}</Typography>
-            <Typography sx={{ mb: 0.75, fontSize: 12 }}>{RESTART_AFTER_REVOCATION}</Typography>
+            <Typography sx={{ mb: 0.75, fontSize: 12 }}>
+              {withReplacement ? RESTART_AFTER_REVOCATION : NO_RESTART_WITHOUT_REPLACEMENT}
+            </Typography>
             {withReplacement && (
               <>
                 <Typography sx={{ mb: 0.5, fontSize: 12 }}>{PUBLISHES_REPLACEMENT}</Typography>
