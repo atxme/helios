@@ -159,3 +159,157 @@ async fn a_restore_without_an_adapter_does_not_wait_for_a_handshake() {
         );
     }
 }
+
+/// The gateway identity, unavailable while told to be: a negotiation then fails
+/// before it poses anything.
+struct SwitchableIdentities {
+    refuse: Arc<AtomicBool>,
+    real: Arc<dyn crate::key_negotiation::IdentityProvider>,
+}
+
+#[async_trait::async_trait]
+impl crate::key_negotiation::IdentityProvider for SwitchableIdentities {
+    async fn load(&self, identity: &str) -> anyhow::Result<crate::key_negotiation::ClientIdentity> {
+        if self.refuse.load(Ordering::SeqCst) {
+            anyhow::bail!("identity store unavailable in this test");
+        }
+        self.real.load(identity).await
+    }
+}
+
+/// A tunnel whose expired receipt's withdrawal found the adapter gone, with a
+/// remount that cannot negotiate.
+async fn gone_and_unable_to_remount() -> (
+    Arc<DryRunBackend>,
+    VpnController,
+    Arc<AtomicBool>,
+    ClientProfile,
+) {
+    let (next, real) = test_gateway::serve_a_gateway();
+    let (dry, _backend, receipt) = mounted().await;
+    let refuse = Arc::new(AtomicBool::new(true));
+    let ctrl = VpnController::new(dry.clone()).with_key_negotiation_identities(Arc::new(
+        SwitchableIdentities {
+            refuse: Arc::clone(&refuse),
+            real,
+        },
+    ));
+    let mut pose = Pose::now();
+    pose.wall -= Duration::from_secs(EXPIRED);
+    *ctrl.installed.lock().await = Some(InstalledNegotiation::posed(
+        [7; 16],
+        next.duplicate(),
+        receipt.data_plane.duplicate(),
+        Some(0),
+        pose,
+        None,
+    ));
+    *ctrl.state.write().unwrap() = TunnelState::Up;
+    dry.vanish_after_rekeys(0);
+    (dry, ctrl, refuse, next)
+}
+
+/// Polls every two seconds, as the shell does, and returns when each automatic
+/// renegotiation was started.
+async fn poll_for(
+    ctrl: &VpnController,
+    sink: &EventSink,
+    events: &std::sync::Mutex<Vec<ClientEvent>>,
+    span: Duration,
+) -> Vec<Duration> {
+    let count = || {
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| {
+                matches!(event, ClientEvent::Log { message, .. }
+                    if message.starts_with("renégociation "))
+            })
+            .count()
+    };
+    let start = tokio::time::Instant::now();
+    let mut seen = count();
+    let mut at = Vec::new();
+    while start.elapsed() < span {
+        ctrl.poll_handshake(Arc::clone(sink)).await;
+        if count() > seen {
+            seen = count();
+            at.push(start.elapsed());
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+    at
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_remount_that_posed_nothing_is_retried_within_the_budget() {
+    let (dry, ctrl, _refuse, _next) = gone_and_unable_to_remount().await;
+    let (sink, events) = recording();
+    ctrl.poll_renewal(sink.clone()).await;
+
+    let at = poll_for(&ctrl, &sink, &events, Duration::from_secs(900)).await;
+
+    assert_eq!(at.len(), 3, "{at:?}");
+    assert!(at[1] - at[0] >= Duration::from_secs(60), "{at:?}");
+    assert!(at[2] - at[1] >= Duration::from_secs(120), "{at:?}");
+    assert_eq!(ctrl.state(), TunnelState::Failed);
+    assert!(!dry.adapter_is_up());
+    assert!(!announced(&events).contains(&TunnelState::Up));
+    assert!(said(&events, "Se reconnecter"));
+    assert!(said(&events, "le trafic sort hors du tunnel"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_later_attempt_remounts_and_ends_the_retries() {
+    let (dry, ctrl, refuse, _next) = gone_and_unable_to_remount().await;
+    let (sink, events) = recording();
+    ctrl.poll_renewal(sink.clone()).await;
+    assert_eq!(
+        poll_for(&ctrl, &sink, &events, Duration::from_secs(30))
+            .await
+            .len(),
+        1
+    );
+
+    refuse.store(false, Ordering::SeqCst);
+    let at = poll_for(&ctrl, &sink, &events, Duration::from_secs(600)).await;
+
+    assert_eq!(at.len(), 1, "{at:?}");
+    assert!(dry.adapter_is_up());
+}
+
+/// A connection asked by the user takes over: what it leaves is its own, not
+/// the loss that came before it.
+#[tokio::test(start_paused = true)]
+async fn a_connection_asked_for_forgets_the_loss() {
+    let (_dry, ctrl, _refuse, next) = gone_and_unable_to_remount().await;
+    let (sink, events) = recording();
+    ctrl.poll_renewal(sink.clone()).await;
+    poll_for(&ctrl, &sink, &events, Duration::from_secs(30)).await;
+
+    ctrl.connect(next, sink.clone()).await;
+    await_connection(&ctrl).await;
+    let at = poll_for(&ctrl, &sink, &events, Duration::from_secs(600)).await;
+
+    assert_eq!(ctrl.state(), TunnelState::Failed);
+    assert!(at.is_empty(), "{at:?}");
+}
+
+/// Once remounted, the loss is over: a handshake ageing later is the ordinary
+/// stale tunnel of §12.5, not a remount to retry.
+#[tokio::test(start_paused = true)]
+async fn a_remounted_tunnel_no_longer_retries_the_loss() {
+    let (dry, ctrl, refuse, _next) = gone_and_unable_to_remount().await;
+    refuse.store(false, Ordering::SeqCst);
+    let (sink, events) = recording();
+    ctrl.poll_renewal(sink.clone()).await;
+    poll_for(&ctrl, &sink, &events, Duration::from_secs(60)).await;
+    assert_eq!(ctrl.state(), TunnelState::Up);
+
+    refuse.store(true, Ordering::SeqCst);
+    dry.set_handshake_age(Some(Duration::from_secs(3600)));
+    let at = poll_for(&ctrl, &sink, &events, Duration::from_secs(900)).await;
+
+    assert_eq!(at.len(), 1, "{at:?}");
+}
