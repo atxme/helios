@@ -1421,7 +1421,12 @@ export type GatewayGesture =
     } & GatewayRenewTerms)
   | { gesture: 'abort' }
   | { gesture: 'rollback'; hours: number; reason: string }
-  | { gesture: 'revoke'; reason: RevocationReasonChoice; with_replacement: boolean }
+  | {
+      gesture: 'revoke'
+      reason: RevocationReasonChoice
+      with_replacement: boolean
+      publication_confirmed: boolean
+    }
   | { gesture: 'resume' }
   | { gesture: 'discard' }
   | { gesture: 'force_discard' }

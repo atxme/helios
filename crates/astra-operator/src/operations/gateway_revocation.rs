@@ -281,7 +281,7 @@ pub fn carry_revocation(
     vault_path: &Path,
     mut signed: SignedGatewayRevocation,
     now: u64,
-) -> Result<(), GatewayRefusal> {
+) -> Result<RevocationCarried, GatewayRefusal> {
     if let Some(replacement) = signed.replacement.as_ref().filter(|r| !r.deposited) {
         if now >= replacement.expires_at {
             clear(vault_path).map_err(internal)?;
@@ -362,7 +362,53 @@ pub fn carry_revocation(
             save(&record_path(vault_path), &signed).map_err(internal)?;
         }
     }
-    clear(vault_path).map_err(internal)
+    publish_replacement(remote, vault_path, signed)
+}
+
+/// What a finished revocation gesture leaves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RevocationCarried {
+    /// No replacement: nothing to publish.
+    Revoked,
+    /// The replacement is installed on the gateway and Astra has recorded it as published,
+    /// which cannot be undone. `relayed` is the gateway's confirmation of Astra's relay: a
+    /// gateway that installed the replacement has nothing staged and gives none.
+    Published { relayed: bool },
+}
+
+/// The last step of §10.2: publishes the installed replacement, so that Astra offers it to
+/// the clients, and clears the record. Until Astra has answered, the record stays and the
+/// resume asks again. Success is Astra's record of the publication, never the relay.
+fn publish_replacement(
+    remote: &dyn GatewayIdentityRemote,
+    vault_path: &Path,
+    mut signed: SignedGatewayRevocation,
+) -> Result<RevocationCarried, GatewayRefusal> {
+    let Some(replacement) = signed.replacement.as_ref() else {
+        clear(vault_path).map_err(internal)?;
+        return Ok(RevocationCarried::Revoked);
+    };
+    let transition = transition_of(replacement)?;
+    let fingerprint = transition.fingerprint().map_err(internal)?;
+    match remote.publish(transition.gateway_identity_epoch, fingerprint) {
+        Ok(relay) => {
+            clear(vault_path).map_err(internal)?;
+            Ok(RevocationCarried::Published {
+                relayed: relay.relayed,
+            })
+        }
+        Err(error) => {
+            let refusal = refused_by_gateway(error);
+            // Kept in the record, so that a discard can tell the refusal is final.
+            if let GatewayRefusal::GatewayRefused(reason) = &refusal {
+                if let Some(replacement) = signed.replacement.as_mut() {
+                    replacement.publication_refused = Some(reason.clone());
+                }
+                save(&record_path(vault_path), &signed).map_err(internal)?;
+            }
+            Err(refusal)
+        }
+    }
 }
 
 /// Whether the gateway's view shows the record's revocation applied, and awaiting exactly the
@@ -440,7 +486,7 @@ fn probe_expired_revocation(
     remote: &dyn GatewayIdentityRemote,
     vault_path: &Path,
     mut signed: SignedGatewayRevocation,
-) -> Result<(), GatewayRefusal> {
+) -> Result<RevocationCarried, GatewayRefusal> {
     let Some(replacement) = signed.replacement.clone() else {
         // Without a replacement nothing tells whether the revocation applied: it is dropped.
         clear(vault_path).map_err(internal)?;
@@ -464,7 +510,8 @@ fn probe_expired_revocation(
         Ok(_) => {
             signed.revocation_applied = true;
             signed.replacement_installed = true;
-            clear(vault_path).map_err(internal)
+            save(&record_path(vault_path), &signed).map_err(internal)?;
+            publish_replacement(remote, vault_path, signed)
         }
         Err(error) => match refused_by_gateway(error) {
             // Only the gateway's own rule says the revocation did not apply: a healthy identity
@@ -522,6 +569,17 @@ pub fn discard_pending_revocation(vault_path: &Path) -> Result<(), GatewayRefusa
         || (signed.revocation_applied
             && signed.replacement.is_some()
             && !signed.replacement_installed);
+    if signed.replacement_installed
+        && signed.replacement.as_ref().is_some_and(|replacement| {
+            !replacement.published && replacement.publication_refused.is_none()
+        })
+    {
+        return Err(GatewayRefusal::NotDiscardable(
+            "le remplaçant est installé sur la gateway mais pas publié : reprendre pour le \
+             publier. Rien n'a été jeté."
+                .into(),
+        ));
+    }
     if work_left {
         return Err(GatewayRefusal::NotDiscardable(
             "la révocation de la gateway n'est pas finie : la reprendre pour la terminer. Rien n'a été jeté."

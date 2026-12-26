@@ -104,6 +104,11 @@ const FORCE_REPLACEMENT =
 const FORCE_PUBLICATION =
   'La transition reste installée sur la gateway, sans publication. heliosd ne redémarrera plus sur cette identité. Seule une révocation de la gateway sans remplaçant reste possible.'
 
+const PUBLISHES_REPLACEMENT =
+  'La révocation publie le remplaçant : ce geste est irréversible. Un poste sans tunnel qui ne l’a pas reçu devra être réenrôlé.'
+const RESTART_AFTER_REVOCATION =
+  'La gateway négocie encore sous l’identité retirée jusqu’au redémarrage de heliosd, à faire sous 6 h 30.'
+
 type Mode = 'with' | 'without'
 
 const MODES: { value: Mode; label: string }[] = [
@@ -165,12 +170,14 @@ export function GatewayIdentityBlock({
   const [motif, setMotif] = useState<RevocationReasonChoice | null>(null)
   const [chosenMode, setMode] = useState<Mode | null>('with')
   const [withoutConfirmed, setWithoutConfirmed] = useState(false)
+  const [publicationConfirmed, setPublicationConfirmed] = useState(false)
   const [invalid, setInvalid] = useState<string | null>(null)
 
   const choose = (action: GatewayAction) => {
     setError(null)
     setInvalid(null)
     setForceConfirmed(false)
+    setPublicationConfirmed(false)
     setSelected((current) => (current === action ? null : action))
   }
 
@@ -216,6 +223,9 @@ export function GatewayIdentityBlock({
     void launch({ gesture: 'rollback', hours: Number(hours), reason: reason.trim() })
   }
 
+  const publishesOnResume =
+    overview.gatewayPending?.kind === 'revocation' && overview.gatewayPending.replacement_fingerprint !== null
+
   // With a replacement the revocation runs two rounds, each with its own keys; a round that
   // only revokes is one. A waiting replacement fixes the mode: it is already deposited.
   // While a transition is staged or overlapping, heliosd prepares no replacement: the choice is
@@ -231,7 +241,12 @@ export function GatewayIdentityBlock({
 
   const revoke = () => {
     if (!motif || !decided) return
-    void launch({ gesture: 'revoke', reason: motif, with_replacement: withReplacement })
+    void launch({
+      gesture: 'revoke',
+      reason: motif,
+      with_replacement: withReplacement,
+      publication_confirmed: withReplacement && publicationConfirmed,
+    })
   }
 
   // Each flow below needs its prerequisites green, except the discards, which take no key.
@@ -379,6 +394,22 @@ export function GatewayIdentityBlock({
         {motif && decided && (
           <Paper component="section" aria-label="Confirmation" variant="outlined" sx={{ px: 1.5, py: 1 }}>
             <Typography sx={{ mb: 0.75, fontSize: 12 }}>{touches}</Typography>
+            <Typography sx={{ mb: 0.75, fontSize: 12 }}>{RESTART_AFTER_REVOCATION}</Typography>
+            {withReplacement && (
+              <>
+                <Typography sx={{ mb: 0.5, fontSize: 12 }}>{PUBLISHES_REPLACEMENT}</Typography>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={publicationConfirmed}
+                      disabled={busy}
+                      onChange={(event) => setPublicationConfirmed(event.target.checked)}
+                    />
+                  }
+                  label="Je confirme la publication irréversible du remplaçant"
+                />
+              </>
+            )}
             {!withReplacement && (
               <>
                 <Typography sx={{ mb: 0.5, fontSize: 12 }}>
@@ -399,7 +430,7 @@ export function GatewayIdentityBlock({
             <Button
               size="small"
               variant="contained"
-              disabled={busy || (!withReplacement && !withoutConfirmed)}
+              disabled={busy || (withReplacement ? !publicationConfirmed : !withoutConfirmed)}
               onClick={revoke}
               sx={{ minHeight: 30, fontSize: 12 }}
             >
@@ -411,7 +442,11 @@ export function GatewayIdentityBlock({
     )
   } else if (selected === 'resume') {
     flow = (
-      <Button
+      <>
+        {publishesOnResume && (
+          <Typography sx={{ mb: 0.75, fontSize: 12 }}>{PUBLISHES_REPLACEMENT}</Typography>
+        )}
+        <Button
         size="small"
         variant="contained"
         disabled={busy}
@@ -420,6 +455,7 @@ export function GatewayIdentityBlock({
       >
         {GATEWAY_LABELS.resume}
       </Button>
+      </>
     )
   } else if (selected === 'force_discard') {
     flow = (

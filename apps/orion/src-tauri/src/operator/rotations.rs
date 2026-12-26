@@ -500,7 +500,7 @@ pub struct GatewayPendingView {
     /// The replacement is deposited and the revocation is not signed yet: nothing is revoked.
     pub revocation_to_sign: bool,
     /// Astra refused the decision's publication for good. The refusal's own text is kept in the
-    /// record and never shown here. A revocation has no publication: always `false`.
+    /// record and never shown here.
     pub publication_refused: bool,
     /// The fingerprint, in hex, of the replacement transition a revocation carries. `None` for a
     /// decision, and for a revocation without replacement.
@@ -526,7 +526,10 @@ pub fn gateway_pending_of(vault_path: &Path, now: u64) -> Option<GatewayPendingV
                     .as_ref()
                     .is_some_and(|replacement| replacement.deposited)
                     && record.revocation.is_none(),
-                publication_refused: false,
+                publication_refused: record
+                    .replacement
+                    .as_ref()
+                    .is_some_and(|replacement| replacement.publication_refused.is_some()),
                 replacement_fingerprint: record
                     .replacement
                     .as_ref()

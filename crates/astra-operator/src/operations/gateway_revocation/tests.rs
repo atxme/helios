@@ -115,6 +115,9 @@ pub struct Remote<'a> {
     pub reasons: RefCell<Vec<String>>,
     pub submitted: RefCell<Vec<AstraSignerResult>>,
     pub installed: RefCell<Vec<GatewayIdentityTransition>>,
+    pub published: RefCell<Vec<(u64, Fingerprint)>>,
+    /// The statuses the publication refuses with, in order.
+    pub publish_replies: RefCell<VecDeque<u16>>,
     /// Astra takes the next deposit and its answer never arrives.
     pub lose_answer: Cell<bool>,
     /// The result Astra holds: its campaign is no longer read, and it takes these
@@ -157,6 +160,8 @@ impl<'a> Remote<'a> {
             reasons: RefCell::default(),
             submitted: RefCell::default(),
             installed: RefCell::default(),
+            published: RefCell::default(),
+            publish_replies: RefCell::default(),
             lose_answer: Cell::new(false),
             held: RefCell::default(),
         }
@@ -316,8 +321,18 @@ impl GatewayIdentityRemote for Remote<'_> {
         }
     }
 
-    fn publish(&self, _epoch: u64, _transition: Fingerprint) -> Result<OperatorGatewayPublished> {
-        unreachable!("an emergency replacement is installed at once, never published")
+    /// The gateway that installed an emergency replacement has nothing staged:
+    /// it never confirms the relay.
+    fn publish(&self, epoch: u64, transition: Fingerprint) -> Result<OperatorGatewayPublished> {
+        self.note("publish");
+        if let Some(status) = self.publish_replies.borrow_mut().pop_front() {
+            return Err(admin_refusal(status, Some("motif d'Astra".into())));
+        }
+        self.published.borrow_mut().push((epoch, transition));
+        Ok(OperatorGatewayPublished {
+            epoch,
+            relayed: false,
+        })
     }
 
     fn abort(&self, _abort: &GatewayTransitionAbort) -> Result<GatewayDecisionRead> {
@@ -531,6 +546,7 @@ fn revocation_with_replacement_applies_revocation_then_transition() {
             "fetch_campaign",
             "submit",
             "install",
+            "publish",
         ],
         "the replacement is deposited before the revocation's campaign opens, and the \
          revocation is deposited before the transition is installed"
@@ -1616,7 +1632,7 @@ fn a_probe_applied_revocation_whose_replacement_is_not_installed_is_not_discarde
 }
 
 #[test]
-fn a_probe_applied_revocation_whose_replacement_is_installed_is_discarded() {
+fn a_probe_applied_revocation_whose_replacement_is_unpublished_is_not_discarded() {
     let scenario = Scenario::new(true);
     let remote = Remote::new(&scenario);
     let domain = &scenario.domain;
@@ -1627,9 +1643,10 @@ fn a_probe_applied_revocation_whose_replacement_is_installed_is_discarded() {
         signed.replacement_installed = true;
     });
 
-    discard_pending_revocation(&domain.path).expect("discarded");
+    let refusal = discard_pending_revocation(&domain.path).expect_err("still to publish");
 
-    assert!(!record_on_disk(domain));
+    assert!(matches!(refusal, GatewayRefusal::NotDiscardable(_)));
+    assert!(record_on_disk(domain), "the replacement is kept");
 }
 
 #[test]
@@ -1656,6 +1673,9 @@ fn a_finished_replacement_is_discarded() {
     rewrite_record(domain, |signed| {
         signed.revocation_applied = true;
         signed.replacement_installed = true;
+        if let Some(replacement) = signed.replacement.as_mut() {
+            replacement.published = true;
+        }
     });
 
     discard_pending_revocation(&domain.path).expect("discarded");
@@ -1877,5 +1897,57 @@ fn an_expired_unconfirmed_replacement_waits_for_its_resume_to_say_why() {
         .to_string();
 
     assert!(said.contains("Astra a pu le recevoir"), "{said}");
+    assert!(!record_on_disk(domain));
+}
+
+/// §10.2 (DEC-26, 31): the revocation publishes its replacement itself, once
+/// installed. A publication that fails keeps the record, which cannot be
+/// discarded, and the resume publishes without installing again.
+#[test]
+fn the_replacement_stays_to_publish_until_astra_records_it() {
+    let scenario = Scenario::new(true);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    let replacement = sign_replacement(&remote, domain);
+    carry_revocation(&remote, &domain.path, replacement, NOW).expect_err("to sign");
+    let signed = sign_revocation(&remote, domain, true);
+    let expected = transition_of_record(&signed)
+        .fingerprint()
+        .expect("fingerprint");
+    remote.publish_replies.borrow_mut().push_back(503);
+
+    carry_revocation(&remote, &domain.path, signed, NOW).expect_err("not published");
+
+    assert_eq!(remote.installed.borrow().len(), 1);
+    assert!(remote.published.borrow().is_empty());
+    assert!(matches!(
+        discard_pending_revocation(&domain.path),
+        Err(GatewayRefusal::NotDiscardable(_))
+    ));
+    let waiting = pending_revocation(&domain.path, EXPIRES)
+        .expect("read")
+        .expect("the replacement still to publish");
+    assert!(waiting.replacement_installed);
+    carry_revocation(&remote, &domain.path, waiting, EXPIRES).expect("published");
+
+    assert_eq!(remote.installed.borrow().len(), 1, "installed once");
+    assert_eq!(*remote.published.borrow(), [(2, expected)]);
+    assert!(!record_on_disk(domain));
+}
+
+/// A refusal for good would block every later gesture: the record can go.
+#[test]
+fn a_publication_refused_for_good_leaves_a_record_that_can_be_discarded() {
+    let scenario = Scenario::new(true);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    let replacement = sign_replacement(&remote, domain);
+    carry_revocation(&remote, &domain.path, replacement, NOW).expect_err("to sign");
+    let signed = sign_revocation(&remote, domain, true);
+    remote.publish_replies.borrow_mut().push_back(409);
+
+    carry_revocation(&remote, &domain.path, signed, NOW).expect_err("refused");
+
+    discard_pending_revocation(&domain.path).expect("discarded");
     assert!(!record_on_disk(domain));
 }

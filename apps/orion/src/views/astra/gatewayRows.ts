@@ -109,7 +109,9 @@ export function gatewayRow(o: RotationsOverview, local: number): GatewayRow {
     return {
       state: toSign
         ? 'Révocation à signer'
-        : waiting.revocation_applied
+        : waiting.revocation_applied && waiting.installed
+          ? 'Remplaçant installé, à publier'
+          : waiting.revocation_applied
           ? 'Révocation appliquée, reprise à faire'
           : 'Révocation à reprendre',
       due: true,

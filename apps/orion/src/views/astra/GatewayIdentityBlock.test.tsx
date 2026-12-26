@@ -135,12 +135,19 @@ describe('GatewayIdentityBlock', () => {
     fireEvent.click(block().getByRole('button', { name: 'Compromis' }))
     expect(screen.getByRole('button', { name: 'Avec remplaçant' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByText('Deux séries de touches : le remplaçant, puis la révocation.')).toBeTruthy()
-    fireEvent.click(confirmation().getByRole('button', { name: 'Révoquer la gateway' }))
+    expect(screen.getByText(/publie le remplaçant : ce geste est irréversible/)).toBeTruthy()
+    expect(screen.getByText(/devra être réenrôlé/)).toBeTruthy()
+    expect(screen.getByText(/sous 6 h 30/)).toBeTruthy()
+    const revoke = () => confirmation().getByRole('button', { name: 'Révoquer la gateway' })
+    expect(revoke().hasAttribute('disabled')).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Je confirme la publication irréversible du remplaçant' }))
+    fireEvent.click(revoke())
     await waitFor(() =>
       expect(api.beginGatewayCeremony).toHaveBeenCalledWith({
         gesture: 'revoke',
         reason: 'compromised',
         with_replacement: true,
+        publication_confirmed: true,
       }),
     )
   })
@@ -163,6 +170,7 @@ describe('GatewayIdentityBlock', () => {
         gesture: 'revoke',
         reason: 'stolen_or_lost',
         with_replacement: false,
+        publication_confirmed: false,
       }),
     )
   })
@@ -212,6 +220,7 @@ describe('GatewayIdentityBlock', () => {
         gesture: 'revoke',
         reason: 'compromised',
         with_replacement: false,
+        publication_confirmed: false,
       }),
     )
   })
@@ -230,14 +239,33 @@ describe('GatewayIdentityBlock', () => {
     fireEvent.click(block().getByRole('button', { name: 'Remplacé' }))
     expect(screen.queryByRole('button', { name: 'Sans remplaçant' })).toBeNull()
     expect(screen.getByText('Une série de touches : la révocation.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Je confirme la publication irréversible du remplaçant' }))
     fireEvent.click(confirmation().getByRole('button', { name: 'Révoquer la gateway' }))
     await waitFor(() =>
       expect(api.beginGatewayCeremony).toHaveBeenCalledWith({
         gesture: 'revoke',
         reason: 'replaced',
         with_replacement: true,
+        publication_confirmed: true,
       }),
     )
+  })
+
+  it('an_installed_replacement_waiting_says_it_is_still_to_publish', () => {
+    renderBlock(
+      withDomain({}, {
+        gatewayPending: pending({
+          kind: 'revocation',
+          decision_kind: null,
+          installed: true,
+          revocation_applied: true,
+          replacement_fingerprint: 'ab'.repeat(32),
+        }),
+      }),
+    )
+    expect(screen.getByText('Remplaçant installé, à publier')).toBeTruthy()
+    fireEvent.click(block().getByRole('button', { name: 'Reprendre' }))
+    expect(screen.getByText(/publie le remplaçant : ce geste est irréversible/)).toBeTruthy()
   })
 
   it('discard_asks_the_confirmation_then_drops_the_record_without_a_ceremony', async () => {
