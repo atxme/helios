@@ -145,6 +145,9 @@ pub struct WireGuardBackend {
     /// The handshake reference of the last pose, until it is taken or `down`
     /// forgets it (see `take_pose_reference`).
     pose_reference: Mutex<Option<HandshakeReading>>,
+    /// Gives the network back if this process dies with the interface mounted.
+    #[cfg(target_os = "linux")]
+    guard: Mutex<Option<adapter_guard::AdapterGuard>>,
     /// Runs in the middle of a pose, between the configuration and the routing
     /// (tests only).
     #[cfg(test)]
@@ -276,6 +279,8 @@ impl WireGuardBackend {
             tunnel_mtu: Mutex::new(None),
             mounted: Mutex::new(None),
             pose_reference: Mutex::new(None),
+            #[cfg(target_os = "linux")]
+            guard: Mutex::new(None),
             #[cfg(test)]
             mid_pose: Mutex::new(None),
         }
@@ -535,6 +540,8 @@ impl WireGuardBackend {
                 format!("interface {} déjà montée — reconfiguration", self.ifname),
             ));
         } else {
+            #[cfg(target_os = "linux")]
+            self.post_guard(sink);
             api.create_interface()
                 .map_err(|e| anyhow::anyhow!("création de l'interface {} : {e}", self.ifname))?;
             self.adapter_up.store(true, Ordering::SeqCst);
@@ -548,6 +555,36 @@ impl WireGuardBackend {
         }
 
         Ok((config, peer, tunnel_mtu, api))
+    }
+
+    /// Before the interface exists: from then on, the death of this process gives
+    /// the network back. Without a guard the connection goes on, and says so.
+    #[cfg(target_os = "linux")]
+    fn post_guard(&self, sink: &EventSink) {
+        let mut guard = self
+            .guard
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if self.ifname != DEFAULT_IFNAME
+            || guard
+                .as_mut()
+                .is_some_and(adapter_guard::AdapterGuard::stands)
+        {
+            return;
+        }
+        *guard = match adapter_guard::AdapterGuard::post() {
+            Ok(posted) => Some(posted),
+            Err(error) => {
+                sink(ClientEvent::log(
+                    "warn",
+                    format!(
+                        "si Orion s'arrête brutalement, l'interface {} restera montée ({error})",
+                        self.ifname
+                    ),
+                ));
+                None
+            }
+        };
     }
 
     /// Reads back what the adapter captures for `peer_key`, from every place
@@ -788,6 +825,9 @@ fn linux_expected_routes(requested: &[IpAddrMask]) -> Vec<IpAddrMask> {
         .cloned()
         .collect()
 }
+
+#[cfg(target_os = "linux")]
+pub mod adapter_guard;
 
 #[cfg(target_os = "linux")]
 mod routes;
@@ -1873,7 +1913,17 @@ impl VpnBackend for WireGuardBackend {
             self.adapter_up.store(false, Ordering::SeqCst);
             *self.peer_key() = None;
             #[cfg(target_os = "linux")]
-            crate::net_pin::set_off_tunnel_mark(None);
+            {
+                crate::net_pin::set_off_tunnel_mark(None);
+                let guard = self
+                    .guard
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .take();
+                if let Some(guard) = guard {
+                    guard.dismiss();
+                }
+            }
             self.dns_left.store(false, Ordering::SeqCst);
             *self.dns_applied() = None;
         } else {
@@ -3282,6 +3332,117 @@ mod tests {
             .output()
             .expect("ip");
         String::from_utf8(shown.stdout).expect("text")
+    }
+
+    #[cfg(target_os = "linux")]
+    const ROLE: &str = "ORION_TRIAL_ROLE";
+
+    /// This test's own process again, in another role.
+    #[cfg(target_os = "linux")]
+    fn in_role(role: &str) -> std::process::Command {
+        let mut command = std::process::Command::new("/proc/self/exe");
+        command.env(ROLE, role).args([
+            "backend::wireguard::tests::the_driver_gives_the_access_back_when_the_engine_dies",
+            "--exact",
+            "--ignored",
+            "--nocapture",
+        ]);
+        command
+    }
+
+    /// A guard only for the trial that stands in for the engine.
+    #[cfg(target_os = "linux")]
+    pub(super) fn guard_command() -> Option<std::process::Command> {
+        std::env::var_os(ROLE).map(|_| in_role("guard"))
+    }
+
+    /// ECA-60, ADR-001 §3 bis, rule 4: the engine is killed with a full tunnel
+    /// mounted, then in the middle of a pose, its guard routes in place. The
+    /// machine reaches the outside again by itself, and nothing of Orion stays.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    #[ignore = "mounts a WireGuard interface: needs a network namespace of its own"]
+    async fn the_driver_gives_the_access_back_when_the_engine_dies() {
+        use std::io::{BufRead as _, BufReader};
+        use std::process::Stdio;
+
+        let elsewhere: std::net::SocketAddr = "198.51.100.7:443".parse().expect("an address");
+        let physical: IpAddr = "192.0.2.2".parse().expect("an address");
+        let vip: IpAddr = "100.64.7.9".parse().expect("an address");
+        let source = || {
+            let socket = std::net::UdpSocket::bind("0.0.0.0:0").expect("a socket");
+            socket.connect(elsewhere).ok()?;
+            Some(socket.local_addr().expect("a bound socket").ip())
+        };
+        let role = std::env::var(ROLE).unwrap_or_default();
+        if role == "guard" {
+            assert_eq!(adapter_guard::stand(), 0);
+            return;
+        }
+        if !role.is_empty() {
+            let backend = WireGuardBackend::new().expect("the WireGuard API");
+            let sink: EventSink = std::sync::Arc::new(|event| println!("{event:?}"));
+            let profile = |address: &str| ClientProfile {
+                name: "bench".into(),
+                endpoint: "203.0.113.10:51820".into(),
+                private_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+                peer_public_key: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into(),
+                address: Some(address.into()),
+                allowed_ips: "0.0.0.0/0, ::/0".into(),
+                ..ClientProfile::default()
+            };
+            let mounted = profile("100.64.7.9/32");
+            backend.up(&mounted, &sink).await.expect("mounted");
+            if role == "posing" {
+                // The addresses are off and the guards on, for ever.
+                *backend.mid_pose.lock().expect("the hook") = Some(Box::new(|| {
+                    println!("\nin place");
+                    loop {
+                        std::thread::park();
+                    }
+                }));
+                let another = profile("100.64.7.10/32");
+                backend.up(&another, &sink).await.expect("never reached");
+            }
+            println!("\nin place");
+            loop {
+                std::thread::park();
+            }
+        }
+
+        for role in ["connected", "posing"] {
+            assert_eq!(source(), Some(physical), "before");
+            let mut engine = in_role(role)
+                .stdout(Stdio::piped())
+                .spawn()
+                .expect("an engine");
+            let said = BufReader::new(engine.stdout.take().expect("its output"));
+            let ready = said
+                .lines()
+                .map_while(Result::ok)
+                .inspect(|line| println!("{role}: {line}"))
+                .any(|line| line == "in place");
+            assert!(ready, "the engine mounted its tunnel");
+            assert_ne!(source(), Some(physical), "captured");
+            if role == "connected" {
+                assert_eq!(source(), Some(vip));
+            }
+
+            engine.kill().expect("killed");
+            engine.wait().expect("dead");
+
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while source() != Some(physical) || linux_link::exists(DEFAULT_IFNAME) {
+                assert!(std::time::Instant::now() < deadline, "{role}: still cut");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            use routes::Routing as _;
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while !routes::Kernel.guards().expect("readable").is_empty() {
+                assert!(std::time::Instant::now() < deadline, "{role}: guards left");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        }
     }
 
     /// The real driver, in a network namespace of its own (same command as

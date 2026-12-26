@@ -41,13 +41,13 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 25 |
 | à jouer sur cible | 12 |
 | à inspecter | 13 |
-| à relire | 325 |
+| à relire | 326 |
 | partielle | 35 |
 | non vérifiée | 0 |
-| non conforme | 2 |
+| non conforme | 1 |
 | **total** | **412** |
 
-La matrice cite 632 tests distincts, passés du 24 au 26 décembre 2026
+La matrice cite 633 tests distincts, passés du 24 au 26 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -515,7 +515,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ORI-020 | MEC-10 | [`orion-core/src/dns.rs`](../../crates/orion-core/src/dns.rs) | `crates/orion-core/src/backend/dryrun.rs::a_dns_failure_does_not_fail_up` | non relue | à relire |
 | SRS-ORI-021 | MEC-10 | [`orion-core/src/dns.rs`](../../crates/orion-core/src/dns.rs) | `crates/orion-core/src/dns.rs::an_empty_gateway_proposal_declines` | non relue | à relire |
 | SRS-ORI-022 | SEQ-11 | [`orion-engine/src/service/nomad.rs`](../../crates/orion-engine/src/service/nomad.rs) | `crates/orion-engine/src/service/nomad/tests.rs::each_event_closes_a_nomad_tunnel_and_locks` | relue | à jouer sur cible |
-| SRS-ORI-023 | MEC-19 | [`orion-engine/src/lifecycle.rs`](../../crates/orion-engine/src/lifecycle.rs) | sans objet | — | **non conforme** (ECA-60) |
+| SRS-ORI-023 | MEC-19 | [`orion-engine/src/lifecycle.rs`](../../crates/orion-engine/src/lifecycle.rs)<br>[`orion-core/src/backend/wireguard/adapter_guard.rs`](../../crates/orion-core/src/backend/wireguard/adapter_guard.rs) | `crates/orion-core/src/backend/wireguard.rs::the_driver_gives_the_access_back_when_the_engine_dies` | non relue | à relire |
 | SRS-ORI-024 | MEC-19 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | `crates/orion-core/src/backend/tests/access.rs::the_traffic_is_held_from_the_first_attempt_to_the_last`<br>`crates/orion-core/src/backend/tests/access.rs::nothing_is_negotiated_while_the_traffic_cannot_be_held`<br>`crates/orion-core/src/backend/tests/access.rs::a_profile_whose_prefixes_changed_is_held_again`<br>`crates/orion-core/src/backend/wireguard/sequence_tests.rs::a_pose_keeps_every_captured_prefix_routed_or_guarded` | non relue | **non conforme** (ECA-61) |
 | SRS-ORI-025 | MEC-19 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::a_disconnection_unmounts` | non relue | à relire |
 | SRS-ORI-026 | MEC-19 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests/access.rs::a_failed_connection_gives_the_access_back`<br>`crates/orion-core/src/backend/tests/access.rs::a_classic_connection_nobody_answers_gives_the_access_back`<br>`crates/orion-core/src/backend/tests/access.rs::an_adapter_that_cannot_be_removed_is_said` | non relue | à relire |

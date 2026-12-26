@@ -2350,10 +2350,14 @@ préfixes est refusé : il ne sort pas par l'interface physique. La pose suivant
 le retrait de l'adaptateur, la disparition constatée de l'interface et le
 démarrage du moteur d'Orion retirent les routes de garde.
 
-**Conséquence.** Une route de garde ne nomme aucune interface. Si Orion meurt
-pendant une pose, ou après une pose échouée, les préfixes restent refusés, et
-supprimer l'interface ne rend plus l'accès. En tunnel complet, c'est tout le
-trafic hors réseaux locaux. Il faut relancer le moteur d'Orion, redémarrer le
+**Si Orion meurt.** L'interface et les routes de garde appartiennent au noyau et
+survivent au moteur. Un second processus d'Orion, le gardien, lancé avant la
+création de l'interface, les retire quand le moteur meurt.
+
+**Conséquence.** Une route de garde ne nomme aucune interface. Si le gardien n'a
+pas pu démarrer, ou s'il est tué avec Orion, les préfixes restent refusés, et
+supprimer l'interface ne rend pas toujours l'accès. En tunnel complet, c'est tout
+le trafic hors réseaux locaux. Il faut relancer le moteur d'Orion, redémarrer le
 poste, ou retirer les routes de garde à la main, en `root` :
 
 ```sh
@@ -2367,9 +2371,8 @@ dernière est nécessaire en tunnel complet IPv6 : `iproute2` (6.15, constaté) 
 vide pas la route IPv6 par défaut. La table est 51820, ou celle qu'affiche
 `ip -6 route show table all proto 171`.
 
-C'est un choix de la campagne : ne pas fuir plutôt que ne pas bloquer. Il est
-soumis au responsable au regard de la règle 4 d'`ADR-001`, qui n'est pas
-modifiée.
+Ne pas fuir plutôt que ne pas bloquer : ce reste est une limite acceptée par le
+responsable le 26 décembre 2026 (`ADR-001` §3 bis, règle 4).
 
 Sous Linux, une famille dont les préfixes couvrent ensemble tout l'espace,
 `0.0.0.0/1` et `128.0.0.0/1` par exemple, est routée comme sa route par défaut :

@@ -218,9 +218,10 @@ détaillée en §3 bis.
 > affichage, après un plantage, qu'un programme du même compte peut provoquer en arrêtant
 > l'interface. Un poste sans réseau à cause d'Orion est jugé pire.
 >
-> **Limite acceptée le 26 décembre 2026.** Sous Linux, si le moteur meurt pendant une
-> pose, ou après une pose échouée, les routes de garde restent jusqu'à son prochain
-> démarrage : la règle 4 ne tient pas dans ce cas
+> **Sous Linux**, l'interface appartient au noyau et survit au moteur : un second
+> processus, le gardien, la retire quand le moteur meurt, avec les routes de garde.
+> **Limite acceptée le 26 décembre 2026 :** si le gardien n'a pas pu démarrer, ou meurt
+> avec le moteur, elles restent jusqu'au prochain démarrage, et la règle 4 ne tient pas
 > ([V5 §11.4](../specification/NEGOCIATION-DE-CLE-V5.md)).
 >
 > Conception : [SDD-MEC-19](../engineering/SDD.md#sdd-mec-19--protection-du-poste).

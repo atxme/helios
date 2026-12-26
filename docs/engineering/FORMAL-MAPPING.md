@@ -247,7 +247,7 @@ branche de la campagne à `149d1e7c`, le 26 décembre 2026.
 | D-189 | ECA-57 | gateway révoquée qui négocie encore | corrigé (question 32) |
 | D-198 | ECA-63 | restes de D-185 et D-189 : confirmation, ordre, délai, refus de publier | corrigé, à part ; le `network.toml` amputé est un comportement voulu, écrit en V5 §11.1 |
 | D-190 | ECA-59, ECA-61 | routes retirées à chaque nouvelle pose | corrigé sous Linux : pair seul remplacé, à part (ECA-59), et routes de garde de la campagne (Orion 7.11.11) ; reste Windows (ECA-61) |
-| D-191 | ECA-60 | textes de la retenue ; plantage sous Linux | SDD et V5 §11.4 corrigées ; le plantage reste à la campagne |
+| D-191 | ECA-60 | textes de la retenue ; plantage sous Linux | SDD et V5 §11.4 corrigées ; sous Linux, un gardien retire l’interface quand le moteur meurt |
 | D-194 | ECA-48 | pair remis démon arrêté | corrigé si le retrait a été vu par le démon, à chaud ou à un démarrage ; retiré puis remis pendant un même arrêt, il reste admis (limite de la V5 §11.1) |
 | D-193 | — | décision de l'opérateur jetée en silence à la relecture | corrigé par la campagne (Helios 6.11.19) : la reprise la jette et dit qu'Astra a pu la recevoir |
 | D-192 | — | nom résolu dans le tunnel mort ; tunnel complet sans `/0` | corrigé par la campagne (Orion 7.11.13) : sous Linux, une famille couverte entière est routée comme sa route par défaut |
@@ -330,7 +330,7 @@ relâche une garantie, change un format ou coupe un parc déployé.
 | 30 | oui (D-182, ECA-55) : la gateway accepte, après `activation_at`, l'abandon d'une transition d'identité **jamais publiée**, et d'elle seule. ROTATION §6.3 est à changer | faite, à part ; Astra l'accepte aussi, car l'outil y dépose d'abord |
 | 31 | (a) (D-185, ECA-56) : un poste sans tunnel qui n'a pas reçu le remplaçant est réenrôlé ; pas d'import hors ligne. Le parcours de révocation de l'opérateur publie lui-même le remplaçant, geste irréversible à annoncer comme tel | faite, à part, avec D-188 (demande toutes les cinq minutes) |
 | 32 | non au refus d'office (D-189, ECA-57) : la gateway révoquée continue de négocier jusqu'à son redémarrage, pour distribuer le remplaçant. Les journaux et l'alerte doivent le dire, un délai maximal de redémarrage est écrit, et l'opérateur a une option explicite « couper maintenant » | faite, à part : délai de 24 heures |
-| 33 | acceptée (D-191) : sous Linux, si le moteur d'Orion meurt pendant une connexion, les routes de garde restent jusqu'à son prochain démarrage | aucune ; la mort du moteur avec un tunnel monté reste ECA-60 |
+| 33 | acceptée (D-191) : sous Linux, si le moteur d'Orion meurt pendant une connexion, les routes de garde restent jusqu'à son prochain démarrage | depuis, un gardien les retire avec l'interface (ECA-60) ; la limite ne vaut plus que sans lui |
 | 34 | oui (D-182) : Astra et l'outil opérateur acceptent aussi l'abandon tardif | déjà faite, à part |
 | décision du 26 décembre | une identité préparée, jamais publiée, date passée : `heliosd` redémarre avec son identité actuelle (ROTATION §6.3) | faite, à part |
 | décision du 26 décembre | la gateway garde la trace de ses propres certificats révoqués ; liste pleine, elle révoque quand même, avec une erreur au journal (ECA-64, ROTATION §10.2) | faite, à part |
