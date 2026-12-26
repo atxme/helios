@@ -660,7 +660,8 @@ fn record_admissions(
     if let Err(error) = registry.follow_admissions(&network.peers) {
         tracing::error!(
             %error,
-            "the certificate registry could not record which peers were removed: a peer admitted              again under its former certificates would be accepted by a restart"
+            "the certificate registry could not record which peers were removed: a peer admitted \
+             again under its former certificates would be accepted by a restart"
         );
     }
 }
