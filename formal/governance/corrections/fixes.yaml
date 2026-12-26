@@ -5931,7 +5931,7 @@ fixes:
 - id: D-190
   source: corrections/reviews/B62-vague-37.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5944,6 +5944,21 @@ fixes:
   - NEGOCIATION §11
   adr: []
   batch: B62
+  branch: fix/formal-D-190
+  commits:
+  - ff69dee4
+  - 50550e89
+  - 5e29a10a
+  - 70e16435
+  - 00d1fa77
+  - 1de33d8d
+  tests:
+  - 'orion-core : backend, sequence_tests.rs (suite ordinaire, pilote enregistreur)'
+  - 'orion-core : essai sur le pilote du noyau, ignoré par défaut, lancé à la main en espace de noms par l’implémenteur et le relecteur'
+  - 'régression complète : main 586892bf (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.15 / Orion 7.11.11'
+  merged_in: 586892bf
+  reexamen: 'Sous Linux, une pose ne laisse plus sortir les préfixes du tunnel par l’interface physique. Question 33 au responsable : routes de garde laissées si Orion meurt. Non vérifié : IPv6 pendant la pose, Windows. Relecture : corrections/reviews/B62-vague-39.md.'
 - id: D-191
   source: corrections/reviews/B62-vague-37.md
   nature: écart
