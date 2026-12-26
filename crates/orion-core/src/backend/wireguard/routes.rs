@@ -30,6 +30,41 @@ const LOCAL_TABLE: u32 = 255;
 const ESRCH: i32 = 3;
 const EEXIST: i32 = 17;
 
+/// What a pose asks of the kernel's routing: the seam its sequence is tested
+/// through.
+pub(super) trait Routing: Send + Sync {
+    fn link(&self, ifname: &str) -> std::io::Result<Link>;
+    fn addresses(&self, index: u32) -> std::io::Result<Vec<(IpAddr, u8)>>;
+    fn through(&self, index: u32) -> std::io::Result<Vec<Route>>;
+    fn guards(&self) -> std::io::Result<Vec<Route>>;
+    fn block(&self, routes: &[Route]) -> std::io::Result<()>;
+    fn unblock(&self, routes: &[Route]) -> std::io::Result<()>;
+}
+
+/// The running kernel, over netlink.
+pub(super) struct Kernel;
+
+impl Routing for Kernel {
+    fn link(&self, ifname: &str) -> std::io::Result<Link> {
+        link(ifname)
+    }
+    fn addresses(&self, index: u32) -> std::io::Result<Vec<(IpAddr, u8)>> {
+        addresses(index)
+    }
+    fn through(&self, index: u32) -> std::io::Result<Vec<Route>> {
+        through(index)
+    }
+    fn guards(&self) -> std::io::Result<Vec<Route>> {
+        guards()
+    }
+    fn block(&self, routes: &[Route]) -> std::io::Result<()> {
+        block(routes)
+    }
+    fn unblock(&self, routes: &[Route]) -> std::io::Result<()> {
+        unblock(routes)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) struct Route {
     pub(super) destination: IpAddr,
@@ -82,7 +117,7 @@ fn request(message: RouteNetlinkMessage, flags: u16) -> std::io::Result<Vec<Rout
     }
 }
 
-pub(super) fn link(ifname: &str) -> std::io::Result<Link> {
+fn link(ifname: &str) -> std::io::Result<Link> {
     let mut wanted = LinkMessage::default();
     wanted.attributes.push(LinkAttribute::IfName(ifname.into()));
     let answers = request(RouteNetlinkMessage::GetLink(wanted), NLM_F_ACK)?;
@@ -106,7 +141,7 @@ pub(super) fn link(ifname: &str) -> std::io::Result<Link> {
 
 /// The addresses the link carries, link-local IPv6 ones aside: the kernel
 /// adds those on its own.
-pub(super) fn addresses(index: u32) -> std::io::Result<Vec<(IpAddr, u8)>> {
+fn addresses(index: u32) -> std::io::Result<Vec<(IpAddr, u8)>> {
     let answers = request(
         RouteNetlinkMessage::GetAddress(AddressMessage::default()),
         NLM_F_DUMP,
@@ -174,7 +209,7 @@ fn all_routes() -> std::io::Result<Vec<(Route, RouteMessage)>> {
 }
 
 /// The unicast routes through the link, in any table but `local`.
-pub(super) fn through(index: u32) -> std::io::Result<Vec<Route>> {
+fn through(index: u32) -> std::io::Result<Vec<Route>> {
     Ok(all_routes()?
         .into_iter()
         .filter(|(route, message)| {
@@ -187,7 +222,7 @@ pub(super) fn through(index: u32) -> std::io::Result<Vec<Route>> {
 }
 
 /// The guard routes on the machine, whoever posed them.
-pub(super) fn guards() -> std::io::Result<Vec<Route>> {
+fn guards() -> std::io::Result<Vec<Route>> {
     Ok(all_routes()?
         .into_iter()
         .filter(|(_, message)| {
@@ -219,7 +254,7 @@ fn guard_message(route: &Route) -> RouteMessage {
 }
 
 /// Poses a guard beside each of `routes`. One already there stays.
-pub(super) fn block(routes: &[Route]) -> std::io::Result<()> {
+fn block(routes: &[Route]) -> std::io::Result<()> {
     for route in routes {
         let posed = request(
             RouteNetlinkMessage::NewRoute(guard_message(route)),
@@ -235,7 +270,7 @@ pub(super) fn block(routes: &[Route]) -> std::io::Result<()> {
 }
 
 /// Takes the guards of `routes` off. One already gone is not an error.
-pub(super) fn unblock(routes: &[Route]) -> std::io::Result<()> {
+fn unblock(routes: &[Route]) -> std::io::Result<()> {
     for route in routes {
         let removed = request(
             RouteNetlinkMessage::DelRoute(guard_message(route)),
@@ -248,9 +283,4 @@ pub(super) fn unblock(routes: &[Route]) -> std::io::Result<()> {
         }
     }
     Ok(())
-}
-
-/// Takes every guard off: the traffic is given back.
-pub(super) fn sweep() -> std::io::Result<()> {
-    unblock(&guards()?)
 }

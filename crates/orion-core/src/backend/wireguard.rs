@@ -108,12 +108,18 @@ use crate::net_pin::TUNNEL_IFNAME as DEFAULT_IFNAME;
 /// expected behavior of a road-warrior client (it initiates, it doesn't listen).
 const CLIENT_LISTEN_PORT: u16 = 0;
 
+/// The driver a backend poses through: `defguard`'s, or the tests' own.
+type Driver = Box<dyn WireguardInterfaceApi + Send>;
+
 pub struct WireGuardBackend {
     ifname: String,
     /// The `defguard` API is **synchronous** and `create_interface` requires
     /// `&mut`. Hence the `Mutex`: it provides mutable access behind the
     /// trait's `&self`. No `await` is held while the lock is taken.
-    api: Mutex<WgApiImpl>,
+    api: Mutex<Driver>,
+    /// The kernel's routing, for the guards of a pose.
+    #[cfg(target_os = "linux")]
+    routing: Box<dyn routes::Routing>,
     /// Reflects whether the interface exists. Used to check the invariant.
     adapter_up: AtomicBool,
     /// The adapter was just found gone: see `take_vanished_adapter`.
@@ -153,12 +159,27 @@ impl WireGuardBackend {
     pub fn with_ifname(ifname: &str) -> anyhow::Result<Self> {
         let api = WgApiImpl::new(ifname.to_string())
             .map_err(|e| anyhow::anyhow!("WireGuard API initialization: {e}"))?;
+        Ok(Self::with_driver(
+            ifname,
+            Box::new(api),
+            #[cfg(target_os = "linux")]
+            Box::new(routes::Kernel),
+        ))
+    }
+
+    fn with_driver(
+        ifname: &str,
+        api: Driver,
+        #[cfg(target_os = "linux")] routing: Box<dyn routes::Routing>,
+    ) -> Self {
         // A process that died during a pose left its guards: they end here.
         #[cfg(target_os = "linux")]
-        sweep_guards(None);
-        Ok(Self {
+        sweep_guards(routing.as_ref(), None);
+        Self {
             ifname: ifname.to_string(),
             api: Mutex::new(api),
+            #[cfg(target_os = "linux")]
+            routing,
             adapter_up: AtomicBool::new(false),
             vanished: AtomicBool::new(false),
             peer_key: Mutex::new(None),
@@ -169,7 +190,7 @@ impl WireGuardBackend {
             pose_reference: Mutex::new(None),
             #[cfg(test)]
             mid_pose: Mutex::new(None),
-        })
+        }
     }
 
     /// The interface went behind our back: nothing it held is known any more,
@@ -177,7 +198,7 @@ impl WireGuardBackend {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn forget_vanished_interface(&self) {
         #[cfg(target_os = "linux")]
-        sweep_guards(None);
+        sweep_guards(self.routing.as_ref(), None);
         self.adapter_up.store(false, Ordering::SeqCst);
         self.vanished.store(true, Ordering::SeqCst);
         *self.peer_key() = None;
@@ -232,7 +253,7 @@ impl WireGuardBackend {
     /// impossible to unmount the adapter. The lock protects a handle, not an
     /// invariant that a panic could have broken halfway; taking it back is
     /// strictly better than dying with it.
-    fn api(&self) -> anyhow::Result<std::sync::MutexGuard<'_, WgApiImpl>> {
+    fn api(&self) -> anyhow::Result<std::sync::MutexGuard<'_, Driver>> {
         Ok(self
             .api
             .lock()
@@ -356,7 +377,7 @@ impl WireGuardBackend {
         InterfaceConfiguration,
         Peer,
         Option<u32>,
-        std::sync::MutexGuard<'_, WgApiImpl>,
+        std::sync::MutexGuard<'_, Driver>,
     )> {
         // 1. Everything that can fail without a side effect is done BEFORE
         //    creating the interface: profile, keys, endpoint, address.
@@ -437,7 +458,11 @@ impl WireGuardBackend {
     ///
     /// A peer absent from the driver's table reads as an empty list: then
     /// nothing requested is carried, and every prefix is reported missing.
-    fn observe_capture(&self, api: &WgApiImpl, peer_key: &Key) -> Vec<CaptureObservation> {
+    fn observe_capture(
+        &self,
+        api: &dyn WireguardInterfaceApi,
+        peer_key: &Key,
+    ) -> Vec<CaptureObservation> {
         let driver = api
             .read_interface_data()
             .map(|host| {
@@ -1086,7 +1111,7 @@ const LINUX_EMPTY_LIST_REASON: &str = "liste vide non appliquée sous Linux : le
 /// A refusal is an event, never an error: the adapter stays mounted whatever
 /// the resolvers do, and the user is told which ones were not set.
 fn apply_dns(
-    api: &WgApiImpl,
+    api: &dyn WireguardInterfaceApi,
     decision: &DnsDecision,
     previous: Option<&DnsDecision>,
     sink: &EventSink,
@@ -1256,10 +1281,11 @@ fn already_carries(
 
 /// Poses a guard beside every route through the adapter.
 #[cfg(target_os = "linux")]
-fn guard_tunnel_routes(ifname: &str) -> anyhow::Result<()> {
-    routes::link(ifname)
-        .and_then(|link| routes::through(link.index))
-        .and_then(|through| routes::block(&through))
+fn guard_tunnel_routes(routing: &dyn routes::Routing, ifname: &str) -> anyhow::Result<()> {
+    routing
+        .link(ifname)
+        .and_then(|link| routing.through(link.index))
+        .and_then(|through| routing.block(&through))
         .map_err(|e| anyhow::anyhow!("garde des routes du tunnel : {e}"))
 }
 
@@ -1267,20 +1293,26 @@ fn guard_tunnel_routes(ifname: &str) -> anyhow::Result<()> {
 /// and those of prefixes `allowed_ips` does not list. A prefix asked for and
 /// not routed again stays unreachable until a pose or a removal.
 #[cfg(target_os = "linux")]
-fn lift_guard(ifname: &str, allowed_ips: &[IpAddrMask], sink: &EventSink) {
+fn lift_guard(
+    routing: &dyn routes::Routing,
+    ifname: &str,
+    allowed_ips: &[IpAddrMask],
+    sink: &EventSink,
+) {
     let asked: std::collections::HashSet<_> = allowed_ips
         .iter()
         .map(canonical_prefix)
         .map(|p| (p.address, p.cidr))
         .collect();
-    let lifted = routes::link(ifname)
-        .and_then(|link| routes::through(link.index))
+    let lifted = routing
+        .link(ifname)
+        .and_then(|link| routing.through(link.index))
         .and_then(|routed| {
-            let mut guards = routes::guards()?;
+            let mut guards = routing.guards()?;
             guards.retain(|guard| {
                 routed.contains(guard) || !asked.contains(&(guard.destination, guard.prefix))
             });
-            routes::unblock(&guards)
+            routing.unblock(&guards)
         });
     // The routes are posed and win over any guard: the tunnel carries.
     if let Err(e) = lifted {
@@ -1293,8 +1325,9 @@ fn lift_guard(ifname: &str, allowed_ips: &[IpAddrMask], sink: &EventSink) {
 
 /// Takes every guard off: the traffic is given back.
 #[cfg(target_os = "linux")]
-fn sweep_guards(sink: Option<&EventSink>) {
-    if let Err(e) = routes::sweep() {
+fn sweep_guards(routing: &dyn routes::Routing, sink: Option<&EventSink>) {
+    let swept = routing.guards().and_then(|guards| routing.unblock(&guards));
+    if let Err(e) = swept {
         tracing::warn!(error = %e, "guard routes left on the machine");
         if let Some(sink) = sink {
             sink(ClientEvent::log(
@@ -1320,7 +1353,7 @@ impl WireGuardBackend {
     #[cfg(target_os = "linux")]
     fn replace_peer_only(
         &self,
-        api: &WgApiImpl,
+        api: &dyn WireguardInterfaceApi,
         config: &InterfaceConfiguration,
         peer: &Peer,
     ) -> anyhow::Result<bool> {
@@ -1328,8 +1361,11 @@ impl WireGuardBackend {
             .read_interface_data()
             .map_err(|e| e.to_string())
             .and_then(|host| {
-                let link = routes::link(&self.ifname).map_err(|e| e.to_string())?;
-                let addresses = routes::addresses(link.index).map_err(|e| e.to_string())?;
+                let link = self.routing.link(&self.ifname).map_err(|e| e.to_string())?;
+                let addresses = self
+                    .routing
+                    .addresses(link.index)
+                    .map_err(|e| e.to_string())?;
                 Ok((host, link, addresses))
             });
         // An adapter that cannot be read is configured again, under guard.
@@ -1367,19 +1403,20 @@ impl WireGuardBackend {
         *self.peer_key() = Some(peer.public_key.clone());
 
         // 3. Configuration. On failure we propagate the error WITHOUT
-        //    unmounting: an interface that's mounted but misconfigured leaks
-        //    nothing, an absent interface would (ADR-001 §3 bis).
+        //    unmounting (ADR-001 §3 bis): on Linux the guards then hold the
+        //    prefixes; elsewhere what a half-configured adapter keeps in is
+        //    not verified.
         //
         //    On Linux that configuration flushes the addresses, and with them
         //    the routes: a mounted adapter that already carries it only takes
         //    its peer, and otherwise the routes are guarded first (D-190).
         #[cfg(target_os = "linux")]
-        let kept = self.replace_peer_only(&api, &config, &peer)?;
+        let kept = self.replace_peer_only(api.as_ref(), &config, &peer)?;
         #[cfg(not(target_os = "linux"))]
         let kept = false;
         if !kept {
             #[cfg(target_os = "linux")]
-            guard_tunnel_routes(&self.ifname)?;
+            guard_tunnel_routes(self.routing.as_ref(), &self.ifname)?;
             api.configure_interface(&config)
                 .map_err(|e| anyhow::anyhow!("configuration de l'interface : {e}"))?;
         }
@@ -1407,7 +1444,7 @@ impl WireGuardBackend {
         api.configure_peer_routing(&routing_peers(&config.peers))
             .map_err(|e| anyhow::anyhow!("routage du pair : {e}"))?;
         #[cfg(target_os = "linux")]
-        lift_guard(&self.ifname, &peer.allowed_ips, sink);
+        lift_guard(self.routing.as_ref(), &self.ifname, &peer.allowed_ips, sink);
         // `defguard` chose the mark while it routed a default route: the
         // negotiation socket needs the same one to leave the tunnel.
         #[cfg(target_os = "linux")]
@@ -1453,11 +1490,11 @@ impl WireGuardBackend {
                 allowed_ips: &peer.allowed_ips,
                 addresses: &config.addresses,
             },
-            &self.observe_capture(&api, &peer.public_key),
+            &self.observe_capture(api.as_ref(), &peer.public_key),
         );
         let decision = decide(profile, self.retained_for(profile).as_ref());
         let previous = self.dns_applied().clone();
-        let applied = apply_dns(&api, &decision, previous.as_ref(), sink);
+        let applied = apply_dns(api.as_ref(), &decision, previous.as_ref(), sink);
         self.record_dns(applied);
         drop(api);
         for event in capture_events(&capture) {
@@ -1499,7 +1536,7 @@ impl VpnBackend for WireGuardBackend {
         let result = linux_link::finish_removal(&self.ifname, result, dns_was_set, sink);
         #[cfg(target_os = "linux")]
         if result.is_ok() {
-            sweep_guards(Some(sink));
+            sweep_guards(self.routing.as_ref(), Some(sink));
         }
         #[cfg(target_os = "macos")]
         let result = finish_userspace_removal(&self.presence_path(), result, sink);
@@ -1589,7 +1626,7 @@ impl VpnBackend for WireGuardBackend {
         *self.pose_reference() = Some(HandshakeReading::Never);
         api.configure_peer_routing(&routing_peers(std::slice::from_ref(&peer)))
             .map_err(|e| anyhow::anyhow!("routage du pair : {e}"))?;
-        let observed = self.observe_capture(&api, &peer.public_key);
+        let observed = self.observe_capture(api.as_ref(), &peer.public_key);
         drop(api);
         *self.peer_key() = Some(peer.public_key.clone());
         let capture = assess_capture(
@@ -1640,7 +1677,7 @@ impl VpnBackend for WireGuardBackend {
             sink(ClientEvent::dns(decision.check()));
             return Ok(());
         }
-        let applied = apply_dns(&api, &decision, previous.as_ref(), sink);
+        let applied = apply_dns(api.as_ref(), &decision, previous.as_ref(), sink);
         self.record_dns(applied);
         Ok(())
     }
@@ -2761,14 +2798,11 @@ mod tests {
     #[cfg(target_os = "linux")]
     fn guard_routes() -> String {
         let shown = std::process::Command::new("ip")
-            .args(["route", "show", "table", "all", "type", "unreachable"])
+            // Filtered by protocol: IPv6 guards are shown on `lo`.
+            .args(["route", "show", "table", "all", "proto", "171"])
             .output()
             .expect("ip");
-        String::from_utf8(shown.stdout)
-            .expect("text")
-            .lines()
-            .filter(|line| !line.contains("dev lo"))
-            .collect()
+        String::from_utf8(shown.stdout).expect("text")
     }
 
     /// The real driver, in a network namespace of its own (same command as
@@ -2939,3 +2973,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "wireguard/sequence_tests.rs"]
+mod sequence_tests;
