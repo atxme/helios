@@ -1293,7 +1293,7 @@ export interface GatewayPendingView {
   decision_kind: 'renewal' | 'abort' | null
   /** Le remplaçant est déposé et la révocation n'est pas encore signée : rien n'est révoqué. */
   revocation_to_sign: boolean
-  /** Astra a refusé la publication de la décision pour de bon. Le motif reste côté Rust ; une révocation n'a pas cette étape : `false`. */
+  /** La publication de la décision, ou du remplaçant, est refusée pour de bon. Le motif reste côté Rust. */
   publication_refused: boolean
   /** Hex de la transition de remplacement d'une révocation ; `null` pour une décision, et pour une révocation sans remplaçant. */
   replacement_fingerprint: string | null

@@ -1,4 +1,6 @@
+import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import Skeleton from '@mui/material/Skeleton'
 import Stack from '@mui/material/Stack'
@@ -6,7 +8,7 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import { BadgeCheck, CalendarClock, Fingerprint, KeyRound, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { fetchCertificateDomain } from '../api'
+import { cutGatewayNegotiations, fetchCertificateDomain } from '../api'
 import { shortKey } from '../format'
 import { MONO_FONT } from '../theme'
 import type { CertificateDomain, CertificatePhase, PeerCertificateView } from '../types'
@@ -368,6 +370,57 @@ function PeerRow({ peer, now }: { peer: PeerCertificateView; now: number }) {
 /** How heliosd words a restart notice when a start would refuse (`restart_reason`). */
 const RESTART_REFUSED = 'a restart would refuse'
 
+/** How it says that the identity in service, revoked or retired, still negotiates. */
+const STILL_NEGOTIATES = 'still negotiates under'
+
+/** Stops the negotiations of a gateway whose identity is revoked or retired, once confirmed. */
+function CutNegotiations({ unreplaced }: { unreplaced: boolean }) {
+  const [step, setStep] = useState<'idle' | 'confirm' | 'busy' | 'cut'>('idle')
+  const [error, setError] = useState<string | null>(null)
+
+  const cut = async () => {
+    setStep('busy')
+    setError(null)
+    try {
+      await cutGatewayNegotiations()
+      setStep('cut')
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : 'refusé')
+      setStep('idle')
+    }
+  }
+
+  if (step === 'cut') return <Alert severity="error">Négociations coupées</Alert>
+  return (
+    <Stack spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+      {error !== null && <Alert severity="error">{error}</Alert>}
+      {step === 'idle' ? (
+        <Button color="error" variant="outlined" onClick={() => setStep('confirm')}>
+          Couper maintenant
+        </Button>
+      ) : (
+        <Alert
+          severity="error"
+          action={
+            <Stack direction="row" spacing={1}>
+              <Button color="inherit" disabled={step === 'busy'} onClick={() => setStep('idle')}>
+                Annuler
+              </Button>
+              <Button color="error" variant="contained" disabled={step === 'busy'} onClick={cut}>
+                Couper
+              </Button>
+            </Stack>
+          }
+        >
+          {unreplaced
+            ? 'Plus aucun poste ne pourra se connecter, et heliosd ne redémarrera pas tant qu’aucun remplaçant n’est installé.'
+            : 'Plus aucun poste ne pourra se connecter avant le redémarrage de heliosd.'}
+        </Alert>
+      )}
+    </Stack>
+  )
+}
+
 export function CertificateDomainPanel() {
   const [domain, setDomain] = useState<CertificateDomain | null>(null)
   const [absent, setAbsent] = useState(false)
@@ -432,6 +485,10 @@ export function CertificateDomainPanel() {
           détiennent déjà des PSK. Chaque bascule est donc un redémarrage&nbsp;:{' '}
           <code>systemctl restart heliosd</code>.
         </KnownLimit>
+      )}
+
+      {domain.gateway_restart_due?.includes(STILL_NEGOTIATES) && (
+        <CutNegotiations unreplaced={domain.gateway_revoked} />
       )}
 
       <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' } }}>

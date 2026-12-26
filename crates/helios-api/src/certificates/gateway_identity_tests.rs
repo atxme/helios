@@ -67,6 +67,11 @@ impl GatewayIdentityHandler for StubIdentity {
         })
     }
 
+    async fn cut_negotiations(&self) -> Result<(), GatewayActionRefusal> {
+        self.called();
+        self.result(())
+    }
+
     async fn install_transition(
         &self,
         _transition: Box<aether::certificates::gateway::GatewayIdentityTransition>,
@@ -371,6 +376,10 @@ fn route_fixtures() -> Vec<(&'static str, serde_json::Value)> {
             serde_json::to_value(rollback).expect("rollback JSON"),
         ),
         (
+            "/api/certificates/gateway-negotiations/cut",
+            serde_json::json!({}),
+        ),
+        (
             "/api/certificates/ca-transition",
             serde_json::to_value(ca_transition).expect("CA transition JSON"),
         ),
@@ -412,6 +421,7 @@ async fn every_gateway_identity_route_reaches_the_admin_router_and_returns_handl
                 assert_eq!(json["selected_certificate_fingerprint"], "44".repeat(32));
                 assert_eq!(json["expires_at"], 1_700_000_200u64);
             }
+            "/api/certificates/gateway-negotiations/cut" => assert_eq!(json["cut"], true),
             "/api/certificates/client-tls-ca-transition" => {
                 assert_eq!(json["ca_tls_epoch"], 3);
                 assert_eq!(json["next_ca_tls_epoch"], 4);

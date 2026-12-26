@@ -233,8 +233,9 @@ suivant selon PAR-36. À la limite du PSK, Orion l'efface, le retire du pilote s
 La gateway ne dépend jamais du client pour retirer un secret.
 
 Côté Orion, un PSK `ml_kem` posé sans reçu a sa propre échéance, comptée depuis sa pose.
-Si une connexion échoue avant toute pose, l'ancien PSK est retiré de la même façon. Trois
-cas rares échappent encore à ce suivi (ECA-52).
+Si une connexion échoue avant toute pose, l'ancien PSK est retiré de la même façon.
+Côté gateway, le candidat d'une première négociation dont la restauration est refusée
+est daté de sa pose et soumis au plafond d'un PSK validé.
 
 Au changement de profil, Orion libère d'abord l'ancien slot par l'ancien tunnel.
 Il garde le reçu à part jusqu'à la fin de cette tentative : succès, échec ou
@@ -789,7 +790,7 @@ flowchart LR
 | modification ou retrait par l'API | enregistrée et mise en file | l'état de la gateway, relu ensuite |
 | `heliosd peer add`, `heliosd peer remove` | enregistrée ; le démon la relit en PAR-49 | la commande de retrait échoue si le démon en marche refuse le fichier ; sinon l'état de la gateway |
 
-**Conception visée, non disponible par l'API** (ECA-46) : la réponse distingue « enregistrée »
+**Conception visée, non disponible par l'API** : la réponse distingue « enregistrée »
 et « appliquée », et un refus à l'application remonte à l'appelant. Tant qu'elle
 manque, une interface ne doit pas présenter un retrait comme effectif avant d'avoir
 relu l'état.
@@ -814,8 +815,33 @@ bibliothèque du pilote Windows l'exige.
 | un tunnel établi se perd | l'adaptateur reste, même si la reprise automatique échoue |
 | changement de profil | l'ancien tunnel reste jusqu'au montage du nouveau |
 | déconnexion voulue, verrouillage `nomade` | retirer l'adaptateur |
-| mort du moteur | l'adaptateur disparaît avec lui, l'accès est rétabli |
+| mort du moteur | sous Windows, l'adaptateur disparaît avec lui, l'accès est rétabli ; sous Linux, il reste (ECA-60) |
 | mort de l'interface | le moteur retire l'adaptateur et s'arrête |
+
+**Poser la clé sans ouvrir de trou (ECA-59).** Reconfigurer une interface retire un
+instant ses adresses, donc ses routes. Orion ne remplace donc que le pair quand
+l'interface porte déjà les mêmes adresses, les mêmes préfixes et le même pair : c'est le cas
+à la pose de la vraie clé et au renouvellement. Avant de s'y fier à une pose, il relit les routes et
+les adresses de l'adaptateur (un renouvellement les relit après, et signale ce qui manque) ; sous Linux, la route par défaut IPv4, posée dans une table
+à part, n'est pas relue, mais chaque pose la remet. Ce que la dernière configuration n'a pas pu poser,
+par exemple l'IPv6 sur un poste qui n'en a pas, ne provoque pas de nouvelle
+configuration ; ce qui est revenu depuis, puis disparaît encore, en provoque une. Une MTU
+de lien qui change est réglée seule, à la pose suivante de l'interface ; un simple
+renouvellement ne la relit pas. La MTU de l'interface ne descend jamais sous 1280 octets si
+le profil capte de l'IPv6, que le système retirerait en dessous.
+
+L'interface est reconfigurée quand l'un de ces réglages change alors qu'elle est montée, soit
+à un changement de profil sans déconnexion, quand une adresse ou une route a disparu depuis,
+et sous Windows quand l'adresse d'une gateway qui écoute sur le port 53 change. Sous Linux,
+Orion relit d'abord le noyau : une interface qui porte déjà tout ne prend encore que son
+pair. Sinon il pose à côté de chaque route du tunnel une **route de garde** `unreachable`, de
+dernier rang, retirée dès que la route du tunnel est revenue. Entre les deux, et après une
+pose qui échoue, le trafic du profil est refusé, il ne sort pas. La pose suivante, le retrait
+de l'adaptateur et le démarrage du moteur retirent ces routes. Si le moteur meurt avant, elles
+restent, et le poste reste coupé pour ces préfixes (ECA-60).
+
+**Écart ouvert (ECA-61).** Windows n'a pas de route de garde : cette reconfiguration y ouvre
+encore un court passage en clair.
 
 | Profil | Ce que voit l'utilisateur pendant une connexion qui échoue |
 | --- | --- |
@@ -836,9 +862,8 @@ noms se résolvent encore.
 
 Sous Linux, un essai avec le vrai pilote confirme la capture, la sortie de la négociation
 et le rétablissement. Restent à vérifier sous Windows : la négociation avec les routes déjà
-posées ; l'absence de trafic en clair quand la pose du vrai pair reconfigure l'adaptateur,
-que la bibliothèque arrête et redémarre pour changer sa MTU ; une récupération par Astra
-après une connexion échouée.
+posées et l'absence de trafic en clair à la pose de la vraie clé, que la CI joue avec le
+vrai pilote ; une récupération par Astra après une connexion échouée.
 
 ## 5. Limites connues
 

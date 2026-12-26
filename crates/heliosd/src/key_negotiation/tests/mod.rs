@@ -11,6 +11,7 @@ pub(crate) fn client_pq_certificate() -> aether::key_negotiation::PqCertificate 
 mod generation_limits;
 mod identity;
 mod interop;
+mod journal;
 mod reclaimer;
 mod registry;
 mod renewal;
@@ -85,8 +86,6 @@ impl CommittedGateway {
         }
     }
 
-    /// The registry moves the peer to its next certificate generation, as a
-    /// renewal does: `network.toml` is not written and nothing is published.
     /// Whether the peer's record, read back from the registry's file, carries
     /// the refused-pins mark.
     pub(crate) async fn record_on_disk_is_marked(&self) -> bool {
@@ -107,6 +106,8 @@ impl CommittedGateway {
             .pins_refused
     }
 
+    /// The registry moves the peer to its next certificate generation, as a
+    /// renewal does: `network.toml` is not written and nothing is published.
     pub(crate) async fn rotate_registry_identity(&self) {
         let mut next = registry::record(&self.fixture, registry::NEXT_TLS);
         next.state.active.generation += 1;
@@ -124,6 +125,31 @@ impl CommittedGateway {
             .expect("a registered gateway")
             .lock()
             .await = registry;
+    }
+
+    /// The same, the rest of the record, its mark included, being kept.
+    pub(crate) async fn renew_the_recorded_identity(&self) {
+        let mut registry = self
+            .handler
+            .registry
+            .as_ref()
+            .expect("a registered gateway")
+            .lock()
+            .await;
+        let mut state = registry.state().clone();
+        let record = state
+            .peers
+            .get_mut(fixtures::CLIENT_KEY)
+            .expect("the record");
+        record.state.active = registry::record(&self.fixture, registry::NEXT_TLS)
+            .state
+            .active;
+        record.state.active.generation += 1;
+        *registry = helios_provisioning::certificates::CertificateRegistry::bootstrap(
+            self.registry_directory.path().join("renewed.json"),
+            state,
+        )
+        .expect("renewed registry");
     }
 
     /// Readmits the peer under another certificate pair, as `peer add` does:
@@ -214,6 +240,30 @@ impl CommittedGateway {
             state,
         )
         .expect("registry");
+    }
+
+    /// Starts again on `network`, as `heliosd` does before it publishes it: the
+    /// registry is read back from its file. Returns the peers still admitted.
+    pub(crate) async fn admitted_at_a_start(
+        &self,
+        network: &aether::NetworkConfig,
+        declared: bool,
+    ) -> usize {
+        let shared = self
+            .handler
+            .registry
+            .as_ref()
+            .expect("a registered gateway");
+        {
+            let mut registry = shared.lock().await;
+            let path = registry.file().to_path_buf();
+            *registry = helios_provisioning::certificates::CertificateRegistry::load(&path)
+                .expect("readable registry")
+                .expect("registry");
+        }
+        let mut network = network.duplicate();
+        super::leave_out_refused_peers(shared, &mut network, declared).await;
+        network.peers.len()
     }
 
     /// Negotiates and commits again with the next generation's certificate.

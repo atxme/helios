@@ -98,6 +98,22 @@ impl helios_api::certificates::GatewayIdentityHandler for CertificateService {
         })
     }
 
+    async fn cut_negotiations(&self) -> Result<(), GatewayActionRefusal> {
+        let registry = self.registry.lock().await;
+        if !crate::key_negotiation::served_identity_withdrawn(&registry.state().gateway) {
+            return Err(GatewayActionRefusal::new(
+                "the identity this gateway serves is neither revoked nor retired: its negotiations \
+                 are not cut",
+            ));
+        }
+        self.negotiation_cut.order();
+        tracing::error!(
+            "key negotiations cut by the operator: no workstation connects any more until heliosd \
+             is restarted under a new identity"
+        );
+        Ok(())
+    }
+
     /// §11.1 step 8, driven from the console.
     ///
     /// Records the selection; it takes effect at the next start, because the

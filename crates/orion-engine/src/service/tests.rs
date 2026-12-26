@@ -792,6 +792,18 @@ async fn an_imported_profile_keeps_its_key_in_the_engine() {
         .get("poste")
         .expect("the import waits under its name");
     assert_eq!(held.private_key.expose(), key.private_key.expose());
+    // Nothing is recorded before the user saves it: neither in memory nor on
+    // the disk.
+    assert!(service.config.lock().await.profiles.is_empty());
+    let reopened = EngineService::open(
+        paths_under(&scratch.0),
+        Arc::new(DryRunBackend::default()),
+        None,
+        "0.0.0-test",
+        Arc::new(orion_core::vault::UnavailablePassphraseSource),
+    )
+    .expect("the service opens again");
+    assert!(reopened.config.lock().await.profiles.is_empty());
 }
 
 #[tokio::test]

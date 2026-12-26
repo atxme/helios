@@ -956,6 +956,10 @@ mod gateway_machine {
             state.apply_abort(&abort, &transition, 1_600),
             Err(CertificateError::AlreadyPublished)
         ));
+        assert!(matches!(
+            state.apply_unpublished_abort(&abort, &transition),
+            Err(CertificateError::AlreadyPublished)
+        ));
         assert!(state.next_gateway_certificate.is_some());
     }
 

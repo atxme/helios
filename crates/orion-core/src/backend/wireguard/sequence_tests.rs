@@ -247,6 +247,14 @@ async fn a_pose_keeps_every_captured_prefix_routed_or_guarded() {
     assert_eq!(fake.asked(), ["guard", "configure", "route", "lift"]);
     assert!(fake.model().guards.is_empty(), "lifted");
 
+    // Another program took the address off: only a configuration puts it back.
+    fake.model().addresses.clear();
+    backend
+        .up(&held("100.64.7.10/32"), &sink)
+        .await
+        .expect("address back");
+    assert_eq!(fake.asked(), ["guard", "configure", "route", "lift"]);
+
     failing();
     backend
         .up(&held("100.64.7.11/32"), &sink)

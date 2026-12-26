@@ -211,10 +211,13 @@ async fn the_sweep_and_the_view_say_that_a_promoted_leaf_needs_a_restart() {
     for at in [now + 2_060, now + 2_120] {
         daemon.service.maintain(at).await.expect("sweep");
         let reason = daemon.published(at).await.expect("a published reason");
-        assert!(reason.contains("negotiations are refused"), "{reason}");
+        assert!(
+            reason.contains("still negotiates under that leaf"),
+            "{reason}"
+        );
         let said = journal.taken();
         assert!(said.contains(OUT_OF_DATE), "{said}");
-        assert!(said.contains("negotiations are refused"), "{said}");
+        assert!(said.contains("still negotiates under that leaf"), "{said}");
     }
 }
 

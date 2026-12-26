@@ -709,6 +709,31 @@ describe('ProfilesView interactions', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('invalid encoding'))
   })
 
+  it('saves nothing of an imported profile until the user does', async () => {
+    const handlers = callbacks()
+    handlers.onImport.mockResolvedValueOnce({
+      profile: profile({ name: 'imported' }),
+      identity_sealed: false,
+      private_key_missing: null,
+      incomplete: null,
+      notices: [],
+    })
+    const { container, unmount } = render(
+      <ProfilesView
+        config={{ profiles: [profile()], selected: 'portable', locked: [] }}
+        pathImport={null}
+        {...handlers}
+      />,
+    )
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['profile'], 'imported.orion')] } })
+    await waitFor(() => expect(screen.getByDisplayValue('imported')).toBeTruthy())
+
+    unmount()
+    expect(handlers.onSave).not.toHaveBeenCalled()
+    expect(handlers.onSelect).not.toHaveBeenCalled()
+  })
+
   // The tray's «Importer un profil…» has no picker of its own: it asks this
   // screen for the one it already owns. A counter drives it because two
   // requests in a row must open it twice.

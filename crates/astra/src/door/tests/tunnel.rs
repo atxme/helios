@@ -80,7 +80,7 @@ pub(super) async fn post_to(
     (status, answer[split + 4..].to_vec())
 }
 
-fn wall_clock() -> u64 {
+pub(super) fn wall_clock() -> u64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .expect("clock after the epoch")
@@ -1021,7 +1021,7 @@ async fn fixture_with_accepting_gateway(dir: &Path) -> Arc<AstraService> {
 async fn publish_route_relays_to_the_door() {
     let dir = tempfile::tempdir().expect("temp dir");
     let service = fixture_with_accepting_gateway(dir.path()).await;
-    let stored = stored_gateway_transition(5);
+    let stored = stored_gateway_transition_from(5, wall_clock());
     rewrite_registry(&service, |state| state.transitions.push(stored.clone())).await;
     let listener = listen(Arc::clone(&service)).await;
 
@@ -1049,7 +1049,7 @@ async fn publish_route_relays_to_the_door() {
 async fn publish_twice_answers_twice() {
     let dir = tempfile::tempdir().expect("temp dir");
     let service = fixture_with_accepting_gateway(dir.path()).await;
-    let stored = stored_gateway_transition(5);
+    let stored = stored_gateway_transition_from(5, wall_clock());
     rewrite_registry(&service, |state| state.transitions.push(stored.clone())).await;
     let listener = listen(Arc::clone(&service)).await;
 
@@ -1078,7 +1078,7 @@ async fn publish_twice_answers_twice() {
 async fn publish_whose_relay_is_refused_answers_not_relayed() {
     let dir = tempfile::tempdir().expect("temp dir");
     let service = fixture_with_gateway(dir.path()).await;
-    let stored = stored_gateway_transition(5);
+    let stored = stored_gateway_transition_from(5, wall_clock());
     rewrite_registry(&service, |state| state.transitions.push(stored.clone())).await;
     let listener = listen(Arc::clone(&service)).await;
 

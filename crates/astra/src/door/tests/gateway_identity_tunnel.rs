@@ -47,7 +47,7 @@ use base64::Engine as _;
 use zeroize::Zeroizing;
 
 use super::tunnel::{
-    approving_credential, assertion_for, listen, post_to, submit_token, PrivateListener,
+    approving_credential, assertion_for, listen, post_to, submit_token, wall_clock, PrivateListener,
 };
 use super::*;
 use crate::service::ApprovalCredentials;
@@ -268,7 +268,7 @@ fn sign_transition(
 ) -> GatewayIdentityTransition {
     // As `astra-operator` issues it: from now for a year, and covering the whole
     // window, so that a leaf never expires inside its own overlap.
-    let validity = (NOW, NOW + 365 * DAY);
+    let validity = (window.0, window.0 + 365 * DAY);
     assert!(
         validity.0 <= window.0 && validity.1 >= window.2,
         "the leaf's validity must cover the transition window"
@@ -517,17 +517,26 @@ impl Fixture {
     }
 }
 
-/// An activation after `NOW` and a window that outlives the test's instants.
-const STAGED: (u64, u64, u64) = (NOW, NOW + 100, NOW + 10_000);
+/// An activation to come and a window that outlives the test. Read from the
+/// machine's clock, as the publication route does: it publishes nothing past
+/// the window.
+fn staged_window() -> (u64, u64, u64) {
+    let now = wall_clock();
+    (now, now + 1_000, now + 10_000)
+}
+
 /// The cause the gateway names when an emergency replacement is refused outside a revocation.
 const EMERGENCY_CAUSE: &str = "emergency_replacement belongs to a revoked identity";
 const DAY: u64 = 86_400;
 
 /// The window `astra-operator` signs for a replacement (`REPLACEMENT_TERMS`, seven
-/// days of preparation and seven of overlap): it starts at `NOW`, activates a week
+/// days of preparation and seven of overlap): it starts now, activates a week
 /// later and ends a week after that. The gateway installs an emergency replacement at
 /// once, so these instants are inert.
-const INERT: (u64, u64, u64) = (NOW, NOW + 7 * DAY, NOW + 14 * DAY);
+fn inert_window() -> (u64, u64, u64) {
+    let now = wall_clock();
+    (now, now + 7 * DAY, now + 14 * DAY)
+}
 
 fn relayed_publication(transition: &GatewayIdentityTransition) -> Vec<u8> {
     serde_json::to_vec(&RelayedOperatorGatewayPublish {
@@ -562,7 +571,7 @@ async fn a_gateway_renewal_runs_through_the_tunnel() {
     let transition = fixture.transition(
         DECISION_EPOCH + 1,
         RotationReason::Scheduled,
-        STAGED,
+        staged_window(),
         false,
         0x32,
     );
@@ -612,7 +621,7 @@ async fn a_gateway_renewal_runs_through_the_tunnel() {
     .expect("fingerprint");
     assert!(fixture
         .gateway
-        .with(|state| state.promote_if_due(STAGED.2))
+        .with(|state| state.promote_if_due(transition.window.not_after))
         .expect("promotes"));
     assert_eq!(fixture.in_service(), successor);
     assert_eq!(
@@ -635,7 +644,7 @@ async fn a_gateway_revocation_with_replacement_lands_in_order() {
     let replacement = fixture.transition(
         epoch,
         RotationReason::EmergencyReplacement,
-        INERT,
+        inert_window(),
         true,
         0x33,
     );
@@ -677,7 +686,13 @@ async fn a_gateway_revocation_with_replacement_lands_in_order() {
     );
 
     // Revoked, the gateway refuses a transition the revocation did not name.
-    let other = fixture.transition(epoch, RotationReason::Scheduled, STAGED, false, 0x34);
+    let other = fixture.transition(
+        epoch,
+        RotationReason::Scheduled,
+        staged_window(),
+        false,
+        0x34,
+    );
     assert!(matches!(
         fixture.install(&other),
         Err(CertificateError::Revoked)
@@ -710,7 +725,7 @@ async fn an_installed_replacement_is_still_marked_published() {
     let replacement = fixture.transition(
         DECISION_EPOCH + 1,
         RotationReason::EmergencyReplacement,
-        INERT,
+        inert_window(),
         true,
         0x36,
     );
@@ -783,7 +798,7 @@ async fn an_emergency_replacement_is_refused_by_a_healthy_gateway() {
     let replacement = fixture.transition(
         DECISION_EPOCH + 1,
         RotationReason::EmergencyReplacement,
-        INERT,
+        inert_window(),
         true,
         0x35,
     );
@@ -835,7 +850,7 @@ async fn deposited_transition(fixture: &Fixture) -> GatewayIdentityTransition {
     let transition = fixture.transition(
         DECISION_EPOCH + 1,
         RotationReason::Scheduled,
-        STAGED,
+        staged_window(),
         false,
         0x36,
     );
@@ -949,6 +964,31 @@ async fn an_approved_abort_is_taken_again_only_byte_for_byte() {
     send(token, other).await.expect_err("other bytes");
 }
 
+/// What the operator is told once the campaign of an unanswered deposit is over: cancel
+/// again. Astra takes a second abort of a transition it already holds as aborted.
+#[tokio::test]
+async fn a_second_abort_of_the_same_transition_is_taken() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+    let transition = deposited_transition(&fixture).await;
+    fixture
+        .install(&transition)
+        .expect("the gateway installs it");
+    let mut held = held_objects(&fixture).await;
+
+    for _ in 0..2 {
+        let opened = fixture.open(OperatorOpenAction::GatewayIdentity).await;
+        let abort = signed_abort(&fixture, &opened, &transition).await;
+        fixture
+            .deposit(&opened, abort)
+            .await
+            .expect("Astra takes the abort");
+        let now_held = held_objects(&fixture).await;
+        assert_ne!(now_held, held);
+        held = now_held;
+    }
+}
+
 /// An abort Astra took and the gateway did not apply before `activation_at`.
 /// Revoking the leaves of the staged transition would lift it, but no campaign
 /// covers them. The revocation of the identity in service, with its
@@ -957,7 +997,7 @@ async fn an_approved_abort_is_taken_again_only_byte_for_byte() {
 /// Only the gateway's certificate state is exercised: neither `heliosd`, nor
 /// the sealed key of the replacement, nor a restart.
 #[tokio::test]
-async fn a_late_abort_is_lifted_in_the_gateway_state_by_revoking_the_served_identity() {
+async fn a_stuck_transition_leaves_by_a_late_abort_or_by_revoking_the_served_identity() {
     let dir = tempfile::tempdir().expect("temp dir");
     let fixture = fixture(dir.path()).await;
     let transition = deposited_transition(&fixture).await;
@@ -974,15 +1014,23 @@ async fn a_late_abort_is_lifted_in_the_gateway_state_by_revoking_the_served_iden
     let TrustUpdateObject::GatewayTransitionAbort(abort) = abort else {
         panic!("an abort")
     };
-    assert!(fixture
-        .gateway
-        .with(|state| state.apply_abort(&abort, &transition, STAGED.1))
+    // Past the activation: a client holding the transition refuses the abort,
+    // the gateway, whose marker says it never left, takes it.
+    let mut aborted = fixture.gateway.with(|state| state.clone());
+    assert!(aborted
+        .apply_abort(&abort, &transition, transition.window.activation_at)
         .is_err());
+    aborted
+        .apply_unpublished_abort(&abort, &transition)
+        .expect("the gateway cancels it");
+    assert!(aborted.next_gateway_identity_epoch.is_none() && !aborted.revoked);
     // The state machine alone would promote it at `not_after`. The gateway never
     // asks it to: `promote_gateway_if_due` refuses an unpublished transition.
     let mut left = fixture.gateway.with(|state| state.clone());
     assert!(!left.published);
-    assert!(left.promote_if_due(STAGED.2).expect("promotes"));
+    assert!(left
+        .promote_if_due(transition.window.not_after)
+        .expect("promotes"));
 
     let round = fixture.open(OperatorOpenAction::GatewayRevocation).await;
     let expiries = round
@@ -1028,7 +1076,7 @@ async fn a_late_abort_is_lifted_in_the_gateway_state_by_revoking_the_served_iden
     let replacement = fixture.transition(
         DECISION_EPOCH + 2,
         RotationReason::EmergencyReplacement,
-        INERT,
+        inert_window(),
         true,
         0x37,
     );

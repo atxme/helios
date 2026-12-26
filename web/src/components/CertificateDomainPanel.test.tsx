@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { ThemeProvider } from '@mui/material/styles'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { heliosTheme } from '../theme'
 import type { CertificateDomain, PeerCertificateView } from '../types'
@@ -118,12 +118,49 @@ describe('CertificateDomainPanel', () => {
     expect(screen.queryByText('systemctl restart heliosd')).toBeNull()
   })
 
+  it('coupe les négociations d’une gateway révoquée après une confirmation', async () => {
+    answer({
+      ...DOMAIN,
+      gateway_revoked: true,
+      gateway_restart_due:
+        'a restart would refuse to serve this identity: it is revoked and no replacement is installed. Until then this process still negotiates under it, unless the negotiations are cut',
+    })
+    mount()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Couper maintenant' }))
+    expect(screen.getByText(/heliosd ne redémarrera pas/)).toBeTruthy()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('{"cut":true}'))
+    fireEvent.click(screen.getByRole('button', { name: 'Couper' }))
+
+    expect(await screen.findByText('Négociations coupées')).toBeTruthy()
+    expect(vi.mocked(fetch).mock.calls[1]?.[0]).toBe('/api/certificates/gateway-negotiations/cut')
+  })
+
+  it('garde le bouton et dit le refus quand la gateway ne coupe pas', async () => {
+    answer({
+      ...DOMAIN,
+      gateway_restart_due:
+        'this process is serving a gateway leaf that the registry has retired: it still negotiates under that leaf until heliosd is restarted, unless the negotiations are cut',
+    })
+    mount()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Couper maintenant' }))
+    expect(screen.queryByText(/ne redémarrera pas/)).toBeNull()
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('{"message":"refus lu"}', { status: 409 }))
+    fireEvent.click(screen.getByRole('button', { name: 'Couper' }))
+
+    expect(await screen.findByText('refus lu')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Couper maintenant' })).toBeTruthy()
+  })
+
   it('ne dit rien tant que la feuille servie est la bonne', async () => {
     answer(DOMAIN)
     mount()
 
     expect(await screen.findByText('gateway.example')).toBeTruthy()
     expect(screen.queryByText('La feuille en service n’est plus la bonne')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Couper maintenant' })).toBeNull()
   })
 
   it('names the client, its generation and where its leaf stands', async () => {

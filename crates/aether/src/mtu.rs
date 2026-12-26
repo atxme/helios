@@ -154,15 +154,28 @@ fn saturate_mss(mss: u32) -> u16 {
 /// assert_eq!(tunnel_mtu(1500), 1420); // Ethernet: the usual value
 /// assert_eq!(tunnel_mtu(1280), 1200); // WSL2: where the default fails
 /// ```
+///
+/// A link announcing more than an IP packet can hold is read as carrying
+/// 65535: Windows gives the loopback `u32::MAX`, which no driver accepts.
 pub fn tunnel_mtu(mtu_transport: u32) -> u32 {
     mtu_transport
+        .min(LARGEST_IP_PACKET)
         .saturating_sub(SURCOUT_WIREGUARD)
         .max(MTU_PLANCHER)
 }
 
+/// The largest packet IPv4 can carry, its header included.
+const LARGEST_IP_PACKET: u32 = 65_535;
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_announcing_more_than_an_ip_packet_is_bounded() {
+        assert_eq!(tunnel_mtu(u32::MAX), tunnel_mtu(65_535));
+        assert_eq!(tunnel_mtu(65_535), 65_535 - SURCOUT_WIREGUARD);
+    }
 
     #[test]
     fn the_ethernet_case_gives_the_usual_value() {

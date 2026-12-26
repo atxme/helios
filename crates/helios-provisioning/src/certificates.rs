@@ -153,9 +153,11 @@ pub struct PeerCertificates {
     /// costs a comparison.
     #[serde(default)]
     pub distribution: Option<PendingDistribution>,
-    /// A published configuration was refused over pins this record
-    /// contradicts (V5 spec §11.1). Kept until a publication or a start finds
-    /// pins the record accepts, or a new admission replaces the record.
+    /// Pins this record contradicts are refused for this peer, at a start too
+    /// (V5 spec §11.1): the peer left the configuration, or was refused in a
+    /// publication. Kept until a publication or a start finds pins the record
+    /// accepts, or a new admission replaces the record. Without it, a start
+    /// cannot tell that peer from one renewed since its admission.
     ///
     /// Written only when set: a registry without any reads as before, and an
     /// older `heliosd` refuses one that holds it rather than rewriting it.

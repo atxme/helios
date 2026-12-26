@@ -80,15 +80,23 @@ fn reference_destination(endpoint: Option<IpAddr>) -> IpAddr {
     endpoint.unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED))
 }
 
+/// Changes the IP-layer MTU of a mounted adapter, without restarting it.
+#[cfg(windows)]
+pub(crate) fn set_interface_mtu(ifname: &str, mtu: u32) -> Result<(), String> {
+    windows_impl::set_interface_mtu(ifname, mtu)
+}
+
 #[cfg(windows)]
 mod windows_impl {
     use std::net::IpAddr;
 
     use windows_sys::Win32::{
+        Foundation::ERROR_NOT_FOUND,
         NetworkManagement::IpHelper::{
-            GetIpInterfaceEntry, InitializeIpInterfaceEntry, MIB_IPINTERFACE_ROW,
+            GetIpInterfaceEntry, InitializeIpInterfaceEntry, SetIpInterfaceEntry,
+            MIB_IPINTERFACE_ROW,
         },
-        Networking::WinSock::{AF_INET, AF_INET6},
+        Networking::WinSock::{ADDRESS_FAMILY, AF_INET, AF_INET6},
     };
 
     use crate::net_pin::windows_impl::{best_interface_avoiding, interface_index};
@@ -115,6 +123,31 @@ mod windows_impl {
             }
         };
 
+        let family = match destination {
+            IpAddr::V4(_) => AF_INET,
+            IpAddr::V6(_) => AF_INET6,
+        };
+        let row = match ip_interface(index, family) {
+            Ok(row) => row,
+            Err(status) => {
+                tracing::warn!(
+                    interface_index = index,
+                    status,
+                    "transport MTU: GetIpInterfaceEntry failed — WireGuard's default MTU is kept"
+                );
+                return None;
+            }
+        };
+        tracing::info!(
+            interface_index = index,
+            mtu = row.NlMtu,
+            "transport MTU read"
+        );
+        (row.NlMtu > 0).then_some(row.NlMtu)
+    }
+
+    /// The row of one IP family of an interface, or the Win32 error.
+    fn ip_interface(index: u32, family: ADDRESS_FAMILY) -> Result<MIB_IPINTERFACE_ROW, u32> {
         // `InitializeIpInterfaceEntry` first, as documented: it sets every
         // field to its "unspecified" value, after which the family and the
         // index alone designate the row to read.
@@ -123,28 +156,45 @@ mod windows_impl {
         let mut row: MIB_IPINTERFACE_ROW = unsafe { std::mem::zeroed() };
         // SAFETY: `row` is a valid, exclusively borrowed out-parameter.
         unsafe { InitializeIpInterfaceEntry(&mut row) };
-        row.Family = match destination {
-            IpAddr::V4(_) => AF_INET,
-            IpAddr::V6(_) => AF_INET6,
-        };
+        row.Family = family;
         row.InterfaceIndex = index;
         // SAFETY: `row` is initialised above and carries the family and index
         // the call reads; it is a valid in/out-parameter.
-        let status = unsafe { GetIpInterfaceEntry(&mut row) };
-        if status != 0 {
-            tracing::warn!(
-                interface_index = index,
-                status,
-                "transport MTU: GetIpInterfaceEntry failed — WireGuard's default MTU is kept"
-            );
-            return None;
+        match unsafe { GetIpInterfaceEntry(&mut row) } {
+            0 => Ok(row),
+            status => Err(status),
         }
-        tracing::info!(
-            interface_index = index,
-            mtu = row.NlMtu,
-            "transport MTU read"
-        );
-        (row.NlMtu > 0).then_some(row.NlMtu)
+    }
+
+    /// Sets the MTU of each IP family the adapter carries. One it lacks is not
+    /// an error: IPv6 can be off on the whole machine. IPv6 takes no less than
+    /// its minimum, even when the profile captures none. On an error, a family
+    /// may have taken the new value.
+    pub(super) fn set_interface_mtu(ifname: &str, mtu: u32) -> Result<(), String> {
+        let index = interface_index(ifname).ok_or("adaptateur introuvable")?;
+        let mut set = false;
+        for family in [AF_INET, AF_INET6] {
+            let mut row = match ip_interface(index, family) {
+                Ok(row) => row,
+                Err(ERROR_NOT_FOUND) => continue,
+                Err(status) => return Err(format!("lecture : erreur Windows {status}")),
+            };
+            row.NlMtu = mtu;
+            if family == AF_INET6 {
+                row.NlMtu = mtu.max(aether::mtu::MTU_MIN_IPV6);
+            } else {
+                // As documented: any other value is refused for IPv4.
+                row.SitePrefixLength = 0;
+            }
+            // SAFETY: `row` was filled by `GetIpInterfaceEntry`, and is a valid,
+            // exclusively borrowed in/out-parameter.
+            match unsafe { SetIpInterfaceEntry(&mut row) } {
+                0 => set = true,
+                status => return Err(format!("erreur Windows {status}")),
+            }
+        }
+        set.then_some(())
+            .ok_or_else(|| "aucune pile IP sur l'adaptateur".into())
     }
 }
 
@@ -165,9 +215,14 @@ fn default_route_iface(table: &str) -> Option<&str> {
             let mut fields = line.split_whitespace();
             let iface = fields.next()?;
             let destination = fields.next()?;
+            // The mask too: `0.0.0.0/1`, which a full tunnel routes with
+            // `128.0.0.0/1`, is not the default route.
+            let mask = fields.nth(5)?;
             // `u32::from_str_radix` rather than a comparison to "00000000":
             // the kernel may zero-pad differently depending on the version.
-            (u32::from_str_radix(destination, 16).ok()? == 0).then_some(iface)
+            (u32::from_str_radix(destination, 16).ok()? == 0
+                && u32::from_str_radix(mask, 16).ok()? == 0)
+                .then_some(iface)
         })
         .next()
 }
@@ -184,6 +239,14 @@ eth0\t00004E0A\t00000000\t0001\t0\t0\t0\t00F0FFFF\t0\t0\t0";
     #[test]
     fn the_default_route_is_recognized() {
         assert_eq!(default_route_iface(TABLE), Some("eth0"));
+    }
+
+    #[test]
+    fn a_half_of_the_address_space_is_not_the_default_route() {
+        let halves = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\n\
+             orion0\t00000000\t00000000\t0001\t0\t0\t0\t00000080\t0\t0\t0\n\
+             eth0\t00000000\t01004E0A\t0003\t0\t0\t100\t00000000\t0\t0\t0";
+        assert_eq!(default_route_iface(halves), Some("eth0"));
     }
 
     #[test]

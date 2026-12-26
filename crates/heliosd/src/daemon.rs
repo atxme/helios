@@ -162,6 +162,19 @@ pub(crate) fn open_startup_registry(
     certificates::open_registry(path).context("refusing to start: certificate registry unusable")
 }
 
+/// The certificate lifecycle of a gateway with a trust domain, able to stop
+/// the negotiations of `handler` once its identity is revoked or withdrawn.
+pub(crate) fn certificate_service(
+    registry: certificates::SharedRegistry,
+    handler: &Arc<key_negotiation::GatewayHandler>,
+) -> certificates::CertificateService {
+    certificates::CertificateService::new(
+        registry,
+        Arc::clone(handler) as Arc<dyn certificates::StageReceiptSigner>,
+    )
+    .with_negotiation_cut(handler.negotiation_cut())
+}
+
 pub(crate) async fn run(
     mut network: NetworkConfig,
     // Taken before `network` was loaded, for the watcher of the file.
@@ -301,6 +314,19 @@ pub(crate) async fn run(
         }
     }
 
+    // Opened once, and shared. The negotiation *reads* it — a caller resolved
+    // by the fingerprint mTLS proved has to be looked up in the thing that
+    // recorded the last rotation, not in a file written at admission — while
+    // the lifecycle service below is its single writer. Two `CertificateRegistry`
+    // values over one path would be two writers of one slot.
+    let registry =
+        open_startup_registry(&helios_provisioning::certificates::CertificateRegistry::path())?;
+    // Unreadable counts as there: only a missing file declares nothing.
+    let declared = NetworkConfig::path().try_exists().unwrap_or(true);
+    if let Some(registry) = &registry {
+        key_negotiation::leave_out_refused_peers(registry, &mut network, declared).await;
+    }
+
     let (event_tx, _) = broadcast::channel::<HeliosEvent>(256);
     let (cmd_tx, cmd_rx) = mpsc::channel::<OrchestratorCmd>(32);
     // Dedicated provisioning channel: it carries a secret and awaits an
@@ -354,13 +380,6 @@ pub(crate) async fn run(
     // readers disagreeing on whether a peer is still there — and the whole
     // point of v5's liveness is that there is one answer, read where the
     // traffic is.
-    // Opened once, and shared. The negotiation *reads* it — a caller resolved
-    // by the fingerprint mTLS proved has to be looked up in the thing that
-    // recorded the last rotation, not in a file written at admission — while
-    // the lifecycle service below is its single writer. Two `CertificateRegistry`
-    // values over one path would be two writers of one slot.
-    let registry =
-        open_startup_registry(&helios_provisioning::certificates::CertificateRegistry::path())?;
     if let Some(registry) = &registry {
         let mut registry = registry.lock().await;
         let now_unix = std::time::SystemTime::now()
@@ -372,12 +391,6 @@ pub(crate) async fn run(
         {
             info!("gateway identity promoted and sealed slots synchronized");
         }
-    }
-    // Before anything reads the peers this gateway runs: the negotiation
-    // service and the orchestrator come below.
-    if let Some(registry) = &registry {
-        key_negotiation::leave_out_refused_peers(registry, &mut *shared_network.write().await)
-            .await;
     }
     // The console reads the channel whether or not key negotiation runs: the
     // authority is configured by its own document, not by a service.
@@ -411,11 +424,8 @@ pub(crate) async fn run(
         let authority = astra_channel::relay().map(Arc::new);
         let gateway_identity_secret = boot.secret().cloned();
         match registry.map(|registry| {
-            let service = certificates::CertificateService::new(
-                registry,
-                Arc::clone(&handler) as Arc<dyn certificates::StageReceiptSigner>,
-            )
-            .with_gateway_identity_secret(gateway_identity_secret);
+            let service = certificate_service(registry, &handler)
+                .with_gateway_identity_secret(gateway_identity_secret);
             Arc::new(match &authority {
                 Some(relay) => service.with_authority(
                     Arc::clone(relay) as Arc<dyn ::astra_channel::TrustUpdatePreparer>
@@ -1055,7 +1065,8 @@ mod tests {
 
     /// V5 spec §11.1: a peer removed while the daemon runs, then written back
     /// while it is stopped, is refused when its record contradicts the line
-    /// removed. A healthy peer removed the same way meets no refusal.
+    /// removed. A healthy peer is marked too, for what its record may become;
+    /// written back under pins the record accepts, it meets no refusal.
     #[test]
     fn a_peer_removed_while_running_stays_refused_when_written_back() {
         const CHILD: &str = "HELIOS_TEST_REMOVAL_MARK_CHILD";
@@ -1202,8 +1213,11 @@ mod tests {
             }
             wait(&mut daemon);
         }
+        // The marks follow the publication the API already shows.
+        while marks() != [false, true, true] {
+            wait(&mut daemon);
+        }
         drop(daemon);
-        assert_eq!(marks(), [false, true, false]);
 
         write();
         let (mut daemon, api) = start();
@@ -1214,6 +1228,7 @@ mod tests {
             wait(&mut daemon);
         };
         assert_eq!(names, ["kept", "healthy"]);
+        assert_eq!(marks(), [false, true, false]);
     }
 
     /// A test daemon, stopped even when an assertion fails.

@@ -1637,10 +1637,10 @@ fn gateway_transition_refuses_a_candidate_leaf_shorter_than_its_window() {
     }
 }
 
-/// A transition may be cancelled strictly before activation, and the signed
-/// tombstone preserves its consumed epoch. The boundary itself is closed.
+/// The signed tombstone preserves the consumed epoch, before activation as after:
+/// it is the gateway and Astra that know whether the transition was published.
 #[test]
-fn gateway_abort_is_signed_before_activation_and_refused_at_the_boundary() {
+fn gateway_abort_is_signed_before_and_after_the_activation() {
     let first = FakeKey::new(1);
     let second = FakeKey::new(2);
     let vault = bootstrapped(&first, &second);
@@ -1662,7 +1662,7 @@ fn gateway_abort_is_signed_before_activation_and_refused_at_the_boundary() {
     )
     .expect("pre-activation abort signs");
     abort
-        .verify(&ca_pq_public_key(&vault), &transition, false, aborted_at)
+        .verify(&ca_pq_public_key(&vault), &transition, aborted_at)
         .expect("abort binds the exact unpublished transition");
     assert_eq!(abort.tombstone().gateway_identity_epoch, 2);
     assert_eq!(
@@ -1670,7 +1670,7 @@ fn gateway_abort_is_signed_before_activation_and_refused_at_the_boundary() {
         transition.fingerprint().expect("transition fingerprint")
     );
 
-    assert!(signing::sign_gateway_abort(
+    let late = signing::sign_gateway_abort(
         &vault,
         &opening,
         &identity(),
@@ -1682,7 +1682,12 @@ fn gateway_abort_is_signed_before_activation_and_refused_at_the_boundary() {
             aborted_at: transition.window.activation_at,
         },
     )
-    .is_err());
+    .expect("a late abort signs");
+    late.verify_unpublished(&ca_pq_public_key(&vault), &transition, false)
+        .expect("the gateway takes it");
+    assert!(late
+        .verify_unpublished(&ca_pq_public_key(&vault), &transition, true)
+        .is_err());
 }
 
 /// A service rollback selects only the outgoing leaf and cannot outlive the

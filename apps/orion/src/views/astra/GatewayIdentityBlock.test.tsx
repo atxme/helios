@@ -134,7 +134,7 @@ describe('GatewayIdentityBlock', () => {
     fireEvent.click(block().getByRole('button', { name: 'Révoquer la gateway' }))
     fireEvent.click(block().getByRole('button', { name: 'Compromis' }))
     expect(screen.getByRole('button', { name: 'Avec remplaçant' }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('Deux séries de touches : le remplaçant, puis la révocation.')).toBeTruthy()
+    expect(screen.getByText('Deux séries de touches : le remplaçant, puis la révocation. Le remplaçant est ensuite publié aux postes, sans retour possible.')).toBeTruthy()
     fireEvent.click(confirmation().getByRole('button', { name: 'Révoquer la gateway' }))
     await waitFor(() =>
       expect(api.beginGatewayCeremony).toHaveBeenCalledWith({
@@ -400,7 +400,7 @@ describe('GatewayIdentityBlock', () => {
     fireEvent.click(block().getByRole('button', { name: 'Abandonner la décision' }))
     expect(
       screen.getByText(
-        'La transition reste installée sur la gateway, sans publication. heliosd ne redémarrera plus sur cette identité. Seule une révocation de la gateway sans remplaçant reste possible.',
+        'La transition reste installée sur la gateway, sans publication. heliosd ne redémarrera pas tant qu\'elle n\'est pas annulée, ou la gateway révoquée sans remplaçant.',
       ),
     ).toBeTruthy()
     expect(confirmation().getByRole('button', { name: 'Abandonner la décision' }).hasAttribute('disabled')).toBe(true)

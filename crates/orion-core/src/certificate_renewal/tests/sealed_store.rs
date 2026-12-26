@@ -613,3 +613,36 @@ fn a_promotion_decides_what_is_due_on_the_file_not_on_its_copy() {
     );
     child_ran("a_promotion_decides_what_is_due_on_the_file_not_on_its_copy");
 }
+
+/// D-152: two callers opened the trust state before either promoted. By the time
+/// the second one runs, the overlap is over and the next renewal has sealed its
+/// own candidate under the same name: the old copy must not install it.
+#[test]
+fn a_promotion_decided_on_an_old_copy_installs_nothing() {
+    let test = "a_promotion_decided_on_an_old_copy_installs_nothing";
+    if !in_child(test) {
+        return;
+    }
+    let mut machine = machine();
+    let candidate = machine.commit_next(machine.now - 3_600, machine.now - 1);
+    let mut first = machine.trust_store();
+    let mut late = machine.trust_store();
+    let promote = |store: &mut TrustStore| {
+        crate::certificate_renewal::promote_due(store, &machine.identities, SUBJECT, machine.now)
+    };
+    assert!(promote(&mut first).expect("the first promotes"));
+    assert!(first.state().certificates.next.is_none());
+    let (uncommitted, _) = machine.seal_candidate(TransitionWindow {
+        not_before: machine.now + 3_540,
+        activation_at: machine.now + 3_600,
+        not_after: machine.now + 7_200,
+    });
+    assert_ne!(uncommitted, candidate);
+
+    assert!(!promote(&mut late).expect("nothing is left to promote"));
+
+    let served = machine.identities.load(SUBJECT).expect("still promoted");
+    assert_eq!(fingerprint(&served), candidate);
+    assert_eq!(late.state(), first.state());
+    child_ran(test);
+}

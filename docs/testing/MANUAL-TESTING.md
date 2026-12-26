@@ -1577,15 +1577,15 @@ prérequis que la section I. Chaque étape : action, puis état attendu.
     domaine devra être reconstruit. » et le registre est conservé.
 110. **Impasse B avant activation.** **[cible]** (Astra refusant la publication, gateway
     cible, avant `activation_at`). Attendu : la ligne affiche « Installée, publication à
-    faire » et « La publication est refusée : annuler la transition avant le JJ/MM/AAAA. » ;
+    faire » et « La publication est refusée : annuler la transition. » ;
     boutons « Annuler » et « Reprendre », sans « Abandonner la décision ».
 111. **Impasse B après activation.** **[cible]** (Astra refusant la publication, gateway dont
-    l'horloge a atteint `activation_at`). Attendu : « Abandonner la décision » et « Reprendre »,
-    sans « Annuler » ;
-    la confirmation dit « La transition reste installée sur la gateway, sans publication.
-    heliosd ne redémarrera plus sur cette identité. Seule une révocation de la gateway sans
-    remplaçant reste possible. ». Cocher la case, confirmer. Attendu : le registre disparaît,
-    et la ligne propose « Révoquer la gateway », sans remplaçant seulement : « Avec remplaçant »
+    l'horloge a atteint `activation_at`). Attendu : « Annuler », « Reprendre » et
+    « Abandonner la décision » ; la confirmation de ce dernier dit « La transition reste
+    installée sur la gateway, sans publication. heliosd ne redémarrera pas tant qu'elle n'est
+    pas annulée, ou la gateway révoquée sans remplaçant. ». Cocher la case, confirmer.
+    Attendu : le registre disparaît, et la ligne propose « Annuler » et « Révoquer la
+    gateway », sans remplaçant seulement : « Avec remplaçant »
     est désactivé, avec « Une transition est en cours : le remplaçant n'est possible qu'après sa
     fin. ». Cette révocation retire la transition installée (étape 93).
 112. **Sonde sur refus tardif d'une révocation.** **[cible]** (Astra et gateway cibles ; une
@@ -2096,6 +2096,15 @@ L'étape 1 est celle qui écarte un faux positif, l'étape 2 celle qui prouve la
 détection.
 
 ### Trafic pendant et après une connexion qui échoue (VM Windows)
+
+**Automatisé.** Les étapes 1 à 6 sont jouées par les essais `real_driver` d'`orion-core`,
+avec le vrai pilote : la CI `orion-windows` les lance sous Windows avec de vraies
+connexions vers Internet, et `scripts/orion-driver-trial.sh` sous Linux, dans des espaces
+réseau isolés, à lancer soi-même : aucune CI ne le joue. Sous Linux s'ajoutent un poste
+sans IPv6 et un lien dont la MTU baisse. L'étape 4 remplace l'attente du handshake périmé
+par une reprise lancée directement. Ces essais relèvent toutes les 2 ms l'adresse source
+choisie en IPv4 : un trou plus court, et l'IPv6, leur échappent. Restent la capture de
+paquets et l'étape 7 ; ce qui suit ne sert qu'à rejouer un cas à la main.
 
 **[cible]** Règles de l'ADR-001 §3 bis, essai VTP-SYS-12. Prérequis : un profil Helios en
 tunnel complet, un second en tunnel partiel, Wireshark sur l'interface physique, et une

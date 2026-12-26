@@ -799,6 +799,10 @@ pub fn router(state: AppState) -> Router {
             post(certificates::gateway_transition_abort),
         )
         .route(
+            "/api/certificates/gateway-negotiations/cut",
+            post(certificates::gateway_negotiations_cut),
+        )
+        .route(
             "/api/certificates/gateway-transition/rollback",
             post(certificates::gateway_transition_rollback),
         )

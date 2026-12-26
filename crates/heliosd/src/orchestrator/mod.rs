@@ -359,7 +359,7 @@ pub async fn run(
     let shutdown = shutdown_signal();
     tokio::pin!(shutdown);
     let mut unsupported_mss_clamp_reported = false;
-    let mut unpurged_psks = std::collections::HashSet::new();
+    let mut sealed_psks = SealedPskDebts::default();
 
     // Errors inside the command loop must still pass through shutdown cleanup.
     let loop_result: anyhow::Result<()> = async {
@@ -390,7 +390,7 @@ pub async fn run(
                             c, &shared_network, dry_run, wg.as_ref(), &shared_state, &event_tx,
                             fw.as_ref(), &mut policy, &internal_tx, &shared_policy, &boot, &tpm,
                             &shared_ipv6, &feeds, &admission_epochs, negotiation.as_deref(),
-                            &mut unpurged_psks,
+                            &mut sealed_psks,
                         ).await?;
                     }
                 }
@@ -485,7 +485,7 @@ pub async fn run(
                             cmd, &shared_network, dry_run, wg.as_ref(), &shared_state, &event_tx,
                             fw.as_ref(), &mut policy, &internal_tx, &shared_policy, &boot, &tpm,
                             &shared_ipv6, &feeds, &admission_epochs, negotiation.as_deref(),
-                            &mut unpurged_psks,
+                            &mut sealed_psks,
                         ).await?;
                     }
                     // The kernel's uplinks moved under `wan_iface = "auto"`.

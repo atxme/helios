@@ -78,6 +78,8 @@ la campagne précédente.
 | VTR-32 | AWS-LC seul fournisseur cryptographique (ADR-009, ECA-17, ECA-18), sur Helios 6.10.2 | comme VTR-30, plus `cargo deny check bans licenses sources` (workspace et `fuzz/`) et chaque produit compilé seul | 5819 tests Rust réussis, 2 ignorés ; 862 avec les options par défaut de `heliosd` ; `clippy`, format, fuzzing et scripts : 0 échec ; banc réseau : 29 vérifications ; campagne : 31. Huit protections retirées une à une : un test échoue à chaque fois. `cargo deny` refuse le retour de `ring` sous QUIC, de `fips204`, de `x25519-dalek`, et une seconde version d'AWS-LC. Hors dépôt : 25 connexions QUIC mutuellement authentifiées dans chaque sens entre TLS sur `ring` et TLS sur AWS-LC. Non fait : compilation et essai sous Windows, gateway réelle, relecture par un relecteur distinct |
 | VTR-33 | `main` après réunion, Helios 6.11.0 et Orion 7.11.0 (`b827da69`), dont les corrections de la campagne pour ECA-44, ECA-45 et ECA-51 | `cargo test --workspace --all-features`, tests par défaut de `heliosd`, `cargo clippy`, `cargo fmt --check`, tests des scripts, `cargo deny check bans licenses sources` | tout vert : 5 819 tests passés, 0 échec, 2 ignorés ; 862 pour `heliosd` seul. Windows et la gateway réelle ne sont pas essayés |
 | VTR-34 | Trafic du poste pendant et après une connexion (SDD-MEC-19, ECA-37, ECA-43), sur la branche de correction partie d'Helios 6.11.0 et Orion 7.11.0 | comme VTR-33, plus `scripts/netns-bench.sh`, `scripts/campaign.sh`, `tsc` et `vitest` d'Orion, et un essai du vrai pilote WireGuard de Linux dans un espace réseau isolé | 5 832 tests Rust passés, 0 échec, 3 ignorés, dont cet essai, joué à part et réussi ; `cargo test -p heliosd` : 884 ; interface d'Orion : 683 ; banc réseau : 29 vérifications ; campagne : 31. Dix protections retirées une à une : un test échoue à chaque fois. Non fait : compilation et essai sous Windows, gateway réelle, relecture par un relecteur distinct |
+| VTR-35 | Écarts ECA-04, 46, 47, 48, 52, 55 à 59, et D-182, D-185, D-187, D-188, D-190 en partie, réunis à Helios 6.11.14 et Orion 7.11.10 (D-152, D-153 et D-178 compris) | comme VTR-34, sans l'essai cité, plus les tests de la console web, `cargo deny` et sept essais avec le vrai pilote WireGuard de Linux (`scripts/orion-driver-trial.sh`) | 6 014 tests Rust passés, 0 échec, 10 ignorés, dont ces sept essais, joués à part et réussis ; `cargo test -p heliosd` : 931 ; interface d'Orion : 684, dont un test hors délai pendant la compilation, réussi une fois rejoué seul avec toute la suite ; console web : 260 ; banc réseau : 29 vérifications ; campagne : 31. Protections retirées par groupes pour le dernier lot (ECA-59 et PSK scellé d'un pair mis à l'écart) : tous les tests ajoutés échouent ; l'IPv4 réglé seul sous Windows n'a pas de test. Relecture par un relecteur distinct : approuvé avec réserves, traitées ou inscrites comme limites. Non fait : compilation et essai sous Windows, que la CI joue après la fusion ; gateway réelle |
+| VTR-36 | Réunion de VTR-35 avec les lots de la campagne jusqu'à Helios 6.11.19 et Orion 7.11.14 : une seule marque `pins_refused` (D-127, D-194), abandon tardif côté gateway et côté Astra (D-182, D-195), D-187, D-188, D-190 sous Linux, D-192, D-193 | comme VTR-35, avec neuf essais sur le vrai pilote WireGuard de Linux | 6 047 tests Rust passés, 0 échec, 11 ignorés, dont ces neuf essais, joués à part et réussis ; `cargo test -p heliosd` : 940 ; interface d'Orion : 684 ; console web : 260 ; banc réseau : 29 vérifications ; campagne : 31. Relecture par un relecteur distinct, en trois passes : approuvé avec réserves. Une régression qu'elle a trouvée, un remplaçant d'urgence déjà en file qui ne s'installait plus, est corrigée, avec un test qui échoue sans la correction. Non fait : compilation et essai sous Windows, que la CI joue ; gateway réelle |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
 tous été exécutés et sont passés. La RTM en nomme 599 au 25
@@ -85,10 +87,11 @@ décembre : 502 pris dans ces suites, neuf ajoutés par les corrections de VTR-2
 celle de VTR-24, cinq par celle de VTR-25, cinq par celle de VTR-28, douze par
 celles de VTR-29, trois par celles de VTR-30, sept par celle de VTR-34 et 53 par les
 corrections de la campagne.
+Au 26 décembre elle en nomme 630, tous exécutés et passés dans VTR-36.
 
 N'ont pas été joués : les contrôles de construction en `release`, l'audit des
-dépendances et `cargo deny`, joué en partie pour VTR-32. La campagne de provisioning simulée ne l'a été que
-pour VTR-23 à VTR-25 et VTR-28 à VTR-30, VTR-32 et VTR-34, le verrou de `fuzz/` que pour VTR-23.
+dépendances et `cargo deny`, joué en partie pour VTR-32, VTR-35 et VTR-36. La campagne de provisioning simulée ne l'a été que
+pour VTR-23 à VTR-25 et VTR-28 à VTR-30, VTR-32 et VTR-34 à VTR-36, le verrou de `fuzz/` que pour VTR-23, VTR-35 et VTR-36.
 
 ## 4. Essais sur cible
 
@@ -117,16 +120,16 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 
 | Verdict | Nombre |
 | --- | --- |
-| vérifiée | 9 |
+| vérifiée | 25 |
 | à jouer sur cible | 12 |
-| à inspecter | 12 |
-| à relire | 324 |
-| partielle | 31 |
-| non vérifiée | 21 |
-| non conforme | 3 |
+| à inspecter | 13 |
+| à relire | 325 |
+| partielle | 35 |
+| non vérifiée | 0 |
+| non conforme | 2 |
 | **total** | **412** |
 
-- **Non conformes** : SRS-ADM-006, SRS-PKI-048, SRS-PSK-053. Causes et priorités : [ECARTS](ECARTS.md).
+- **Non conformes** : SRS-ORI-023 (ECA-60), SRS-ORI-024 (ECA-61). Écarts soldés : [ECARTS §4](ECARTS.md#4-écarts-soldés).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
   remplace VTR-05 et VTR-06. Tests verts ne veut pas dire exigence vérifiée : le
   corps de la plupart des tests reste à comparer au critère d'acceptation.
@@ -135,6 +138,5 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 ### 5.2 Exigences système
 
 Aucune n'est vérifiée : aucun essai du [VTP §5](VTP.md#5-vérification-des-exigences-système)
-n'est consigné. SYS-15 ne l'est pas dans les cas
-d'ECA-46. SYS-04 l'est par des tests
+n'est consigné. SYS-04 l'est par des tests
 seulement : la coupure au plafond n'a jamais été vue sur un vrai noyau.

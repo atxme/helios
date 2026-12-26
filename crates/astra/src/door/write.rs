@@ -149,6 +149,9 @@ pub fn mark_gateway_transition_published(
         .map_err(|error| match error {
             RegistryError::UnknownPeer => DoorRefusal::NoGatewayTransition { epoch },
             RegistryError::Transition(_) => DoorRefusal::GatewayTransitionAborted { epoch },
+            RegistryError::GatewayTransitionExpired => {
+                DoorRefusal::GatewayTransitionExpired { epoch }
+            }
             other => not_published("mark the gateway transition published", &other),
         })?;
     let transition_fingerprint = transition

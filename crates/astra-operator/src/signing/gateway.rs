@@ -203,7 +203,7 @@ pub fn sign_gateway_abort(
         // is the gateway that refuses a published transition, under its own
         // persisted marker, and this check only rejects an object that could
         // never be applied anywhere.
-        abort.verify(ca_pq_public_key, transition, false, aborted_at)?;
+        abort.verify_unpublished(ca_pq_public_key, transition, false)?;
         Ok(abort)
     })
 }

@@ -583,6 +583,9 @@ pub struct GatewayHandler {
     /// A standard mutex, held only to copy a `Vec` in or out, never across
     /// an await.
     pub(super) slot_projection: std::sync::Mutex<Vec<helios_api::key_negotiation::PskSlotView>>,
+    /// Set by the operator on a gateway whose identity is revoked: nothing is
+    /// negotiated any more (spec §10.2).
+    pub(super) cut: NegotiationCut,
     /// Rotation outcomes of the last 24 hours, for the console's tally.
     pub(super) rotations: RotationLog,
     /// Where the reclaimer names the peers past their ceiling.
@@ -622,9 +625,9 @@ fn registry_refuses_pins(
         && !crate::certificates::admission_is_queued(registry, peer)
 }
 
-/// Records, for each named record, whether a publication or a start refused its
-/// pins (spec §11.1). A failed write is only reported: the refusal stands for
-/// this process, and would not survive a restart.
+/// Records, for each named record, whether its pins are refused (spec §11.1).
+/// A failed write is only reported: the refusal stands for this process, and is
+/// asked again at the next publication and at the next start.
 fn record_pin_refusals(
     registry: &mut helios_provisioning::certificates::CertificateRegistry,
     marks: &[(String, bool)],
@@ -638,38 +641,63 @@ fn record_pin_refusals(
     }
 }
 
+/// Brings the marks of the registry up to date with `running`: set for a record
+/// whose peer it does not declare, lifted once the peer runs under pins the
+/// registry does not refuse.
+fn follow_admissions(
+    registry: &mut helios_provisioning::certificates::CertificateRegistry,
+    running: &NetworkConfig,
+) {
+    let marks: Vec<(String, bool)> = registry
+        .state()
+        .peers
+        .iter()
+        .map(|(key, record)| {
+            let refused = running
+                .peers
+                .iter()
+                .find(|peer| peer.public_key.trim() == key)
+                .is_none_or(|peer| record.pins_refused && registry_refuses_pins(registry, peer));
+            (key.clone(), refused)
+        })
+        .collect();
+    record_pin_refusals(registry, &marks);
+}
+
 /// Takes out of the configuration the daemon starts with the peers whose record
-/// says their pins were refused, and still refuses them (spec §11.1). Nothing
-/// else is compared at a start: a renewal leaves the pins behind, unmarked.
+/// is marked, and still refuses their pins, then brings the marks up to date
+/// (spec §11.1). Nothing else is compared at a start: a renewal leaves the pins
+/// behind, unmarked.
+///
+/// `declared` says whether `network.toml` exists: a missing file removes
+/// nobody, and must not make its restored copy refuse every renewed peer.
 pub(crate) async fn leave_out_refused_peers(
     registry: &crate::certificates::SharedRegistry,
     network: &mut NetworkConfig,
+    declared: bool,
 ) {
     let mut registry = registry.lock().await;
-    let mut marks = Vec::new();
     network.peers.retain(|peer| {
         let marked = registry
             .state()
             .peers
             .get(peer.public_key.trim())
             .is_some_and(|record| record.pins_refused);
-        if !marked {
-            return true;
-        }
-        let refused = registry_refuses_pins(&registry, peer);
-        marks.push((peer.public_key.clone(), refused));
+        let refused = marked && registry_refuses_pins(&registry, peer);
         if refused {
             tracing::error!(
                 peer = %peer.public_key,
-                "peer not admitted: its pins were refused before this start. Put in \
-                 network.toml the pins of its current certificates, or remove it and admit \
+                "peer not admitted: it was removed, or its pins were refused, before this start. \
+                 Put in network.toml the pins of its current certificates, or remove it and admit \
                  it again with `heliosd peer add` (the only way if they are revoked); until then \
                  the API refuses every change but a revocation"
             );
         }
         !refused
     });
-    record_pin_refusals(&mut registry, &marks);
+    if declared {
+        follow_admissions(&mut registry, network);
+    }
 }
 
 pub(super) fn elevate_security_floor(
@@ -778,8 +806,8 @@ impl GatewayHandler {
 
     /// Those of `checked` whose new pins in `published` the certificate
     /// registry refuses ([`registry_refuses_pins`]). The records of the
-    /// `added` ones keep the answer for the next start; a peer the running
-    /// configuration keeps is not marked.
+    /// `added` ones are marked for the next start; a peer the running
+    /// configuration keeps is not.
     pub async fn contradicted_pins(
         &self,
         published: &NetworkConfig,
@@ -798,35 +826,41 @@ impl GatewayHandler {
             .filter(|peer| registry_refuses_pins(&registry, peer))
             .map(|peer| peer.public_key.clone())
             .collect();
-        let marks: Vec<(String, bool)> = added
+        // Now, not once the rest is published: the firewall may refuse it.
+        let marks: Vec<(String, bool)> = refused
             .iter()
-            .map(|key| (key.clone(), refused.contains(key)))
+            .filter(|key| added.contains(key))
+            .map(|key| (key.clone(), true))
             .collect();
         record_pin_refusals(&mut registry, &marks);
         refused
     }
 
-    /// Marks the record that contradicts the pins of a line `published` drops
-    /// (spec §11.1): written back while the daemon is stopped, that line is
-    /// refused at the start. A record that agrees with its line is left alone.
-    pub async fn mark_dropped_pins(&self, running: &NetworkConfig, published: &NetworkConfig) {
-        let Some(registry) = self.registry.as_ref() else {
-            return;
-        };
-        let mut registry = registry.lock().await;
-        let marks: Vec<(String, bool)> = running
-            .peers
-            .iter()
-            .filter(|peer| {
-                !published
-                    .peers
-                    .iter()
-                    .any(|kept| kept.public_key == peer.public_key)
-            })
-            .filter(|peer| registry_refuses_pins(&registry, peer))
-            .map(|peer| (peer.public_key.clone(), true))
-            .collect();
-        record_pin_refusals(&mut registry, &marks);
+    /// The order to stop negotiating, for the service that receives it.
+    pub fn negotiation_cut(&self) -> NegotiationCut {
+        self.cut.clone()
+    }
+
+    /// Refuses once the operator has cut the negotiations.
+    pub(super) fn refuse_if_cut(&self, transaction: &[u8], peer: &str) -> Result<(), PublicError> {
+        if self.cut.ordered() {
+            tracing::warn!(
+                transaction = %hex_prefix(transaction),
+                %peer,
+                "key negotiation refused: the operator cut the negotiations of this gateway, whose \
+                 identity is revoked or retired"
+            );
+            return Err(PublicError::Rejected);
+        }
+        Ok(())
+    }
+
+    /// Brings the marks of the certificate registry up to date with `running`,
+    /// the configuration just published ([`leave_out_refused_peers`]).
+    pub async fn follow_admissions(&self, running: &NetworkConfig) {
+        if let Some(registry) = self.registry.as_ref() {
+            follow_admissions(&mut *registry.lock().await, running);
+        }
     }
 
     /// Records the peers a published configuration dropped or re-identified.
@@ -1739,7 +1773,14 @@ impl GatewayHandler {
             Some(registry) => Some(registry.lock().await),
             None => None,
         };
-        let Some(previous) = elevate_security_floor(&mut network, public_key, mode)? else {
+        let raised = elevate_security_floor(&mut network, public_key, mode).inspect_err(|_| {
+            tracing::warn!(
+                peer = %public_key,
+                "confirmation refused: this peer left the configuration, or no longer negotiates, \
+                 before its floor could be raised"
+            );
+        })?;
+        let Some(previous) = raised else {
             return Ok(());
         };
 

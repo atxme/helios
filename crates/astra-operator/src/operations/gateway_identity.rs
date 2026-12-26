@@ -26,8 +26,8 @@
 //! file is removed after that. A resume that finds `installed` set publishes without
 //! asking for a key, and a deposit whose answer was lost is sent again with the same bytes,
 //! as long as the campaign's window lasts. For a cancellation, the attempt is also marked
-//! beside the record before it is sent: it lifts the margin kept before the activation
-//! ([`carry_abort`]).
+//! beside the record before it is sent, so that it is not dropped in silence once the
+//! campaign is over ([`carry_abort`]).
 
 use std::path::Path;
 
@@ -248,13 +248,13 @@ pub enum GatewayRefusal {
     /// Nothing is staged on the gateway: there is no transition to cancel.
     #[error("aucune transition de l'identité de la gateway à annuler. Rien n'a été signé.")]
     NothingToAbort,
-    /// The transition is published, or its activation is reached: it no longer cancels.
-    #[error("la transition ne s'annule plus : elle est publiée, ou son activation est à {0} (horloge de la gateway). Rien n'a été signé.")]
-    AbortTooLate(u64),
-    /// The gateway still holds the transition and could no longer apply the abort: Astra,
+    /// The transition is published: a client may hold it, so it no longer cancels.
+    #[error("la transition ne s'annule plus : elle est publiée. Rien n'a été signé.")]
+    AbortPublished,
+    /// The gateway holds the transition as published and would refuse the abort: Astra,
     /// which would serve it to the clients, is not given it.
-    #[error("l'annulation n'est ni envoyée à Astra ni appliquée sur la gateway : celle-ci détient encore la transition, et son activation, le {} (horloge de la gateway), est passée ou à moins d'une minute. Si un dépôt précédent est resté sans réponse, Astra la détient peut-être déjà.", utc_label(*.0))]
-    AbortNotSent(u64),
+    #[error("l'annulation n'est ni envoyée à Astra ni appliquée sur la gateway : la transition y est maintenant publiée. Si un dépôt précédent est resté sans réponse, Astra la détient peut-être déjà.")]
+    AbortNotSent,
     /// No overlap runs on the gateway now: the outgoing identity is not the one in service.
     #[error("aucun recouvrement en cours : l'ancienne identité n'est pas celle qui sert. Rien n'a été signé.")]
     NoOverlap,
@@ -911,8 +911,8 @@ pub struct OpenedGatewayAbort {
 /// transition comes from the gateway, never from a file the operator supplies, and
 /// nothing before the last step asks for a key.
 ///
-/// Before activation, on the gateway's clock: the gateway checks the same bound when it
-/// installs the cancellation.
+/// The activation does not close it: until the publication no client was given the transition,
+/// and the gateway checks its own mark again when it installs the cancellation.
 pub fn open_abort(
     remote: &dyn GatewayIdentityRemote,
     vault_path: &Path,
@@ -952,9 +952,8 @@ pub fn open_abort(
             return Err(GatewayRefusal::AlreadyOpen);
         }
     }
-    let activation_at = transition.window.activation_at;
-    if gateway.gateway_transition_published || gateway_clock(&gateway, now) >= activation_at {
-        return Err(GatewayRefusal::AbortTooLate(activation_at));
+    if gateway.gateway_transition_published {
+        return Err(GatewayRefusal::AbortPublished);
     }
 
     let stored = store::load(vault_path).map_err(internal)?;
@@ -1117,18 +1116,13 @@ impl OpenedGatewayAbort {
     }
 }
 
-/// What the two requests after this check are given to reach Astra and then the gateway.
-const ABORT_DEPOSIT_MARGIN_SECS: u64 = 60;
-
 /// Reads the gateway again before the cancellation leaves for Astra, which serves it to the
-/// clients as soon as it holds it: while the gateway holds the transition, its activation
-/// must still be at least `margin_secs` ahead. A gateway that no longer holds it has applied
-/// the cancellation, or has nothing to apply it to: the deposit goes on.
+/// clients as soon as it holds it: the gateway must not hold the transition as published. A
+/// gateway that no longer holds it has applied the cancellation, or has nothing to apply it
+/// to: the deposit goes on.
 fn assert_abort_can_be_applied(
     remote: &dyn GatewayIdentityRemote,
     abort: &GatewayTransitionAbort,
-    margin_secs: u64,
-    now: u64,
 ) -> Result<(), GatewayRefusal> {
     let gateway = remote.gateway().map_err(unreachable_or_internal)?;
     let Some(staged) = remote
@@ -1137,14 +1131,13 @@ fn assert_abort_can_be_applied(
     else {
         return Ok(());
     };
-    let activation_at = staged.window.activation_at;
-    if staged
-        .fingerprint()
-        .map_err(internal)?
-        .matches(&abort.gateway_transition_fingerprint)
-        && gateway_clock(&gateway, now).saturating_add(margin_secs) >= activation_at
+    if gateway.gateway_transition_published
+        && staged
+            .fingerprint()
+            .map_err(internal)?
+            .matches(&abort.gateway_transition_fingerprint)
     {
-        return Err(GatewayRefusal::AbortNotSent(activation_at));
+        return Err(GatewayRefusal::AbortNotSent);
     }
     Ok(())
 }
@@ -1155,9 +1148,9 @@ fn assert_abort_can_be_applied(
 /// The attempt to deposit is itself recorded before the request leaves: its answer may be
 /// lost while Astra holds the cancellation and serves it. A resume of that same cancellation
 /// then sends the same bytes under [`Tunnel::replay_token`], the campaign being approved and
-/// no longer read, and keeps only the bound the gateway applies, its activation, without the
-/// margin. Past the campaign nothing more can be deposited: the signed document is written
-/// beside the vault for the operator to apply by hand.
+/// no longer read. Past the campaign these bytes can no longer be deposited: the operator
+/// cancels again, which Astra takes whether or not it holds the first one, and the signed
+/// document is written beside the vault for a gateway whose daemon is stopped.
 pub fn carry_abort(
     remote: &dyn GatewayIdentityRemote,
     vault_path: &Path,
@@ -1177,11 +1170,12 @@ pub fn carry_abort(
                 clear(vault_path).map_err(internal)?;
                 return Err(GatewayRefusal::Guidance(format!(
                     "la campagne a expiré avant que le dépôt soit confirmé : l'annulation n'est \
-                     plus déposable. Astra a pu la recevoir : l'appliquer à la main. La gateway \
-                     l'accepte même après `activation_at` tant qu'elle n'a pas publié la \
-                     transition. Sur la gateway, arrêter `heliosd`, lancer \
+                     plus déposable. Astra a pu la recevoir : refaire l'annulation. \
+                     Seulement si `heliosd` est arrêté et ne peut plus redémarrer, et si Astra \
+                     n'a pas pu publier la transition, l'appliquer à la main sur la gateway : \
                      `heliosd abort-gateway-transition <document>` avec `{ABORT_FILE}`, écrit \
-                     à côté du coffre, puis redémarrer (les tunnels tombent)."
+                     à côté du coffre. L'annulation ne se dépose alors plus chez Astra : si \
+                     elle ne l'a pas reçue, les postes ne suivront pas la rotation suivante."
                 )));
             }
             clear(vault_path).map_err(internal)?;
@@ -1190,8 +1184,7 @@ pub fn carry_abort(
                     .into(),
             ));
         }
-        let margin_secs = if sent { 0 } else { ABORT_DEPOSIT_MARGIN_SECS };
-        assert_abort_can_be_applied(remote, &abort, margin_secs, now)?;
+        assert_abort_can_be_applied(remote, &abort)?;
         if sent {
             replay(remote, &decision)?;
         } else {
@@ -1586,8 +1579,8 @@ pub(super) const FORCE_CANCEL_FIRST: &str =
 pub(super) const FORCE_STILL_POSSIBLE: &str =
     "cette décision peut encore aboutir : la reprendre. Rien n'a été jeté.";
 
-/// Removes the waiting decision when the gateway's own view proves it has no way out (§5.4,
-/// impasse B): a renewal installed and refused for good by the publication, once the gateway's
+/// Removes the waiting decision when the gateway's own view proves it cannot be carried to its
+/// end (§5.4, impasse B; the staged transition can still be cancelled): a renewal installed and refused for good by the publication, once the gateway's
 /// clock has reached its activation; or any decision on a revoked gateway. The view is read
 /// first, and nothing is discarded when it cannot be read. The clock is the gateway's, never the
 /// workstation's `now`, which only reads the record. An ordinary [`discard_pending`] keeps its
@@ -1714,7 +1707,7 @@ fn attempt_path(vault_path: &Path) -> std::path::PathBuf {
 }
 
 /// Whether the deposit of the cancellation named `fingerprint` was attempted. A mark that
-/// is absent, unreadable or names another one says no, which keeps the margin.
+/// is absent, unreadable or names another one says no.
 fn deposit_was_attempted(vault_path: &Path, fingerprint: &str) -> bool {
     std::fs::read(attempt_path(vault_path)).is_ok_and(|bytes| bytes == fingerprint.as_bytes())
 }
@@ -1739,8 +1732,8 @@ fn save(path: &Path, signed: &SignedGatewayDecision) -> Result<()> {
         .with_context(|| format!("écriture de {}", path.display()))
 }
 
-/// Removes the record and its deposit mark, the mark first: a record left without it only
-/// keeps the margin. Already gone is success.
+/// Removes the record and its deposit mark, the mark first: it never outlives the record it
+/// is about. Already gone is success.
 fn clear(vault_path: &Path) -> Result<()> {
     remove_if_there(&attempt_path(vault_path))?;
     remove_if_there(&record_path(vault_path))

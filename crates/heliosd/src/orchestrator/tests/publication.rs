@@ -2337,6 +2337,76 @@ async fn pins_the_registry_accepts_lift_the_mark_of_a_refusal() {
     }
 }
 
+/// The refusal survives a restart, whether the peer was removed from a running
+/// gateway or from a stopped one. A console readmission lifts it.
+#[tokio::test]
+async fn a_start_refuses_the_pins_that_a_removed_peer_s_record_contradicts() {
+    for stopped in [false, true] {
+        let gateway =
+            within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+        let shared = gateway.network();
+        let wireguard = brought_up(&shared).await;
+        let declared = shared.read().await.duplicate();
+        let mut contradicted = declared.duplicate();
+        contradicted.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+        let mut without = declared.duplicate();
+        without.peers.clear();
+
+        if stopped {
+            assert_eq!(gateway.admitted_at_a_start(&without, true).await, 0);
+        } else {
+            removed_then_published(&gateway, &wireguard, &shared, |peer| {
+                peer.key_negotiation_certificate_sha256 = Some("c".repeat(64));
+            })
+            .await;
+        }
+        for _ in 0..2 {
+            assert_eq!(
+                gateway.admitted_at_a_start(&contradicted, true).await,
+                0,
+                "stopped: {stopped}"
+            );
+        }
+
+        let mut readmitted = contradicted;
+        let (tls, pq) = within(gateway.readmit_on_the_console(false)).await;
+        readmitted.peers[0].key_negotiation_certificate_sha256 = Some(tls);
+        readmitted.peers[0].key_negotiation_pq_certificate_sha256 = Some(pq);
+        assert_eq!(gateway.admitted_at_a_start(&readmitted, true).await, 1);
+    }
+}
+
+/// `network.toml` never follows a renewal: the pins of a peer that was never
+/// removed are out of date after one, and a start keeps it. So does the start
+/// that follows a missing file, which removed nobody, and a readmission its
+/// record accepted.
+#[tokio::test]
+async fn a_start_keeps_a_renewed_peer_that_was_not_removed() {
+    for case in ["never removed", "missing file", "readmitted"] {
+        let gateway =
+            within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+        let shared = gateway.network();
+        let wireguard = brought_up(&shared).await;
+        let declared = shared.read().await.duplicate();
+        match case {
+            "missing file" => {
+                let mut nobody = declared.duplicate();
+                nobody.peers.clear();
+                assert_eq!(gateway.admitted_at_a_start(&nobody, false).await, 0);
+            }
+            "readmitted" => removed_then_published(&gateway, &wireguard, &shared, |_| {}).await,
+            _ => {}
+        }
+        within(gateway.renew_the_recorded_identity()).await;
+
+        assert_eq!(
+            gateway.admitted_at_a_start(&declared, true).await,
+            1,
+            "{case}"
+        );
+    }
+}
+
 /// The same pair the record holds, and a console readmission queued or
 /// recorded, are admitted again.
 #[tokio::test]

@@ -577,6 +577,7 @@ pub(super) fn gateway_with(
             SecretString::new(previous_psk),
         )])),
         retired: std::sync::Mutex::default(),
+        cut: Default::default(),
         transactions: Arc::new(Mutex::new(TransactionState::default())),
         slot_projection: std::sync::Mutex::new(Vec::new()),
         rotations: RotationLog::default(),

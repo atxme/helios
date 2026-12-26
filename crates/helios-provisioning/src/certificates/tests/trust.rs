@@ -802,7 +802,8 @@ fn a_transition_already_waiting_in_a_queue_is_not_aborted() {
         .registry
         .install_gateway_transition(&transition, 1_500)
         .expect("install");
-    assert!(!fixture.registry.state().gateway.published);
+    // Delivered whole before the abort, it would be found in no queue.
+    assert!(fixture.registry.state().gateway.published);
     let abort = gateway_abort(&fixture, &transition, 2_400);
 
     assert!(matches!(
@@ -813,6 +814,39 @@ fn a_transition_already_waiting_in_a_queue_is_not_aborted() {
             CertificateError::AlreadyPublished
         ))
     ));
+}
+
+/// An emergency replacement stages nothing to mark: a client asking first does
+/// not keep a revoked gateway from installing it.
+#[test]
+fn a_replacement_already_waiting_in_a_queue_is_installed() {
+    let mut fixture = fixture();
+    let mut replacement = gateway_transition(&fixture, &keys(), 2, window());
+    replacement.reason = aether::certificates::authority::RotationReason::EmergencyReplacement;
+    let replacement = replacement.sign(&fixture.ca.private).expect("sign");
+    let named = replacement.fingerprint().expect("fingerprint");
+    let active = fixture
+        .registry
+        .state()
+        .gateway
+        .active_pq_fingerprint()
+        .expect("active fingerprint");
+    fixture
+        .registry
+        .revoke_gateway(None, Some(&active), 1, Some(&named))
+        .expect("revoked");
+    let (manifest, chunks) = carrying(&replacement);
+    fixture
+        .registry
+        .stage_distribution(&client_key(2), manifest, chunks, 1_400)
+        .expect("queued before the installation");
+
+    fixture
+        .registry
+        .install_gateway_transition(&replacement, 1_500)
+        .expect("installed");
+
+    assert!(!fixture.registry.state().gateway.revoked);
 }
 
 /// The authority may still hold as published what the gateway aborted: the

@@ -405,6 +405,38 @@ fn a_recorded_leaf_past_its_validity_is_refused() {
     );
 }
 
+/// A recorded leaf issued for longer than 825 days is refused even within its
+/// window (spec §3.4, ECA-04): recording it does not lengthen what is allowed.
+#[cfg(feature = "key-negotiation-signing")]
+#[test]
+fn a_recorded_leaf_longer_than_825_days_is_refused() {
+    let operator_ca = keys();
+    let leaf_keys = keys();
+    // No issuer signs it: the leaf is lengthened after its issuance. The
+    // recorded path compares identities and never re-checks that signature.
+    let mut leaf = client_leaf(
+        "poste",
+        &leaf_keys.public,
+        &operator_ca.private,
+        LONGEST_LEAF_END,
+    );
+    leaf.not_after_unix = LONGEST_LEAF_END + 1;
+    let authenticated = signed_request(&leaf, &leaf_keys.private);
+    let acceptable = [pq_certificate_fingerprint(&leaf).expect("presented")];
+
+    assert_eq!(
+        authenticated.verify_against_recorded_leaf(
+            &leaf,
+            &domain(),
+            &gateway_key(),
+            &client_key(),
+            &acceptable,
+            100,
+        ),
+        Err(CertificateError::OutsideValidityPeriod)
+    );
+}
+
 #[test]
 fn the_base_state_fingerprint_is_bound_into_the_client_request() {
     let signer = keys();

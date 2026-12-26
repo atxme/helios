@@ -57,8 +57,8 @@
 //! carries, and an address of the profile that is not among them is part of
 //! the same verdict. On Linux and with the userspace backend, `defguard`
 //! assigns each address through netlink or `ifconfig` and returns a refusal
-//! as an error: `up()` then fails by name, adapter left mounted, so there is
-//! nothing silent to read back.
+//! as an error: `up()` then fails by name, adapter left mounted. Linux reads
+//! them back all the same, for the address another program took off since.
 //!
 //! The **routes** are another matter on Linux: since `defguard` 0.12, a route
 //! the kernel refuses for an `AllowedIPs` entry is a log line in
@@ -135,9 +135,12 @@ pub struct WireGuardBackend {
     /// `dns_applied` is forgotten without their removal, lowered by a removal
     /// or a pose that succeeds.
     dns_left: AtomicBool,
-    /// The MTU the last `up` passed to the interface, `None` when the link's
-    /// MTU could not be read. Kept for the renewal path choice.
+    /// The MTU of the packets that really pass, `None` when the interface was
+    /// configured without knowing the link's. Kept for the renewal path choice.
     tunnel_mtu: Mutex<Option<u32>>,
+    /// What the interface was last configured with, forgotten as soon as it is
+    /// configured again, removed or found gone.
+    mounted: Mutex<Option<Mounted>>,
     /// The handshake reference of the last pose, until it is taken or `down`
     /// forgets it (see `take_pose_reference`).
     pose_reference: Mutex<Option<HandshakeReading>>,
@@ -145,6 +148,89 @@ pub struct WireGuardBackend {
     /// (tests only).
     #[cfg(test)]
     mid_pose: Mutex<Option<MidPose>>,
+}
+
+/// Everything a configured interface carries besides its peer's secret.
+///
+/// Configuring an interface again removes its addresses, and with them its
+/// routes (and restarts the adapter on Windows): for that long, the traffic it
+/// captures leaves in clear. A pose that changes nothing here replaces the peer
+/// only (ADR-001 §3 bis, rule 1).
+///
+/// Recorded once the capture was read back, with what it lacked then: a gap
+/// that appears since is worth a configuration, one that a configuration left
+/// (no IPv6 on this machine) is not, it would only come back.
+#[derive(Clone, PartialEq)]
+struct Mounted {
+    interface_key: Key,
+    addresses: Vec<IpAddrMask>,
+    /// Set on its own when only the link's changes (see [`Mounted::carries`]).
+    mtu: Option<u32>,
+    /// The last change of the MTU failed, maybe after one IP family took it:
+    /// `mtu` is then the lower of the two, and the next pose sets it again.
+    mtu_unsure: bool,
+    peer_key: Key,
+    allowed_ips: Vec<IpAddrMask>,
+    /// The gateway's address when it listens on the DNS port: Windows exempts
+    /// it from its DNS leak protection when the interface is configured, and
+    /// only then. Any other endpoint the peer replacement sets by itself.
+    #[cfg(windows)]
+    dns_port_endpoint: Option<IpAddr>,
+    /// What the last configuration left out, as [`gap_of`] names it.
+    lacking: HashSet<String>,
+}
+
+impl Mounted {
+    fn of(config: &InterfaceConfiguration, peer: &Peer) -> anyhow::Result<Self> {
+        Ok(Self {
+            interface_key: Key::try_from(config.prvkey.as_str())
+                .map_err(|_| private_key_refusal(&config.prvkey))?
+                .public_key(),
+            addresses: config.addresses.clone(),
+            mtu: config.mtu,
+            mtu_unsure: false,
+            peer_key: peer.public_key.clone(),
+            allowed_ips: peer.allowed_ips.clone(),
+            #[cfg(windows)]
+            dns_port_endpoint: peer
+                .endpoint
+                .filter(|endpoint| endpoint.port() == 53)
+                .map(|endpoint| endpoint.ip()),
+            lacking: HashSet::new(),
+        })
+    }
+
+    /// Whether an interface carrying `self`, and found with the gap `now`,
+    /// takes `wanted` without being configured again. The MTU is not compared:
+    /// it is set on its own.
+    fn carries(&self, wanted: &Self, now: &HashSet<String>) -> bool {
+        now.is_subset(&self.lacking)
+            && Self {
+                mtu: wanted.mtu,
+                mtu_unsure: wanted.mtu_unsure,
+                lacking: wanted.lacking.clone(),
+                ..self.clone()
+            } == *wanted
+    }
+
+    /// What a change of the MTU to `mtu` left on the interface.
+    fn record_mtu(&mut self, mtu: u32, set: bool) {
+        self.mtu = Some(if set {
+            mtu
+        } else {
+            self.mtu.map_or(mtu, |before| before.min(mtu))
+        });
+        self.mtu_unsure = !set;
+    }
+
+    /// A gap filled since the last configuration is a gap no more: were it to
+    /// open again, a configuration would be due. A read that failed in part
+    /// proves nothing filled.
+    fn forget_filled(&mut self, observations: &[CaptureObservation], now: &HashSet<String>) {
+        if observations.iter().all(|read| read.applied.is_ok()) {
+            self.lacking.retain(|gap| now.contains(gap));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -187,6 +273,7 @@ impl WireGuardBackend {
             dns_applied: Mutex::new(None),
             dns_left: AtomicBool::new(false),
             tunnel_mtu: Mutex::new(None),
+            mounted: Mutex::new(None),
             pose_reference: Mutex::new(None),
             #[cfg(test)]
             mid_pose: Mutex::new(None),
@@ -201,6 +288,7 @@ impl WireGuardBackend {
         sweep_guards(self.routing.as_ref(), None);
         self.adapter_up.store(false, Ordering::SeqCst);
         self.vanished.store(true, Ordering::SeqCst);
+        *self.mounted() = None;
         *self.peer_key() = None;
         *self.pose_reference() = None;
         *self.gateway_dns() = None;
@@ -258,6 +346,14 @@ impl WireGuardBackend {
             .api
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner))
+    }
+
+    /// Same reasoning for what the interface carries: forgotten before every
+    /// change of it, so a panic leaves `None`.
+    fn mounted(&self) -> std::sync::MutexGuard<'_, Option<Mounted>> {
+        self.mounted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Same reasoning for the peer key: an `Option<Key>`, nothing to corrupt.
@@ -477,11 +573,27 @@ impl WireGuardBackend {
             unused_mut,
             reason = "`mut` is required on Windows only; this code is cfg-independent"
         )]
-        let mut observations = vec![CaptureObservation {
-            source: "configuration du pilote",
-            observed: Observed::AllowedIps,
-            applied: driver,
-        }];
+        let mut observations = self.observe_interface();
+        observations.insert(
+            0,
+            CaptureObservation {
+                source: "configuration du pilote",
+                observed: Observed::AllowedIps,
+                applied: driver,
+            },
+        );
+        observations
+    }
+
+    /// The part of [`Self::observe_capture`] that a peer replacement leaves
+    /// alone: the routes and the addresses.
+    #[allow(
+        unused_mut,
+        clippy::vec_init_then_push,
+        reason = "each platform pushes its own reads, and macOS has none"
+    )]
+    fn observe_interface(&self) -> Vec<CaptureObservation> {
+        let mut observations = Vec::new();
         // The routes on Windows, where `defguard` strips them, and on Linux,
         // where it only logs the ones the kernel refused. Linux compares a
         // narrower list ([`linux_expected_routes`]): a full tunnel is routed
@@ -493,14 +605,30 @@ impl WireGuardBackend {
             observed: Observed::KernelRoutes,
             applied: kernel_routed_prefixes(&self.ifname),
         });
+        #[cfg(target_os = "linux")]
+        observations.push(CaptureObservation {
+            source: "adresses de l'interface",
+            observed: Observed::Addresses,
+            applied: self
+                .routing
+                .link(&self.ifname)
+                .and_then(|link| self.routing.addresses(link.index))
+                .map(|carried| {
+                    carried
+                        .into_iter()
+                        .map(|(address, prefix)| IpAddrMask::new(address, prefix))
+                        .collect()
+                })
+                .map_err(|e| e.to_string()),
+        });
         #[cfg(windows)]
         observations.push(CaptureObservation {
             source: "routes de l'adaptateur",
             observed: Observed::AllowedIps,
             applied: routed_prefixes(&self.ifname),
         });
-        // The addresses for the same reason: Windows is where they are
-        // skipped without an error (see the module header).
+        // The addresses for the same reason: Windows skips them without an
+        // error (see the module header).
         #[cfg(windows)]
         observations.push(CaptureObservation {
             source: "adresses de l'adaptateur",
@@ -753,7 +881,20 @@ mod linux_link {
     pub(super) fn delete(ifname: &str) -> Result<(), String> {
         let mut link = LinkMessage::default();
         link.attributes.push(LinkAttribute::IfName(ifname.into()));
-        let mut request = NetlinkMessage::from(RouteNetlinkMessage::DelLink(link));
+        ask(RouteNetlinkMessage::DelLink(link))
+    }
+
+    /// Changes the MTU of `ifname`, and nothing else of it.
+    pub(super) fn set_mtu(ifname: &str, mtu: u32) -> Result<(), String> {
+        let mut link = LinkMessage::default();
+        link.attributes.push(LinkAttribute::IfName(ifname.into()));
+        link.attributes.push(LinkAttribute::Mtu(mtu));
+        ask(RouteNetlinkMessage::SetLink(link))
+    }
+
+    /// Sends one request and waits for the kernel's answer.
+    fn ask(message: RouteNetlinkMessage) -> Result<(), String> {
+        let mut request = NetlinkMessage::from(message);
         request.header.flags = NLM_F_REQUEST | NLM_F_ACK;
         request.finalize();
         let mut buffer = vec![0u8; request.buffer_len()];
@@ -936,11 +1077,11 @@ enum Observed {
     /// The addresses the adapter carries: compared with the profile's
     /// addresses, host for host.
     ///
-    /// Only Windows reads it back (see the module header), so elsewhere the
-    /// variant is built by the tests alone.
+    /// macOS does not read it back, so there the variant is built by the tests
+    /// alone.
     #[cfg_attr(
-        not(windows),
-        allow(dead_code, reason = "only Windows reads the adapter addresses back")
+        target_os = "macos",
+        allow(dead_code, reason = "macOS does not read the addresses back")
     )]
     Addresses,
     /// The Linux kernel routes through the adapter: compared with the part of
@@ -1112,7 +1253,23 @@ fn assess_capture(
             }
             (Ok(routed), Observed::KernelRoutes) => {
                 let expected = linux_expected_routes(requested.allowed_ips);
-                missing.extend(missing_allowed_ips(&expected, routed));
+                for gap in missing_allowed_ips(&expected, routed) {
+                    if missing_allowed_ips(std::slice::from_ref(&gap), requested.allowed_ips)
+                        .is_empty()
+                    {
+                        missing.insert(gap);
+                    } else {
+                        // A default route no profile wrote stands for the
+                        // whole family: what was written is what is lost.
+                        missing.extend(
+                            missing_allowed_ips(requested.allowed_ips, &[])
+                                .into_iter()
+                                .filter(|written| {
+                                    written.address.is_ipv4() == gap.address.is_ipv4()
+                                }),
+                        );
+                    }
+                }
             }
             (Err(reason), _) => unread.push(format!("{} : {reason}", observation.source)),
         }
@@ -1140,6 +1297,63 @@ fn assess_capture(
         };
     }
     CaptureCheck::Complete
+}
+
+/// What a capture verdict says is not carried.
+fn gap_of(check: &CaptureCheck) -> HashSet<String> {
+    match check {
+        CaptureCheck::Incomplete {
+            missing,
+            missing_addresses,
+        } => missing
+            .iter()
+            .cloned()
+            .chain(missing_addresses.iter().map(|a| format!("address {a}")))
+            .collect(),
+        CaptureCheck::Complete | CaptureCheck::Unverified { .. } => HashSet::new(),
+    }
+}
+
+/// `mtu`, or the smallest that IPv6 accepts when the interface captures any:
+/// below it the system drops IPv6 from the interface, routes included, and that
+/// traffic would leave in clear.
+fn mtu_keeping_ipv6(mtu: u32, requested: &RequestedCapture<'_>) -> u32 {
+    let captures_ipv6 = requested
+        .allowed_ips
+        .iter()
+        .chain(requested.addresses)
+        .any(|prefix| prefix.address.is_ipv6());
+    if captures_ipv6 {
+        mtu.max(aether::mtu::MTU_MIN_IPV6)
+    } else {
+        mtu
+    }
+}
+
+/// The MTU of the packets that really pass a mounted interface: the link's or
+/// the interface's, the lower one. A link that cannot be read tells nothing
+/// new.
+fn passing_mtu(link: Option<u32>, interface: Option<u32>, before: Option<u32>) -> Option<u32> {
+    match link {
+        Some(link) => Some(interface.map_or(link, |interface| interface.min(link))),
+        None => before,
+    }
+}
+
+/// Changes the MTU of a mounted interface, its addresses and routes untouched.
+#[cfg(target_os = "linux")]
+fn set_interface_mtu(ifname: &str, mtu: u32) -> Result<(), String> {
+    linux_link::set_mtu(ifname, mtu)
+}
+
+#[cfg(windows)]
+fn set_interface_mtu(ifname: &str, mtu: u32) -> Result<(), String> {
+    crate::mtu::set_interface_mtu(ifname, mtu)
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+fn set_interface_mtu(_ifname: &str, _mtu: u32) -> Result<(), String> {
+    Err("non pris en charge sur ce système".into())
 }
 
 /// Does a `Leave` keep the resolvers applied earlier on this adapter? On Linux
@@ -1402,6 +1616,31 @@ enum PoseKind {
 }
 
 impl WireGuardBackend {
+    /// Removes the peer and adds it again, the interface untouched.
+    ///
+    /// Updating the PSK in place would keep the current session, and no
+    /// handshake would come to prove the new PSK (spec §12.3). Removing the peer
+    /// drops its session keys; re-adding it makes the keep-alive start a
+    /// handshake at once. The adapter stays mounted throughout, its routes too:
+    /// what they capture meanwhile is dropped.
+    ///
+    /// `api`: held across the Windows call too, the driver configuration is
+    /// written by one caller at a time.
+    fn replace_peer(&self, api: &dyn WireguardInterfaceApi, peer: &Peer) -> anyhow::Result<()> {
+        #[cfg(windows)]
+        {
+            let _ = api;
+            replace_peer_on_adapter(&self.ifname, peer)
+        }
+        #[cfg(not(windows))]
+        {
+            api.remove_peer(&peer.public_key)
+                .map_err(|e| anyhow::anyhow!("retrait du pair : {e}"))?;
+            api.configure_peer(peer)
+                .map_err(|e| anyhow::anyhow!("réinscription du pair : {e}"))
+        }
+    }
+
     /// Gives a mounted adapter its new peer without configuring the interface,
     /// when it already carries the rest. `false`: nothing was touched.
     #[cfg(target_os = "linux")]
@@ -1449,7 +1688,7 @@ impl WireGuardBackend {
         // Up to the creation of the interface included, a failure has posed
         // nothing and says so (§12.2): the peer the driver carried, it still
         // carries. From the configuration on, it may have gone through in part.
-        let (config, peer, tunnel_mtu, api) = self
+        let (mut config, peer, link_mtu, api) = self
             .prepare_up(profile, sink)
             .map_err(super::NothingPosed::wrap)?;
         // The peer now about to be posed, not before: the reads of the previous
@@ -1461,18 +1700,73 @@ impl WireGuardBackend {
         //    prefixes; elsewhere what a half-configured adapter keeps in is
         //    not verified.
         //
-        //    On Linux that configuration flushes the addresses, and with them
-        //    the routes: a mounted adapter that already carries it only takes
-        //    its peer, and otherwise the routes are guarded first (D-190).
-        #[cfg(target_os = "linux")]
-        let kept = self.replace_peer_only(api.as_ref(), &config, &peer)?;
-        #[cfg(not(target_os = "linux"))]
-        let kept = false;
-        if !kept {
+        //    That configuration takes the addresses off, and the routes with
+        //    them: only the peer changes when the interface already carries the
+        //    rest, as [`Mounted`] remembers it, or as the kernel says it on
+        //    Linux. A route or an address that another program took off since is
+        //    put back by a configuration. The peer table is not asked, a
+        //    replacement rewrites it.
+        let addresses = config.addresses.clone();
+        let requested = RequestedCapture {
+            allowed_ips: &peer.allowed_ips,
+            addresses: &addresses,
+        };
+        let fitting = link_mtu.map(|mtu| mtu_keeping_ipv6(mtu, &requested));
+        // On Windows the library gives one MTU to both IP families, and IPv6
+        // takes no less than its minimum: IPv4 is lowered on its own, below.
+        config.mtu = fitting.map(|mtu| {
+            if cfg!(windows) {
+                mtu.max(aether::mtu::MTU_MIN_IPV6)
+            } else {
+                mtu
+            }
+        });
+        let mut wanted = Mounted::of(&config, &peer)?;
+        let carried = self.mounted().take();
+        let now = gap_of(&assess_capture(&requested, &self.observe_interface()));
+        let carried = carried.filter(|carried| carried.carries(&wanted, &now));
+        let configured = carried.is_none();
+        let mut before = None;
+        if let Some(carried) = carried {
+            if let Err(error) = self.replace_peer(api.as_ref(), &peer) {
+                // The addresses and routes are untouched: the next pose may
+                // still replace the peer alone.
+                *self.mounted() = Some(carried);
+                return Err(error);
+            }
+            before = self.tunnel_mtu();
+            wanted = carried;
+        } else {
             #[cfg(target_os = "linux")]
-            guard_tunnel_routes(self.routing.as_ref(), &self.ifname)?;
-            api.configure_interface(&config)
-                .map_err(|e| anyhow::anyhow!("configuration de l'interface : {e}"))?;
+            let kept = self.replace_peer_only(api.as_ref(), &config, &peer)?;
+            #[cfg(not(target_os = "linux"))]
+            let kept = false;
+            if !kept {
+                // Guarded first: nothing leaves while the routes are off (D-190).
+                #[cfg(target_os = "linux")]
+                guard_tunnel_routes(self.routing.as_ref(), &self.ifname)?;
+                api.configure_interface(&config)
+                    .map_err(|e| anyhow::anyhow!("configuration de l'interface : {e}"))?;
+            }
+        }
+        if let Some(mtu) = fitting.filter(|_| wanted.mtu_unsure || wanted.mtu != fitting) {
+            let outcome = set_interface_mtu(&self.ifname, mtu);
+            if let Err(error) = &outcome {
+                sink(ClientEvent::log(
+                    "warn",
+                    format!(
+                        "MTU du tunnel non adaptée au lien, en partie ou pas du tout : des \
+                         paquets peuvent se perdre ({error})"
+                    ),
+                ));
+            }
+            wanted.record_mtu(mtu, outcome.is_ok());
+        }
+        let tunnel_mtu = passing_mtu(link_mtu, wanted.mtu, before);
+        if !configured {
+            // The routing below may fail: the interface is as it was, and the
+            // next pose reads its routes again.
+            *self.mounted() = Some(wanted.clone());
         }
         // Kept once the interface really carries it: a failed configuration
         // must not leave a renewal path chosen from an MTU never applied.
@@ -1539,13 +1833,14 @@ impl WireGuardBackend {
         //      silent retry is precisely what must not hide the gap.
         //    So the tunnel keeps what it carries, and the gap is stated where
         //    the user looks: an error on screen and an amber posture row.
-        let capture = assess_capture(
-            &RequestedCapture {
-                allowed_ips: &peer.allowed_ips,
-                addresses: &config.addresses,
-            },
-            &self.observe_capture(api.as_ref(), &peer.public_key),
-        );
+        let observed = self.observe_capture(api.as_ref(), &peer.public_key);
+        let capture = assess_capture(&requested, &observed);
+        if configured {
+            wanted.lacking = gap_of(&capture);
+        } else {
+            wanted.forget_filled(&observed, &gap_of(&capture));
+        }
+        *self.mounted() = Some(wanted);
         let decision = decide(profile, self.retained_for(profile).as_ref());
         let previous = self.dns_applied().clone();
         let applied = apply_dns(api.as_ref(), &decision, previous.as_ref(), sink);
@@ -1602,6 +1897,9 @@ impl VpnBackend for WireGuardBackend {
         // Otherwise it stays known, with its peer, so that the PSK it carries
         // can still be taken off. DNS and protection may be partly withdrawn:
         // the next connection poses them again, and the error says so.
+        // Even when the removal fails: it may have taken off part of what the
+        // interface carried, its DNS leak protection on Windows.
+        *self.mounted() = None;
         if result.is_ok() {
             self.adapter_up.store(false, Ordering::SeqCst);
             *self.peer_key() = None;
@@ -1661,22 +1959,10 @@ impl VpnBackend for WireGuardBackend {
             reason = "`mut` is required on Windows only (`remove_interface` takes `&mut self` there)"
         )]
         let mut api = self.api()?;
-        // Updating the PSK in place would keep the current session, and no
-        // handshake would come to prove the new PSK (spec §12.3). Removing
-        // the peer drops its session keys; re-adding it makes the keep-alive
-        // start a handshake at once. The adapter stays mounted throughout.
-        //
-        // The `defguard` lock is held across the Windows call too: the
-        // driver configuration is written by one caller at a time.
-        #[cfg(windows)]
-        replace_peer_on_adapter(&self.ifname, &peer)?;
-        #[cfg(not(windows))]
-        {
-            api.remove_peer(&peer.public_key)
-                .map_err(|e| anyhow::anyhow!("retrait du pair : {e}"))?;
-            api.configure_peer(&peer)
-                .map_err(|e| anyhow::anyhow!("réinscription du pair : {e}"))?;
-        }
+        self.mounted().take_if(|carried| {
+            carried.peer_key != peer.public_key || carried.allowed_ips != peer.allowed_ips
+        });
+        self.replace_peer(api.as_ref(), &peer)?;
         // The peer is new on every platform: removed and added on Linux and
         // userspace, replaced on Windows (`REPLACE_PEERS`, wireguard-nt
         // `adapter.rs` l. 231). A new peer has no handshake, so `Never` holds.
@@ -1693,6 +1979,9 @@ impl VpnBackend for WireGuardBackend {
             },
             &observed,
         );
+        if let Some(carried) = self.mounted().as_mut() {
+            carried.forget_filled(&observed, &gap_of(&capture));
+        }
         for event in capture_events(&capture) {
             sink(event);
         }
@@ -2394,6 +2683,116 @@ mod tests {
         assert_eq!(check, gap(&["::/0"]));
     }
 
+    fn mounted_with(lacking: &[&str]) -> Mounted {
+        Mounted {
+            interface_key: Key::new([1; 32]),
+            addresses: vec!["100.64.0.2/32".parse().unwrap()],
+            mtu: Some(1420),
+            mtu_unsure: false,
+            peer_key: Key::new([2; 32]),
+            allowed_ips: vec!["0.0.0.0/0".parse().unwrap(), "::/0".parse().unwrap()],
+            #[cfg(windows)]
+            dns_port_endpoint: None,
+            lacking: lacking.iter().map(|gap| (*gap).to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn a_gap_a_configuration_left_does_not_ask_for_another_one() {
+        let without_ipv6 = CaptureCheck::Incomplete {
+            missing: vec!["::/0".into()],
+            missing_addresses: vec!["fd3c::2/128".into()],
+        };
+        let wanted = mounted_with(&[]);
+
+        assert!(
+            mounted_with(&["::/0", "address fd3c::2/128"]).carries(&wanted, &gap_of(&without_ipv6))
+        );
+        assert!(!mounted_with(&["::/0"]).carries(&wanted, &gap_of(&without_ipv6)));
+        assert!(mounted_with(&["::/0"]).carries(&wanted, &gap_of(&CaptureCheck::Complete)));
+    }
+
+    #[test]
+    fn only_the_mtu_changes_without_a_configuration() {
+        let carried = mounted_with(&[]);
+        let now = HashSet::new();
+        let mut wanted = mounted_with(&[]);
+        wanted.mtu = Some(1200);
+        assert!(carried.carries(&wanted, &now));
+        wanted.addresses = vec!["100.64.0.3/32".parse().unwrap()];
+        assert!(!carried.carries(&wanted, &now));
+        let mut wanted = mounted_with(&[]);
+        wanted.allowed_ips.pop();
+        assert!(!carried.carries(&wanted, &now));
+        let mut wanted = mounted_with(&[]);
+        wanted.peer_key = Key::new([3; 32]);
+        assert!(!carried.carries(&wanted, &now));
+    }
+
+    #[test]
+    fn a_gap_filled_since_then_open_again_asks_for_a_configuration() {
+        let wanted = mounted_with(&[]);
+        let lacking: HashSet<String> = ["::/0".to_string()].into();
+        let read = |applied| CaptureObservation {
+            source: "routes",
+            observed: Observed::AllowedIps,
+            applied,
+        };
+
+        // Nothing is known to be filled while a source cannot be read.
+        let mut carried = mounted_with(&["::/0"]);
+        carried.forget_filled(
+            &[read(Ok(Vec::new())), read(Err("illisible".into()))],
+            &HashSet::new(),
+        );
+        assert!(carried.carries(&wanted, &lacking));
+
+        carried.forget_filled(&[read(Ok(Vec::new()))], &lacking);
+        assert!(carried.carries(&wanted, &lacking));
+
+        carried.forget_filled(&[read(Ok(Vec::new()))], &HashSet::new());
+        assert!(!carried.carries(&wanted, &lacking));
+    }
+
+    #[test]
+    fn a_failed_mtu_change_keeps_the_lower_one_and_is_tried_again() {
+        let mut carried = mounted_with(&[]);
+
+        carried.record_mtu(1220, false);
+        assert_eq!((carried.mtu, carried.mtu_unsure), (Some(1220), true));
+        // The link is back: not known to pass until the change succeeds.
+        carried.record_mtu(1420, false);
+        assert_eq!((carried.mtu, carried.mtu_unsure), (Some(1220), true));
+        carried.record_mtu(1420, true);
+        assert_eq!((carried.mtu, carried.mtu_unsure), (Some(1420), false));
+    }
+
+    #[test]
+    fn the_passing_mtu_is_the_lower_one_and_survives_an_unreadable_link() {
+        assert_eq!(passing_mtu(Some(1220), Some(1280), Some(1420)), Some(1220));
+        assert_eq!(passing_mtu(Some(1420), Some(1220), Some(1220)), Some(1220));
+        assert_eq!(passing_mtu(Some(1420), None, None), Some(1420));
+        assert_eq!(passing_mtu(None, Some(1280), Some(1220)), Some(1220));
+    }
+
+    #[test]
+    fn the_mtu_never_drops_a_captured_ipv6() {
+        let v4 = ["0.0.0.0/0".parse().unwrap()];
+        let v6 = ["::/0".parse().unwrap()];
+        let captures = |allowed_ips: &[IpAddrMask], mtu| {
+            mtu_keeping_ipv6(
+                mtu,
+                &RequestedCapture {
+                    allowed_ips,
+                    addresses: &[],
+                },
+            )
+        };
+        assert_eq!(captures(&v4, 1200), 1200);
+        assert_eq!(captures(&v6, 1200), 1280);
+        assert_eq!(captures(&v6, 1420), 1420);
+    }
+
     #[test]
     fn a_gap_reaches_the_screen_as_an_error_naming_the_prefix() {
         let events = capture_events(&gap(&["::/0"]));
@@ -2662,6 +3061,25 @@ mod tests {
         assert_eq!(
             named(expected),
             ["10.8.0.0/16", "192.168.50.0/24", "fd00::/8"]
+        );
+    }
+
+    /// The default route Linux poses for two halves is in no profile: its
+    /// absence names the prefixes that were written.
+    #[test]
+    fn two_halves_without_their_default_route_are_the_gap() {
+        let written = "10.8.0.0/16, ::/1, 8000::/1";
+        let check = assess(
+            &prefixes(written),
+            &[
+                read("configuration du pilote", written),
+                read_routes("10.8.0.0/16"),
+            ],
+        );
+        assert!(
+            matches!(&check, CaptureCheck::Incomplete { missing, .. }
+                if missing == &["::/1".to_string(), "8000::/1".to_string()]),
+            "{check:?}"
         );
     }
 

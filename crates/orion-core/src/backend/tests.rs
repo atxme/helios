@@ -2353,7 +2353,19 @@ mod future_handshake;
 mod lifecycle;
 mod orphaned_psk;
 mod promotion;
+#[cfg(all(feature = "wireguard", any(target_os = "linux", windows)))]
+mod real_driver;
 mod renewal_window;
 mod test_gateway;
 mod unproven_receipt;
 mod vanished_adapter;
+
+/// A build that carries the real driver opens it or fails: it never gives the
+/// simulation instead, which encrypts nothing.
+#[cfg(feature = "wireguard")]
+#[test]
+fn a_build_with_the_driver_never_falls_back_to_the_simulation() {
+    if let Ok(backend) = super::default_backend() {
+        assert_ne!(backend.kind(), DryRunBackend::default().kind());
+    }
+}

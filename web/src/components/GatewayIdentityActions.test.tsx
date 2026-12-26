@@ -113,6 +113,26 @@ describe('GatewayIdentityActions', () => {
     )
   })
 
+  /** The gateway cannot tell that Astra published: the abort leaves only once confirmed. */
+  it('sends an abort only once confirmed', async () => {
+    const fetched = vi.fn(() => Promise.resolve(new Response('{}', { status: 409 })))
+    vi.stubGlobal('fetch', fetched)
+    mount({ ...DOMAIN, gateway_transition_pending: true })
+    fireEvent.change(screen.getByPlaceholderText(/Coller ici la transition/), {
+      target: { value: '{"a":1}' },
+    })
+
+    fireEvent.click(screen.getByText('Annuler la transition préparée'))
+    expect(fetched).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Garder'))
+    expect(screen.queryByText('Avorter')).toBeNull()
+    expect(fetched).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByText('Annuler la transition préparée'))
+    fireEvent.click(screen.getByText('Avorter'))
+    await waitFor(() => expect(fetched).toHaveBeenCalledTimes(1))
+  })
+
   /**
    * The refusal reason is the whole point of this surface: an operator sent to
    * the daemon logs mid-renewal is sent there at the worst moment.
