@@ -2,6 +2,7 @@
 //! its instant comes, and selecting the outgoing identity during the overlap.
 
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 use aether::certificates::client::ClientCertificateGeneration;
 use aether::certificates::gateway::pq_certificate_fingerprint;
@@ -45,6 +46,10 @@ pub(super) fn due_promotion(state: &TrustState, now_unix: u64) -> Option<(u64, u
         .filter(|(activation_at, _)| now_unix >= *activation_at)
 }
 
+/// One promotion at a time in this process. What is due is decided under it,
+/// on the file: a copy of the store may predate what was committed since.
+static PROMOTIONS: Mutex<()> = Mutex::new(());
+
 /// Promotes a candidate whose activation instant has come.
 ///
 /// Two things move together, and the order is what matters: the sealed keys
@@ -63,6 +68,9 @@ pub fn promote_due(
     identity: &str,
     now_unix: u64,
 ) -> Result<bool, RenewalError> {
+    // Held until the keys and the state have both moved; it guards no data.
+    let _promoting = PROMOTIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    store.reload()?;
     let due_window = due_promotion(store.state(), now_unix);
     let Some((activation_at, retire_at)) = due_window else {
         // Everything else the store promotes on its own schedule — anchors,
