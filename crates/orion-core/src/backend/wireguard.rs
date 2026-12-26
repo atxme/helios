@@ -77,6 +77,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use aether::client_dns::ClientDnsProposal;
 use aether::TunnelState;
 use async_trait::async_trait;
+#[cfg(target_os = "linux")]
+use defguard_wireguard_rs::host::Host;
 use defguard_wireguard_rs::{
     dns::DnsConfig, key::Key, net::IpAddrMask, peer::Peer, InterfaceConfiguration, WGApi,
     WireguardInterfaceApi,
@@ -133,7 +135,14 @@ pub struct WireGuardBackend {
     /// The handshake reference of the last pose, until it is taken or `down`
     /// forgets it (see `take_pose_reference`).
     pose_reference: Mutex<Option<HandshakeReading>>,
+    /// Runs in the middle of a pose, between the configuration and the routing
+    /// (tests only).
+    #[cfg(test)]
+    mid_pose: Mutex<Option<MidPose>>,
 }
+
+#[cfg(test)]
+type MidPose = Box<dyn FnMut() -> anyhow::Result<()> + Send>;
 
 impl WireGuardBackend {
     /// Builds the backend for the `orion0` interface.
@@ -144,6 +153,9 @@ impl WireGuardBackend {
     pub fn with_ifname(ifname: &str) -> anyhow::Result<Self> {
         let api = WgApiImpl::new(ifname.to_string())
             .map_err(|e| anyhow::anyhow!("WireGuard API initialization: {e}"))?;
+        // A process that died during a pose left its guards: they end here.
+        #[cfg(target_os = "linux")]
+        sweep_guards(None);
         Ok(Self {
             ifname: ifname.to_string(),
             api: Mutex::new(api),
@@ -155,6 +167,8 @@ impl WireGuardBackend {
             dns_left: AtomicBool::new(false),
             tunnel_mtu: Mutex::new(None),
             pose_reference: Mutex::new(None),
+            #[cfg(test)]
+            mid_pose: Mutex::new(None),
         })
     }
 
@@ -162,6 +176,8 @@ impl WireGuardBackend {
     /// and the controller has yet to hear of it.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn forget_vanished_interface(&self) {
+        #[cfg(target_os = "linux")]
+        sweep_guards(None);
         self.adapter_up.store(false, Ordering::SeqCst);
         self.vanished.store(true, Ordering::SeqCst);
         *self.peer_key() = None;
@@ -597,6 +613,9 @@ fn linux_expected_routes(requested: &[IpAddrMask]) -> Vec<IpAddrMask> {
         .cloned()
         .collect()
 }
+
+#[cfg(target_os = "linux")]
+mod routes;
 
 /// Deletes the adapter through netlink when `defguard` stopped before doing it.
 ///
@@ -1191,6 +1210,101 @@ fn finish_userspace_removal(
     Ok(())
 }
 
+/// A private key as the kernel reads it back: Curve25519 clamping applied.
+#[cfg(target_os = "linux")]
+fn clamped(key: &Key) -> Key {
+    let mut bytes = key.as_array();
+    let [first, .., last] = &mut bytes;
+    *first &= 248;
+    *last = (*last & 127) | 64;
+    Key::new(bytes)
+}
+
+/// Whether a mounted adapter already carries everything `config` sets on the
+/// interface, and captures the prefixes of `peer`: then only the peer changes.
+#[cfg(target_os = "linux")]
+fn already_carries(
+    config: &InterfaceConfiguration,
+    peer: &Peer,
+    host: &Host,
+    addresses: &[(IpAddr, u8)],
+    mtu: Option<u32>,
+) -> bool {
+    let prefixes = |list: &mut dyn Iterator<Item = &IpAddrMask>| {
+        list.map(canonical_prefix)
+            .collect::<std::collections::HashSet<_>>()
+    };
+    let wanted: std::collections::HashSet<_> = config
+        .addresses
+        .iter()
+        .map(|a| (a.address, a.cidr))
+        .collect();
+    let port = config.port == 0 || host.listen_port == config.port;
+    let same_key = Key::try_from(config.prvkey.as_str()).is_ok_and(|key| {
+        host.private_key
+            .as_ref()
+            .is_some_and(|held| clamped(held) == clamped(&key))
+    });
+    same_key
+        && port
+        && config.mtu.is_none_or(|wanted| mtu == Some(wanted))
+        && wanted == addresses.iter().copied().collect()
+        // A prefix the new peer no longer lists would stay routed.
+        && prefixes(&mut host.peers.values().flat_map(|p| &p.allowed_ips))
+            == prefixes(&mut peer.allowed_ips.iter())
+}
+
+/// Poses a guard beside every route through the adapter.
+#[cfg(target_os = "linux")]
+fn guard_tunnel_routes(ifname: &str) -> anyhow::Result<()> {
+    routes::link(ifname)
+        .and_then(|link| routes::through(link.index))
+        .and_then(|through| routes::block(&through))
+        .map_err(|e| anyhow::anyhow!("garde des routes du tunnel : {e}"))
+}
+
+/// Takes off the guards the pose no longer needs: those whose route is back,
+/// and those of prefixes `allowed_ips` does not list. A prefix asked for and
+/// not routed again stays unreachable until a pose or a removal.
+#[cfg(target_os = "linux")]
+fn lift_guard(ifname: &str, allowed_ips: &[IpAddrMask], sink: &EventSink) {
+    let asked: std::collections::HashSet<_> = allowed_ips
+        .iter()
+        .map(canonical_prefix)
+        .map(|p| (p.address, p.cidr))
+        .collect();
+    let lifted = routes::link(ifname)
+        .and_then(|link| routes::through(link.index))
+        .and_then(|routed| {
+            let mut guards = routes::guards()?;
+            guards.retain(|guard| {
+                routed.contains(guard) || !asked.contains(&(guard.destination, guard.prefix))
+            });
+            routes::unblock(&guards)
+        });
+    // The routes are posed and win over any guard: the tunnel carries.
+    if let Err(e) = lifted {
+        sink(ClientEvent::log(
+            "warn",
+            format!("routes de garde non retirées : {e}"),
+        ));
+    }
+}
+
+/// Takes every guard off: the traffic is given back.
+#[cfg(target_os = "linux")]
+fn sweep_guards(sink: Option<&EventSink>) {
+    if let Err(e) = routes::sweep() {
+        tracing::warn!(error = %e, "guard routes left on the machine");
+        if let Some(sink) = sink {
+            sink(ClientEvent::log(
+                "warn",
+                format!("routes de garde non retirées : {e}"),
+            ));
+        }
+    }
+}
+
 /// What the pose of a peer is for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PoseKind {
@@ -1201,6 +1315,40 @@ enum PoseKind {
 }
 
 impl WireGuardBackend {
+    /// Gives a mounted adapter its new peer without configuring the interface,
+    /// when it already carries the rest. `false`: nothing was touched.
+    #[cfg(target_os = "linux")]
+    fn replace_peer_only(
+        &self,
+        api: &WgApiImpl,
+        config: &InterfaceConfiguration,
+        peer: &Peer,
+    ) -> anyhow::Result<bool> {
+        let read = api
+            .read_interface_data()
+            .map_err(|e| e.to_string())
+            .and_then(|host| {
+                let link = routes::link(&self.ifname).map_err(|e| e.to_string())?;
+                let addresses = routes::addresses(link.index).map_err(|e| e.to_string())?;
+                Ok((host, link, addresses))
+            });
+        // An adapter that cannot be read is configured again, under guard.
+        let Ok((host, link, addresses)) = read else {
+            return Ok(false);
+        };
+        if !already_carries(config, peer, &host, &addresses, link.mtu) {
+            return Ok(false);
+        }
+        // Removed first, the same key included: the pose re-creates the peer.
+        for key in host.peers.keys() {
+            api.remove_peer(key)
+                .map_err(|e| anyhow::anyhow!("retrait du pair : {e}"))?;
+        }
+        api.configure_peer(peer)
+            .map_err(|e| anyhow::anyhow!("inscription du pair : {e}"))?;
+        Ok(true)
+    }
+
     /// [`VpnBackend::up`] and [`VpnBackend::hold_traffic`]: the same mount.
     fn mount(
         &self,
@@ -1221,8 +1369,20 @@ impl WireGuardBackend {
         // 3. Configuration. On failure we propagate the error WITHOUT
         //    unmounting: an interface that's mounted but misconfigured leaks
         //    nothing, an absent interface would (ADR-001 §3 bis).
-        api.configure_interface(&config)
-            .map_err(|e| anyhow::anyhow!("configuration de l'interface : {e}"))?;
+        //
+        //    On Linux that configuration flushes the addresses, and with them
+        //    the routes: a mounted adapter that already carries it only takes
+        //    its peer, and otherwise the routes are guarded first (D-190).
+        #[cfg(target_os = "linux")]
+        let kept = self.replace_peer_only(&api, &config, &peer)?;
+        #[cfg(not(target_os = "linux"))]
+        let kept = false;
+        if !kept {
+            #[cfg(target_os = "linux")]
+            guard_tunnel_routes(&self.ifname)?;
+            api.configure_interface(&config)
+                .map_err(|e| anyhow::anyhow!("configuration de l'interface : {e}"))?;
+        }
         // Kept once the interface really carries it: a failed configuration
         // must not leave a renewal path chosen from an MTU never applied.
         *self
@@ -1235,8 +1395,19 @@ impl WireGuardBackend {
         // peer has no handshake, so the reference is `Never` by construction,
         // and nothing is read here (see `take_pose_reference`).
         *self.pose_reference() = Some(HandshakeReading::Never);
+        #[cfg(test)]
+        if let Some(mid_pose) = self
+            .mid_pose
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_mut()
+        {
+            mid_pose()?;
+        }
         api.configure_peer_routing(&routing_peers(&config.peers))
             .map_err(|e| anyhow::anyhow!("routage du pair : {e}"))?;
+        #[cfg(target_os = "linux")]
+        lift_guard(&self.ifname, &peer.allowed_ips, sink);
         // `defguard` chose the mark while it routed a default route: the
         // negotiation socket needs the same one to leave the tunnel.
         #[cfg(target_os = "linux")]
@@ -1326,6 +1497,10 @@ impl VpnBackend for WireGuardBackend {
         let result = api.remove_interface().map_err(|e| e.to_string());
         #[cfg(target_os = "linux")]
         let result = linux_link::finish_removal(&self.ifname, result, dns_was_set, sink);
+        #[cfg(target_os = "linux")]
+        if result.is_ok() {
+            sweep_guards(Some(sink));
+        }
         #[cfg(target_os = "macos")]
         let result = finish_userspace_removal(&self.presence_path(), result, sink);
         // The interface counts as gone only once its removal succeeded; on Linux
@@ -2559,5 +2734,201 @@ mod tests {
             "given back"
         );
         assert_eq!(source_towards(&negotiating(), gateway), physical);
+    }
+
+    /// Where a datagram towards `remote` goes.
+    #[cfg(target_os = "linux")]
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    enum Way {
+        Physical,
+        Tunnel,
+        Refused,
+    }
+
+    #[cfg(target_os = "linux")]
+    fn way(remote: std::net::SocketAddr) -> Way {
+        let physical = IpAddr::from([192, 0, 2, 2]);
+        let socket = std::net::UdpSocket::bind("0.0.0.0:0").expect("a socket");
+        match socket.connect(remote) {
+            Err(_) => Way::Refused,
+            Ok(()) if socket.local_addr().expect("a bound socket").ip() == physical => {
+                Way::Physical
+            }
+            Ok(()) => Way::Tunnel,
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn guard_routes() -> String {
+        let shown = std::process::Command::new("ip")
+            .args(["route", "show", "table", "all", "type", "unreachable"])
+            .output()
+            .expect("ip");
+        String::from_utf8(shown.stdout)
+            .expect("text")
+            .lines()
+            .filter(|line| !line.contains("dev lo"))
+            .collect()
+    }
+
+    /// The real driver, in a network namespace of its own (same command as
+    /// [`the_driver_holds_a_full_tunnel_and_gives_it_back`]). What the routing
+    /// table answers is read **during** each pose, not between two of them.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    #[ignore = "mounts a WireGuard interface: needs a network namespace of its own"]
+    async fn the_driver_never_leaves_a_captured_prefix_uncovered() {
+        use std::sync::{Arc, Mutex};
+
+        let elsewhere: std::net::SocketAddr = "198.51.100.7:443".parse().expect("an address");
+        let tunnels = [("orion0", "0.0.0.0/0, ::/0"), ("orion1", "198.51.100.0/24")];
+        for (ifname, allowed_ips) in tunnels {
+            let backend = WireGuardBackend::with_ifname(ifname).expect("the WireGuard API");
+            let sink: EventSink = Arc::new(|_| {});
+            let held = |address: &str| {
+                let profile = ClientProfile {
+                    name: "bench".into(),
+                    endpoint: "203.0.113.10:51820".into(),
+                    private_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+                    peer_public_key: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into(),
+                    address: Some(address.into()),
+                    allowed_ips: allowed_ips.into(),
+                    ..ClientProfile::default()
+                };
+                super::super::slot_renewal::under_unshared_key(&profile).expect("a key")
+            };
+            assert_eq!(way(elsewhere), Way::Physical, "nothing captures yet");
+            backend
+                .up(&held("100.64.7.9/32"), &sink)
+                .await
+                .expect("mounted");
+
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let watch = |fail: bool| -> MidPose {
+                let seen = Arc::clone(&seen);
+                Box::new(move || {
+                    seen.lock().expect("readings").push(way(elsewhere));
+                    anyhow::ensure!(!fail, "injected after the configuration");
+                    Ok(())
+                })
+            };
+            let during = |hook: MidPose| *backend.mid_pose.lock().expect("hook") = Some(hook);
+            let readings = || std::mem::take(&mut *seen.lock().expect("readings"));
+
+            // The same configuration again: the routes are not touched.
+            during(watch(false));
+            backend
+                .up(&held("100.64.7.9/32"), &sink)
+                .await
+                .expect("same");
+            assert_eq!(readings(), [Way::Tunnel], "{ifname}: same configuration");
+            // Another address: the addresses are flushed, under guard.
+            during(watch(false));
+            backend
+                .up(&held("100.64.7.10/32"), &sink)
+                .await
+                .expect("moved");
+            assert_eq!(readings(), [Way::Refused], "{ifname}: another address");
+            assert_eq!(way(elsewhere), Way::Tunnel, "{ifname}: after");
+            assert_eq!(guard_routes(), "", "{ifname}: no guard left");
+            // A pose that fails once the addresses were flushed.
+            during(watch(true));
+            backend
+                .up(&held("100.64.7.11/32"), &sink)
+                .await
+                .expect_err("injected");
+            assert_eq!(way(elsewhere), Way::Refused, "{ifname}: failed pose");
+            // The next pose restores the routes and takes the guard off.
+            during(watch(false));
+            backend
+                .up(&held("100.64.7.11/32"), &sink)
+                .await
+                .expect("posed again");
+            assert_eq!(way(elsewhere), Way::Tunnel, "{ifname}: restored");
+            assert_eq!(guard_routes(), "", "{ifname}: restored");
+            // A failed pose again, then the traffic is given back.
+            during(watch(true));
+            backend
+                .up(&held("100.64.7.12/32"), &sink)
+                .await
+                .expect_err("injected");
+            backend.down(&sink).await.expect("removed");
+            assert_eq!(guard_routes(), "", "{ifname}: nothing stays blocked");
+            assert_eq!(way(elsewhere), Way::Physical, "{ifname}: given back");
+
+            // A process that dies during a pose leaves its guard: the next
+            // backend takes it off.
+            *backend.mid_pose.lock().expect("hook") = None;
+            backend
+                .up(&held("100.64.7.9/32"), &sink)
+                .await
+                .expect("mounted again");
+            during(watch(true));
+            backend
+                .up(&held("100.64.7.13/32"), &sink)
+                .await
+                .expect_err("injected");
+            assert_ne!(guard_routes(), "", "{ifname}: guarded");
+            drop(backend);
+            let next = WireGuardBackend::with_ifname(ifname).expect("the WireGuard API");
+            assert_eq!(guard_routes(), "", "{ifname}: swept at start");
+            next.down(&sink).await.expect("removed");
+        }
+    }
+
+    /// Only the peer changes when the adapter carries everything else; any
+    /// difference, or a doubt, configures it again under guard.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_mounted_adapter_is_kept_only_when_it_carries_the_whole_configuration() {
+        let key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+        let prefix = |text: &str| IpAddrMask::from_str(text).expect("a prefix");
+        let mut peer = Peer::new(Key::new([2; 32]));
+        peer.allowed_ips = vec![prefix("198.51.100.9/24")];
+        let config = InterfaceConfiguration {
+            name: "orion0".into(),
+            prvkey: key.into(),
+            addresses: vec![prefix("100.64.7.9/32")],
+            port: 0,
+            peers: vec![peer.clone()],
+            mtu: Some(1380),
+            fwmark: None,
+        };
+        let mut host = Host::default();
+        // As the kernel gives it back: clamped.
+        host.private_key = Some(clamped(&Key::try_from(key).expect("a key")));
+        assert_ne!(host.private_key, Key::try_from(key).ok(), "clamping shows");
+        host.listen_port = 40_000;
+        let mut posed = Peer::new(Key::new([3; 32]));
+        posed.allowed_ips = vec![prefix("198.51.100.0/24")];
+        host.peers.insert(posed.public_key.clone(), posed);
+        let carried = (IpAddr::from([100, 64, 7, 9]), 32);
+        let other = (IpAddr::from([100, 64, 7, 8]), 32);
+        let kept = |config: &InterfaceConfiguration, addresses: &[(IpAddr, u8)], mtu| {
+            already_carries(config, &peer, &host, addresses, mtu)
+        };
+
+        assert!(kept(&config, &[carried], Some(1380)));
+        assert!(!kept(&config, &[carried], Some(1420)), "MTU");
+        assert!(!kept(&config, &[carried], None), "unread MTU");
+        assert!(!kept(&config, &[], Some(1380)), "no address");
+        assert!(
+            !kept(&config, &[carried, other], Some(1380)),
+            "one too many"
+        );
+        let mut changed = config.clone();
+        changed.mtu = None;
+        assert!(kept(&changed, &[carried], Some(1420)), "no MTU asked");
+        changed.port = 51820;
+        assert!(!kept(&changed, &[carried], Some(1380)), "port");
+        changed.port = 0;
+        changed.prvkey = "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=".into();
+        assert!(!kept(&changed, &[carried], Some(1380)), "private key");
+        let mut narrower = peer.clone();
+        narrower.allowed_ips = vec![prefix("198.51.100.0/25")];
+        assert!(
+            !already_carries(&config, &narrower, &host, &[carried], Some(1380)),
+            "prefixes"
+        );
     }
 }
