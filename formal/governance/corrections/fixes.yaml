@@ -6202,6 +6202,7 @@ fixes:
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
+    PART FAITE le 2026-12-26 (branche `fix/formal-D-196`, `main` `2df45657`, Helios 6.11.22, relecture `corrections/reviews/B62-vague-45.md`) : Astra ne sert que la première des révocations de gateway de même effet. RESTE, d’où le statut : la question 35 au responsable.
     Gravité haute. Part sûre sans le responsable : Astra ne SERT que la première des révocations de gateway de même effet (compteur, feuilles, échéances, remplaçant nommé) ; l’acceptation ne change pas, le dépôt de la seconde reste relayé à la gateway. Répare aussi les registres existants ; ni format, ni poste à mettre à jour. Essai d’Astra vers `orion-core` requis. Écartés : refuser la seconde seule (gateway jamais révocable) ; relais par l’outil. Restent à la question 35 : la première jamais refaite ; une seconde qui nomme un autre remplaçant ou aucun.
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-23.md
@@ -6226,6 +6227,7 @@ fixes:
   disposition: code
   decided_by: Fable
   rationale: >-
+    PART FAITE le 2026-12-26 (branche `fix/formal-D-197`, `main` `2df45657`, Orion 7.11.16, relecture `corrections/reviews/B62-vague-45.md`) : DNS, alerte IPv6 et écran suivent la famille couverte. RESTE, d’où le statut : le partage couvrant la gateway qui ne monte pas.
     Gravité moyenne pour la part DNS, établie par lecture : `tunnel_capture` ne compte que `/0`, donc un tunnel complet écrit `0/1` + `128/1` garde les résolveurs du système (un résolveur du réseau local est joint en clair) et sans alerte IPv6 ; atteignable depuis D-192. À corriger à un seul endroit, rien de relâché. La boucle d’un partage couvrant la gateway reste faible, essai d’abord.
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-23.md

@@ -168,3 +168,36 @@ reproduit l’écart.
   dernier : `python3 -I formal/results/ind-01/import_results.py`.
 - Un test de mutation ne vaut que sur un arbre déjà à 0 erreur.
 - Écrire `~`, jamais le chemin personnel, dans un fichier commité.
+
+## Arrêt du 2026-12-26 (soir), à la demande de l’utilisateur du poste
+
+État : `main` `2df45657` (Helios 6.11.22 / Orion 7.11.16), régression complète
+32 étapes, code de retour 0. Registre : 201 fiches, 180 fusionnées, 11 closes,
+9 classées, 1 à classer. Aucun agent ni régression en cours ; aucun worktree de
+correction ouvert.
+
+Le responsable corrige aussi sur `main`, en parallèle (54 commits le 26
+décembre, relus par lecture : `corrections/reviews/B62-vague-44.md`). **Avant de
+lancer un lot, lire `git log` de `origin/main` et
+`docs/engineering/FORMAL-MAPPING.md` §8** : D-185, D-189 et la suite de D-182
+ont été faits par lui pendant que la campagne les écrivait ; le lot
+`fix/formal-D-189` (poussé, non fusionné) n’est plus qu’une référence.
+
+À reprendre, dans l’ordre :
+
+1. D-198 (à classer) : restes des corrections du responsable pour D-185 et
+   D-189. Ne pas lancer avant qu’il dise qui la prend.
+2. Questions ouvertes au responsable (`gov-review/HEBDO-2026-12-23/PASSE.md`
+   §3) : 33 (routes de garde laissées si Orion meurt ; `ADR-001` règle 4 ;
+   plantage sous Linux, ECA-60), 35 (D-196, seconde révocation d’effet
+   différent). La question 34 n’a plus d’objet (il a fait l’abandon tardif).
+3. Fiches classées restantes : D-185, D-189, D-65 (faites par le responsable :
+   à solder après relecture avec exécution), D-195 (sans objet à confirmer),
+   D-196 et D-197 (parts restantes), D-111 et D-119 (corrigées par lui, relues
+   par lecture, vague 37).
+4. ECA-61 (P0, Windows) : le mécanisme écrit ne correspond pas au code
+   (vague 44) ; rien de compilable ici.
+5. Non relu : `f5bd6071`, la fusion `d2e54328`, `7b637123`, `5e6cb7da`.
+6. Puis le plan d’avant : réancrage des lots EXP, 28 validateurs et IND-01,
+   réalignement des modèles sur les paragraphes du contrat changés, batches
+   B16, B17, B18, B48 et lots Tamarin.
