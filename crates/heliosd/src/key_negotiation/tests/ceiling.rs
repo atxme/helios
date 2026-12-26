@@ -526,3 +526,49 @@ async fn a_static_candidate_is_never_cut() {
         }
     ));
 }
+
+/// A preparation still awaiting its confirmation owes no restore.
+#[tokio::test]
+async fn an_unfinished_preparation_is_not_judged() {
+    let fixture = pq_fixture();
+    let (handler, _plane) = gateway_with(
+        &fixture,
+        &base64::engine::general_purpose::STANDARD.encode([7u8; 32]),
+        ProtectionMode::MlKem,
+    );
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([98; 16], &fixture),
+        )
+        .await
+        .expect("candidate posed");
+    posed_ago(&handler, Duration::from_secs(26 * HOUR)).await;
+    assert!(pass(&handler, 10 * GIB).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_renewal_not_restored_and_due_for_volume_is_blocked_on_unreadable_counters() {
+    let (handler, plane, fixture) = committed(99).await;
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([100; 16], &fixture),
+        )
+        .await
+        .expect("renewal prepared");
+    plane.start_failing().await;
+    handler
+        .rollback([100; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
+    plane.report_transfer(115 * GIB).await;
+    assert!(pass(&handler, 115 * GIB).await.is_empty(), "below 120 GiB");
+    plane.fail_observations().await;
+    assert!(
+        pass(&handler, 115 * GIB).await.is_empty(),
+        "one failed read"
+    );
+    assert_eq!(pass(&handler, 115 * GIB).await, blocked());
+}

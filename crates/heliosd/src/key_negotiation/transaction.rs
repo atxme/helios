@@ -1475,13 +1475,6 @@ impl GatewayHandler {
         slots
             .iter_mut()
             .filter_map(|(public_key, slot)| {
-                // A candidate has no reclamation check of its own: its volume
-                // falls due here, and its refused restore is the refusal.
-                let is_candidate = matches!(
-                    &slot.state,
-                    SlotState::Preparing { previous, .. }
-                        if !matches!(**previous, SlotState::Committed(_))
-                );
                 let installed = slot.state.under_ceiling(restores_owed.get(public_key))?;
                 let (total, blind) = match live.get(public_key) {
                     Some(Some(total)) => {
@@ -1498,7 +1491,9 @@ impl GatewayHandler {
                     None => (snapshot.get(public_key).copied(), false),
                 };
                 let cut = installed.hold_ceiling(total, blind, now);
-                if is_candidate {
+                // A `preparing` slot has no reclamation check: while its
+                // restore is refused, the volume falls due here.
+                if restores_owed.contains_key(public_key) {
                     let due = total.and_then(|total| installed.charge_transfer(total));
                     installed.ceiling.withdrawal_refused |= due.is_some();
                 }
