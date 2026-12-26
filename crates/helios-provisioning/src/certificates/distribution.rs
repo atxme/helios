@@ -3,6 +3,7 @@
 //! The gateway stores and hands over; it signs nothing and verifies nothing
 //! it could not verify under an anchor it already holds.
 
+use super::transitions::carried_transitions;
 use super::{
     CertificateError, CertificateRegistry, Fingerprint, Id16, PendingDistribution, RegistryError,
     TrustUpdateChunk, TrustUpdateTransactionManifest, WireGuardKey,
@@ -73,6 +74,36 @@ impl CertificateRegistry {
                 return Err(RegistryError::Certificate(CertificateError::MissingProof(
                     "transaction fragment",
                 )));
+            }
+        }
+
+        // The gateway is how a gateway transition reaches a client, so queueing
+        // one is its own proof that it left, whether or not the authority's
+        // marker arrived (spec §6.3). One it aborted leaves no more.
+        for transition in carried_transitions(&chunks) {
+            let fingerprint = transition.fingerprint()?;
+            let aborted = state
+                .gateway
+                .last_aborted_transition
+                .as_ref()
+                .is_some_and(|tombstone| {
+                    tombstone
+                        .gateway_transition_fingerprint
+                        .matches(&fingerprint)
+                });
+            if aborted {
+                return Err(RegistryError::Certificate(
+                    CertificateError::IllegalStateTransition(
+                        "the transaction carries a gateway transition this gateway aborted",
+                    ),
+                ));
+            }
+            if state
+                .gateway
+                .next_transition_fingerprint
+                .is_some_and(|staged| staged.matches(&fingerprint))
+            {
+                state.gateway.mark_published()?;
             }
         }
 

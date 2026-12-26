@@ -1177,8 +1177,9 @@ pub fn carry_abort(
                 clear(vault_path).map_err(internal)?;
                 return Err(GatewayRefusal::Guidance(format!(
                     "la campagne a expiré avant que le dépôt soit confirmé : l'annulation n'est \
-                     plus déposable. Astra a pu la recevoir : l'appliquer à la main avant \
-                     `activation_at`. Sur la gateway, arrêter `heliosd`, lancer \
+                     plus déposable. Astra a pu la recevoir : l'appliquer à la main. La gateway \
+                     l'accepte même après `activation_at` tant qu'elle n'a pas publié la \
+                     transition. Sur la gateway, arrêter `heliosd`, lancer \
                      `heliosd abort-gateway-transition <document>` avec `{ABORT_FILE}`, écrit \
                      à côté du coffre, puis redémarrer (les tunnels tombent)."
                 )));

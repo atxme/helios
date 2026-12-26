@@ -61,19 +61,16 @@ struct Daemon {
     _directory: tempfile::TempDir,
 }
 
-/// A daemon started now, in dry-run, before the activation of a transition
-/// that replaces the TLS leaf and is published. With `records`, the leaves of
-/// that slot are recorded first, as a start on it would: the dry-run cannot
-/// open a sealed candidate.
-async fn daemon(now: u64, records: Option<ServedIdentitySlot>) -> Daemon {
+/// The private identity and client anchors a dry-run start reads, in
+/// `directory`. Returns the TLS leaf it serves.
+fn dev_identity(directory: &std::path::Path) -> rcgen::CertifiedKey<rcgen::KeyPair> {
     use std::os::unix::fs::PermissionsExt as _;
 
-    let directory = tempfile::tempdir().expect("temporary directory");
     let tls = rcgen::generate_simple_self_signed(vec!["gateway.example".into()]).expect("TLS");
     let ca = rcgen::generate_simple_self_signed(vec!["ca.example".into()]).expect("CA");
     let fixture = pq_fixture();
     let engine = base64::engine::general_purpose::STANDARD;
-    let key = directory.path().join("dev-key.json");
+    let key = directory.join("dev-key.json");
     let stored = StoredPrivateIdentity {
         tls_private_key: engine.encode(tls.signing_key.serialize_der()),
         pq_private_key: engine.encode(&fixture.gateway_private_key),
@@ -85,11 +82,21 @@ async fn daemon(now: u64, records: Option<ServedIdentitySlot>) -> Daemon {
         (CLIENT_PQ_CA_PATH, fixture.client_ca_public_key.to_vec()),
     ] {
         let name = std::path::Path::new(anchor).file_name().expect("file name");
-        std::fs::write(directory.path().join(name), bytes).expect("client anchor");
+        std::fs::write(directory.join(name), bytes).expect("client anchor");
     }
     // Alone in this process: see `in_child`.
     std::env::set_var("HELIOS_KEY_NEGO_DEV_KEY_DER", &key);
-    std::env::set_var("HELIOS_TEST_LISTENER_ANCHORS", directory.path());
+    std::env::set_var("HELIOS_TEST_LISTENER_ANCHORS", directory);
+    tls
+}
+
+/// A daemon started now, in dry-run, before the activation of a transition
+/// that replaces the TLS leaf and is published. With `records`, the leaves of
+/// that slot are recorded first, as a start on it would: the dry-run cannot
+/// open a sealed candidate.
+async fn daemon(now: u64, records: Option<ServedIdentitySlot>) -> Daemon {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let tls = dev_identity(directory.path());
 
     let mut state = crate::certificates::tests::state();
     let mut gateway = gateway_state();
@@ -353,4 +360,172 @@ async fn the_sweep_of_the_daemon_runs_the_gateway_promotion() {
     std::env::set_var("HELIOS_GATEWAY_TRANSITION", &transition);
 
     assert!(daemon.service.maintain(now).await.is_err());
+}
+
+/// Starts the daemon as `heliosd run --dev` does. A start that is still
+/// serving when the delay ends succeeded.
+async fn start_daemon(network: NetworkConfig) -> Result<(), String> {
+    use crate::orchestrator::{guard_startup, DataPlane, FirewallMode};
+
+    let plane = DataPlane::for_mode(true, FirewallMode::Enforced);
+    let run = guard_startup(&plane, Default::default, async |kill_switch| {
+        crate::daemon::run(
+            network,
+            None,
+            true,
+            FirewallMode::Enforced,
+            kill_switch,
+            |_| Ok(BootDecision::Disabled),
+        )
+        .await
+    });
+    match tokio::time::timeout(std::time::Duration::from_secs(3), run).await {
+        Err(_) => Ok(()),
+        Ok(Ok(())) => Err("the daemon stopped".into()),
+        Ok(Err(error)) => Err(format!("{error:#}")),
+    }
+}
+
+/// A gateway stuck on a never published transition: the daemon does not start,
+/// the late abort command unblocks it, and it serves its former identity.
+async fn recovers_by_the_late_abort(activation_in: i64, not_after_in: i64, refusal: &str) {
+    use aether::certificates::authority::RotationReason;
+    use aether::certificates::encoding::{Fingerprint, MlDsa87Signature};
+    use aether::certificates::gateway::{
+        AbortReason, GatewayIdentityTransition, GatewayTransitionAbort,
+    };
+    use aether::certificates::window::TransitionWindow;
+    use aether::certificates::{CERTIFICATE_FORMAT_VERSION, CERTIFICATE_PROTOCOL_VERSION};
+
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let root = directory.path();
+    let tls = dev_identity(root);
+    let now = unix_time_now().expect("clock");
+    let (ca_private, ca_public) =
+        aether::certificates::encoding::generate_ml_dsa_87_keypair().expect("CA key");
+    let mut state = crate::certificates::tests::state();
+    let mut gateway = gateway_state();
+    gateway.trust_domain_id = state.trust_domain_id;
+    gateway.current_ca_public_key = ca_public;
+    gateway.active_gateway_tls_certificate =
+        DerCertificate::new(tls.cert.der().to_vec()).expect("TLS leaf");
+    let at = |offset: i64| now.checked_add_signed(offset).expect("instant");
+    let next = rcgen::generate_simple_self_signed(vec!["gateway.example".into()]).expect("TLS");
+    let transition = GatewayIdentityTransition {
+        format_version: CERTIFICATE_FORMAT_VERSION,
+        protocol_version: CERTIFICATE_PROTOCOL_VERSION,
+        trust_domain_id: gateway.trust_domain_id,
+        ca_epoch: 1,
+        gateway_identity_epoch: 2,
+        gateway_wg_public_key: gateway.gateway_wg_public_key,
+        server_name: gateway.server_name.clone(),
+        active_gateway_tls_certificate_fingerprint: gateway.active_tls_fingerprint(),
+        next_gateway_tls_certificate: Some(
+            DerCertificate::new(next.cert.der().to_vec()).expect("next TLS leaf"),
+        ),
+        active_gateway_certificate_fingerprint: gateway.active_pq_fingerprint().expect("PQ"),
+        next_gateway_certificate: None,
+        window: TransitionWindow::new(at(-3_000), at(activation_in), at(not_after_in))
+            .expect("window"),
+        reason: RotationReason::Scheduled,
+        ca_signature: MlDsa87Signature::placeholder(),
+    }
+    .sign(&ca_private)
+    .expect("sign the transition");
+    let abort = GatewayTransitionAbort {
+        format_version: CERTIFICATE_FORMAT_VERSION,
+        protocol_version: CERTIFICATE_PROTOCOL_VERSION,
+        trust_domain_id: gateway.trust_domain_id,
+        ca_epoch: 1,
+        gateway_wg_public_key: gateway.gateway_wg_public_key,
+        server_name: gateway.server_name.clone(),
+        gateway_identity_epoch: 2,
+        gateway_transition_fingerprint: transition.fingerprint().expect("fingerprint"),
+        aborted_at: now,
+        reason: AbortReason::OperatorCancelled,
+        campaign_fingerprint: Fingerprint::of(b"campaign"),
+        ca_signature: MlDsa87Signature::placeholder(),
+    }
+    .sign(&ca_private)
+    .expect("sign the abort");
+    gateway.gateway_decision_epoch = 2;
+    gateway.next_gateway_identity_epoch = Some(2);
+    gateway.next_transition_fingerprint = Some(transition.fingerprint().expect("fingerprint"));
+    gateway.next_gateway_tls_certificate = transition.next_gateway_tls_certificate.clone();
+    gateway.activation_at = Some(transition.window.activation_at);
+    gateway.retire_active_at = Some(transition.window.not_after);
+    let former = DerCertificate::new(tls.cert.der().to_vec()).expect("TLS leaf");
+    state.gateway = gateway;
+    let registry_path = root.join("certificates.json");
+    CertificateRegistry::bootstrap(registry_path.clone(), state).expect("registry");
+    std::fs::write(
+        root.join("staged.json"),
+        serde_json::to_vec(&transition).expect("JSON"),
+    )
+    .expect("staged document");
+    let abort_path = root.join("abort.json");
+    std::fs::write(&abort_path, serde_json::to_vec(&abort).expect("JSON")).expect("abort");
+    // Alone in this process: see `in_child`.
+    for (name, file) in [
+        ("HELIOS_CERTIFICATE_REGISTRY", "certificates.json"),
+        ("HELIOS_GATEWAY_TRANSITION", "staged.json"),
+        ("HELIOS_GATEWAY_REQUEST", "request.json"),
+        ("HELIOS_KEY_NEGO_NEXT_CERT", "candidate.der"),
+        ("HELIOS_KEY_NEGO_NEXT_KEY", "candidate.sealed"),
+        ("HELIOS_NETWORK_CONFIG", "network.toml"),
+    ] {
+        std::env::set_var(name, root.join(file));
+    }
+    std::env::set_var("HELIOS_IDENTITY_DIR", root);
+    let port = std::net::UdpSocket::bind("127.0.0.1:0")
+        .and_then(|socket| socket.local_addr())
+        .expect("a free port")
+        .port();
+    let network = NetworkConfig {
+        wg_private_key: SecretString::new(GATEWAY_KEY),
+        wg_address: "100.64.1.1/24".into(),
+        wan_ifaces: vec!["wan-test".into()],
+        key_negotiation_port: Some(port),
+        ..NetworkConfig::default()
+    };
+    network.save_for_development().expect("network.toml");
+
+    let stuck = start_daemon(network.duplicate())
+        .await
+        .expect_err("stuck on the transition");
+    assert!(stuck.contains(refusal), "{stuck}");
+
+    crate::commands::trust::abort_gateway_transition(&abort_path).expect("late abort");
+
+    start_daemon(network).await.expect("starts");
+    let registry = CertificateRegistry::load(&registry_path)
+        .expect("load")
+        .expect("registry");
+    let gateway = &registry.state().gateway;
+    assert!(gateway.next_gateway_identity_epoch.is_none());
+    assert_eq!(gateway.active_gateway_identity_epoch, 1);
+    assert_eq!(gateway.active_gateway_tls_certificate, former);
+    let served = SERVED_LEAVES.get().expect("a listener");
+    assert_eq!(
+        *served,
+        ServedLeaves::of_slot(gateway, ServedIdentitySlot::Active).expect("leaves")
+    );
+}
+
+#[tokio::test]
+async fn a_start_stuck_past_activation_recovers_by_the_late_abort() {
+    if in_child(
+        "key_negotiation::tests::wiring::a_start_stuck_past_activation_recovers_by_the_late_abort",
+    ) {
+        recovers_by_the_late_abort(-600, 900, "reached activation_at before publication").await;
+    }
+}
+
+#[tokio::test]
+async fn a_start_stuck_past_not_after_recovers_by_the_late_abort() {
+    if in_child(
+        "key_negotiation::tests::wiring::a_start_stuck_past_not_after_recovers_by_the_late_abort",
+    ) {
+        recovers_by_the_late_abort(-600, -60, "without being published").await;
+    }
 }
