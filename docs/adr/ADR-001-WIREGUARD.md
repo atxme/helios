@@ -214,7 +214,8 @@ détaillée en §3 bis.
 >    accès normal. Rien ne doit rester bloqué derrière un Orion en panne.
 >
 > **Risques acceptés.** Le trafic repart en clair après l'échec affiché d'une connexion,
-> qu'un attaquant peut provoquer en bloquant le port UDP. Il repart aussi en clair, sans
+> qu'un attaquant peut provoquer en bloquant le port UDP ; sous Windows, environ deux
+> secondes avant l'affichage, le temps du retrait (accepté le 26 décembre 2026). Il repart aussi en clair, sans
 > affichage, après un plantage, qu'un programme du même compte peut provoquer en arrêtant
 > l'interface. Un poste sans réseau à cause d'Orion est jugé pire.
 >
