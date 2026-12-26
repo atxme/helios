@@ -663,7 +663,8 @@ pub(crate) async fn leave_out_refused_peers(
                 peer = %peer.public_key,
                 "peer not admitted: its pins were refused before this start. Put in \
                  network.toml the pins of its current certificates, or remove it and admit \
-                 it again with `heliosd peer add` (the only way if they are revoked)"
+                 it again with `heliosd peer add` (the only way if they are revoked); until then \
+                 the API refuses every change but a revocation"
             );
         }
         !refused
