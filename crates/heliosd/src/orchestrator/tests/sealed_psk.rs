@@ -473,6 +473,42 @@ async fn a_peer_set_aside_keeps_its_psk_when_its_file_omits_its_admission() {
     assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "without the pins");
     let running = gateway.running.read().await;
     assert_eq!(running.peers[0].admission_id.as_deref(), Some(ADMISSION));
+    // Refused, then taken out of the file: never in force.
+    assert_eq!(running.peers[0].key_negotiation_certificate_sha256, None);
+    assert_eq!(running.peers[0].key_negotiation_pq_certificate_sha256, None);
+}
+
+/// The refused pins may be moved to another peer: only one of the two holds
+/// them (spec §3.3).
+#[tokio::test]
+async fn refused_pins_moved_to_another_peer_do_not_come_back() {
+    const OTHER_KEY: &str = "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=";
+    if run_isolated("refused_pins_moved_to_another_peer_do_not_come_back") {
+        return;
+    }
+    let mut gateway = Gateway::new(configured_network());
+    let without_pins = gateway.copy().await;
+    let mut asked = without_pins.duplicate();
+    asked.peers[0] = pinned().peers[0].duplicate();
+    gateway.publish_through(asked, &RefusingFirewall).await;
+    let mut moved = without_pins.duplicate();
+    let mut other = pinned().peers[0].duplicate();
+    other.name = "other".into();
+    other.public_key = OTHER_KEY.into();
+    other.address = "100.64.1.3/32".into();
+    moved.peers.push(other);
+
+    gateway.publish(moved).await;
+
+    let running = gateway.running.read().await;
+    let holders: Vec<_> = running
+        .peers
+        .iter()
+        .filter(|peer| peer.key_negotiation_certificate_sha256.is_some())
+        .map(|peer| peer.public_key.as_str())
+        .collect();
+    assert_eq!(running.peers.len(), 2);
+    assert_eq!(holders, [OTHER_KEY]);
 }
 
 /// The removal stands when the table cannot be written, the failure is

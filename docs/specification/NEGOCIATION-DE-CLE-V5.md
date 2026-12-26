@@ -1795,7 +1795,8 @@ Les priorités sont normatives :
    Un pair retiré du plan de données parce que le pare-feu refuse la
    publication qui lui ajoute une épingle garde son entrée. Son retrait, sa
    réadmission ou une épingle modifiée, demandés ensuite, la purgent, même si
-   le pare-feu refuse encore. Cette mise à l'écart est aussi tenue en mémoire :
+   le pare-feu refuse encore. Une épingle refusée puis omise ne revient pas :
+   elle n'a jamais été en vigueur. Cette mise à l'écart est aussi tenue en mémoire :
    après un redémarrage, l'entrée d'un tel pair retiré entre-temps reste dans
    la table, scellée, et n'est donnée à aucune autre admission.
    Chaque entrée porte l'empreinte de l'identité d'admission pour laquelle son
