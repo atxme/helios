@@ -3322,21 +3322,23 @@ vérifier. Un poste qui reçoit de nouveau une révocation qu'il a déjà
 appliquée, aux octets signés identiques, n'en tire aucun effet (§4.2).
 
 Le remplacement d'urgence d'une gateway (`emergency_replacement`) n'est offert
-par Astra qu'une fois publié, avant `activation_at`, et toujours seul : un poste
-qui n'a pas encore appliqué la révocation le refuse, et avec lui toute la
-transaction. La révocation part la première. Tant que l'état de base signé par
-le poste n'a pas changé, elle lui est resservie une fois, la réponse ayant pu se
-perdre ; vient ensuite le remplacement, puis les deux alternent. Un poste qui
-tenait déjà la révocation reçoit donc le remplacement une demande plus tard.
-Après deux réponses perdues de suite, le poste refuse le remplacement et la
-révocation attend sa demande suivante.
+par Astra qu'une fois publié, avant `activation_at`, et toujours seul : un
+poste qui n'a pas encore appliqué la révocation le refuse, et avec lui toute la
+transaction. La révocation part la première. Les abandons encore dus (§6.3)
+s'intercalent à leur tour. Tant que l'état de base signé par le poste n'a pas
+changé, elle lui est resservie une fois, la réponse ayant pu se perdre ; vient
+ensuite le remplacement, puis ce cycle reprend. Un poste qui tenait déjà la
+révocation reçoit donc le remplacement une demande plus tard. Après deux
+réponses perdues de suite, le poste refuse le remplacement et la révocation
+attend sa demande suivante.
 
 L'outil de l'opérateur fixe `activation_at` à sept jours. Passé cette date, le
 remplacement n'est plus offert ; la révocation continue de l'être. Le parcours
 de révocation ne publie pas le remplaçant : il faut lancer
-`astra gateway-identity publish`, qui signale une non-confirmation, la gateway
-ayant installé le remplacement et ne préparant plus rien. La publication est
-néanmoins enregistrée par Astra.
+`astra gateway-identity publish`, qui, d'après le code, signale une
+non-confirmation (commande non exécutée), la gateway ayant installé le
+remplacement et ne préparant plus rien. La publication est néanmoins
+enregistrée par Astra.
 
 **Limite connue :** la sortie d'urgence n'est pas prouvée de bout en bout. Après
 la révocation, Orion attend sa période ordinaire (six heures) avant de
