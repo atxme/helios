@@ -38,6 +38,10 @@ pub(super) struct TrustSchedule {
     jitter: Duration,
     /// After a `503` or a transport failure, before the period takes over.
     retries: [Duration; 3],
+    /// Longest wait while a revoked gateway identity awaits its replacement,
+    /// less its own jitter.
+    awaiting: Duration,
+    awaiting_jitter: Duration,
     /// How often the deadline and the tunnel are looked at.
     tick: Duration,
 }
@@ -51,6 +55,8 @@ impl Default for TrustSchedule {
             period: minutes(360),
             jitter: minutes(10),
             retries: [minutes(5), minutes(15), minutes(60)],
+            awaiting: minutes(5),
+            awaiting_jitter: minutes(1),
             tick: minutes(1),
         }
     }
@@ -74,6 +80,10 @@ const AT_ONCE: u8 = 4;
 /// afterwards. An applied batch is therefore followed by the next request at
 /// once, [`AT_ONCE`] times at most before the period.
 ///
+/// While `awaiting` says the gateway identity is revoked and not yet replaced,
+/// no wait exceeds five minutes (ROTATION §10.2): the replacement exists from
+/// the authority's decision on, which no schedule foresees.
+///
 /// `tunnel` answers `Some(true)` while the tunnel is up for this profile,
 /// `Some(false)` while it is not up and nothing is to be asked, `None` once the
 /// profile is no longer mounted. `first_done` fires after the first request,
@@ -87,6 +97,7 @@ pub(super) async fn follow_gateway_trust<T, TF, R, RF>(
     schedule: TrustSchedule,
     mut tunnel: T,
     mut refresh: R,
+    awaiting: impl Fn() -> bool,
     wall: impl Fn() -> SystemTime,
     sink: EventSink,
     first_done: oneshot::Sender<()>,
@@ -104,12 +115,20 @@ pub(super) async fn follow_gateway_trust<T, TF, R, RF>(
             // The renewal waiting for it may already be gone.
             let _ = done.send(());
         }
-        let delay = match next {
+        let mut delay = match next {
             Next::Retry(delay) => delay,
             Next::Period => schedule
                 .period
                 .saturating_sub(jitter_up_to(schedule.jitter)),
         };
+        // A request due at once stays so.
+        if !delay.is_zero() && awaiting() {
+            delay = delay.min(
+                schedule
+                    .awaiting
+                    .saturating_sub(jitter_up_to(schedule.awaiting_jitter)),
+            );
+        }
 
         let since = tokio::time::Instant::now();
         let since_on_the_wall = wall();
@@ -308,6 +327,18 @@ pub(super) fn spawn_gateway_trust(
         pending,
         send,
     );
+    let awaiting = {
+        let settings = settings.clone();
+        move || {
+            orion_core::trust_update::gateway_awaits_replacement(&settings).unwrap_or_else(
+                |error| {
+                    // The request has just said why the store cannot be read.
+                    tracing::warn!(%error, "état de la gateway illisible : période ordinaire");
+                    false
+                },
+            )
+        }
+    };
     let refresh = move || {
         let settings = settings.clone();
         let heliosd_url = heliosd_url.clone();
@@ -317,6 +348,7 @@ pub(super) fn spawn_gateway_trust(
         TrustSchedule::default(),
         tunnel,
         refresh,
+        awaiting,
         SystemTime::now,
         sink,
         first_done,

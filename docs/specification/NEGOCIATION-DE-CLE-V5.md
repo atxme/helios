@@ -2354,6 +2354,14 @@ C'est un choix de la campagne : ne pas fuir plutôt que ne pas bloquer. Il est
 soumis au responsable au regard de la règle 4 d'`ADR-001`, qui n'est pas
 modifiée.
 
+Sous Linux, une famille dont les préfixes couvrent ensemble tout l'espace,
+`0.0.0.0/1` et `128.0.0.0/1` par exemple, est routée comme sa route par défaut :
+sans cela les paquets chiffrés repartiraient dans le tunnel. Les autres préfixes
+de cette famille ne sont alors plus routés un à un : une route locale plus
+précise l'emporte sur le tunnel, même pour un préfixe que le profil liste. Le
+choix des
+résolveurs, lui, ne voit toujours qu'un préfixe `/0`.
+
 Essayé sur le pilote noyau, dans un espace de noms réseau, pour le trafic IPv4,
 en tunnel complet et partagé. IPv6, la mort du processus (simulée par l'abandon
 du backend) et l'échec du pilote en cours de configuration (simulé après elle)
@@ -2561,14 +2569,11 @@ sinon le journal invite à se déconnecter puis à se reconnecter quand aucune
 négociation n'est en cours. Le `release` d'une déconnexion, dans un tunnel qui
 ne transporte plus rien, reste borné à deux secondes.
 
-Limite connue : sous Linux en tunnel complet, cette renégociation ne sort pas
-du tunnel. Après cette échéance, comme après toute perte du tunnel, elle ne
-peut donc pas aboutir et l'utilisateur doit se déconnecter puis se reconnecter.
-Orion n'y épingle pas la socket de négociation, le pair n'y a pas de route hôte
-vers la gateway, et la marque qui contourne le tunnel n'est portée que par la
-socket WireGuard. Seule une route plus spécifique que la route par défaut, déjà
-présente sur le poste, laisserait passer la négociation. Windows épingle la
-socket hors du tunnel et n'a pas cette limite.
+Sous Linux en tunnel complet, cette renégociation sort du tunnel : la socket
+de négociation porte la marque de la socket WireGuard. Le nom de la gateway est
+demandé au résolveur du système : quand la demande échoue, à travers un tunnel
+mort par exemple, Orion reprend les dernières adresses qu'il connaît à ce nom.
+Orion ne choisit aucun résolveur ; celui du système peut sortir hors du tunnel.
 
 Une déconnexion VPN explicite en mode `ml_kem` déclenche un `release` sur l'API
 interne **avant** la zéroïsation de sa copie locale du PSK, puis le démontage de
@@ -2592,9 +2597,28 @@ nouvelle connexion ou une déconnexion annule la tentative, elle la reprend
 avant de monter ou de démonter quoi que ce soit ; la gateway accepte sans effet
 un `release` répété.
 
-L'ancien PSK quitte le pilote avant la nouvelle négociation : Orion y pose
-d'abord un pair sous une clé aléatoire que la gateway n'a pas, qui retient le
-trafic du nouveau profil. Si la nouvelle connexion échoue, l'adaptateur est
+Pour un profil négocié que l'adaptateur ne capte pas encore, Orion pose avant
+de négocier un pair sous une clé aléatoire que la gateway n'a pas : l'ancien PSK
+quitte alors le pilote, et le trafic du nouveau profil est retenu. Un profil
+`classic` pose directement son pair, qui remplace l'ancien. Pour un profil déjà
+capté, reconnexion ou réparation du même profil aux mêmes préfixes, rien n'est
+posé avant la négociation : l'ancien PSK reste sur le pilote jusqu'à la pose du
+nouveau.
+
+Au changement de profil, cette retenue remplace les routes. Sous Linux, un
+préfixe IPv4 que seul l'ancien profil demandait est rendu dès cet instant et
+sort par la table ordinaire du poste, avant même que la nouvelle connexion ait
+réussi ; les routes IPv6 de l'ancien profil, elles, survivent au vidage des
+adresses et restent captées par l'interface.
+
+Le nom de la gateway est résolu **avant** la retenue, ainsi que celui de
+l'endpoint WireGuard s'il désigne un autre hôte : un nom irrésoluble est ainsi
+refusé sans rien préparer. Tant que rien ne capte le trafic, à la première
+connexion comme après la disparition de l'interface, ces requêtes DNS partent
+par le réseau du poste, où le nom de la gateway est visible, et le trafic du
+profil n'est pas encore retenu pendant leur durée.
+
+Si la nouvelle connexion échoue, l'adaptateur est
 retiré, et l'ancien PSK avec lui. Si ce retrait est refusé alors que rien n'a
 été posé, Orion retire l'ancien PSK comme à l'échéance, sous une clé aléatoire,
 sans toucher aux routes, et recommence tant que la réinscription n'est pas
@@ -3126,7 +3150,9 @@ Une réparation ne s'exécute jamais en même temps qu'une connexion ou une
 déconnexion demandée par l'utilisateur : le geste l'emporte et l'annule.
 
 Un tunnel `up` dont l'interface disparaît est remonté par la même renégociation,
-qui remet d'abord l'adaptateur et bloque le trafic. Un échec est réessayé, avec un
+qui remet d'abord l'adaptateur et bloque le trafic. Il en va de même d'une
+disparition constatée depuis l'erreur quand un reçu est gardé ; sans reçu, rien
+n'est tenté. Un échec est réessayé, avec un
 reçu vérifié ou échu, sous le même budget et le même espacement ; si l'adaptateur
 lui-même est refusé, l'écran dit le poste exposé. Une connexion ou une déconnexion
 demandée par l'utilisateur met fin à ces essais. La disparition n'est

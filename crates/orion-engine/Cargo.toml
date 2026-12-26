@@ -29,6 +29,8 @@ tracing.workspace = true
 headless = ["orion-core/headless"]
 
 [dev-dependencies]
+# An identity provider that never answers, for the cancelled hold.
+anyhow.workspace = true
 # Sealed identity fixtures of the recovery tests.
 base64.workspace = true
 # Test sealing of the identities the restart tests seal.
