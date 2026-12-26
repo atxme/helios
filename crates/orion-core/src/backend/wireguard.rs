@@ -546,11 +546,12 @@ impl WireGuardBackend {
 
     /// The part of [`Self::observe_capture`] that a peer replacement leaves
     /// alone: the routes and, on Windows, the addresses.
+    #[allow(
+        unused_mut,
+        clippy::vec_init_then_push,
+        reason = "each platform pushes its own reads, and macOS has none"
+    )]
     fn observe_interface(&self) -> Vec<CaptureObservation> {
-        #[allow(
-            unused_mut,
-            reason = "macOS has nothing to read here; the other platforms push"
-        )]
         let mut observations = Vec::new();
         // The routes on Windows, where `defguard` strips them, and on Linux,
         // where it only logs the ones the kernel refused. Linux compares a
