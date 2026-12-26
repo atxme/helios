@@ -237,6 +237,26 @@ jobs:
         run: |
           $packages = $env:PACKAGES -split ' '
           cargo test --locked @packages --all-features
+      # Le vrai pilote WireGuard-NT, sur la route par défaut du runner : un essai
+      # à la fois, et de vraies connexions vers Internet (VTP-SYS-12).
+      - name: Trafic du poste avec le vrai pilote WireGuard
+        if: contains(env.PACKAGES, '-p orion-core')
+        shell: pwsh
+        timeout-minutes: 8
+        env:
+          ORION_TRIAL_INTERNET: "1"
+        run: |
+          cargo xtask orion-deps
+          if ($LASTEXITCODE -ne 0) { throw "WireGuard-NT n'est pas disponible." }
+          $binary = cargo test --locked -p orion-core --all-features --lib --no-run --message-format=json |
+            ForEach-Object { $_ | ConvertFrom-Json } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.executable } |
+            Select-Object -Last 1 -ExpandProperty executable
+          $output = & $binary 'backend::tests::real_driver::' --ignored --nocapture --test-threads=1 2>&1
+          $code = $LASTEXITCODE
+          $output | ForEach-Object { "$_" }
+          if ($code -ne 0) { throw "Un essai avec le vrai pilote a échoué." }
+          if (-not ($output -match '^test result: ok\. 5 passed')) { throw "Les cinq essais n'ont pas tous été joués." }
 
   audit:
     name: Audit des dépendances
