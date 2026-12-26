@@ -295,3 +295,21 @@ async fn a_connection_asked_for_forgets_the_loss() {
     assert_eq!(ctrl.state(), TunnelState::Failed);
     assert!(at.is_empty(), "{at:?}");
 }
+
+/// Once remounted, the loss is over: a handshake ageing later is the ordinary
+/// stale tunnel of §12.5, not a remount to retry.
+#[tokio::test(start_paused = true)]
+async fn a_remounted_tunnel_no_longer_retries_the_loss() {
+    let (dry, ctrl, refuse, _next) = gone_and_unable_to_remount().await;
+    refuse.store(false, Ordering::SeqCst);
+    let (sink, events) = recording();
+    ctrl.poll_renewal(sink.clone()).await;
+    poll_for(&ctrl, &sink, &events, Duration::from_secs(60)).await;
+    assert_eq!(ctrl.state(), TunnelState::Up);
+
+    refuse.store(true, Ordering::SeqCst);
+    dry.set_handshake_age(Some(Duration::from_secs(3600)));
+    let at = poll_for(&ctrl, &sink, &events, Duration::from_secs(900)).await;
+
+    assert_eq!(at.len(), 1, "{at:?}");
+}
