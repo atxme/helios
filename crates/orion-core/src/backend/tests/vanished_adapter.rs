@@ -134,3 +134,28 @@ async fn a_stale_tunnel_without_an_adapter_is_not_said_to_block() {
     assert!(said(&events, "n'est plus bloqué"));
     assert!(!said(&events, "reste monté"));
 }
+
+/// Nothing is left to prove once the restore found no adapter: waiting for a
+/// handshake would only put the remount off.
+#[tokio::test(start_paused = true)]
+async fn a_restore_without_an_adapter_does_not_wait_for_a_handshake() {
+    for accepted_before in [0, 1] {
+        let (dry, backend, current) = mounted().await;
+        let ctrl = VpnController::new(dry.clone());
+        dry.hold_handshakes();
+        dry.vanish_after_rekeys(accepted_before);
+        let owner = owner().holding(&ctrl.negotiations);
+
+        renew_slot(&backend, &current, pending(Ok(())), &sink(), owner)
+            .await
+            .map(|_| ())
+            .expect_err("no proof");
+        tokio::time::sleep(Duration::from_secs(1)).await;
+
+        assert_eq!(
+            ctrl.negotiations.load(Ordering::SeqCst),
+            0,
+            "{accepted_before}"
+        );
+    }
+}
