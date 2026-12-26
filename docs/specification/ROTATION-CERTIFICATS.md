@@ -1633,7 +1633,13 @@ Passé la campagne, un dépôt non confirmé ne se refait plus. Avec la marque,
 Orion garde la décision jusqu'à sa reprise, qui écrit à côté du coffre le
 tombstone signé, `gateway-transition-abort.json`, et dit qu'Astra a pu le
 recevoir : il reste à l'appliquer sur la gateway, avant `activation_at`, par
-`heliosd abort-gateway-transition`.
+`heliosd abort-gateway-transition`, démon arrêté, puis redémarrage.
+
+Le même renvoi des mêmes octets vaut pour un renouvellement, un remplaçant et
+une révocation de la gateway reçus sans réponse, tant que la campagne n'a pas
+expiré, sans marque : Orion apprend à la relecture que la campagne est
+approuvée. Passé la campagne, une décision dont le dépôt n'est pas confirmé est
+jetée, et Astra a pu la recevoir.
 
 Un avortement déposé et non appliqué reste à reprendre sur le poste de
 l'opérateur, avant `activation_at`. Un avortement appliqué à la main sur la
