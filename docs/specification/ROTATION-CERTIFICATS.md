@@ -1570,7 +1570,9 @@ et refuseront la décision suivante de la gateway comme un saut.
 
 Le rejeu identique est idempotent ; toute autre valeur à la même époque est un
 conflit. La suppression du slot et la persistance du tombstone forment une
-seule écriture atomique.
+seule écriture atomique. Appliqué à la gateway, ce rejeu achève aussi la
+destruction du candidat qu'une coupure a interrompue après l'écriture du
+registre ; il ne touche pas au candidat d'une préparation faite depuis.
 
 Astra conserve le tombstone accepté aussi longtemps que la transition qu'il
 nomme, soit jusqu'au `not_after` de celle-ci : c'est lui qui interdit de la

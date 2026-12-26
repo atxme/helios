@@ -1774,19 +1774,26 @@ Les priorités sont normatives :
    actuels.
    Le refus survit au redémarrage (`DEC-26`). Quand une publication ajoute un
    pair et le laisse hors pour ses épingles, sa fiche reçoit la marque
-   `pins_refused`, écrite avec le registre. Au démarrage, un pair marqué que
-   sa fiche contredit toujours n'est pas admis, et le journal le dit. La marque
-   est levée quand une publication ou un démarrage trouve des épingles que la
-   fiche accepte, ou une réadmission `peer add` en attente ; une admission
+   `pins_refused`, écrite avec le registre. Une publication qui retire un pair
+   marque de même sa fiche quand la ligne retirée est contredite par elle :
+   fiche révoquée, ou épingles d'une génération qu'elle n'a plus
+   (renouvellement promu). Un pair dont la ligne porte les épingles d'une
+   génération de sa fiche n'est pas marqué, et une admission `peer add` en
+   attente vaut pour sa ligne. Au démarrage, un pair marqué que sa fiche
+   contredit toujours n'est pas admis, et le journal le dit. La marque est
+   levée quand une publication ou un démarrage trouve des épingles que la fiche
+   accepte, ou une réadmission `peer add` en attente ; une admission
    enregistrée remplace la fiche, donc la marque.
    Au démarrage, rien d'autre n'est comparé : un renouvellement n'écrit pas
    les épingles, et les comparer couperait tout pair renouvelé. Restent donc
    admis après un redémarrage : un pair gardé sous ses anciennes épingles (le
    registre décide de ses certificats, comme avant), et un pair dont la marque
    n'a pas pu être écrite (journalisé en erreur).
-   Limite : un pair retiré puis remis démon arrêté est admis sans marque. Le
-   refus après un retrait n'est alors pas tenu ; seuls les certificats de la
-   fiche sont acceptés.
+   Limite : un pair retiré puis remis, les deux démon arrêté, est admis sans
+   marque, `network.toml` étant alors celui d'un pair resté. Il en va de même
+   d'un retrait publié par un démon qui ne sert pas la négociation de clé, ou
+   dont la marque n'a pas pu être écrite. Le refus après un retrait n'est alors
+   pas tenu ; seuls les certificats de la fiche sont acceptés.
    Limite de retour arrière : `pins_refused` n'est écrit que posé, et un
    registre sans ce champ se lit comme non marqué. Une version de `heliosd`
    qui ne le connaît pas refuse un registre qui le porte : elle ne démarre
