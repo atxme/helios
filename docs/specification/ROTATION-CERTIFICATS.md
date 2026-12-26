@@ -1707,15 +1707,18 @@ partir de `not_after`, les postes qui ont reçu la transition la refusent : le
 service leur manque, mais aucune identité retirée n'est acceptée. La marque se
 renvoie avant `not_after`, en reprenant la publication depuis Orion. Après, Astra
 a oublié la transition et ne renvoie plus rien : ces postes sont à réenrôler.
+L'avortement tardif ne convient pas ici, Astra le refuse. Seule la révocation de
+la gateway (§10) retire alors la transition, et le domaine est à reconstruire.
 
-La gateway n'accepte alors, pour le renouvellement des postes, que les reçus
-signés par l'identité en service, quelles que soient les dates de la transition
-non publiée.
+Tant que la transition n'est pas publiée, la gateway n'accepte, pour le
+renouvellement des postes, que les reçus signés par l'identité en service,
+quelles que soient les dates de la transition.
 
-La sortie est l'avortement tardif. L'outil opérateur lit la transition par le
-tunnel, que seul `heliosd` monte. L'avortement signé n'est exporté pour une
-gateway arrêtée que dans le cas ci-dessus, un dépôt tenté sans réponse ; il
-s'applique alors par `heliosd abort-gateway-transition`.
+Quand Astra n'a pas publié la transition, la sortie est l'avortement tardif.
+L'outil opérateur lit la transition par le tunnel, que seul `heliosd` monte.
+L'avortement signé n'est exporté pour une gateway arrêtée qu'après un dépôt
+tenté sans réponse, décrit plus haut ; il s'applique alors par
+`heliosd abort-gateway-transition`.
 
 La révocation de l'identité en service (§10) retire la transition préparée,
 avant comme après `not_after`, mais elle n'arrive à la gateway que par le canal

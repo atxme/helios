@@ -1502,12 +1502,14 @@ async fn a_gateway_revocation_that_is_not_remembered_is_an_error_in_the_journal(
             .expect("applied");
 
         assert!(service.registry.lock().await.state().gateway.revoked);
-        let said = journal.taken();
-        assert_eq!(
-            said.contains("ERROR") && said.contains("the list of revoked certificates is full"),
-            full,
-            "{said}"
-        );
+        let cause = "the list of revoked certificates is full";
+        if full {
+            let line = journal.line(cause);
+            assert!(line.contains("ERROR"), "{line}");
+        } else {
+            let said = journal.taken();
+            assert!(!said.contains(cause), "{said}");
+        }
     }
 }
 
