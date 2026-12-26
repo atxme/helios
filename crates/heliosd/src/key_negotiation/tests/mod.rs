@@ -11,7 +11,7 @@ pub(crate) fn client_pq_certificate() -> aether::key_negotiation::PqCertificate 
 mod generation_limits;
 mod identity;
 mod interop;
-mod journal;
+pub(crate) mod journal;
 mod reclaimer;
 mod registry;
 mod renewal;

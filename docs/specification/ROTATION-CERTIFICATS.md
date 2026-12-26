@@ -1667,7 +1667,7 @@ avortement de la même transition, qu'elle détienne ou non le premier, tant
 qu'elle détient cette transition. La reprise
 écrit aussi à côté du coffre le tombstone signé,
 `gateway-transition-abort.json`, pour une gateway dont le démon est arrêté et ne
-peut plus redémarrer : `heliosd abort-gateway-transition` l'y applique, sous la
+redémarre pas : `heliosd abort-gateway-transition` l'y applique, sous la
 réserve ci-dessus. Limite : une fois l'avortement appliqué à la main, la gateway
 n'a plus de transition à annuler et Orion ne peut plus le déposer. Si Astra ne
 l'avait pas reçu, elle ne le servira jamais, et un poste resté à l'époque
@@ -1704,8 +1704,13 @@ révocation des seules leaves préparées.
 Si Astra a publié la transition mais que sa marque n'est jamais arrivée à la
 gateway, celle-ci la tient pour non publiée et garde l'ancienne identité. À
 partir de `not_after`, les postes qui ont reçu la transition la refusent : le
-service leur manque jusqu'à la marque et un redémarrage, mais aucune identité
-retirée n'est acceptée.
+service leur manque, mais aucune identité retirée n'est acceptée. La marque se
+renvoie avant `not_after`, en reprenant la publication depuis Orion. Après, Astra
+a oublié la transition et ne renvoie plus rien : ces postes sont à réenrôler.
+
+La gateway n'accepte alors, pour le renouvellement des postes, que les reçus
+signés par l'identité en service, quelles que soient les dates de la transition
+non publiée.
 
 La sortie est l'avortement tardif. L'outil opérateur lit la transition par le
 tunnel, que seul `heliosd` monte. L'avortement signé n'est exporté pour une

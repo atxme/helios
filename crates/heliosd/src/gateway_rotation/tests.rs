@@ -1071,6 +1071,40 @@ fn a_due_transition_that_was_never_published_is_kept_and_stops_nothing() {
     );
 }
 
+/// Spec §6.3: from its activation on, each pass says that the transition is
+/// still staged, and what it blocks.
+#[test]
+fn a_transition_never_published_is_said_from_its_activation() {
+    use crate::key_negotiation::tests::{journal::Journal, wiring::in_child};
+
+    if !in_child(
+        "gateway_rotation::tests::a_transition_never_published_is_said_from_its_activation",
+    ) {
+        return;
+    }
+    let directory = tempfile::tempdir().expect("temp dir");
+    let documents = documents_in(directory.path());
+    write_document(&documents.transition, &staged_transition(4), "transition").expect("write");
+    let mut gateway = gateway();
+    gateway.next_gateway_identity_epoch = Some(4);
+    gateway.activation_at = Some(NOW + 1_000);
+    gateway.retire_active_at = Some(NOW + 2_000);
+    let mut registry = registry_in(directory.path(), gateway);
+    let journal = Journal::default();
+    let _guard = journal.capture();
+
+    maintain_gateway_identity_in(&mut registry, None, NOW + 999, &documents).expect("a pass");
+    assert_eq!(journal.taken(), "");
+    for now in [NOW + 1_000, NOW + 2_000] {
+        maintain_gateway_identity_in(&mut registry, None, now, &documents).expect("a pass");
+        let line = journal.line("without being published");
+        assert!(
+            line.contains("WARN") && line.contains("cancelled"),
+            "{line}"
+        );
+    }
+}
+
 /// The candidate is sealed. Without the TPM secret the promotion cannot be
 /// completed, and the registry must not record one that the machine cannot
 /// then serve.

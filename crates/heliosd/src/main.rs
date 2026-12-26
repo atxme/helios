@@ -288,8 +288,8 @@ enum Command {
     /// Cancels a staged, unpublished transition (§6.3).
     ///
     /// Accepted only while the transition is staged and not published, before
-    /// or after `activation_at`: past it, this is how a gateway stuck on a
-    /// transition it never published starts again. Never apply by hand an abort
+    /// or after `activation_at`: until then, no other identity can be prepared.
+    /// Never apply by hand an abort
     /// that Astra has refused: a client may then hold the transition. The
     /// candidate identity is destroyed and the epoch stays consumed: a fleet must never
     /// have to choose between two decisions numbered the same.

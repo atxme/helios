@@ -163,13 +163,34 @@ impl GatewayCertificateState {
         named: &Fingerprint,
         now_unix: u64,
     ) -> Result<(MlDsa87PublicKey, Fingerprint), CertificateError> {
-        if self.revoked {
-            return Err(CertificateError::Revoked);
-        }
+        self.receipt_signer_among(named, now_unix, self.next_gateway_certificate.as_ref())
+    }
+
+    /// [`Self::receipt_signer`] where the publication is recorded, on the
+    /// gateway: a successor never published signs nothing there, and the leaf
+    /// in service is not retired by its dates (spec §6.3).
+    pub fn own_receipt_signer(
+        &self,
+        named: &Fingerprint,
+        now_unix: u64,
+    ) -> Result<(MlDsa87PublicKey, Fingerprint), CertificateError> {
         let successor = self
             .next_gateway_certificate
             .as_ref()
-            .filter(|_| self.next_is_acceptable(now_unix));
+            .filter(|_| self.published);
+        self.receipt_signer_among(named, now_unix, successor)
+    }
+
+    fn receipt_signer_among(
+        &self,
+        named: &Fingerprint,
+        now_unix: u64,
+        successor: Option<&PqCertificate>,
+    ) -> Result<(MlDsa87PublicKey, Fingerprint), CertificateError> {
+        if self.revoked {
+            return Err(CertificateError::Revoked);
+        }
+        let successor = successor.filter(|_| self.next_is_acceptable(now_unix));
         let outgoing_retired = successor.is_some()
             && self
                 .retire_active_at

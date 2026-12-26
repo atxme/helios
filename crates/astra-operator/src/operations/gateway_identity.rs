@@ -1171,7 +1171,7 @@ pub fn carry_abort(
                 return Err(GatewayRefusal::Guidance(format!(
                     "la campagne a expiré avant que le dépôt soit confirmé : l'annulation n'est \
                      plus déposable. Astra a pu la recevoir : refaire l'annulation. \
-                     Seulement si `heliosd` est arrêté et ne peut plus redémarrer, et si Astra \
+                     Seulement si `heliosd` est arrêté et ne redémarre pas, et si Astra \
                      n'a pas pu publier la transition, l'appliquer à la main sur la gateway : \
                      `heliosd abort-gateway-transition <document>` avec `{ABORT_FILE}`, écrit \
                      à côté du coffre. L'annulation ne se dépose alors plus chez Astra : si \

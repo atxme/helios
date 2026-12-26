@@ -751,8 +751,8 @@ fn a_revoked_gateway_leaf_never_comes_back_through_a_later_transition() {
     }
 }
 
-/// A full ledger refuses the revocation of a peer, never that of the gateway:
-/// it applies, and says that it was not remembered.
+/// A full ledger never refuses the revocation of the gateway: it applies, and
+/// says that it was not remembered.
 #[test]
 fn a_full_ledger_does_not_keep_a_compromised_gateway_in_service() {
     let mut fixture = fixture();

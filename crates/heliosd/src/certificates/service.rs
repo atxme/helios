@@ -382,8 +382,7 @@ impl CertificateService {
             tracing::error!(
                 revocation_epoch = revocation.revocation_epoch,
                 "the gateway revocation is applied, but the list of revoked certificates is \
-                 full: nothing here refuses a later transition that brings the same certificate \
-                 back"
+                 full: a later transition may bring a certificate it names back"
             );
         }
         let gateway = &registry.state().gateway;
