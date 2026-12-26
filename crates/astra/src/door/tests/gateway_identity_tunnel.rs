@@ -698,6 +698,79 @@ async fn a_gateway_revocation_with_replacement_lands_in_order() {
     assert!(fixture.gateway.with(|state| !state.revoked));
 }
 
+/// The publication route opens the distribution of a replacement the gateway
+/// has already installed: Astra records it, although the gateway, with nothing
+/// staged any more, does not confirm it.
+#[tokio::test]
+async fn an_installed_replacement_is_still_marked_published() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+
+    let replacement_round = fixture.open(OperatorOpenAction::GatewayIdentity).await;
+    let replacement = fixture.transition(
+        DECISION_EPOCH + 1,
+        RotationReason::EmergencyReplacement,
+        INERT,
+        true,
+        0x36,
+    );
+    fixture
+        .deposit(
+            &replacement_round,
+            TrustUpdateObject::GatewayIdentityTransition(Box::new(replacement.clone())),
+        )
+        .await
+        .expect("the replacement is deposited");
+    let revocation_round = fixture.open(OperatorOpenAction::GatewayRevocation).await;
+    let expiries = revocation_round
+        .revocation_expiries
+        .expect("both leaves carry their expiry");
+    let revocation = fixture.gateway.with(|state| {
+        sign_revocation(
+            &fixture.authority,
+            state,
+            expiries,
+            Some(replacement.fingerprint().expect("fingerprint")),
+        )
+    });
+    fixture
+        .deposit(
+            &revocation_round,
+            TrustUpdateObject::CertificateRevocation(Box::new(revocation)),
+        )
+        .await
+        .expect("the revocation is deposited and relayed");
+    fixture.install(&replacement).expect("installed");
+    // The revocation is distributable from its deposit; the replacement waits
+    // for the publication.
+    let marked = || {
+        registry_on_disk(dir.path())
+            .state()
+            .transitions
+            .iter()
+            .any(|stored| {
+                stored.published
+                    && matches!(
+                        stored.object,
+                        TrustUpdateObject::GatewayIdentityTransition(_)
+                    )
+            })
+    };
+    assert!(!marked());
+
+    let (status, body) = post_to(
+        &fixture.listener,
+        OPERATOR_GATEWAY_PUBLISH_ROUTE,
+        &relayed_publication(&replacement),
+    )
+    .await;
+
+    assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
+    let answer: OperatorGatewayPublished = serde_json::from_slice(&body).expect("the answer");
+    assert!(!answer.relayed, "{answer:?}");
+    assert!(marked());
+}
+
 /// The gateway, healthy, refuses an emergency replacement that Astra holds: the
 /// deposit lands, and the gateway's state does not move.
 #[tokio::test]

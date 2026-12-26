@@ -111,7 +111,7 @@ pub(super) fn gateway_abort(
 /// A gateway revocation belongs to the **revocation** family, not to
 /// the gateway-identity one: it withdraws a leaf, it does not move an
 /// identity forward, and the two refuse each other's objects.
-fn gateway_revocation_campaign(
+pub(super) fn gateway_revocation_campaign(
     epoch: u64,
     tls: Fingerprint,
     pq: Fingerprint,
@@ -129,7 +129,7 @@ fn gateway_revocation_campaign(
     )
 }
 
-fn gateway_revocation(
+pub(super) fn gateway_revocation(
     anchored: &Anchored,
     revocation_epoch: u64,
     tls: Fingerprint,

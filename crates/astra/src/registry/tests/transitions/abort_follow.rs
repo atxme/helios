@@ -21,6 +21,8 @@ use super::*;
 use crate::registry::{AstraRegistry, RegistryError};
 use crate::service::AstraService;
 
+mod emergency;
+
 /// The fixture transitions activate at 3 000 and retire at 5 000.
 const NOW: u64 = 2_500;
 
@@ -110,7 +112,7 @@ impl World {
             signing: Mutex::new(crate::signing::SigningOperationStore::new()),
             recoveries: Mutex::new(crate::recovery::RecoveryStore::new()),
             reconciliation: Mutex::new(()),
-            batches_before_abort: Default::default(),
+            turns_alone: Default::default(),
             encrypted_vault: RwLock::new(None),
             gateway: None,
             volume_writes: crate::door::VolumeWrites::new(),
