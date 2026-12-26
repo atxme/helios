@@ -360,6 +360,13 @@ fn an_approved_operation_is_read_again_only_to_replay_its_result() {
         format!("{refusal:#}").contains("déjà approuvée"),
         "{refusal:#}"
     );
+    // The replay is decided on this type, not on the sentence.
+    assert!(
+        refusal
+            .downcast_ref::<astra_operator::origin::AlreadyApproved>()
+            .is_some(),
+        "{refusal:#}"
+    );
 
     let stub = read(&approved);
     let tunnel = Tunnel::new(&stub.base).expect("tunnel");
