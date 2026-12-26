@@ -2260,8 +2260,26 @@ réadmission ([§11.1](#111-états-gateway), priorité 1) et le redémarrage de
 
 Un échec après la pose locale peut laisser le nouveau PSK côté Orion et le slot
 précédent côté gateway. Les handshakes WireGuard échouent alors. Pendant les
-essais, l'adaptateur reste monté : les paquets sont rejetés par WireGuard ; il
-n'y a pas de fuite vers l'interface physique.
+essais, l'adaptateur reste monté et WireGuard rejette les paquets qui lui
+arrivent. Ils lui arrivent tant que ses routes sont posées.
+
+Sous Linux, une pose sur l'adaptateur monté qui porte déjà la clé privée, la
+MTU, les adresses et les préfixes du profil ne remplace que le pair : les routes
+ne bougent pas. Sinon Orion repose les adresses, ce qui retire les routes. Il
+pose d'abord, à côté de chaque route du tunnel et dans la même table, une route
+`unreachable` de dernier rang, retirée quand la route du tunnel est revenue ou
+que le profil ne demande plus ce préfixe. Entre les deux, et après une pose qui
+échoue, le trafic de ces préfixes est refusé : il ne sort pas par l'interface
+physique. Une route de garde ne reste pas : la pose suivante, le retrait de
+l'adaptateur et le démarrage du moteur d'Orion la retirent. Si Orion meurt
+pendant une pose, elle reste jusqu'à ce démarrage ou à celui du poste.
+
+Essayé sur le pilote noyau, dans un espace de noms réseau, pour le trafic IPv4,
+en tunnel complet et partagé. IPv6, la mort du processus (simulée par l'abandon
+du backend) et l'échec du pilote en cours de configuration (simulé après elle)
+ne sont établis que par lecture ou simulation. Windows et macOS n'ont pas de
+route de garde : cette continuité n'y est ni assurée par ce mécanisme ni
+vérifiée.
 
 Orion tente trois négociations complètes, avec onze secondes entre les
 tentatives : le repos de dix secondes armé après un rollback
