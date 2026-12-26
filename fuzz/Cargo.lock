@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "astra"
-version = "1.11.8"
+version = "1.11.9"
 dependencies = [
  "aether",
  "aether-vault",
