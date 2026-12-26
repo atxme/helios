@@ -5039,7 +5039,7 @@ fixes:
 - id: D-159
   source: corrections/reviews/B62-vague-21.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5055,10 +5055,20 @@ fixes:
   - §12.2
   adr: []
   batch: B62
+  branch: fix/formal-D-160
+  commits:
+  - 796a8a12
+  - 1966530d
+  tests:
+  - 'orion-core : mémoire du DNS peut-être resté, seconde déconnexion, pose refusée'
+  - 'régression complète : main 78936e80 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.5 / Orion 7.11.4'
+  merged_in: 78936e80
+  reexamen: 'Le message dit que la protection DNS peut avoir été retirée et qu’un réglage peut être resté ; Windows par lecture. Relecture : corrections/reviews/B62-vague-29.md.'
 - id: D-160
   source: corrections/reviews/B62-vague-21.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5074,6 +5084,17 @@ fixes:
   - §12.2
   adr: []
   batch: B62
+  branch: fix/formal-D-160
+  commits:
+  - c16c31d4
+  - 1966530d
+  - 9e482e3d
+  tests:
+  - 'orion-core : interface disparue découverte par rekey et par sondage (backend Linux réel), état Connecting, remontage'
+  - 'régression complète : main 78936e80 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.5 / Orion 7.11.4'
+  merged_in: 78936e80
+  reexamen: 'Une interface disparue sous un tunnel est annoncée et le tunnel remonté ; découverte aussi sans rekey sous Linux. Windows non couvert. Restes : D-180, D-181. Relecture : corrections/reviews/B62-vague-29.md.'
 - id: D-161
   source: corrections/reviews/B62-vague-21.md
   nature: écart
@@ -5523,5 +5544,32 @@ fixes:
     sert donc pas. La sortie d’urgence du §10 n’a pas de voie de distribution prouvée.
   clauses:
   - ROTATION §10
+  adr: []
+  batch: B62
+- id: D-180
+  source: corrections/reviews/B62-vague-29.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-160, confirmé par essai. Quand le remontage après la disparition de
+    l’interface échoue avant toute pose (reçu échu), Orion passe en `Failed`, adaptateur
+    démonté, et plus rien ne réessaie ; l’exposition est annoncée à l’écran. Piste : garder
+    la perte en mémoire jusqu’au remontage et réessayer sous le budget du §12.5. Gravité
+    proposée : moyenne.
+  clauses:
+  - NEGOCIATION §12.5
+  adr: []
+  batch: B62
+- id: D-181
+  source: corrections/reviews/B62-vague-29.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Restes de D-160, par lecture. La zone de notification dit « Connexion… » sans dire que
+    le poste est exposé ; sous Windows la disparition de l’interface sous un tunnel n’est pas
+    découverte ; la lecture de la tâche de restauration peut croiser un `down` et lever la
+    disparition à tort (au pire un événement d’état en trop). Gravité proposée : faible.
+  clauses:
+  - NEGOCIATION §12.5
   adr: []
   batch: B62
