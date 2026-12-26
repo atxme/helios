@@ -144,15 +144,14 @@ fn held_at(events: &Dated) -> Instant {
     )
 }
 
-fn failed_at(events: &Dated) -> Instant {
-    dated(events, |event| {
-        matches!(
-            event,
-            ClientEvent::StateChanged {
-                state: TunnelState::Failed
-            }
-        )
-    })
+/// When the connection was given up. The adapter is removed from then on, which
+/// was seen to take two seconds on Windows, and the failure is shown last: the
+/// access is back in between, by design (SDD-MEC-19).
+fn given_up_at(events: &Dated) -> Instant {
+    dated(
+        events,
+        |event| matches!(event, ClientEvent::Log { message, .. } if message.starts_with("négociation abandonnée")),
+    )
 }
 
 fn dated(events: &Dated, wanted: impl Fn(&ClientEvent) -> bool) -> Instant {
@@ -215,10 +214,10 @@ impl Trial {
         if on_the_internet() {
             assert!(reaches_the_internet(), "the Internet is back");
             if negotiates {
-                let (held, failed) = (held_at(&events), failed_at(&events));
+                let (held, given_up) = (held_at(&events), given_up_at(&events));
                 let during = reached
                     .iter()
-                    .filter(|(began, end)| *began > held && *end < failed)
+                    .filter(|(began, end)| *began > held && *end < given_up)
                     .count();
                 if full {
                     assert_eq!(during, 0, "nothing left in clear while connecting");
