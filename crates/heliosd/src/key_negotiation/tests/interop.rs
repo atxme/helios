@@ -435,11 +435,8 @@ async fn negotiate_past_a_revocation(test: &str, replaced: bool, cut: Cut) {
     .expect("start")
     .expect("a listener");
 
-    let service = crate::certificates::CertificateService::new(
-        Arc::clone(&registry),
-        Arc::clone(&handler) as Arc<dyn crate::certificates::StageReceiptSigner>,
-    )
-    .with_negotiation_cut(handler.negotiation_cut());
+    // As the daemon builds it.
+    let service = crate::daemon::certificate_service(Arc::clone(&registry), &handler);
     assert!(
         service.cut_negotiations().await.is_err(),
         "the identity in service is still the right one"

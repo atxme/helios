@@ -229,19 +229,20 @@ impl CommittedGateway {
         network: &aether::NetworkConfig,
         declared: bool,
     ) -> usize {
-        let mut registry = self
+        let shared = self
             .handler
             .registry
             .as_ref()
-            .expect("a registered gateway")
-            .lock()
-            .await;
-        let path = registry.file().to_path_buf();
-        *registry = helios_provisioning::certificates::CertificateRegistry::load(&path)
-            .expect("readable registry")
-            .expect("registry");
+            .expect("a registered gateway");
+        {
+            let mut registry = shared.lock().await;
+            let path = registry.file().to_path_buf();
+            *registry = helios_provisioning::certificates::CertificateRegistry::load(&path)
+                .expect("readable registry")
+                .expect("registry");
+        }
         let mut network = network.duplicate();
-        super::leave_out_withdrawn(&mut registry, &mut network, declared);
+        crate::daemon::leave_out_withdrawn_at_start(Some(shared), &mut network, declared).await;
         network.peers.len()
     }
 

@@ -162,6 +162,41 @@ pub(crate) fn open_startup_registry(
     certificates::open_registry(path).context("refusing to start: certificate registry unusable")
 }
 
+/// Takes out of `network`, before the start publishes it, the peers whose
+/// record outlived their removal and refuses their pins (spec §11.1, ECA-48),
+/// and says so. `declared`: whether `network.toml` exists.
+pub(crate) async fn leave_out_withdrawn_at_start(
+    registry: Option<&certificates::SharedRegistry>,
+    network: &mut NetworkConfig,
+    declared: bool,
+) {
+    let Some(registry) = registry else {
+        return;
+    };
+    let mut registry = registry.lock().await;
+    for peer in key_negotiation::leave_out_withdrawn(&mut registry, network, declared) {
+        error!(
+            %peer,
+            "peer not admitted: it was removed, and network.toml declares it again under pins \
+             its certificate record contradicts. Put there the pins of its current \
+             certificates, or remove it and admit it again with `heliosd peer add`"
+        );
+    }
+}
+
+/// The certificate lifecycle of a gateway with a trust domain, able to stop
+/// the negotiations of `handler` once its identity is revoked or withdrawn.
+pub(crate) fn certificate_service(
+    registry: certificates::SharedRegistry,
+    handler: &Arc<key_negotiation::GatewayHandler>,
+) -> certificates::CertificateService {
+    certificates::CertificateService::new(
+        registry,
+        Arc::clone(handler) as Arc<dyn certificates::StageReceiptSigner>,
+    )
+    .with_negotiation_cut(handler.negotiation_cut())
+}
+
 pub(crate) async fn run(
     mut network: NetworkConfig,
     // Taken before `network` was loaded, for the watcher of the file.
@@ -308,19 +343,9 @@ pub(crate) async fn run(
     // values over one path would be two writers of one slot.
     let registry =
         open_startup_registry(&helios_provisioning::certificates::CertificateRegistry::path())?;
-    if let Some(registry) = &registry {
-        let mut registry = registry.lock().await;
-        // Unreadable counts as there: only a missing file declares nothing.
-        let declared = NetworkConfig::path().try_exists().unwrap_or(true);
-        for peer in key_negotiation::leave_out_withdrawn(&mut registry, &mut network, declared) {
-            error!(
-                %peer,
-                "peer not admitted: it was removed, and network.toml declares it again under pins \
-                 its certificate record contradicts. Put there the pins of its current \
-                 certificates, or remove it and admit it again with `heliosd peer add`"
-            );
-        }
-    }
+    // Unreadable counts as there: only a missing file declares nothing.
+    let declared = NetworkConfig::path().try_exists().unwrap_or(true);
+    leave_out_withdrawn_at_start(registry.as_ref(), &mut network, declared).await;
 
     let (event_tx, _) = broadcast::channel::<HeliosEvent>(256);
     let (cmd_tx, cmd_rx) = mpsc::channel::<OrchestratorCmd>(32);
@@ -416,12 +441,8 @@ pub(crate) async fn run(
         let authority = astra_channel::relay().map(Arc::new);
         let gateway_identity_secret = boot.secret().cloned();
         match registry.map(|registry| {
-            let service = certificates::CertificateService::new(
-                registry,
-                Arc::clone(&handler) as Arc<dyn certificates::StageReceiptSigner>,
-            )
-            .with_gateway_identity_secret(gateway_identity_secret)
-            .with_negotiation_cut(handler.negotiation_cut());
+            let service = certificate_service(registry, &handler)
+                .with_gateway_identity_secret(gateway_identity_secret);
             Arc::new(match &authority {
                 Some(relay) => service.with_authority(
                     Arc::clone(relay) as Arc<dyn ::astra_channel::TrustUpdatePreparer>
