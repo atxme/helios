@@ -42,7 +42,7 @@ struct Gateway {
     running: Arc<RwLock<NetworkConfig>>,
     epochs: AdmissionEpochs,
     wireguard: RecordingWireguard,
-    unpurged: std::collections::HashSet<String>,
+    debts: SealedPskDebts,
 }
 
 impl Gateway {
@@ -56,7 +56,7 @@ impl Gateway {
             running: Arc::new(RwLock::new(network)),
             epochs: AdmissionEpochs::default(),
             wireguard: RecordingWireguard::default(),
-            unpurged: Default::default(),
+            debts: Default::default(),
         }
     }
 
@@ -108,7 +108,7 @@ impl Gateway {
             &ConsoleFeeds::default(),
             &self.epochs,
             None,
-            &mut self.unpurged,
+            &mut self.debts,
         ))
         .await
         .expect("publication");
@@ -379,6 +379,47 @@ async fn a_modified_pin_the_firewall_refuses_purges_the_sealed_psk() {
     assert_eq!(sealed_psk(), None);
 }
 
+/// The peer a refused firewall took off for added pins is in no running
+/// configuration any more: its entry still follows what the operator asks next.
+#[tokio::test]
+async fn a_peer_set_aside_for_added_pins_is_purged_once_removed_or_repinned() {
+    if run_isolated("a_peer_set_aside_for_added_pins_is_purged_once_removed_or_repinned") {
+        return;
+    }
+    for next in ["same", "refused again", "repinned", "removed"] {
+        let mut gateway = Gateway::new(configured_network());
+        let mut asked = gateway.copy().await;
+        asked.peers[0] = pinned().peers[0].duplicate();
+        gateway
+            .publish_through(asked.duplicate(), &RefusingFirewall)
+            .await;
+        assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "{next}");
+
+        match next {
+            "same" => {
+                gateway.publish(asked.duplicate()).await;
+                assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "{next}");
+                // In service again: a removal is seen as any other.
+                asked.peers.clear();
+            }
+            "refused again" => {
+                gateway
+                    .publish_through(asked.duplicate(), &RefusingFirewall)
+                    .await;
+                assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "{next}");
+                asked.peers.clear();
+            }
+            "repinned" => {
+                asked.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+            }
+            _ => asked.peers.clear(),
+        }
+        gateway.publish(asked).await;
+
+        assert_eq!(sealed_psk(), None, "{next}");
+    }
+}
+
 /// The removal stands when the table cannot be written, the failure is
 /// reported, and the purge is retried even after the peer is admitted again.
 #[cfg(unix)]
@@ -418,7 +459,10 @@ async fn a_failed_purge_is_reported_and_retried_after_the_readmission() {
     let mut next = gateway.copy().await;
     next.peers[0].name = "renamed".into();
     assert!(gateway.publish(next).await.is_empty());
-    assert!(gateway.unpurged.is_empty(), "a success settles the retry");
+    assert!(
+        gateway.debts.unpurged.is_empty(),
+        "a success settles the retry"
+    );
 
     assert_eq!(sealed_psk(), None);
     assert_eq!(psk_after_restart(), None);
