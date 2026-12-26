@@ -5889,3 +5889,33 @@ fixes:
   - ROTATION §10.2
   adr: []
   batch: B62
+- id: D-190
+  source: corrections/reviews/B62-vague-37.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par lecture et par une expérience sur interfaces factices, pas avec le vrai pilote. Sous Linux, chaque nouvelle pose sur l’adaptateur déjà monté vide d’abord ses adresses (`orion-core`, `backend/wireguard.rs:1224`) ; le noyau retire les routes IPv4 du tunnel jusqu’à leur remise, et le trafic sort en clair par l’interface physique pendant cet intervalle : à la pose du PSK après la retenue, aux essais 2 et 3, au renouvellement par port public. Gravité proposée : haute. Correction proposée : adaptateur déjà monté avec les mêmes adresses et la même MTU, ne changer que le pair ; sinon une route `unreachable` de dernier rang qui survit.
+  clauses:
+  - NEGOCIATION §11
+  adr: []
+  batch: B62
+- id: D-191
+  source: corrections/reviews/B62-vague-37.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par lecture. Textes à corriger après `2c37d35b` : le nom de la gateway est résolu avant la retenue (`negotiation.rs:670-671`) ; au changement de profil les routes de l’ancien profil sont remplacées dès la retenue ; après un plantage sous Linux l’interface du noyau reste et le poste est coupé, à l’inverse de ce qu’écrivent `ADR-001:213` et `SDD.md:817` ; `NEGOCIATION-DE-CLE-V5.md:2262-2263` et `:2497` affirment plus que le code. Gravité proposée : faible. Aucun essai d’annulation pendant la retenue.
+  clauses:
+  - NEGOCIATION §11
+  adr: []
+  batch: B62
+- id: D-192
+  source: corrections/reviews/B62-vague-37.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par lecture, à établir par essai. Restes de D-119 : en réparation d’un tunnel complet avec une gateway désignée par son nom, la résolution du nom passe par le tunnel mort ; un tunnel complet écrit sans préfixe `/0` ne reçoit aucune marque. Gravité proposée : moyenne.
+  clauses:
+  - NEGOCIATION §11
+  adr: []
+  batch: B62
