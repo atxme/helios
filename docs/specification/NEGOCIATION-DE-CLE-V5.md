@@ -1782,15 +1782,21 @@ Les priorités sont normatives :
    Au démarrage, rien d'autre n'est comparé : un renouvellement n'écrit pas
    les épingles, et les comparer couperait tout pair renouvelé. Restent donc
    admis après un redémarrage : un pair gardé sous ses anciennes épingles (le
-   registre décide de ses certificats, comme avant), un pair retiré puis
-   rétabli pendant que le démon était arrêté, et un pair dont la marque n'a pas
-   pu être écrite (journalisé en erreur).
+   registre décide de ses certificats, comme avant), et un pair dont la marque
+   n'a pas pu être écrite (journalisé en erreur).
+   Limite : un pair retiré puis remis démon arrêté est admis sans marque. Le
+   refus après un retrait n'est alors pas tenu ; seuls les certificats de la
+   fiche sont acceptés.
    Limite de retour arrière : `pins_refused` n'est écrit que posé, et un
    registre sans ce champ se lit comme non marqué. Une version de `heliosd`
    qui ne le connaît pas refuse un registre qui le porte : elle ne démarre
-   pas, et ne le réécrit pas. Avant un retour arrière, lever chaque marque :
-   remettre dans `network.toml` les épingles de la fiche, ou réadmettre le pair
-   par `peer add`. Retirer le pair ne suffit pas.
+   pas, pour toute la gateway, et ne le réécrit pas. Avant un retour arrière,
+   lever chaque marque (les fiches qui portent `pins_refused` dans
+   `certificates.json`). Sans rendre d'accès : retirer la ligne du pair de
+   `network.toml`, arrêter `heliosd`, ôter le champ de la fiche. Pour garder
+   le pair : remettre les épingles de la fiche (impossible si elle est
+   révoquée) ou le réadmettre par `peer add`, démon en marche. Retirer le pair
+   seul ne suffit pas.
    Une préparation dont l'identité a été résolue avant la publication qui
    retire le pair, ou change son identité, ne réserve rien après elle.
    La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits

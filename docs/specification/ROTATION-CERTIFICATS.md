@@ -2009,8 +2009,8 @@ Un changement de clé WireGuard cliente suit le protocole de réadmission, pas c
 grant.
 
 Limite : `peer remove` garde la fiche de certificats du pair au registre de la
-gateway, qui lui compare toute réadmission
-([V5 §11.1](NEGOCIATION-DE-CLE-V5.md#111-états-gateway)). Tant que la fiche
+gateway, qui lui compare tout pair rétabli par `POST /api/network` ou
+`network.toml` ([V5 §11.1](NEGOCIATION-DE-CLE-V5.md#111-états-gateway)). Tant que la fiche
 n'est pas révoquée, ce pair reste donc parmi les cibles des campagnes de
 flotte, sans accès au tunnel.
 
