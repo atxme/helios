@@ -2190,12 +2190,15 @@ refuse toute modification, sauf la révocation.
 L'API publie dans l'ordre où elle écrit, et le veilleur lit et publie sous le
 même verrou. Il n'attend un détenteur qu'une période : passé ce délai, il lit
 sans le verrou. Il ne publie pas un fichier remplacé depuis qu'il l'a lu, et le
-relit au passage suivant ; seul un retrait écrit et publié entre ce dernier
-contrôle et l'envoi peut encore être suivi du fichier ancien, que le passage
-suivant corrige.
+relit au passage suivant.
 
 Limites connues :
 
+- quand un autre programme garde le verrou au-delà de cette période, un retrait
+  écrit et publié entre le dernier contrôle du veilleur et son envoi peut être
+  suivi du fichier ancien : le pair retiré revient, sans son PSK, jusqu'au
+  passage suivant, deux secondes plus tard, ou quatre si le verrou est toujours
+  tenu ;
 - une configuration écrite que la gateway n'a pas pu appliquer fait refuser
   les modifications suivantes par l'API, non les retraits : corriger le
   fichier, ou le réécrire à l'identique (`touch`) si la cause a disparu ;
@@ -2639,7 +2642,9 @@ La gateway enregistre au commit `rx_bytes + tx_bytes` du pair comme point de
 départ et retire le slot committé à 100 % du temps ou du volume, dans la boucle
 qui applique déjà les 24 heures. Si le compteur courant est inférieur au point
 de départ (pair recréé), le point de départ prend la valeur courante. Ces
-limites ne visent jamais un candidat `preparing`. Le journal nomme la cause :
+limites ne visent jamais un candidat `preparing`, sauf celui d'une première
+négociation dont la restauration est refusée (« Limites » ci-dessous). Le
+journal nomme la cause :
 durée ou volume. Orion applique la même règle de point de départ ; son âge est
 défini ci-dessous.
 
@@ -2656,7 +2661,8 @@ que deux lectures consécutives de ses compteurs ont ensuite échoué : son volu
 n'est plus borné par rien. Une lecture réussie remet ce compte à zéro. Un
 retrait refusé pour silence ne compte pas. Un retrait refusé reste redemandé,
 même si le compteur repart de zéro. Un slot `preparing` est jugé sur le PSK
-committé qu'il conserve.
+committé qu'il conserve ; sans PSK committé, il n'est jugé que dans le cas décrit
+aux « Limites » ci-dessous.
 
 La coupure cesse quand le retrait est accepté, au commit d'un nouveau PSK ou au
 retrait du pair. Un candidat non committé et un rollback qui restaure l'ancien

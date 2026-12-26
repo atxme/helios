@@ -820,13 +820,14 @@ bibliothèque du pilote Windows l'exige.
 
 **Poser la clé sans ouvrir de trou (ECA-59).** Reconfigurer une interface retire un
 instant ses adresses, donc ses routes. Orion ne remplace donc que le pair quand
-l'interface porte déjà les mêmes adresses, les mêmes préfixes, la même MTU et le même
-pair : c'est le cas à la pose de la vraie clé et au renouvellement.
+l'interface porte déjà les mêmes adresses, les mêmes préfixes et le même pair, relecture
+faite : c'est le cas à la pose de la vraie clé et au renouvellement. Une MTU de lien qui
+change ne compte pas : l'interface garde la sienne jusqu'à la déconnexion.
 
 **Limite connue.** L'interface est encore reconfigurée, avec ce court passage en clair,
-quand l'un de ces réglages change alors qu'elle est montée : changement de profil sans
-déconnexion, MTU du lien modifiée et, sous Windows, gateway jointe à une autre adresse
-que celle prévue.
+quand l'un de ces réglages change alors qu'elle est montée, soit à un changement de profil
+sans déconnexion, quand une adresse ou une route lui manque, et sous Windows quand
+l'adresse d'une gateway qui écoute sur le port 53 change.
 
 | Profil | Ce que voit l'utilisateur pendant une connexion qui échoue |
 | --- | --- |
@@ -847,9 +848,8 @@ noms se résolvent encore.
 
 Sous Linux, un essai avec le vrai pilote confirme la capture, la sortie de la négociation
 et le rétablissement. Restent à vérifier sous Windows : la négociation avec les routes déjà
-posées ; l'absence de trafic en clair quand la pose du vrai pair reconfigure l'adaptateur,
-que la bibliothèque arrête et redémarre pour changer sa MTU ; une récupération par Astra
-après une connexion échouée.
+posées et l'absence de trafic en clair à la pose de la vraie clé, que la CI joue avec le
+vrai pilote ; une récupération par Astra après une connexion échouée.
 
 ## 5. Limites connues
 

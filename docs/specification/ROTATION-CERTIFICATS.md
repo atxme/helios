@@ -1541,9 +1541,10 @@ L'avortement emploie un `GatewayTransitionAbort` contenant
 signature `CA-PQ` sous le domaine
 `helios-gateway-identity-transition-abort-v5`. Il est accepté uniquement dans
 `staged`, pour la transition exacte, tant qu'aucun marqueur `published` n'a été
-persisté. La gateway et Astra tiennent ce marqueur : elles acceptent donc
-l'avortement même après `activation_at` et `not_after`, puisqu'aucun client n'a
-reçu la transition d'elles. Un client ne sait pas si elle a été publiée : il
+persisté. La gateway et Astra l'acceptent donc même après `activation_at` et
+`not_after`. Seul le marqueur d'Astra prouve qu'aucun client n'a reçu la
+transition : Astra le pose avant de relayer la publication, et la gateway ne le
+tient que si ce relais lui parvient. Un client ne sait pas si elle a été publiée : il
 exige `aborted_at < activation_at` **et** une horloge locale lue sous verrou
 encore strictement antérieure à `activation_at`. Antidater l'objet ne permet
 donc pas d'annuler une transition distribuée ou un overlap. Le rejeu identique est idempotent ; toute autre valeur à la même époque est un
@@ -1617,6 +1618,7 @@ transition comme publiée. Une gateway qui ne détient plus la transition ne
 bloque pas le dépôt. Un avortement déposé et non appliqué reste à reprendre sur
 le poste de l'opérateur. Ne jamais appliquer à la main sur la gateway un
 avortement qu'Astra n'a pas accepté : un client pourrait détenir la transition.
+La console de la gateway le rappelle et demande une confirmation.
 
 Tant qu'une transition non publiée reste préparée, la gateway ne la promeut
 jamais et l'identité en service reste la même. Un processus `heliosd` déjà lancé
@@ -3394,7 +3396,9 @@ de révocation publie lui-même le remplaçant, dès que la gateway l'a install�
 jamais avant : c'est irréversible, et l'écran le dit avant la première signature.
 La gateway, qui ne prépare plus rien, ne confirme pas cette publication ; Astra
 l'a néanmoins enregistrée. Si la réponse d'Astra se perd, le parcours reste à
-reprendre et ne redemande que la publication.
+reprendre et ne redemande que la publication. Si Astra la refuse pour de bon, par
+exemple parce qu'elle a oublié la transition, le parcours peut être abandonné :
+les postes ne recevront pas ce remplaçant par Astra.
 
 Orion redemande aussitôt après un lot appliqué (§8.1.1) : la révocation reçue,
 il demande le remplacement dans la foulée, puis une dernière fois sans rien
