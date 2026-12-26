@@ -57,8 +57,8 @@
 //! carries, and an address of the profile that is not among them is part of
 //! the same verdict. On Linux and with the userspace backend, `defguard`
 //! assigns each address through netlink or `ifconfig` and returns a refusal
-//! as an error: `up()` then fails by name, adapter left mounted, so there is
-//! nothing silent to read back.
+//! as an error: `up()` then fails by name, adapter left mounted. Linux reads
+//! them back all the same, for the address another program took off since.
 //!
 //! The **routes** are another matter on Linux: since `defguard` 0.12, a route
 //! the kernel refuses for an `AllowedIPs` entry is a log line in
@@ -586,7 +586,7 @@ impl WireGuardBackend {
     }
 
     /// The part of [`Self::observe_capture`] that a peer replacement leaves
-    /// alone: the routes and, on Windows, the addresses.
+    /// alone: the routes and the addresses.
     #[allow(
         unused_mut,
         clippy::vec_init_then_push,
@@ -605,14 +605,30 @@ impl WireGuardBackend {
             observed: Observed::KernelRoutes,
             applied: kernel_routed_prefixes(&self.ifname),
         });
+        #[cfg(target_os = "linux")]
+        observations.push(CaptureObservation {
+            source: "adresses de l'interface",
+            observed: Observed::Addresses,
+            applied: self
+                .routing
+                .link(&self.ifname)
+                .and_then(|link| self.routing.addresses(link.index))
+                .map(|carried| {
+                    carried
+                        .into_iter()
+                        .map(|(address, prefix)| IpAddrMask::new(address, prefix))
+                        .collect()
+                })
+                .map_err(|e| e.to_string()),
+        });
         #[cfg(windows)]
         observations.push(CaptureObservation {
             source: "routes de l'adaptateur",
             observed: Observed::AllowedIps,
             applied: routed_prefixes(&self.ifname),
         });
-        // The addresses for the same reason: Windows is where they are
-        // skipped without an error (see the module header).
+        // The addresses for the same reason: Windows skips them without an
+        // error (see the module header).
         #[cfg(windows)]
         observations.push(CaptureObservation {
             source: "adresses de l'adaptateur",
@@ -1007,11 +1023,11 @@ enum Observed {
     /// The addresses the adapter carries: compared with the profile's
     /// addresses, host for host.
     ///
-    /// Only Windows reads it back (see the module header), so elsewhere the
-    /// variant is built by the tests alone.
+    /// macOS does not read it back, so there the variant is built by the tests
+    /// alone.
     #[cfg_attr(
-        not(windows),
-        allow(dead_code, reason = "only Windows reads the adapter addresses back")
+        target_os = "macos",
+        allow(dead_code, reason = "macOS does not read the addresses back")
     )]
     Addresses,
     /// The Linux kernel routes through the adapter: compared with the part of

@@ -435,6 +435,20 @@ async fn a_narrower_link_narrows_the_tunnel_without_a_gap() {
     assert_eq!(trial.backend.tunnel_mtu(), Some(1220), "what really passes");
     let (outside, ..) = watch.stop();
     assert_eq!(outside, [trial.vip]);
+
+    // Another program takes the addresses off: the next pose puts them back.
+    let ip = |args: &[&str]| {
+        let run = std::process::Command::new("ip").args(args).output();
+        String::from_utf8(run.expect("ip").stdout).expect("text")
+    };
+    ip(&["address", "flush", "dev", "orion0"]);
+    assert!(!ip(&["address", "show", "dev", "orion0"]).contains(&trial.vip.to_string()));
+    trial
+        .backend
+        .up(&profile, &sink)
+        .await
+        .expect("posed again");
+    assert!(ip(&["address", "show", "dev", "orion0"]).contains(&trial.vip.to_string()));
     trial.backend.down(&sink).await.expect("removed");
 
     // Mounted on the narrow link from the start: the same floor.
