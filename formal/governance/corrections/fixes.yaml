@@ -5786,7 +5786,7 @@ fixes:
 - id: D-182
   source: corrections/reviews/B62-vague-31.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5804,6 +5804,18 @@ fixes:
   - ROTATION §7.3
   adr: []
   batch: B62
+  branch: fix/formal-D-182
+  commits:
+  - e3498334
+  - 8b1b9ad7
+  - 1ffc5149
+  tests:
+  - 'helios-provisioning : transitions (abandon tardif d’une transition non publiée ; publiée refusée ; file)'
+  - 'heliosd : commande abort-gateway-transition, deux démarrages réels bloqués puis débloqués, rejeu'
+  - 'régression complète : main bae8f009 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.17 / Orion 7.11.12'
+  merged_in: bae8f009
+  reexamen: 'La gateway prend après activation_at l’abandon d’une transition jamais publiée. Aucun outil ne signe un tel abandon après cette date : D-195, question 34. Relecture : corrections/reviews/B62-vague-41.md.'
 - id: D-183
   source: corrections/reviews/B62-vague-31.md
   nature: écart
@@ -6052,7 +6064,13 @@ fixes:
 - id: D-193
   source: corrections/reviews/B62-vague-38.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. Ne plus jeter à la lecture (`pending`, `pending_revocation`) : laisser la reprise jeter avec son message. Essai de la lecture du document exporté par la vraie commande `heliosd`. Révocation reçue par Astra et non relayée : essai d’abord.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-22.md
   proposition: >-
     Par lecture. Dans l’outil de l’opérateur, `pending` et `pending_revocation` jettent en
     silence une décision de gateway échue dont le dépôt n’est pas confirmé, avant que
@@ -6067,7 +6085,13 @@ fixes:
 - id: D-194
   source: corrections/reviews/B62-vague-40.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. Retrait démon en marche puis remise démon arrêté : marquer `pins_refused` la fiche contredite à la publication qui retire, sans format nouveau. Retrait et remise tous deux démon arrêté : indiscernable, la limite écrite au §11.1 reste. À signaler au responsable : plus de marques, donc plus de cas où une version antérieure ne démarre pas au retour arrière. Joint : coupure avant la destruction du candidat, que le rejeu de l’abandon ne nettoie pas (`heliosd/src/gateway_rotation.rs:716-755`).
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-22.md
   proposition: >-
     Par lecture. Un pair retiré de `network.toml` puis remis avec son ancienne ligne
     pendant que `heliosd` est arrêté est admis au démarrage sans marque : la réponse 27 (b)
@@ -6075,5 +6099,31 @@ fixes:
     seuls les certificats de la fiche sont acceptés. Gravité proposée : faible.
   clauses:
   - NEGOCIATION §11.1
+  adr: []
+  batch: B62
+- id: D-195
+  source: corrections/reviews/B62-vague-41.md
+  nature: écart
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité moyenne. Tout attend la question 34 au responsable. La part (a), écrire le fichier d’abandon dès la signature, ne change ni format ni borne mais crée un risque : un abandon appliqué à la main et jamais reçu par Astra fait perdre la gateway aux postes à la rotation suivante. Choix de Fable : ne pas la faire avant la réponse. Si elle est faite : fichier retiré quand la décision est jetée sans envoi, remplacée ou installée ; aucun texte n’invite à l’appliquer tant qu’un dépôt reste possible ; conséquence écrite au contrat.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-22.md
+  proposition: >-
+    Établi par essai et par lecture (`astra-operator`, `operations/gateway_identity.rs:956` ;
+    `open_abort`, `sign_gateway_abort` ; refus du dépôt par Astra). Aucun outil ne signe ni
+    ne dépose un abandon de transition d’identité de gateway après `activation_at` : la
+    sortie ouverte par D-182 ne sert que celui qui a déjà le document signé en fichier, et
+    l’outil ne l’écrit que lorsque la campagne a expiré sur un dépôt non confirmé.
+    Correction proposée : (a) écrire le fichier d’abandon dès la signature, sans rien
+    relâcher ; (b) ouvrir un abandon tardif seulement si la gateway dit « non publiée » ;
+    (c) faire accepter ce dépôt tardif par Astra. (b) et (c) relâchent une borne :
+    question 34 au responsable. Restes faibles joints : à l’installation, poser `published`
+    si une file porte déjà la transition ; coupure entre l’écriture du registre et la
+    destruction du candidat, que le rejeu ne nettoie pas. Gravité proposée : moyenne.
+  clauses:
+  - ROTATION §6.3
   adr: []
   batch: B62
