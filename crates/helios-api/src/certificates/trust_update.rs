@@ -64,9 +64,9 @@ pub trait TrustUpdateHandler: Send + Sync {
         pq_certificate: Box<PqCertificate>,
     ) -> Result<(), TrustUpdateRefusal>;
 
-    /// Whether the registry has a record of `peer` that contradicts its
-    /// admission pins (V5 spec §11.1).
-    async fn contradicts_pins(&self, peer: &aether::WgPeer) -> bool;
+    /// How the registry's record of `peer` contradicts its admission pins, or
+    /// `None` when it does not (V5 spec §11.1).
+    async fn pins_contradiction(&self, peer: &aether::WgPeer) -> Option<PinsContradiction>;
 
     /// `caller_wg_public_key` is the identity `require_peer` resolved from the
     /// source address — the trusted one. The request's own copy is only ever
@@ -84,6 +84,31 @@ pub trait TrustUpdateHandler: Send + Sync {
         caller_wg_public_key: &str,
         request: Box<StageCommitRequest>,
     ) -> Result<(), TrustUpdateRefusal>;
+}
+
+/// Why the registry's record refuses the pins of a peer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PinsContradiction {
+    /// The record is revoked: it accepts no pins.
+    Revoked,
+    /// The pins are not those of a certificate the record holds.
+    OtherCertificates,
+}
+
+impl PinsContradiction {
+    /// What to tell the operator whose pins were refused.
+    pub fn remedy(self) -> String {
+        match self {
+            Self::Revoked => "the certificate registry revoked the certificates of this peer, \
+                              and accepts no pins for it; remove it from the configuration, then \
+                              admit it again with `heliosd peer add` and new certificates"
+                .to_string(),
+            Self::OtherCertificates => format!(
+                "{PINS_HELD_BY_REGISTRY}. To keep this record, send the pins of the certificates \
+                 it holds: after a renewal they are not those the peer was admitted with"
+            ),
+        }
+    }
 }
 
 /// Why a change of pins is refused, and what to do instead.

@@ -478,6 +478,42 @@ async fn new_pins_of_a_console_readmission_are_applied() {
     }
 }
 
+/// A queued admission the daemon will refuse replaces no record: the pins it
+/// carries stay contradicted.
+#[tokio::test]
+async fn a_queued_admission_the_daemon_will_refuse_replaces_nothing() {
+    for case in ["another key", "empty window", "leaf of another peer"] {
+        let gateway =
+            within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+        let shared = gateway.network();
+        let wireguard = brought_up(&shared).await;
+        let (tls, pq) = within(gateway.queue_on_the_console(|pq| match case {
+            "another key" => pq.wireguard_public_key = SECOND_PEER_KEY.into(),
+            "empty window" => pq.not_after_unix = pq.not_before_unix,
+            _ => {}
+        }))
+        .await;
+        if case == "leaf of another peer" {
+            within(gateway.give_to_another_peer(&tls)).await;
+        }
+        let former = shared.read().await.peers[0].duplicate();
+
+        let (mut published, seen) = built_from(&shared, gateway.epochs()).await;
+        published.peers[0].key_negotiation_certificate_sha256 = Some(tls);
+        published.peers[0].key_negotiation_pq_certificate_sha256 = Some(pq);
+        apply(
+            &wireguard,
+            (published, seen),
+            &shared,
+            gateway.epochs(),
+            Some(gateway.handler()),
+        )
+        .await;
+
+        assert!(shared.read().await.peers[0].same_pins(&former), "{case}");
+    }
+}
+
 /// A renewal through the certificate registry writes no pin: a publication
 /// that follows it retires nothing, and the peer keeps its PSK and its slot.
 #[tokio::test]
@@ -2181,4 +2217,261 @@ async fn a_reload_warns_of_a_key_it_does_not_apply() {
     for key in [OTHER_KEY, in_use.as_str()] {
         assert!(!journal.text().contains(key.trim_end_matches('=')));
     }
+}
+
+const SECOND_PEER_KEY: &str = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=";
+
+/// Removes the only peer by one publication, then publishes `peer` again.
+async fn removed_then_published(
+    gateway: &crate::key_negotiation::tests::CommittedGateway,
+    wireguard: &RecordingWireguard,
+    shared: &Arc<RwLock<NetworkConfig>>,
+    change: impl FnOnce(&mut aether::WgPeer),
+) {
+    let mut peer = shared.read().await.peers[0].duplicate();
+    peer.preshared_key = None;
+    change(&mut peer);
+    let (mut published, seen) = built_from(shared, gateway.epochs()).await;
+    published.peers.clear();
+    apply(
+        wireguard,
+        (published, seen),
+        shared,
+        gateway.epochs(),
+        Some(gateway.handler()),
+    )
+    .await;
+    let (mut published, seen) = built_from(shared, gateway.epochs()).await;
+    published.peers.push(peer);
+    apply(
+        wireguard,
+        (published, seen),
+        shared,
+        gateway.epochs(),
+        Some(gateway.handler()),
+    )
+    .await;
+}
+
+/// V5 spec §11.1: the record outlives the removal of its peer. Admitted again
+/// under pins it contradicts, the peer would be cut and its former certificate
+/// still accepted: it is not admitted.
+#[tokio::test]
+async fn a_readmission_under_pins_the_registry_contradicts_is_not_admitted() {
+    let gateway = within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+    let shared = gateway.network();
+    let wireguard = brought_up(&shared).await;
+
+    removed_then_published(&gateway, &wireguard, &shared, |peer| {
+        peer.key_negotiation_certificate_sha256 = Some("c".repeat(64));
+        peer.key_negotiation_pq_certificate_sha256 = Some("d".repeat(64));
+    })
+    .await;
+
+    assert!(shared.read().await.peers.is_empty());
+    assert_eq!(synced(&wireguard).last().map(Vec::len), Some(0));
+}
+
+/// The refusal survives a restart, whether the peer was removed from a running
+/// gateway or from a stopped one. A console readmission lifts it.
+#[tokio::test]
+async fn a_start_refuses_the_pins_that_a_removed_peer_s_record_contradicts() {
+    for stopped in [false, true] {
+        let gateway =
+            within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+        let shared = gateway.network();
+        let wireguard = brought_up(&shared).await;
+        let declared = shared.read().await.duplicate();
+        let mut contradicted = declared.duplicate();
+        contradicted.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+        let mut without = declared.duplicate();
+        without.peers.clear();
+
+        if stopped {
+            assert_eq!(gateway.admitted_at_a_start(&without, true).await, 0);
+        } else {
+            removed_then_published(&gateway, &wireguard, &shared, |peer| {
+                peer.key_negotiation_certificate_sha256 = Some("c".repeat(64));
+            })
+            .await;
+        }
+        for _ in 0..2 {
+            assert_eq!(
+                gateway.admitted_at_a_start(&contradicted, true).await,
+                0,
+                "stopped: {stopped}"
+            );
+        }
+
+        let mut readmitted = contradicted;
+        let (tls, pq) = within(gateway.readmit_on_the_console(false)).await;
+        readmitted.peers[0].key_negotiation_certificate_sha256 = Some(tls);
+        readmitted.peers[0].key_negotiation_pq_certificate_sha256 = Some(pq);
+        assert_eq!(gateway.admitted_at_a_start(&readmitted, true).await, 1);
+    }
+}
+
+/// `network.toml` never follows a renewal: the pins of a peer that was never
+/// removed are out of date after one, and a start keeps it. So does the start
+/// that follows a missing file, which removed nobody, and a readmission its
+/// record accepted.
+#[tokio::test]
+async fn a_start_keeps_a_renewed_peer_that_was_not_removed() {
+    for case in ["never removed", "missing file", "readmitted"] {
+        let gateway =
+            within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+        let shared = gateway.network();
+        let wireguard = brought_up(&shared).await;
+        let declared = shared.read().await.duplicate();
+        match case {
+            "missing file" => {
+                let mut nobody = declared.duplicate();
+                nobody.peers.clear();
+                assert_eq!(gateway.admitted_at_a_start(&nobody, false).await, 0);
+            }
+            "readmitted" => removed_then_published(&gateway, &wireguard, &shared, |_| {}).await,
+            _ => {}
+        }
+        within(gateway.renew_the_recorded_identity()).await;
+
+        assert_eq!(
+            gateway.admitted_at_a_start(&declared, true).await,
+            1,
+            "{case}"
+        );
+    }
+}
+
+/// The same pair the record holds, and a console readmission queued or
+/// recorded, are admitted again.
+#[tokio::test]
+async fn a_readmission_the_registry_does_not_contradict_is_admitted() {
+    for case in ["same pins", "queued", "recorded"] {
+        let gateway =
+            within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+        let shared = gateway.network();
+        let wireguard = brought_up(&shared).await;
+        let pins = match case {
+            "same pins" => None,
+            _ => Some(within(gateway.readmit_on_the_console(case == "recorded")).await),
+        };
+
+        removed_then_published(&gateway, &wireguard, &shared, |peer| {
+            if let Some((tls, pq)) = pins {
+                peer.key_negotiation_certificate_sha256 = Some(tls);
+                peer.key_negotiation_pq_certificate_sha256 = Some(pq);
+            }
+        })
+        .await;
+
+        assert_eq!(shared.read().await.peers.len(), 1, "{case}");
+    }
+}
+
+/// A peer added under the pins another one keeps, its own new ones refused, is
+/// left out: two peers cannot share a certificate. The rest is applied.
+#[tokio::test]
+async fn a_peer_added_under_pins_another_keeps_is_not_admitted() {
+    let gateway = within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+    let shared = gateway.network();
+    let wireguard = brought_up(&shared).await;
+    let (mut published, seen) = built_from(&shared, gateway.epochs()).await;
+    let kept = published.peers[0].duplicate();
+    let mut added = kept.duplicate();
+    added.name = "second".into();
+    added.public_key = SECOND_PEER_KEY.into();
+    added.address = "100.64.1.9/32".into();
+    added.preshared_key = None;
+    published.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+    published.peers[0].key_negotiation_pq_certificate_sha256 = Some("d".repeat(64));
+    published.peers.push(added);
+    published.allow_client_internet = !published.allow_client_internet;
+    let internet = published.allow_client_internet;
+
+    apply(
+        &wireguard,
+        (published, seen),
+        &shared,
+        gateway.epochs(),
+        Some(gateway.handler()),
+    )
+    .await;
+
+    let running = shared.read().await;
+    assert_eq!(running.peers.len(), 1);
+    assert!(running.peers[0].same_pins(&kept));
+    assert_eq!(running.allow_client_internet, internet);
+    running.validate_peer_identities().expect("no shared pin");
+}
+
+/// V5 spec §11.2: past the one period it waits, the watcher reads without the
+/// lock. A file replaced between that read and the sending, by a revocation
+/// written past the kept lock, is not followed by what it held before.
+#[tokio::test(start_paused = true)]
+async fn the_watcher_does_not_send_a_file_replaced_since_it_was_read() {
+    const CHILD: &str = "HELIOS_TEST_WATCHER_STALE_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::\
+                 the_watcher_does_not_send_a_file_replaced_since_it_was_read",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .status()
+            .expect("isolated watcher test starts");
+        assert!(status.success(), "isolated watcher test must succeed");
+        return;
+    }
+
+    async fn poll() {
+        time::advance(Duration::from_secs(3)).await;
+        for _ in 0..8 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    let running = two_peer_test_network();
+    running.save_redacted().expect("running on disk");
+    let shared = Arc::new(RwLock::new(running.duplicate()));
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(
+        Arc::clone(&shared),
+        AdmissionEpochs::default(),
+        sender,
+        config_stamp(),
+    );
+    tokio::task::yield_now().await;
+
+    let mut edited = running.duplicate();
+    edited.peers[0].name = "renamed".into();
+    edited.save_redacted().expect("an edit not read yet");
+    let held = NetworkConfig::try_lock().expect("lock file").expect("free");
+    // The watcher reads, then waits for the running configuration.
+    let commit = shared.write().await;
+    poll().await;
+    poll().await;
+    edited.peers.truncate(1);
+    drop(held);
+    edited.save_redacted().expect("the revocation");
+    let held = NetworkConfig::try_lock().expect("lock file").expect("free");
+    drop(commit);
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+    assert!(received.try_recv().is_err(), "the replaced file was sent");
+
+    poll().await;
+    poll().await;
+    let Ok(OrchestratorCmd::LoadNetworkConfig(config, _)) = received.try_recv() else {
+        panic!("expected the file as it now is");
+    };
+    assert_eq!(config.peers.len(), 1);
+    drop(held);
 }

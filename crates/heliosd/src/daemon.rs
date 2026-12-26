@@ -301,6 +301,27 @@ pub(crate) async fn run(
         }
     }
 
+    // Opened once, and shared. The negotiation *reads* it — a caller resolved
+    // by the fingerprint mTLS proved has to be looked up in the thing that
+    // recorded the last rotation, not in a file written at admission — while
+    // the lifecycle service below is its single writer. Two `CertificateRegistry`
+    // values over one path would be two writers of one slot.
+    let registry =
+        open_startup_registry(&helios_provisioning::certificates::CertificateRegistry::path())?;
+    if let Some(registry) = &registry {
+        let mut registry = registry.lock().await;
+        // Unreadable counts as there: only a missing file declares nothing.
+        let declared = NetworkConfig::path().try_exists().unwrap_or(true);
+        for peer in key_negotiation::leave_out_withdrawn(&mut registry, &mut network, declared) {
+            error!(
+                %peer,
+                "peer not admitted: it was removed, and network.toml declares it again under pins \
+                 its certificate record contradicts. Put there the pins of its current \
+                 certificates, or remove it and admit it again with `heliosd peer add`"
+            );
+        }
+    }
+
     let (event_tx, _) = broadcast::channel::<HeliosEvent>(256);
     let (cmd_tx, cmd_rx) = mpsc::channel::<OrchestratorCmd>(32);
     // Dedicated provisioning channel: it carries a secret and awaits an
@@ -351,13 +372,6 @@ pub(crate) async fn run(
     // readers disagreeing on whether a peer is still there — and the whole
     // point of v5's liveness is that there is one answer, read where the
     // traffic is.
-    // Opened once, and shared. The negotiation *reads* it — a caller resolved
-    // by the fingerprint mTLS proved has to be looked up in the thing that
-    // recorded the last rotation, not in a file written at admission — while
-    // the lifecycle service below is its single writer. Two `CertificateRegistry`
-    // values over one path would be two writers of one slot.
-    let registry =
-        open_startup_registry(&helios_provisioning::certificates::CertificateRegistry::path())?;
     if let Some(registry) = &registry {
         let mut registry = registry.lock().await;
         let now_unix = std::time::SystemTime::now()

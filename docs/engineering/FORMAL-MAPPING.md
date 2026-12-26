@@ -62,7 +62,7 @@ Bilan : 49 complètes, 2 divergences, déjà tranchées.
 | IDE-01 | complète | NEG-002, NEG-024, NEG-035, NEG-037, NEG-039 | — |
 | IDE-02 | complète | NEG-006, ADM-001, ADM-002, ADM-023, ADM-039 | — |
 | IDE-03 | complète | NEG-023, NEG-035, PKI-006, PKI-007, PKI-010, PKI-017 | — |
-| IDE-04 | complète | NEG-029, PKI-010, PKI-025, PKI-048, PKI-056, PKI-057 | aucun |
+| IDE-04 | complète | NEG-029, PKI-010, PKI-025, PKI-048, PKI-056, PKI-057 | — |
 | FIL-01 | complète | NEG-007, NEG-012, NEG-018, NEG-026, NEG-028, NEG-029 | — |
 | FIL-02 | complète | NEG-003, NEG-029, NEG-040 | — |
 | FIL-03 | complète | NEG-007, NEG-022, NEG-034 | — |
@@ -85,7 +85,7 @@ Bilan : 49 complètes, 2 divergences, déjà tranchées.
 | ETAT-04 | complète | PSK-007, PSK-041, PSK-057 | PSK-057 est plus récente que le catalogue (§5) |
 | ETAT-05 | complète | PSK-004, PSK-011, PSK-029, PSK-031, PSK-042, PSK-052, NEG-033 | — |
 | ETAT-06 | complète | PSK-005, PSK-048, NEG-043 | — |
-| ETAT-07 | complète | ADM-006, ADM-014 à ADM-021, ADM-031, ADM-040, PSK-010, PSK-044, TUN-010 | ECA-46 |
+| ETAT-07 | complète | ADM-006, ADM-014 à ADM-021, ADM-031, ADM-040, PSK-010, PSK-044, TUN-010 | — |
 | ETAT-08 | complète | PSK-007, PSK-008, PSK-037, SEC-015 | — |
 | ETAT-09 | complète | NEG-007, NEG-038, PSK-008, ORI-008, ORI-009, ORI-018 | — |
 | VIE-01 | divergence | PSK-017, PSK-019, PSK-047 | **tranché le 24 décembre 2026 : V5 a raison**, le tunnel est parfois trop étroit pour porter QUIC. V5 §7.6 et le code sont déjà ainsi ; le catalogue est à corriger |
@@ -233,9 +233,9 @@ branche de la campagne à `149d1e7c`, le 26 décembre 2026.
 | D-113 | ECA-40 | épingles comparées au commit | corrigé |
 | D-114 | ECA-42 | `up` avant le commit | corrigé |
 | D-115, D-123 | ECA-38 | révocation répétée | corrigé côté Orion (D-115) et côté gateway (question 17) |
-| D-125 | ECA-46 | retrait par l'API | en partie corrigé par D-147 ; le reste à faire |
-| D-126, D-131 | ECA-47 | corps d'API ancien | D-126 corrigé (question 18) ; D-131 à faire |
-| D-127 | ECA-48 | épingles contredites | à faire |
+| D-125 | ECA-46 | retrait par l'API | corrigé avec D-147 (question 27), dans `main` |
+| D-126, D-131 | ECA-47 | corps d'API ancien | corrigé (question 18, puis lot de la campagne) |
+| D-127 | ECA-48 | épingles contredites | corrigé, marque comprise (question 27) |
 | D-130, D-138 | ECA-49 | révocation dont l'époque saute | corrigé côté Orion (questions 19 et 20) ; la purge reste une limite connue |
 | D-136, D-139 | ECA-45 | abandon d'une rotation de gateway | corrigé, 6.10.2 |
 | D-143 | ECA-50 | clé de service d'Astra | reporté (question 23) |
@@ -305,16 +305,16 @@ relâche une garantie, change un format ou coupe un parc déployé.
 | 12 | non : adresse, droit `admin`, PSK statique et plancher ne valent pas une nouvelle admission (V5 §11.1) | aucune |
 | 15, 16 | réglées par ECA-25 | faite, Helios 6.9.5 |
 | 17 | dernière révocation gardée en mémoire, rien sur disque (ECA-38) | faite, à part |
-| 18 | jeton de version exigé par `POST /api/network` (ECA-47) | faite, à part ; D-131 reste à la campagne |
+| 18 | jeton de version exigé par `POST /api/network` (ECA-47) | faite, à part ; D-131 corrigé avec D-125 |
 | 19, 20 | révocation signée d'époque supérieure acceptée ; déjà appliquée, sans effet (ECA-49) | faite, à part |
 | 21, 22 | ROTATION §4.2 et §6.3, ADR-008 §8 : l'époque de l'abandon est consommée, et le poste accepte l'abandon signé (ECA-45) | campagne, sur `fix/formal-D-136` |
 | 23 | reporter la rotation de la clé de service d'Astra (ECA-50) | faite, texte seul |
 | 24 | (a) à (d) : garder ce qui est livré, puis essayer sur la gateway | aucune |
 | 25 | non : macOS est hors périmètre ([ROADMAP](../ROADMAP.md), ADR-001). D-161 et D-162 peuvent être classés sans correction | aucune |
 | 26 | oui (D-164) : Orion écrit la validation signée d'une récupération avant de l'envoyer, dans un fichier à part à côté de son coffre, sans rien demander à l'utilisateur. Il renvoie ces octets à l'identique, puis efface le fichier à la réponse ou à l'échéance de l'opération | campagne |
-| 27 (a) | oui (D-125) : si le pare-feu échoue pendant la publication d'un changement d'identité, le pair concerné est coupé jusqu'à une réécriture ou un redémarrage | campagne |
-| 27 (b) | oui (D-127) : un pair retiré puis remis avec son ancienne ligne est refusé ; il faut l'admettre de nouveau par `peer add` | campagne |
-| 27 (c) | oui (D-127) : une marque persistée dans le registre maintient ce refus après un redémarrage. Le changement de format est accepté | campagne |
+| 27 (a) | oui (D-125) : si le pare-feu échoue pendant la publication d'un changement d'identité, le pair concerné est coupé jusqu'à une réécriture ou un redémarrage | faite, lot de la campagne repris de `fix/formal-D-125` |
+| 27 (b) | oui (D-127) : un pair retiré puis remis avec son ancienne ligne est refusé ; il faut l'admettre de nouveau par `peer add` | faite, lot de la campagne repris de `fix/formal-D-125` |
+| 27 (c) | oui (D-127) : une marque persistée dans le registre maintient ce refus après un redémarrage. Le changement de format est accepté | faite, à part : marque `withdrawn` de la fiche |
 | 28 | non : Orion n'essaie pas son candidat après `activation_at` quand la réponse du renouvellement s'est perdue. La limite reste écrite | aucune |
 | 30 | oui (D-182, ECA-55) : la gateway accepte, après `activation_at`, l'abandon d'une transition d'identité **jamais publiée**, et d'elle seule. ROTATION §6.3 est à changer | campagne |
 | 31 | (a) (D-185, ECA-56) : un poste sans tunnel qui n'a pas reçu le remplaçant est réenrôlé ; pas d'import hors ligne. Le parcours de révocation de l'opérateur publie lui-même le remplaçant, geste irréversible à annoncer comme tel | campagne |
@@ -325,7 +325,6 @@ gateway volée reste utilisable jusqu'au redémarrage. « Couper maintenant » d
 sans remplaçant installé, avec un port de négociation déclaré, `heliosd` ne redémarre pas.
 La campagne fixe la valeur du délai et la soumet au responsable.
 
-D-125, D-127 et D-131 touchent des corrections du responsable : la campagne peut les faire.
 « À part » : fait depuis `main`, hors de la campagne, comme D-93.
 
 **Corrections.** La campagne corrige elle-même ses écarts, depuis `main` (DEC-22). Tant

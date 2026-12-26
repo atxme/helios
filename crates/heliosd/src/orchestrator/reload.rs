@@ -192,6 +192,13 @@ pub(super) fn spawn_network_config_watcher(
                 admission_epochs.publication_basis(&running, Some(&from_disk))
             };
 
+            // Replaced since it was read, by a writer the lock did not keep
+            // out: what it now holds is read at the next look. Sent, the
+            // former one could follow a revocation and bring its peer back.
+            if config_stamp() != seen {
+                continue;
+            }
+
             info!(
                 "network.toml changed on disk: {} peer(s) applied without restart",
                 merged.peers.len()

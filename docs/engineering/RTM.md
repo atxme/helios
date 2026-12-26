@@ -41,10 +41,10 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 25 |
 | à jouer sur cible | 13 |
 | à inspecter | 13 |
-| à relire | 324 |
+| à relire | 325 |
 | partielle | 35 |
 | non vérifiée | 0 |
-| non conforme | 2 |
+| non conforme | 1 |
 | **total** | **412** |
 
 La matrice cite 623 tests distincts, passés du 24 au 26 décembre 2026
@@ -286,7 +286,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ADM-003 | SEQ-06 | [`helios-provisioning/src/admission.rs`](../../crates/helios-provisioning/src/admission.rs) | `crates/helios-provisioning/src/admission.rs::an_admission_below_the_ml_kem_floor_is_refused`<br>`crates/heliosd/src/commands/peer.rs::admission_floor_defaults_to_the_strongest_available_identity` | non relue | à relire |
 | SRS-ADM-004 | SEQ-06 | [`helios-provisioning/src/admission.rs`](../../crates/helios-provisioning/src/admission.rs) | `crates/helios-provisioning/src/admission.rs::admission_poses_the_gateway_keep_alive` | non relue | à relire |
 | SRS-ADM-005 | SEQ-10 | [`aether/src/config.rs`](../../crates/aether/src/config.rs) | `crates/helios-provisioning/src/admission.rs::admission_preserves_the_psk_of_other_peers`<br>`crates/helios-api/src/security_tests.rs::get_network_is_redacted_in_the_real_router` | non relue | à relire |
-| SRS-ADM-006 | SEQ-10 | [`heliosd/src/orchestrator/reload.rs`](../../crates/heliosd/src/orchestrator/reload.rs) | `crates/helios-provisioning/src/admission.rs::revocation_removes_the_named_peer`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::the_sweep_revokes_a_committed_slot_and_its_static_baseline`<br>`crates/helios-api/src/security_tests.rs::revocation_removes_the_peer_and_refuses_an_unknown_one`<br>`crates/heliosd/src/key_negotiation/tests/reclaimer.rs::periodic_reclaimer_revokes_a_peer_removed_from_admission`<br>`crates/heliosd/src/commands/peer.rs::peer_remove_reports_a_prefix_change_the_running_daemon_refuses` | non relue | **non conforme** (ECA-46) |
+| SRS-ADM-006 | SEQ-10 | [`heliosd/src/orchestrator/reload.rs`](../../crates/heliosd/src/orchestrator/reload.rs) | `crates/helios-provisioning/src/admission.rs::revocation_removes_the_named_peer`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::the_sweep_revokes_a_committed_slot_and_its_static_baseline`<br>`crates/helios-api/src/security_tests.rs::revocation_removes_the_peer_and_refuses_an_unknown_one`<br>`crates/heliosd/src/key_negotiation/tests/reclaimer.rs::periodic_reclaimer_revokes_a_peer_removed_from_admission`<br>`crates/heliosd/src/commands/peer.rs::peer_remove_reports_a_prefix_change_the_running_daemon_refuses` | non relue | à relire |
 | SRS-ADM-007 | SEQ-06 | [`orion-core/src/enrollment.rs`](../../crates/orion-core/src/enrollment.rs) | `crates/orion-core/src/enrollment/tests.rs::the_request_file_carries_no_private_material` | non relue | à relire |
 | SRS-ADM-008 | SEQ-06 | [`aether/src/key_negotiation/enrollment.rs`](../../crates/aether/src/key_negotiation/enrollment.rs) | `crates/aether/src/key_negotiation/enrollment/tests.rs::an_invitation_signs_and_verifies_under_its_ca` | non relue | à relire |
 | SRS-ADM-009 | SEQ-06 | [`astra-operator/src/enrollment.rs`](../../crates/astra-operator/src/enrollment.rs) | `crates/astra-operator/tests/enrollment.rs::accept_consumes_before_issuing` | non relue | à relire |

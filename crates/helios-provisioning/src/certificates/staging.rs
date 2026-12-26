@@ -16,6 +16,16 @@ use super::{
 };
 
 impl CertificateRegistry {
+    /// Refuses a certificate a peer other than `owner` holds, as
+    /// [`Self::admit`] would.
+    pub fn fingerprints_free(
+        &self,
+        owner: &WireGuardKey,
+        fingerprints: &[Fingerprint],
+    ) -> Result<(), RegistryError> {
+        assert_fingerprints_free(&self.state, owner, fingerprints)
+    }
+
     /// Registers a peer's first generation, at admission (spec §13.1).
     pub fn admit(
         &mut self,
@@ -41,8 +51,29 @@ impl CertificateRegistry {
                 active_pq_certificate,
                 staged_pq_certificate: None,
                 distribution: None,
+                withdrawn: false,
             },
         );
+        self.persist(candidate)
+    }
+
+    /// Marks the records of the peers `configured` no longer declares, and
+    /// clears the mark of those it admits again under pins their record does
+    /// not contradict. Nothing is written without a change.
+    pub fn follow_admissions(
+        &mut self,
+        configured: &[aether::WgPeer],
+    ) -> Result<(), RegistryError> {
+        let mut candidate = self.state.clone();
+        for (key, record) in &mut candidate.peers {
+            record.withdrawn = match configured.iter().find(|peer| peer.public_key.trim() == key) {
+                None => true,
+                Some(peer) => record.withdrawn && self.state.contradicts_pins(peer),
+            };
+        }
+        if candidate == self.state {
+            return Ok(());
+        }
         self.persist(candidate)
     }
 

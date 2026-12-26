@@ -68,8 +68,11 @@ struct SpyHandler {
 
 #[async_trait]
 impl TrustUpdateHandler for SpyHandler {
-    async fn contradicts_pins(&self, _peer: &aether::WgPeer) -> bool {
-        false
+    async fn pins_contradiction(
+        &self,
+        _peer: &aether::WgPeer,
+    ) -> Option<crate::certificates::PinsContradiction> {
+        None
     }
 
     async fn trust_enrolment(

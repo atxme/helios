@@ -120,13 +120,13 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 | vérifiée | 25 |
 | à jouer sur cible | 13 |
 | à inspecter | 13 |
-| à relire | 324 |
+| à relire | 325 |
 | partielle | 35 |
 | non vérifiée | 0 |
-| non conforme | 2 |
+| non conforme | 1 |
 | **total** | **412** |
 
-- **Non conformes** : SRS-ADM-006, SRS-PSK-053. Causes et priorités : [ECARTS](ECARTS.md).
+- **Non conformes** : SRS-PSK-053. Causes et priorités : [ECARTS](ECARTS.md).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
   remplace VTR-05 et VTR-06. Tests verts ne veut pas dire exigence vérifiée : le
   corps de la plupart des tests reste à comparer au critère d'acceptation.
@@ -135,6 +135,5 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 ### 5.2 Exigences système
 
 Aucune n'est vérifiée : aucun essai du [VTP §5](VTP.md#5-vérification-des-exigences-système)
-n'est consigné. SYS-15 ne l'est pas dans les cas
-d'ECA-46. SYS-04 l'est par des tests
+n'est consigné. SYS-04 l'est par des tests
 seulement : la coupure au plafond n'a jamais été vue sur un vrai noyau.

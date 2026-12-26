@@ -252,7 +252,7 @@ pub async fn network_set(
         .check_private_key_shape()
         .and_then(|()| new_config.check_static_psk_shape());
     settle(&s).await?;
-    let (basis, repinned) = {
+    let (basis, checked) = {
         let running = s.network.read().await;
         // Under the read the edit is based on: a change that lands later is
         // caught by `apply_network`.
@@ -321,18 +321,21 @@ pub async fn network_set(
             .map_err(|refusal| (StatusCode::CONFLICT, refusal.to_string()))?;
         (
             EditBasis::new(&running, basis),
-            repinned_peers(&running, &new_config),
+            pins_to_check(&running, &new_config),
         )
     };
     if let Some(registry) = &s.trust_update {
         for (index, peer) in new_config.peers.iter().enumerate() {
-            if repinned.contains(&peer.public_key) && registry.contradicts_pins(peer).await {
+            if !checked.contains(&peer.public_key) {
+                continue;
+            }
+            if let Some(contradiction) = registry.pins_contradiction(peer).await {
                 return Err((
                     StatusCode::CONFLICT,
                     format!(
                         "new certificate pins of {} refused: {}",
                         aether::error::entry_label("peers", index, &peer.name),
-                        crate::certificates::PINS_HELD_BY_REGISTRY
+                        contradiction.remedy()
                     ),
                 ));
             }
@@ -371,14 +374,16 @@ fn names_another_identity(body: &aether::NetworkConfig, running: &aether::Networ
         && bytes(body).is_some_and(|supplied| bytes(running) != Some(supplied))
 }
 
-/// The peers `updated` keeps under other admission pins.
-fn repinned_peers(running: &aether::NetworkConfig, updated: &aether::NetworkConfig) -> Vec<String> {
+/// The peers whose pins `updated` is to be compared with the registry on: those
+/// it keeps under other admission pins, and those it adds, since the record of
+/// a key outlives its removal.
+fn pins_to_check(running: &aether::NetworkConfig, updated: &aether::NetworkConfig) -> Vec<String> {
     updated
         .peers
         .iter()
         .filter(|peer| {
-            running.peers.iter().any(|known| {
-                known.public_key == peer.public_key && !peer.same_admission_identity(known)
+            !running.peers.iter().any(|known| {
+                known.public_key == peer.public_key && peer.same_admission_identity(known)
             })
         })
         .map(|peer| peer.public_key.clone())
@@ -553,7 +558,11 @@ pub(super) async fn apply_network(
         .map_err(|e| internal(e.to_string()))?;
     {
         let running = s.network.read().await;
-        if !basis.seen.declares_the_same_as(&running) {
+        // The uplinks are compared apart: `declares_the_same_as` leaves them
+        // out, for a file that names them as they once were. Here both sides
+        // were read from the running configuration.
+        if !basis.seen.declares_the_same_as(&running) || basis.seen.wan_ifaces != running.wan_ifaces
+        {
             return Err((
                 StatusCode::CONFLICT,
                 "the network configuration changed while this request was handled; nothing was \
@@ -614,8 +623,22 @@ pub(super) async fn apply_revocation(
     let mut turn = s.revocations.lock().await;
     let running = s.network.read().await;
     let mut remaining = running.duplicate();
-    let peer =
-        helios_provisioning::revoke(&mut remaining, name).map_err(peers::admission_status)?;
+    let peer = match helios_provisioning::revoke(&mut remaining, name) {
+        Ok(peer) => peer,
+        // Admitted by the file and not run: not read yet, or refused.
+        Err(unknown) => {
+            let peer = aether::NetworkConfig::load_existing()
+                .ok()
+                .flatten()
+                .and_then(|mut declared| helios_provisioning::revoke(&mut declared, name).ok())
+                .ok_or_else(|| peers::admission_status(unknown))?;
+            // Run under another name, if at all.
+            remaining
+                .peers
+                .retain(|known| known.public_key != peer.public_key);
+            peer
+        }
+    };
     forget_applied(s, &running, &mut turn);
     // Those of earlier revocations too: the file may be written from this.
     remaining

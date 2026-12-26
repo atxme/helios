@@ -1752,8 +1752,36 @@ Les priorités sont normatives :
    l'identité : renouveler le certificat, ou le révoquer, retirer le pair et
    l'admettre de nouveau. Une réadmission par `peer add` remplace la fiche :
    déjà enregistrée ou encore en attente, elle n'est pas un changement refusé.
-   Au démarrage, rien n'est comparé : les épingles d'un pair qui a une fiche
-   sont ignorées.
+   `peer add` la met en attente avant d'écrire `network.toml` ; si cette
+   écriture échoue, l'admission reste en attente et sera enregistrée.
+   La fiche survit au retrait du pair : un pair ajouté par `POST /api/network`
+   ou par un fichier relu lui est comparé de même. Sous des épingles qu'elle
+   contredit, il n'est pas admis : `409`, ou, pour un fichier relu, il est
+   laissé hors de la publication, comme un pair ajouté qui porte une épingle
+   qu'un autre garde, et le reste est appliqué. Tant que `network.toml` le
+   déclare autrement que la configuration courante, l'API refuse toute autre
+   modification, sauf la révocation : y mettre les épingles de ses certificats
+   actuels (impossible si la fiche est révoquée), ou le retirer et l'admettre
+   de nouveau par `peer add`. Le journal le dit.
+   Les épingles d'avant un renouvellement promu sont celles d'une génération
+   que la fiche n'a plus : un pair retiré puis rétabli avec sa ligne est alors
+   refusé.
+   Limite : un renouvellement n'écrit pas `network.toml`. Rejouer `peer add`
+   sur un pair qu'il déclare (ajout de l'IPv6 compris) exige donc les épingles
+   de sa ligne et les certificats qu'elles nomment, non les certificats
+   renouvelés ; sans eux, `peer remove` puis `peer add` avec les certificats
+   actuels.
+   La fiche d'un pair retiré porte une marque durable, posée au retrait, ou au
+   démarrage suivant si le démon était arrêté. Au démarrage, un pair dont la
+   fiche marquée contredit les épingles n'est pas admis, sauf admission en
+   attente, et le journal le nomme : la règle est la même qu'à chaud. La marque
+   tombe quand il est admis sous des épingles que sa fiche ne contredit pas, ou
+   par `peer add`. Sans marque, les épingles d'un pair qui a une fiche sont
+   ignorées au démarrage : un renouvellement ne les met pas à jour. Un fichier
+   `network.toml` absent ne marque personne. Limite : si le registre ne peut pas
+   être écrit, la marque est redemandée à chaque publication et au démarrage
+   suivant, et l'erreur est au journal. Une version antérieure de `heliosd`
+   refuse un registre qui porte une marque, et ne démarre donc pas dessus.
    Une préparation dont l'identité a été résolue avant la publication qui
    retire le pair, ou change son identité, ne réserve rien après elle.
    La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits
@@ -2129,8 +2157,11 @@ Le verrou ordonne les écritures, non leur contenu. Une modification par l'API
 écrire, si, sous le verrou, la configuration courante n'est plus celle dont
 elle est partie, ou si `network.toml` porte un changement que la gateway n'a
 pas appliqué : elle ne peut pas annuler un retrait qu'elle n'a pas vu. Les
-secrets, les planchers relevés par un commit et les noms des interfaces
-montantes, que la gateway suit seule, ne comptent pas comme un changement.
+secrets et les planchers relevés par un commit ne comptent pas comme un
+changement. Les noms des interfaces montantes, que la gateway suit seule, ne
+comptent pas dans la comparaison avec `network.toml` ; ils comptent entre la
+configuration dont la requête est partie et la configuration courante, et la
+requête est alors refusée.
 Avant de se construire, la requête attend au plus trois secondes que le
 fichier soit appliqué.
 
@@ -2146,11 +2177,22 @@ peut donc pas réadmettre le pair.
 pair du fichier tel qu'il est, sans rien y changer d'autre, puis publie ce
 fichier s'il est applicable à chaud, la configuration courante sans le pair
 sinon. Un fichier absent ou qui n'est pas du TOML est réécrit depuis la
-configuration courante.
+configuration courante. Un pair que `network.toml` admet et que la
+gateway n'applique pas encore est retiré de même.
+
+Quand le firewall refuse une publication, rien n'en est appliqué, sauf les
+retraits : les pairs retirés ou admis de nouveau quittent le plan de données et
+la configuration courante, et le journal le dit. Un pair ainsi retiré pour un
+changement d'identité n'est rétabli qu'à la prochaine écriture de
+`network.toml`, une révocation comprise, ou au redémarrage ; d'ici là, l'API
+refuse toute modification, sauf la révocation.
 
 L'API publie dans l'ordre où elle écrit, et le veilleur lit et publie sous le
-même verrou : la lecture d'un fichier ancien ne suit pas un retrait plus
-récent. Il n'attend un détenteur qu'une période.
+même verrou. Il n'attend un détenteur qu'une période : passé ce délai, il lit
+sans le verrou. Il ne publie pas un fichier remplacé depuis qu'il l'a lu, et le
+relit au passage suivant ; seul un retrait écrit et publié entre ce dernier
+contrôle et l'envoi peut encore être suivi du fichier ancien, que le passage
+suivant corrige.
 
 Limites connues :
 

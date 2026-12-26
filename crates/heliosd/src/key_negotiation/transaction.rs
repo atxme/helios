@@ -602,7 +602,49 @@ fn registry_refuses_pins(
     peer: &aether::WgPeer,
 ) -> bool {
     registry.state().contradicts_pins(peer)
-        && !crate::certificates::admission_is_queued(registry.file(), peer)
+        && !crate::certificates::admission_is_queued(registry, peer)
+}
+
+/// Takes out of `network`, before a start publishes it, the peers whose record
+/// outlived their removal and refuses their pins, then brings the marks of the
+/// registry up to date (spec §11.1). Returns the keys left out.
+///
+/// Without the mark, a peer whose certificate was renewed since its admission
+/// looks the same, `network.toml` never following a renewal: it is kept.
+///
+/// `declared` says whether `network.toml` exists: a missing file removes
+/// nobody, and must not make its restored copy refuse every renewed peer.
+pub fn leave_out_withdrawn(
+    registry: &mut helios_provisioning::certificates::CertificateRegistry,
+    network: &mut NetworkConfig,
+    declared: bool,
+) -> Vec<String> {
+    let mut left_out = Vec::new();
+    network.peers.retain(|peer| {
+        let refused = registry.state().is_withdrawn(peer) && registry_refuses_pins(registry, peer);
+        if refused {
+            left_out.push(peer.public_key.clone());
+        }
+        !refused
+    });
+    if declared {
+        record_admissions(registry, network);
+    }
+    left_out
+}
+
+/// A write refused here is asked again at the next publication and at the next
+/// start; until then, only the pins of this process's configuration count.
+fn record_admissions(
+    registry: &mut helios_provisioning::certificates::CertificateRegistry,
+    network: &NetworkConfig,
+) {
+    if let Err(error) = registry.follow_admissions(&network.peers) {
+        tracing::error!(
+            %error,
+            "the certificate registry could not record which peers were removed: a peer admitted              again under its former certificates would be accepted by a restart"
+        );
+    }
 }
 
 pub(super) fn elevate_security_floor(
@@ -728,6 +770,14 @@ impl GatewayHandler {
             .filter(|peer| registry_refuses_pins(&registry, peer))
             .map(|peer| peer.public_key.clone())
             .collect()
+    }
+
+    /// Brings the marks of the certificate registry up to date with `running`,
+    /// the configuration just published ([`leave_out_withdrawn`]).
+    pub async fn follow_admissions(&self, running: &NetworkConfig) {
+        if let Some(registry) = self.registry.as_ref() {
+            record_admissions(&mut *registry.lock().await, running);
+        }
     }
 
     /// Records the peers a published configuration dropped or re-identified.
