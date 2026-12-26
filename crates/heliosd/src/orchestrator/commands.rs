@@ -230,14 +230,16 @@ pub(super) struct SealedPskDebts {
     /// The entries a purge could not remove.
     pub(super) unpurged: HashSet<String>,
     /// The peers a refused firewall took off for added pins, as they were asked
-    /// for: their entry is kept, but no publication compares them any more.
-    set_aside: Vec<aether::WgPeer>,
+    /// for, without secrets: their entry is kept, but no publication compares
+    /// them any more.
+    set_aside: NetworkConfig,
 }
 
 impl SealedPskDebts {
     /// The peers set aside that `asked` removes, repins or admits again.
     fn settled_by(&self, asked: &NetworkConfig) -> Vec<String> {
         self.set_aside
+            .peers
             .iter()
             .filter(|aside| {
                 asked
@@ -270,6 +272,7 @@ async fn purge_retired_static_psks(
 ) {
     debts
         .set_aside
+        .peers
         .retain(|aside| !retired.contains(&aside.public_key));
     let unpurged = &mut debts.unpurged;
     unpurged.extend(retired);
@@ -763,6 +766,8 @@ pub(super) async fn handle_external_cmd(
             // The sender adopted the pins and floor of the configuration it
             // read; the running one may have raised them since (§14).
             new_cfg.adopt_negotiation_trust_from(&*shared_network.read().await);
+            // So does a peer set aside: what its file omits is not a change.
+            new_cfg.adopt_negotiation_trust_from(&sealed_psks.set_aside);
             let settled = sealed_psks.settled_by(&new_cfg);
             let mut reidentified = reidentified_peers(&*shared_network.read().await, &new_cfg);
             if let Some(negotiation) = negotiation {
@@ -812,6 +817,11 @@ pub(super) async fn handle_external_cmd(
                 let Some(kept) =
                     without_retired(&*shared_network.read().await, &new_cfg, &reidentified)
                 else {
+                    // Nothing to take off the data plane, but a peer set aside
+                    // earlier may be removed: that does not wait either.
+                    let identity = shared_network.read().await.wg_private_key.duplicate();
+                    purge_retired_static_psks(settled, identity.expose(), sealed_psks, event_tx)
+                        .await;
                     return Ok(());
                 };
                 let repinned = repinned_peers(&*shared_network.read().await, &new_cfg);
@@ -821,7 +831,6 @@ pub(super) async fn handle_external_cmd(
                     .cloned()
                     .collect();
                 set_aside = new_cfg
-                    .duplicate()
                     .without_secrets()
                     .peers
                     .into_iter()
@@ -929,13 +938,13 @@ pub(super) async fn handle_external_cmd(
             .await;
             // In service again, a peer is compared with the running
             // configuration, as any other.
-            sealed_psks.set_aside.retain(|aside| {
+            sealed_psks.set_aside.peers.retain(|aside| {
                 !new_cfg
                     .peers
                     .iter()
                     .any(|peer| peer.public_key == aside.public_key)
             });
-            sealed_psks.set_aside.append(&mut set_aside);
+            sealed_psks.set_aside.peers.append(&mut set_aside);
             retired.extend(reidentified.iter().cloned());
             {
                 // Lock order: network, then the epoch table and the retirement

@@ -1792,6 +1792,12 @@ Les priorités sont normatives :
    chaque publication suivante, même après réadmission du pair, jusqu'à un
    succès. Ce nouvel essai est tenu en mémoire et ne survit pas à un
    redémarrage.
+   Un pair retiré du plan de données parce que le pare-feu refuse la
+   publication qui lui ajoute une épingle garde son entrée. Son retrait, sa
+   réadmission ou une épingle modifiée, demandés ensuite, la purgent, même si
+   le pare-feu refuse encore. Cette mise à l'écart est aussi tenue en mémoire :
+   après un redémarrage, l'entrée d'un tel pair retiré entre-temps reste dans
+   la table, scellée, et n'est donnée à aucune autre admission.
    Chaque entrée porte l'empreinte de l'identité d'admission pour laquelle son
    PSK a été enregistré. Au démarrage, une entrée d'une autre admission que
    celle en cours n'est jamais donnée au pair : retrait puis réadmission,

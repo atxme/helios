@@ -420,6 +420,61 @@ async fn a_peer_set_aside_for_added_pins_is_purged_once_removed_or_repinned() {
     }
 }
 
+/// Neither waits for a firewall that still refuses.
+#[tokio::test]
+async fn a_peer_set_aside_is_purged_although_the_firewall_still_refuses() {
+    if run_isolated("a_peer_set_aside_is_purged_although_the_firewall_still_refuses") {
+        return;
+    }
+    for removed in [false, true] {
+        let mut gateway = Gateway::new(configured_network());
+        let mut asked = gateway.copy().await;
+        asked.peers[0] = pinned().peers[0].duplicate();
+        gateway
+            .publish_through(asked.duplicate(), &RefusingFirewall)
+            .await;
+        assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK));
+        if removed {
+            asked.peers.clear();
+        } else {
+            asked.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+        }
+
+        gateway.publish_through(asked, &RefusingFirewall).await;
+
+        assert_eq!(sealed_psk(), None, "removed: {removed}");
+    }
+}
+
+/// A file may omit the admission identifier and the pins: the ones in use are
+/// then kept, for a peer set aside as for any other.
+#[tokio::test]
+async fn a_peer_set_aside_keeps_its_psk_when_its_file_omits_its_admission() {
+    const ADMISSION: &str = "0123456789abcdef0123456789abcdef";
+    if run_isolated("a_peer_set_aside_keeps_its_psk_when_its_file_omits_its_admission") {
+        return;
+    }
+    let mut network = configured_network();
+    network.peers[0].admission_id = Some(ADMISSION.into());
+    let mut gateway = Gateway::new(network);
+    let mut asked = gateway.copy().await;
+    asked.peers[0].admission_id = None;
+    let without_pins = asked.duplicate();
+    asked.peers[0] = pinned().peers[0].duplicate();
+    gateway
+        .publish_through(asked.duplicate(), &RefusingFirewall)
+        .await;
+    assert!(gateway.running.read().await.peers.is_empty());
+
+    gateway.publish_through(asked, &RefusingFirewall).await;
+    assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "the same file");
+
+    gateway.publish(without_pins).await;
+    assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "without the pins");
+    let running = gateway.running.read().await;
+    assert_eq!(running.peers[0].admission_id.as_deref(), Some(ADMISSION));
+}
+
 /// The removal stands when the table cannot be written, the failure is
 /// reported, and the purge is retried even after the peer is admitted again.
 #[cfg(unix)]
