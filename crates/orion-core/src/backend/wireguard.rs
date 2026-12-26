@@ -2894,14 +2894,21 @@ mod tests {
             mtu: Some(1380),
             fwmark: None,
         };
-        let mut host = Host::default();
-        // As the kernel gives it back: clamped.
-        host.private_key = Some(clamped(&Key::try_from(key).expect("a key")));
-        assert_ne!(host.private_key, Key::try_from(key).ok(), "clamping shows");
-        host.listen_port = 40_000;
         let mut posed = Peer::new(Key::new([3; 32]));
         posed.allowed_ips = vec![prefix("198.51.100.0/24")];
-        host.peers.insert(posed.public_key.clone(), posed);
+        // As the kernel gives the key back: clamped.
+        let held = clamped(&Key::try_from(key).expect("a key"));
+        assert_ne!(
+            Key::try_from(key).ok(),
+            Some(held.clone()),
+            "clamping shows"
+        );
+        let host = Host {
+            private_key: Some(held),
+            listen_port: 40_000,
+            peers: [(posed.public_key.clone(), posed)].into_iter().collect(),
+            ..Host::default()
+        };
         let carried = (IpAddr::from([100, 64, 7, 9]), 32);
         let other = (IpAddr::from([100, 64, 7, 8]), 32);
         let kept = |config: &InterfaceConfiguration, addresses: &[(IpAddr, u8)], mtu| {
