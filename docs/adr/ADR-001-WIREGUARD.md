@@ -199,8 +199,8 @@ détaillée en §3 bis.
 ### 3 bis. Orion est fail-open : classification, et l'invariante qui la neutralise
 
 > **Amendement du 24 décembre 2026 — un échec ou un plantage rend l'accès au poste.**
-> Décision du responsable du projet. **Non réalisée à cette date** pour les points 1 et 2 :
-> le logiciel suit encore l'ancien comportement. « Aucun pare-feu côté client » ne change
+> Décision du responsable du projet, réalisée le 25 décembre 2026 ; reste l'essai sous
+> Windows (VTP-SYS-12). « Aucun pare-feu côté client » ne change
 > pas. L'invariante de l'adaptateur, plus bas, est remplacée par ces quatre règles :
 >
 > 1. **À la demande de connexion**, l'adaptateur et ses routes sont montés avant la

@@ -328,15 +328,20 @@ L’état `up` est inféré à partir d’un handshake de moins de 150 secondes.
 WireGuard rekeyant silencieusement, il n’existe aucun état `rekeying` dans
 l’application.
 
-Orion n’installe pas de pare-feu local. Son invariant est le cycle de vie de
-l’adaptateur : avec `AllowedIPs = 0.0.0.0/0, ::/0`, l’adaptateur reste monté en
-`connecting` et après un échec. WireGuard capture alors les routes et jette les
-paquets si aucun handshake n’est possible. Seule l’action explicite
-« Déconnecter » appelle `down()`.
+Orion n’installe pas de pare-feu local. Sa protection est le cycle de vie de
+l’adaptateur (ADR-001 §3 bis) :
+
+- dès la demande de connexion, avant toute négociation, l’adaptateur et ses routes
+  sont montés. WireGuard capte les flux du profil et les jette ; en tunnel complet,
+  c’est tout Internet ;
+- si cette connexion échoue, l’adaptateur est retiré, puis l’échec s’affiche. Une
+  connexion classique échoue aussi après 30 secondes sans handshake ;
+- si un tunnel établi se perd, l’adaptateur reste, même après l’échec des reprises
+  automatiques. « Connecter » ou « Démonter l’adaptateur » en sort.
 
 L’IHM affiche séparément l’état logique du tunnel et l’état réel de
-l’adaptateur, afin qu’un échec protégé ne soit pas confondu avec un adaptateur
-démonté.
+l’adaptateur : un tunnel perdu qui bloque le trafic n’est pas confondu avec un
+poste revenu à son accès normal.
 
 ## IHM embarquée
 

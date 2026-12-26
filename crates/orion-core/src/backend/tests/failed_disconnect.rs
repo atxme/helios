@@ -181,10 +181,11 @@ async fn a_pose_that_did_nothing_still_withdraws_a_candidate_left_behind() {
     ctrl.disconnect(sink()).await.expect_err("refused");
     dry.refuse_before_posing();
     ctrl.connect(profile(), sink()).await;
-    await_connection(&ctrl).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(ctrl.state(), TunnelState::Failed);
 
     dry.fail_rekeys(false);
-    ctrl.poll_renewal(sink()).await;
+    tokio::time::sleep(Duration::from_secs(30)).await;
 
     assert_only_unshared_keys(&dry);
     assert!(ctrl.orphaned.lock().await.is_none());

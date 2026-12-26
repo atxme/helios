@@ -1191,9 +1191,23 @@ fn finish_userspace_removal(
     Ok(())
 }
 
-#[async_trait]
-impl VpnBackend for WireGuardBackend {
-    async fn up(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()> {
+/// What the pose of a peer is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PoseKind {
+    /// Its key is the tunnel's.
+    Tunnel,
+    /// Its key is held by nobody else: the adapter only captures.
+    Hold,
+}
+
+impl WireGuardBackend {
+    /// [`VpnBackend::up`] and [`VpnBackend::hold_traffic`]: the same mount.
+    fn mount(
+        &self,
+        profile: &ClientProfile,
+        kind: PoseKind,
+        sink: &EventSink,
+    ) -> anyhow::Result<()> {
         // Up to the creation of the interface included, a failure has posed
         // nothing and says so (§12.2): the peer the driver carried, it still
         // carries. From the configuration on, it may have gone through in part.
@@ -1223,6 +1237,14 @@ impl VpnBackend for WireGuardBackend {
         *self.pose_reference() = Some(HandshakeReading::Never);
         api.configure_peer_routing(&routing_peers(&config.peers))
             .map_err(|e| anyhow::anyhow!("routage du pair : {e}"))?;
+        // `defguard` chose the mark while it routed a default route: the
+        // negotiation socket needs the same one to leave the tunnel.
+        #[cfg(target_os = "linux")]
+        crate::net_pin::set_off_tunnel_mark(
+            api.read_interface_data()
+                .map_err(|e| anyhow::anyhow!("relecture de l'interface : {e}"))?
+                .fwmark,
+        );
 
         // The backend sees a filled or empty slot, never where the secret
         // came from. It's `upgrade_to_post_quantum` that later names it
@@ -1235,17 +1257,22 @@ impl VpnBackend for WireGuardBackend {
         };
         sink(ClientEvent::log(
             "info",
-            format!("pair configuré vers {} — {pq}", profile.endpoint),
+            match kind {
+                PoseKind::Tunnel => format!("pair configuré vers {} — {pq}", profile.endpoint),
+                PoseKind::Hold => format!(
+                    "trafic du profil retenu ({}) jusqu'à la fin de la connexion",
+                    profile.allowed_ips
+                ),
+            },
         ));
 
         // 4. Read back what was really applied (see the module header).
         //
         //    A gap returns `Ok`, with the verdict on the event stream, and
         //    that is a choice, not leniency:
-        //    - the adapter stays mounted whatever happens (ADR-001 §3 bis),
-        //      so an `Err` would not remove the leak — it would only move the
-        //      state to `Failed` and, on a negotiated profile, abort the
-        //      confirmation and lose the IPv4 capture that *is* in place;
+        //    - an `Err` would not remove the leak — it would fail the
+        //      connection, abort the confirmation of a negotiated profile and
+        //      lose the IPv4 capture that *is* in place;
         //    - reconfiguring again would hit the same missing family, and a
         //      silent retry is precisely what must not hide the gap.
         //    So the tunnel keeps what it carries, and the gap is stated where
@@ -1270,6 +1297,17 @@ impl VpnBackend for WireGuardBackend {
         // inferred from a recent handshake. It's `VpnController::poll_handshake`
         // that promotes `Connecting` → `Up` (ADR-001 §3).
         Ok(())
+    }
+}
+
+#[async_trait]
+impl VpnBackend for WireGuardBackend {
+    async fn up(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()> {
+        self.mount(profile, PoseKind::Tunnel, sink)
+    }
+
+    async fn hold_traffic(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()> {
+        self.mount(profile, PoseKind::Hold, sink)
     }
 
     async fn down(&self, sink: &EventSink) -> anyhow::Result<()> {
@@ -1298,6 +1336,8 @@ impl VpnBackend for WireGuardBackend {
         if result.is_ok() {
             self.adapter_up.store(false, Ordering::SeqCst);
             *self.peer_key() = None;
+            #[cfg(target_os = "linux")]
+            crate::net_pin::set_off_tunnel_mark(None);
             self.dns_left.store(false, Ordering::SeqCst);
             *self.dns_applied() = None;
         } else {
@@ -2452,5 +2492,72 @@ mod tests {
             assert_eq!(routed[0].endpoint, peer.endpoint);
         }
         assert!(peer.endpoint.is_some(), "the interface keeps its endpoint");
+    }
+
+    /// The address this machine would send from towards `remote`.
+    #[cfg(target_os = "linux")]
+    fn source_towards(socket: &std::net::UdpSocket, remote: std::net::SocketAddr) -> IpAddr {
+        socket.connect(remote).expect("a route");
+        socket.local_addr().expect("a bound socket").ip()
+    }
+
+    /// The real driver, in a network namespace of its own:
+    ///
+    /// ```text
+    /// unshare -rn sh -c 'ip link add phy type dummy && ip link set phy up &&
+    ///     ip addr add 192.0.2.2/24 dev phy && ip route add default via 192.0.2.1 &&
+    ///     exec "$0" --ignored --exact \
+    ///         backend::wireguard::tests::the_driver_holds_a_full_tunnel_and_gives_it_back' <test binary>
+    /// ```
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    #[ignore = "mounts a WireGuard interface: needs a network namespace of its own"]
+    async fn the_driver_holds_a_full_tunnel_and_gives_it_back() {
+        let backend = WireGuardBackend::new().expect("the WireGuard API");
+        let sink: EventSink = std::sync::Arc::new(|_| {});
+        let elsewhere = "198.51.100.7:443".parse().expect("an address");
+        let gateway = "203.0.113.10:51821".parse().expect("an address");
+        let physical: IpAddr = "192.0.2.2".parse().expect("an address");
+        let vip: IpAddr = "100.64.7.9".parse().expect("an address");
+        let ordinary = || std::net::UdpSocket::bind("0.0.0.0:0").expect("a socket");
+        let negotiating =
+            || crate::net_pin::negotiation_socket(gateway, DEFAULT_IFNAME).expect("a socket");
+        let profile = ClientProfile {
+            name: "bench".into(),
+            endpoint: "203.0.113.10:51820".into(),
+            private_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+            peer_public_key: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into(),
+            address: Some("100.64.7.9/32".into()),
+            allowed_ips: "0.0.0.0/0, ::/0".into(),
+            ..ClientProfile::default()
+        };
+        assert_eq!(source_towards(&ordinary(), elsewhere), physical, "before");
+
+        let held = super::super::slot_renewal::under_unshared_key(&profile).expect("a key");
+        backend.hold_traffic(&held, &sink).await.expect("held");
+
+        assert!(backend.adapter_is_up());
+        assert_eq!(source_towards(&ordinary(), elsewhere), vip, "captured");
+        assert_eq!(
+            source_towards(&negotiating(), gateway),
+            physical,
+            "the negotiation leaves outside the tunnel"
+        );
+        assert_eq!(backend.last_handshake().await.expect("readable"), None);
+
+        backend
+            .up(&held, &sink)
+            .await
+            .expect("the same adapter takes its peer");
+        assert_eq!(source_towards(&ordinary(), elsewhere), vip, "still");
+
+        backend.down(&sink).await.expect("removed");
+        assert!(!backend.adapter_is_up());
+        assert_eq!(
+            source_towards(&ordinary(), elsewhere),
+            physical,
+            "given back"
+        );
+        assert_eq!(source_towards(&negotiating(), gateway), physical);
     }
 }

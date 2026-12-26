@@ -2,8 +2,8 @@
 //!
 //! This is the default backend on WSL2/dev (no WireGuard stack required). It
 //! faithfully models the **adapter lifecycle** — Orion's security property
-//! (ADR-001 §3 bis) — so that the "never unmounted on failure" invariant is
-//! actually testable without hardware or privileges.
+//! (ADR-001 §3 bis) — so that its rules are actually testable without hardware
+//! or privileges.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[cfg(test)]
@@ -67,6 +67,12 @@ pub struct DryRunBackend {
     /// `true` = `down` fails and the adapter stays (tests only).
     #[cfg(test)]
     refuse_down: AtomicBool,
+    /// `true` = `hold_traffic` fails and mounts nothing (tests only).
+    #[cfg(test)]
+    refuse_hold: AtomicBool,
+    /// The profiles `hold_traffic` received, in order (tests only).
+    #[cfg(test)]
+    held: std::sync::Mutex<Vec<ClientProfile>>,
     /// Simulated bytes sent plus received since the peer was registered.
     transfer: AtomicU64,
     /// Run once, right after the next transfer reading (tests only).
@@ -126,6 +132,10 @@ impl Default for DryRunBackend {
             refuse_up: AtomicBool::new(false),
             #[cfg(test)]
             refuse_down: AtomicBool::new(false),
+            #[cfg(test)]
+            refuse_hold: AtomicBool::new(false),
+            #[cfg(test)]
+            held: std::sync::Mutex::new(Vec::new()),
             transfer: AtomicU64::new(0),
             #[cfg(test)]
             after_transfer_read: std::sync::Mutex::new(None),
@@ -189,6 +199,23 @@ impl DryRunBackend {
     #[cfg(test)]
     pub(crate) fn refuse_down(&self, refuse: bool) {
         self.refuse_down.store(refuse, Ordering::SeqCst);
+    }
+
+    /// Makes `hold_traffic` fail with nothing mounted, until told otherwise.
+    #[cfg(test)]
+    pub(crate) fn refuse_hold(&self, refuse: bool) {
+        self.refuse_hold.store(refuse, Ordering::SeqCst);
+    }
+
+    /// The profiles the traffic was held for, in order.
+    #[cfg(test)]
+    pub(crate) fn held(&self) -> Vec<ClientProfile> {
+        self.held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .map(ClientProfile::duplicate)
+            .collect()
     }
 
     /// Suspends `down` until the guard is dropped.
@@ -509,6 +536,38 @@ impl VpnBackend for DryRunBackend {
         // No `Capture` verdict: there is no adapter to read back, and a
         // `Complete` here would be a verification that never happened. The
         // screen then shows the requested list without any claim about it.
+        Ok(())
+    }
+
+    async fn hold_traffic(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()> {
+        profile.validate_for_data_plane()?;
+        crate::endpoint_resolution::literal_endpoint(&profile.endpoint)
+            .map_err(|e| anyhow::anyhow!("endpoint `{}` invalide : {e}", profile.endpoint))?;
+        #[cfg(test)]
+        {
+            self.held
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(profile.duplicate());
+            if self.refuse_hold.load(Ordering::SeqCst) {
+                return Err(super::NothingPosed::wrap(anyhow::anyhow!(
+                    "[dry-run] création de l'interface refusée"
+                )));
+            }
+        }
+        self.adapter_up.store(true, Ordering::SeqCst);
+        // A fresh peer whose key nobody else holds: no handshake completes.
+        *self.handshake_slot() = None;
+        self.record_pose_reference(HandshakeReading::Never);
+        let decision = decide(profile, self.retained_for(profile).as_ref());
+        self.apply_dns(&decision, sink);
+        sink(ClientEvent::log(
+            "info",
+            format!(
+                "[dry-run] trafic du profil retenu ({}) jusqu'à la fin de la connexion",
+                profile.allowed_ips
+            ),
+        ));
         Ok(())
     }
 

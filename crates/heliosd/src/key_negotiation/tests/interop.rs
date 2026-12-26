@@ -100,6 +100,10 @@ impl VpnBackend for ClientDataPlane {
         Ok(())
     }
 
+    async fn hold_traffic(&self, profile: &ClientProfile, _sink: &EventSink) -> Result<()> {
+        profile.validate_for_data_plane()
+    }
+
     async fn down(&self, _sink: &EventSink) -> Result<()> {
         self.mounted.lock().unwrap().take();
         Ok(())

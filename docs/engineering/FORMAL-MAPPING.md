@@ -96,7 +96,7 @@ Bilan : 49 complètes, 2 divergences, déjà tranchées.
 | VIE-06 | complète | ADM-004, ADM-024, PSK-015, PSK-032, PSK-033 | — |
 | VIE-07 | complète | NEG-019, NEG-032, PSK-022, PSK-036, PSK-050, PSK-054, PSK-061 | le temps de reprise reste proposé (PERF-10) |
 | VIE-08 | complète | NEG-016, PSK-031, PSK-062 | — |
-| VIE-09 | divergence | ORI-001, ORI-002, ORI-023 à ORI-026, PSK-050 | **tranché le 24 décembre 2026 : ADR-001 §3 bis amendé**. Une connexion demandée qui échoue, ou un plantage d'Orion, rétablit l'accès ; un tunnel établi puis perdu garde sa protection. V5 §11.4 et §17.1 et le catalogue sont à corriger ; ECA-37, ECA-43 |
+| VIE-09 | divergence | ORI-001, ORI-002, ORI-023 à ORI-026, PSK-050 | **tranché le 24 décembre 2026 : ADR-001 §3 bis amendé**. Une connexion demandée qui échoue, ou un plantage d'Orion, rétablit l'accès ; un tunnel établi puis perdu garde sa protection. V5 §11.4, §12.2 et §17.1 corrigés le 25 décembre ; le catalogue est à corriger ; ECA-37, ECA-43 |
 | OBS-01 | complète | NEG-006, NEG-013, NEG-025, OPS-001, NEG-051 | le temps de réponse n'est pas promis constant (V5 §17.3, SEC-RIS-11) |
 | OBS-02 | complète | PSK-020, PSK-049, PSK-063 | — |
 | OBS-03 | complète | NEG-014, NEG-015, NEG-016, NEG-030, NEG-031, NEG-052 | — |
@@ -134,7 +134,7 @@ demandent une propriété nouvelle ou revue.
 | commit refusé si le fichier ne porte plus l'identité PQ du pair | SRS-PSK-057 | 24 décembre 2026 | oui, §11.2 |
 | renouvellement par le port public si le tunnel est trop étroit | SRS-PSK-047 | après `fced071d` | oui, §7.6 |
 | plafond strict au-dessus du retrait : 25 h et 120 Gio | SRS-PSK-058, PAR-55, PAR-56 | 24 décembre 2026 | non |
-| protection du poste dès la demande de connexion, levée si elle échoue | SRS-ORI-024, SRS-ORI-026 | décidé le 24 décembre 2026, à réaliser (ECA-37, ECA-43) | non |
+| protection du poste dès la demande de connexion, levée si elle échoue | SRS-ORI-024, SRS-ORI-026 | réalisé le 25 décembre 2026 (ECA-37, ECA-43) | non |
 | accès du poste rétabli après un plantage d'Orion | SRS-ORI-023 | 24 décembre 2026 ; la protection dans ce cas n'est **pas** une garantie | non |
 | délai de coupure d'un poste retiré | SYS-15, PERF-12 | **valeur proposée**, non décidée | non |
 
@@ -228,7 +228,7 @@ branche de la campagne à `ace1554f`.
 | D-107 | ECA-33 | état peu visible, scripts sans verrou | corrigé |
 | D-109 | ECA-41 | handshake daté du futur côté Orion | corrigé |
 | D-110 | ECA-31 | PSK gardé par le pilote d'Orion après 24 h | corrigé ; reste ECA-52 |
-| D-111 | ECA-37, ECA-43 | trafic pendant et après une connexion échouée | décidé, correction à faire |
+| D-111 | ECA-37, ECA-43 | trafic pendant et après une connexion échouée | corrigé le 25 décembre 2026 |
 | D-112 | ECA-39 | plafond du PSK | corrigé ; livraison acceptée (question 24) |
 | D-113 | ECA-40 | épingles comparées au commit | corrigé |
 | D-114 | ECA-42 | `up` avant le commit | corrigé |
@@ -237,11 +237,11 @@ branche de la campagne à `ace1554f`.
 | D-126, D-131 | ECA-47 | corps d'API ancien | D-126 corrigé (question 18) ; D-131 à faire |
 | D-127 | ECA-48 | épingles contredites | à faire |
 | D-130, D-138 | ECA-49 | révocation dont l'époque saute | corrigé côté Orion (questions 19 et 20) ; la purge reste une limite connue |
-| D-136, D-139 | ECA-45 | abandon d'une rotation de gateway | réglé par le texte (questions 21 et 22), code à faire |
+| D-136, D-139 | ECA-45 | abandon d'une rotation de gateway | corrigé, 6.10.2 |
 | D-143 | ECA-50 | clé de service d'Astra | reporté (question 23) |
 | D-153 | ECA-52 | PSK sans suivi | à faire ; D-154 et D-155 corrigés |
-| D-156, D-157 | ECA-44 | renouvellement bloqué | à faire |
-| D-158 | ECA-51 | alerte de redémarrage | à faire |
+| D-156, D-157 | ECA-44 | renouvellement bloqué | corrigé, 6.9.6 |
+| D-158 | ECA-51 | alerte de redémarrage | corrigé, 6.9.8 |
 
 Corrigés sans écart ouvert ici : D-116 à D-118, D-120 à D-122, D-124, D-128, D-129, D-132 à
 D-135, D-137, D-140 à D-142, D-144, D-145 et D-147 à D-151. Restent ouverts et de gravité

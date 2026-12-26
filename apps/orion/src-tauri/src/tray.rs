@@ -186,16 +186,20 @@ impl TrayModel {
 
     /// Is this profile the one the current connection is about?
     ///
-    /// `Failed` counts: the adapter stays mounted on failure (ADR-001 §3 bis)
-    /// and the profile is still the one in force, so its item must offer to
-    /// take the tunnel down rather than to mount a second one.
+    /// `Failed` counts while the adapter is mounted: a lost tunnel keeps it
+    /// (ADR-001 §3 bis), and the item must then offer to take it down. A
+    /// connection that failed has removed it, and the item connects again.
     pub fn is_engaged(&self, name: &str) -> bool {
         self.carries_traffic() && self.active.as_deref() == Some(name)
     }
 
     /// Does a tunnel exist, in whatever condition?
     fn carries_traffic(&self) -> bool {
-        !matches!(self.state, TunnelState::Down)
+        match self.state {
+            TunnelState::Down => false,
+            TunnelState::Failed => self.adapter_up,
+            TunnelState::Up | TunnelState::Connecting | TunnelState::CaptivePortal => true,
+        }
     }
 }
 
@@ -671,8 +675,9 @@ mod tests {
         );
     }
 
-    /// A failed tunnel keeps its adapter mounted (ADR-001 §3 bis): the profile
-    /// is still the one in force, and its item must offer to take it down.
+    /// A lost tunnel keeps its adapter mounted (ADR-001 §3 bis): the profile is
+    /// still the one in force, and its item must offer to take it down. A
+    /// connection that failed has removed it: its item connects again.
     #[test]
     fn a_profile_is_engaged_as_long_as_the_adapter_is_not_released() {
         for state in [
@@ -684,6 +689,13 @@ mod tests {
             assert!(model(state, &["bureau"], Some("bureau")).is_engaged("bureau"));
         }
         assert!(!model(TunnelState::Down, &["bureau"], Some("bureau")).is_engaged("bureau"));
+        for (state, engaged) in [(TunnelState::Failed, false), (TunnelState::Up, true)] {
+            let without_adapter = TrayModel {
+                adapter_up: false,
+                ..model(state, &["bureau"], Some("bureau"))
+            };
+            assert_eq!(without_adapter.is_engaged("bureau"), engaged);
+        }
         assert!(!model(TunnelState::Up, &["bureau", "labo"], Some("bureau")).is_engaged("labo"));
     }
 

@@ -108,9 +108,10 @@ export function useClient() {
             // protection that no tunnel carries anymore.
             setPsk(null)
             setRenewing(false)
-            // Unlike the PSK, the capture outlives `failed`: the adapter stays
-            // mounted on failure with the routes it had (ADR-001 §3 bis), so a
-            // missing `::/0` is still missing. Only unmounting ends it.
+            // Unlike the PSK, the capture outlives a lost tunnel: its adapter
+            // stays mounted on `failed` with the routes it had (ADR-001 §3 bis),
+            // so a missing `::/0` is still missing. Only unmounting ends it, and
+            // that announces `down` first.
             if (ev.state === 'down') {
               setCapture(null)
               setDns({ check: null, proposalUnread: false })

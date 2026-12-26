@@ -562,7 +562,7 @@ mod start_connection {
     }
 
     #[tokio::test]
-    async fn failed_handshake_keeps_the_adapter_until_explicit_disconnect() {
+    async fn a_failed_connection_removes_the_adapter_before_it_is_shown() {
         use orion_core::backend::{dryrun::DryRunBackend, VpnBackend};
 
         let scratch = Scratch::new("failed-handshake-mounted");
@@ -611,19 +611,21 @@ mod start_connection {
             vec![
                 TunnelState::Connecting,
                 TunnelState::Connecting,
+                TunnelState::Down,
                 TunnelState::Failed
             ]
         );
         assert!(error.contains("échec de connexion"), "{error}");
         assert!(error.contains("handshake impossible"), "{error}");
         assert_eq!(service.controller.state(), TunnelState::Failed);
-        assert!(service.controller.adapter_is_up());
-        assert!(backend.adapter_is_up());
+        assert!(!service.controller.adapter_is_up());
+        assert!(!backend.adapter_is_up());
+        assert_eq!(service.controller.mounted_profile().await, None);
 
         service
             .stop_connection(events.sink())
             .await
-            .expect("explicit disconnect removes the failed adapter");
+            .expect("a disconnection clears the failure");
         assert_eq!(service.controller.state(), TunnelState::Down);
         assert!(!service.controller.adapter_is_up());
         assert!(!backend.adapter_is_up());

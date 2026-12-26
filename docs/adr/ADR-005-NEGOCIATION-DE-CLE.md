@@ -386,9 +386,9 @@ toute pose. Le journal distingue alors explicitement « rien n'a été posé » 
 échec postérieur à la reconfiguration locale.
 
 Si au moins une tentative a monté ou reconfiguré l'adaptateur et que les trois
-échouent, l'adaptateur reste monté avec son dernier slot : WireGuard jette les
-paquets si la gateway a restauré le sien. C'est l'invariant anti-fuite
-d'Orion. Si les trois échecs arrivent avant toute pose locale, aucun slot
+échouent, l'adaptateur d'un tunnel établi reste monté avec son dernier slot :
+WireGuard jette les paquets si la gateway a restauré le sien. Celui d'une
+connexion demandée est retiré (ADR-001 §3 bis, amendé le 24 décembre 2026). Si les trois échecs arrivent avant toute pose locale, aucun slot
 négocié n'a été installé ; le résultat reste un échec visible, sans repli vers
 le chemin hérité.
 

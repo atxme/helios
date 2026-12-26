@@ -121,8 +121,9 @@ async fn a_failed_negotiation_releases_the_promotion() {
         profile(),
         None,
     ));
+    dry.up(&profile(), &sink()).await.unwrap();
 
-    ctrl.connect(same, sink()).await;
+    ctrl.repair(same, sink()).await;
     await_connection(&ctrl).await;
     assert_eq!(ctrl.state(), TunnelState::Failed);
     handshake_of_a_candidate(&dry).await;

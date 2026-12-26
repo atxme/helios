@@ -155,7 +155,7 @@ describe('useClient', () => {
     })
   })
 
-  // The adapter stays mounted on failure with the routes it had, so a capture
+  // A lost tunnel keeps its adapter with the routes it had, so a capture
   // gap outlives `failed`; only unmounting, or a new connection that reads
   // the adapter back again, ends it.
   it('keeps the capture verdict for as long as the adapter it describes', async () => {
