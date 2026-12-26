@@ -52,6 +52,7 @@ use zeroize::Zeroizing;
 
 use crate::certificate_renewal::{candidate_identity_of, RenewalError};
 use crate::certificates::TrustError;
+use crate::commit_outbox::RecoveryOperation;
 use crate::identity_store::{ClientIdentityBundle, ProtectedIdentityStore};
 
 /// How long one call to the public origin may take.
@@ -144,6 +145,16 @@ impl std::fmt::Debug for RecoverySession {
 impl RecoverySession {
     pub fn operation_id(&self) -> Id16 {
         self.operation_id
+    }
+
+    /// Whether this recovery can be abandoned for a new one to be opened.
+    ///
+    /// Only the authority's refusal of the operation, or the end of the
+    /// signed request. A transport failure, a throttled or failing authority
+    /// and a local failure pass: the same operation may still conclude.
+    pub fn is_over(&self, failure: Option<&RecoveryError>, now_unix: u64) -> bool {
+        matches!(failure, Some(RecoveryError::Status { status: 403 }))
+            || now_unix >= self.request.expires_at
     }
 
     /// The public origin this recovery is waiting on.
@@ -277,7 +288,8 @@ pub async fn begin(
     begin_with_material(&bundle, store.state(), now_unix).await
 }
 
-async fn begin_with_material(
+/// [`begin`], with the sealed material already read.
+pub async fn begin_with_material(
     bundle: &ClientIdentityBundle,
     state: &crate::certificates::TrustState,
     now_unix: u64,
@@ -292,12 +304,7 @@ async fn begin_with_material(
         return Err(RecoveryError::TrustMaterialMissing);
     }
 
-    let http = reqwest::Client::builder()
-        .timeout(CALL_TIMEOUT)
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|error| RecoveryError::Transport(error.to_string()))?;
+    let http = public_client()?;
 
     let challenge: ChallengeResponse = post_json(
         &http,
@@ -331,6 +338,75 @@ async fn begin_with_material(
     };
     let step = session.step_of(&view)?;
     Ok((session, step))
+}
+
+/// Sends again, byte for byte, the commit an earlier process kept for the
+/// candidate the store holds, to the operation it named, and adopts that
+/// candidate once the authority confirms. `None` when there is nothing to
+/// send. To run before a recovery is opened.
+pub async fn replay_kept_commit(
+    settings: &crate::KeyNegotiationSettings,
+    now_unix: u64,
+) -> Result<Option<RecoveryStep>, RecoveryError> {
+    let Some(mut store) = crate::certificate_renewal::open_store_with_kept_commit(settings)? else {
+        return Ok(None);
+    };
+    store.reload()?;
+    let Some(kept) = crate::commit_outbox::load(&mut store, now_unix) else {
+        return Ok(None);
+    };
+    // A renewal commit goes to the gateway: see `certificate_renewal`.
+    let Some(operation) = kept.recovery else {
+        return Ok(None);
+    };
+
+    let authority = store.state().astra.authority_url.trim_end_matches('/');
+    let answer = post_bytes::<ExpiredRecoveryOperationView>(
+        &public_client()?,
+        &commit_route(authority, &operation.operation_id),
+        kept.body,
+    )
+    .await;
+    let answer = match answer {
+        Ok(view)
+            if view.operation_id == operation.operation_id
+                && view
+                    .request_fingerprint
+                    .matches(&operation.request_fingerprint)
+                && view.client_wg_public_key == store.state().client_wg_public_key
+                && view.state == ExpiredRecoveryState::Committed =>
+        {
+            Ok(())
+        }
+        Ok(_) => Err(RecoveryError::Refused),
+        Err(error) => Err(error),
+    };
+    forget_if_refused(&store, &answer);
+    answer?;
+
+    store.commit_staged_candidate(
+        &kept.commit.stage_id,
+        &kept.commit.fingerprint(),
+        kept.commit.committed_at,
+    )?;
+    crate::commit_outbox::forget(&store);
+    let activation_at = store
+        .state()
+        .certificates
+        .activation_at
+        .unwrap_or(kept.commit.committed_at);
+    let identities = ProtectedIdentityStore::for_current_user()
+        .map_err(|error| RecoveryError::Identity(error.to_string()))?;
+    crate::certificate_renewal::promote_due(
+        &mut store,
+        &identities,
+        settings.identity.trim(),
+        now_unix,
+    )?;
+    Ok(Some(RecoveryStep::Recovered {
+        generation: kept.commit.staged_generation,
+        activation_at,
+    }))
 }
 
 /// Takes one more step on a recovery already opened.
@@ -399,19 +475,56 @@ impl RecoverySession {
         &self,
         commit: &ClientCertificateStageCommit,
     ) -> Result<(), RecoveryError> {
-        let confirmation: ExpiredRecoveryOperationView = post_json(
+        let confirmation: ExpiredRecoveryOperationView = post_bytes(
             &self.http,
-            &format!(
-                "{}/v1/client-rotation/recovery/{}/commit",
-                self.base,
-                self.operation_id.to_hex()
-            ),
-            &ExpiredRecoveryCommitDeposit {
-                commit: Box::new(commit.clone()),
-            },
+            &commit_route(&self.base, &self.operation_id),
+            deposit_body(commit)?,
         )
         .await?;
         self.confirm_commit(&confirmation)
+    }
+
+    /// [`Self::deposit_commit`], with the exact body on disk before it leaves
+    /// and until the authority has decided.
+    async fn deposit_kept(
+        &self,
+        store: &crate::certificates::TrustStore,
+        commit: &ClientCertificateStageCommit,
+    ) -> Result<(), RecoveryError> {
+        crate::commit_outbox::keep(
+            store,
+            self.request.expires_at,
+            &deposit_body(commit)?,
+            Some(RecoveryOperation {
+                operation_id: self.operation_id,
+                request_fingerprint: self.request.fingerprint(),
+            }),
+        )
+        .map_err(TrustError::Io)?;
+        let answer = self.deposit_commit(commit).await;
+        forget_if_refused(store, &answer);
+        answer
+    }
+}
+
+fn commit_route(base: &str, operation_id: &Id16) -> String {
+    format!(
+        "{base}/v1/client-rotation/recovery/{}/commit",
+        operation_id.to_hex()
+    )
+}
+
+fn deposit_body(commit: &ClientCertificateStageCommit) -> Result<Vec<u8>, RecoveryError> {
+    serde_json::to_vec(&ExpiredRecoveryCommitDeposit {
+        commit: Box::new(commit.clone()),
+    })
+    .map_err(|error| RecoveryError::Malformed(error.to_string()))
+}
+
+/// A refusal of the deposit is final: sending it again changes nothing.
+fn forget_if_refused(store: &crate::certificates::TrustStore, answer: &Result<(), RecoveryError>) {
+    if matches!(answer, Err(RecoveryError::Status { status: 400 | 403 })) {
+        crate::commit_outbox::forget(store);
     }
 }
 
@@ -460,7 +573,7 @@ async fn install(
         // deposited again. `resume` has still read the operation from Astra
         // to obtain this grant.
         if !committed_next(&store, &grant)? {
-            session.deposit_commit(commit).await?;
+            session.deposit_kept(&store, commit).await?;
             // At the instant of the commit, which was within the lease.
             store.commit_staged_candidate(
                 &commit.stage_id,
@@ -468,6 +581,7 @@ async fn install(
                 commit.committed_at,
             )?;
         }
+        crate::commit_outbox::forget(&store);
         crate::certificate_renewal::promote_due(&mut store, &identities, identity, now_unix)?;
         return Ok(RecoveryStep::Recovered {
             generation: grant.next_generation,
@@ -561,9 +675,10 @@ async fn install(
         },
     )?;
 
-    session.deposit_commit(&commit).await?;
+    session.deposit_kept(&store, &commit).await?;
 
     store.commit_staged_candidate(&receipt.stage_id, &commit.fingerprint(), now_unix)?;
+    crate::commit_outbox::forget(&store);
     // Recovery activation is already due when the double commit succeeds.
     // Move the sealed key pair before reporting success so the very next QUIC
     // negotiation presents the generation the gateway has just admitted.
@@ -649,14 +764,32 @@ async fn post_json<B: serde::Serialize, T: serde::de::DeserializeOwned>(
 ) -> Result<T, RecoveryError> {
     let encoded =
         serde_json::to_vec(body).map_err(|error| RecoveryError::Malformed(error.to_string()))?;
+    post_bytes(http, url, encoded).await
+}
+
+async fn post_bytes<T: serde::de::DeserializeOwned>(
+    http: &reqwest::Client,
+    url: &str,
+    body: Vec<u8>,
+) -> Result<T, RecoveryError> {
     let response = http
         .post(url)
         .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body(encoded)
+        .body(body)
         .send()
         .await
         .map_err(|error| RecoveryError::Transport(error.to_string()))?;
     decode_response(response).await
+}
+
+/// The HTTP client of the authority's public origin.
+fn public_client() -> Result<reqwest::Client, RecoveryError> {
+    reqwest::Client::builder()
+        .timeout(CALL_TIMEOUT)
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|error| RecoveryError::Transport(error.to_string()))
 }
 
 async fn get_json<T: serde::de::DeserializeOwned>(
@@ -1935,11 +2068,14 @@ mod tests {
             );
 
             let path = trust_store_path(&domain_id(), &client_key()).expect("trust store path");
+            let kept_path = path.with_extension("commit.json");
+            let kept_file = std::fs::read(&kept_path).expect("written before the deposit");
             let staged = TrustStore::load(&path)
                 .expect("readable state")
                 .expect("saved state")
                 .state()
                 .clone();
+            let restarting = staged.clone();
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
                 .await
                 .expect("loopback listener");
@@ -1956,13 +2092,14 @@ mod tests {
                 gateway_pq_certificate: None,
                 grant: None,
             };
-            let server = tokio::spawn(answer_once(listener, view));
+            let server = tokio::spawn(answer_once(listener, 200, view.clone()));
             let recovered = install(session, settings, grant.clone(), lapsed).await;
             assert!(
                 matches!(recovered, Ok(RecoveryStep::Recovered { .. })),
                 "{recovered:?}"
             );
-            server.await.expect("authority");
+            let delivered = server.await.expect("authority");
+            assert!(!kept_path.exists(), "answered, removed");
             let held = TrustStore::load(&path)
                 .expect("readable state")
                 .expect("saved state");
@@ -1994,17 +2131,124 @@ mod tests {
                 .save()
                 .expect("committed state");
             session.base = "http://127.0.0.1:1".into();
-            let finished = install(session, settings, grant, lapsed).await;
+            let finished = install(session, settings, grant.clone(), lapsed).await;
             assert!(
                 matches!(finished, Ok(RecoveryStep::Recovered { .. })),
                 "{finished:?}"
             );
+            restarted_after_the_lost_answer(
+                settings, &grant, restarting, &kept_file, &delivered, view,
+            )
+            .await;
+        }
+
+        /// The process is gone with its session: what is on disk is sent
+        /// again, byte for byte, and the generation is adopted.
+        async fn restarted_after_the_lost_answer(
+            settings: &crate::KeyNegotiationSettings,
+            grant: &ClientCertificateRotationGrant,
+            staged: crate::certificates::TrustState,
+            kept_file: &[u8],
+            delivered: &[u8],
+            view: ExpiredRecoveryOperationView,
+        ) {
+            let path = trust_store_path(&domain_id(), &client_key()).expect("trust store path");
+            let kept_path = path.with_extension("commit.json");
+            let identities = ProtectedIdentityStore::for_current_user().expect("identity store");
+            let mut candidate = identities.load(&settings.identity).expect("new keys");
+            candidate.identity = candidate_identity_of(&settings.identity);
+
+            // Returns the replay's outcome, what the authority received and
+            // the state on disk, from the state the lost answer left.
+            let restart = |status: u16, view: ExpiredRecoveryOperationView| {
+                identities.store(&candidate).expect("candidate keys");
+                let mut state = staged.clone();
+                let path = path.clone();
+                let kept_path = kept_path.clone();
+                async move {
+                    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                        .await
+                        .expect("loopback listener");
+                    state.astra.authority_url =
+                        format!("http://{}", listener.local_addr().expect("address"));
+                    TrustStore::new(path.clone(), state).save().expect("state");
+                    std::fs::write(&kept_path, kept_file).expect("kept file");
+                    let server = tokio::spawn(answer_once(listener, status, view));
+                    let outcome = replay_kept_commit(settings, LATER + 60).await;
+                    let received = server.await.expect("authority");
+                    let held = TrustStore::load(&path)
+                        .expect("readable state")
+                        .expect("saved state");
+                    (outcome, received, held, kept_path.exists())
+                }
+            };
+
+            let (outcome, _, held, kept) = restart(500, view.clone()).await;
+            assert!(
+                matches!(outcome, Err(RecoveryError::Status { status: 500 })),
+                "{outcome:?}"
+            );
+            assert!(kept, "a passing failure keeps it");
+            assert!(held.state().certificates.next.is_none());
+
+            let (outcome, _, _, kept) = restart(403, view.clone()).await;
+            assert!(
+                matches!(outcome, Err(RecoveryError::Status { status: 403 })),
+                "{outcome:?}"
+            );
+            assert!(!kept, "a refusal is final");
+
+            // A success that does not say this operation committed this
+            // client's commit adopts nothing.
+            let mut another_operation = view.clone();
+            another_operation.operation_id = Id16::new([0x43; 16]).expect("operation id");
+            let mut another_request = view.clone();
+            another_request.request_fingerprint = Fingerprint::of(b"another request");
+            let mut another_client = view.clone();
+            another_client.client_wg_public_key =
+                aether::certificates::encoding::WireGuardKey::from_bytes([0x55; 32]);
+            let mut not_committed = view.clone();
+            not_committed.state = ExpiredRecoveryState::Granted;
+            for answer in [
+                another_operation,
+                another_request,
+                another_client,
+                not_committed,
+            ] {
+                let (outcome, _, held, kept) = restart(200, answer.clone()).await;
+                assert!(
+                    matches!(outcome, Err(RecoveryError::Refused)),
+                    "{answer:?}: {outcome:?}"
+                );
+                assert!(kept, "{answer:?}");
+                assert!(held.state().certificates.next.is_none(), "{answer:?}");
+            }
+
+            let (outcome, received, held, kept) = restart(200, view.clone()).await;
+            assert!(
+                matches!(outcome, Ok(Some(RecoveryStep::Recovered { .. }))),
+                "{outcome:?}"
+            );
+            assert_eq!(received, delivered, "the very same bytes");
+            assert!(!kept);
+            let next = held.state().certificates.next.as_ref().expect("next");
+            assert_eq!(next.generation, grant.next_generation);
+
+            // Past the request's own deadline nothing is sent.
+            std::fs::write(&kept_path, kept_file).expect("kept file");
+            TrustStore::new(path.clone(), staged.clone())
+                .save()
+                .expect("state");
+            let outcome = replay_kept_commit(settings, LATER + 300).await;
+            assert!(matches!(outcome, Ok(None)), "{outcome:?}");
+            assert!(!kept_path.exists());
         }
 
         async fn answer_once(
             listener: tokio::net::TcpListener,
+            status: u16,
             view: ExpiredRecoveryOperationView,
-        ) {
+        ) -> Vec<u8> {
             use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
             let (mut stream, _) = listener.accept().await.expect("deposit");
@@ -2030,13 +2274,19 @@ mod tests {
                     break;
                 }
             }
+            let start = bytes
+                .windows(4)
+                .position(|part| part == b"\r\n\r\n")
+                .expect("end of headers");
+            let received = bytes[start + 4..].to_vec();
             let body = serde_json::to_vec(&view).expect("view");
             let head = format!(
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 body.len()
             );
             stream.write_all(head.as_bytes()).await.expect("head");
             stream.write_all(&body).await.expect("body");
+            received
         }
     }
 }

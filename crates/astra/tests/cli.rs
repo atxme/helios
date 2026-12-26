@@ -1510,3 +1510,151 @@ fn chain_open_without_a_vault_refuses_before_preparing_issuer_keys() {
     assert!(!directory.path().join("issuer-tls-key-1.der").exists());
     assert!(service.log().contains("no encrypted vault"));
 }
+
+/// Stores, as yet unpublished, the replacement of a revoked gateway identity
+/// for the first decision, and returns its fingerprint in hexadecimal.
+fn store_an_emergency_replacement(state_dir: &Path, ca_private: &[u8]) -> String {
+    use aether::certificates::authority::RotationReason;
+    use aether::certificates::encoding::{
+        DerCertificate, Fingerprint, Id16, MlDsa87Signature, TrustDomainId, WireGuardKey,
+    };
+    use aether::certificates::gateway::GatewayIdentityTransition;
+    use aether::certificates::status::{
+        AstraRotationCampaign, CampaignScope, CampaignTarget, CertificateKind,
+    };
+    use aether::certificates::transport::TrustUpdateObject;
+    use aether::certificates::window::TransitionWindow;
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after the epoch")
+        .as_secs();
+    let trust_domain_id =
+        TrustDomainId::new([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16])
+            .expect("domain");
+    let gateway_wg_public_key = WireGuardKey::from_bytes([0; 32]);
+    let tls = Fingerprint::of(b"revoked tls");
+    let pq = Fingerprint::of(b"revoked pq");
+    let mut params =
+        rcgen::CertificateParams::new(vec!["gateway.example".into()]).expect("leaf params");
+    params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ServerAuth];
+    params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
+    let successor = params
+        .self_signed(&rcgen::KeyPair::generate().expect("TLS key"))
+        .expect("TLS leaf");
+    let successor = DerCertificate::new(successor.der().to_vec()).expect("der");
+    let transition = GatewayIdentityTransition {
+        format_version: aether::certificates::CERTIFICATE_FORMAT_VERSION,
+        protocol_version: aether::certificates::CERTIFICATE_PROTOCOL_VERSION,
+        trust_domain_id,
+        ca_epoch: 1,
+        gateway_identity_epoch: 1,
+        gateway_wg_public_key,
+        server_name: "gateway.example".into(),
+        active_gateway_tls_certificate_fingerprint: tls,
+        next_gateway_tls_certificate: Some(successor),
+        active_gateway_certificate_fingerprint: pq,
+        next_gateway_certificate: None,
+        window: TransitionWindow::new(now, now + 100, now + 200).expect("window"),
+        reason: RotationReason::EmergencyReplacement,
+        ca_signature: MlDsa87Signature::placeholder(),
+    }
+    .sign(ca_private)
+    .expect("signing");
+    let fingerprint = transition.fingerprint().expect("fingerprint");
+    let scope = CampaignScope::GatewayIdentity;
+    let campaign = AstraRotationCampaign {
+        format_version: aether::certificates::CERTIFICATE_FORMAT_VERSION,
+        campaign_id: Id16::new([3; 16]).expect("id"),
+        trust_domain_id,
+        gateway_wg_public_key,
+        server_name: "gateway.example".into(),
+        created_at: now,
+        expires_at: now + 100,
+        scope,
+        targets: vec![CampaignTarget {
+            certificate_kind: CertificateKind::GatewayPq,
+            identity_key: gateway_wg_public_key,
+            epoch: 0,
+            generation: 0,
+            active_tls_certificate_fingerprint: tls,
+            active_pq_certificate_fingerprint: pq,
+        }],
+        reason: "compromise".into(),
+        requested_by: "operator".into(),
+        policy_fingerprint: Fingerprint::of(b"policy"),
+        required_credentials: scope.required_credentials(),
+    };
+    let mut registry =
+        AstraRegistry::load(&state_dir.join("registry.json"), None).expect("registry");
+    registry
+        .accept_transitions(
+            &campaign,
+            &[TrustUpdateObject::GatewayIdentityTransition(Box::new(
+                transition,
+            ))],
+            None,
+            now,
+        )
+        .expect("the replacement is stored");
+    registry.save().expect("saved");
+    fingerprint.to_hex()
+}
+
+/// The emergency procedure publishes a replacement the gateway never
+/// confirms: the command still fails, records the publication, and says that
+/// this is expected there.
+#[test]
+fn an_unconfirmed_publication_says_when_that_is_expected() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let gateway = tempfile::tempdir().expect("gateway identity");
+    let (ca_private, ca_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    assert!(bootstrap(directory.path(), &ca_public.to_base64())
+        .status
+        .success());
+    assert!(astra(directory.path(), &["init-channel"]).status.success());
+    let pinned = astra::gateway::initialize_pair(gateway.path(), false)
+        .expect("certificate")
+        .authority;
+    let transition = store_an_emergency_replacement(directory.path(), &ca_private);
+    // A port nothing listens on: the relay cannot be confirmed.
+    let closed = std::net::TcpListener::bind("127.0.0.1:0")
+        .expect("bind")
+        .local_addr()
+        .expect("address");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_astra"))
+        .arg("--state-dir")
+        .arg(directory.path())
+        .args([
+            "gateway-identity",
+            "publish",
+            "--epoch",
+            "1",
+            "--transition",
+        ])
+        .arg(&transition)
+        .env("ASTRA_GATEWAY_CHANNEL", closed.to_string())
+        .env("ASTRA_GATEWAY_CERTIFICATE", pinned.to_base64())
+        .output()
+        .expect("running the astra binary");
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("did not confirm it"), "{stderr}");
+    assert!(
+        stderr.contains("emergency replacement of a revoked gateway identity this is expected"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("does not tell a refusal from an unreachable gateway"),
+        "{stderr}"
+    );
+    let registry =
+        AstraRegistry::load(&directory.path().join("registry.json"), None).expect("registry");
+    assert!(registry
+        .state()
+        .transitions
+        .iter()
+        .all(|stored| stored.published));
+}

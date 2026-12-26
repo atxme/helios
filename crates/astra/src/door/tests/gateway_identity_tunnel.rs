@@ -22,7 +22,9 @@ use aether::certificates::encoding::{
     generate_ml_dsa_87_keypair, DerCertificate, Fingerprint, MlDsa87PublicKey, MlDsa87Signature,
     TrustDomainId, WireGuardKey,
 };
-use aether::certificates::gateway::{pq_certificate_fingerprint, GatewayIdentityTransition};
+use aether::certificates::gateway::{
+    pq_certificate_fingerprint, AbortReason, GatewayIdentityTransition, GatewayTransitionAbort,
+};
 use aether::certificates::revocation::{
     EmergencyCertificateRevocation, RevocationReason, RevocationScope,
 };
@@ -696,6 +698,79 @@ async fn a_gateway_revocation_with_replacement_lands_in_order() {
     assert!(fixture.gateway.with(|state| !state.revoked));
 }
 
+/// The publication route opens the distribution of a replacement the gateway
+/// has already installed: Astra records it, although the gateway, with nothing
+/// staged any more, does not confirm it.
+#[tokio::test]
+async fn an_installed_replacement_is_still_marked_published() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+
+    let replacement_round = fixture.open(OperatorOpenAction::GatewayIdentity).await;
+    let replacement = fixture.transition(
+        DECISION_EPOCH + 1,
+        RotationReason::EmergencyReplacement,
+        INERT,
+        true,
+        0x36,
+    );
+    fixture
+        .deposit(
+            &replacement_round,
+            TrustUpdateObject::GatewayIdentityTransition(Box::new(replacement.clone())),
+        )
+        .await
+        .expect("the replacement is deposited");
+    let revocation_round = fixture.open(OperatorOpenAction::GatewayRevocation).await;
+    let expiries = revocation_round
+        .revocation_expiries
+        .expect("both leaves carry their expiry");
+    let revocation = fixture.gateway.with(|state| {
+        sign_revocation(
+            &fixture.authority,
+            state,
+            expiries,
+            Some(replacement.fingerprint().expect("fingerprint")),
+        )
+    });
+    fixture
+        .deposit(
+            &revocation_round,
+            TrustUpdateObject::CertificateRevocation(Box::new(revocation)),
+        )
+        .await
+        .expect("the revocation is deposited and relayed");
+    fixture.install(&replacement).expect("installed");
+    // The revocation is distributable from its deposit; the replacement waits
+    // for the publication.
+    let marked = || {
+        registry_on_disk(dir.path())
+            .state()
+            .transitions
+            .iter()
+            .any(|stored| {
+                stored.published
+                    && matches!(
+                        stored.object,
+                        TrustUpdateObject::GatewayIdentityTransition(_)
+                    )
+            })
+    };
+    assert!(!marked());
+
+    let (status, body) = post_to(
+        &fixture.listener,
+        OPERATOR_GATEWAY_PUBLISH_ROUTE,
+        &relayed_publication(&replacement),
+    )
+    .await;
+
+    assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
+    let answer: OperatorGatewayPublished = serde_json::from_slice(&body).expect("the answer");
+    assert!(!answer.relayed, "{answer:?}");
+    assert!(marked());
+}
+
 /// The gateway, healthy, refuses an emergency replacement that Astra holds: the
 /// deposit lands, and the gateway's state does not move.
 #[tokio::test]
@@ -725,4 +800,265 @@ async fn an_emergency_replacement_is_refused_by_a_healthy_gateway() {
         Err(CertificateError::IllegalStateTransition(cause)) if cause.contains(EMERGENCY_CAUSE)
     ));
     assert_eq!(fixture.gateway.with(|state| state.clone()), before);
+}
+
+/// The abort of `transition` that the campaign `opened` approves, as
+/// `sign_gateway_abort` builds it.
+async fn signed_abort(
+    fixture: &Fixture,
+    opened: &OperatorOpened,
+    transition: &GatewayIdentityTransition,
+) -> TrustUpdateObject {
+    let campaign = campaign_of(&fixture.service, opened).await;
+    let abort = GatewayTransitionAbort {
+        format_version: CERTIFICATE_FORMAT_VERSION,
+        protocol_version: CERTIFICATE_PROTOCOL_VERSION,
+        trust_domain_id: transition.trust_domain_id,
+        ca_epoch: transition.ca_epoch,
+        gateway_wg_public_key: transition.gateway_wg_public_key,
+        server_name: transition.server_name.clone(),
+        gateway_identity_epoch: transition.gateway_identity_epoch,
+        gateway_transition_fingerprint: transition.fingerprint().expect("fingerprint"),
+        aborted_at: NOW,
+        reason: AbortReason::OperatorCancelled,
+        campaign_fingerprint: campaign.fingerprint(),
+        ca_signature: MlDsa87Signature::placeholder(),
+    }
+    .sign(&fixture.authority.private)
+    .expect("signed abort");
+    TrustUpdateObject::GatewayTransitionAbort(Box::new(abort))
+}
+
+/// A transition of the next epoch, deposited at Astra and not yet installed.
+async fn deposited_transition(fixture: &Fixture) -> GatewayIdentityTransition {
+    let opened = fixture.open(OperatorOpenAction::GatewayIdentity).await;
+    let transition = fixture.transition(
+        DECISION_EPOCH + 1,
+        RotationReason::Scheduled,
+        STAGED,
+        false,
+        0x36,
+    );
+    fixture
+        .deposit(
+            &opened,
+            TrustUpdateObject::GatewayIdentityTransition(Box::new(transition.clone())),
+        )
+        .await
+        .expect("the transition is deposited");
+    transition
+}
+
+async fn held_objects(fixture: &Fixture) -> usize {
+    fixture
+        .service
+        .registry
+        .lock()
+        .await
+        .state()
+        .transitions
+        .len()
+}
+
+/// Astra taking an abort consumes its epoch for good (spec §6.3). Its campaign
+/// freezes the decision the gateway announces, and covers an abort of that
+/// epoch only: no abort is taken for a transition the gateway has not reached.
+#[tokio::test]
+async fn no_abort_is_taken_for_an_epoch_the_gateway_has_not_reached() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+    let transition = deposited_transition(&fixture).await;
+
+    let early = fixture.open(OperatorOpenAction::GatewayIdentity).await;
+    let abort = signed_abort(&fixture, &early, &transition).await;
+    assert!(matches!(
+        fixture.deposit(&early, abort).await,
+        Err(crate::service::ServiceError::Refused)
+    ));
+    assert_eq!(held_objects(&fixture).await, 1, "nothing was consumed");
+
+    // The epoch is still free: the gateway takes the transition. An abort of a
+    // staged transition is what the next test deposits.
+    assert_eq!(
+        fixture
+            .install(&transition)
+            .expect("the gateway installs it"),
+        InstallOutcome::Installed,
+    );
+}
+
+/// What the operator's resume relies on when the answer to a deposit was lost:
+/// the approved operation still delivers a deposit token, the same bytes are
+/// taken again, and other bytes under it are refused.
+#[tokio::test]
+async fn an_approved_abort_is_taken_again_only_byte_for_byte() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+    let transition = deposited_transition(&fixture).await;
+    fixture
+        .install(&transition)
+        .expect("the gateway installs it");
+    let opened = fixture.open(OperatorOpenAction::GatewayIdentity).await;
+    let abort = signed_abort(&fixture, &opened, &transition).await;
+    let campaign = campaign_of(&fixture.service, &opened).await;
+    let result = AstraSignerResult {
+        format_version: CERTIFICATE_FORMAT_VERSION,
+        approval: Box::new(CampaignApproval {
+            campaign_id: campaign.campaign_id,
+            campaign_fingerprint: campaign.fingerprint(),
+            required_credentials: campaign.required_credentials,
+            approved_at: NOW,
+            approvals: vec![assertion_for(
+                &fixture.credential.0,
+                &fixture.credential.1,
+                &campaign,
+            )],
+        }),
+        objects: vec![abort],
+        credential_registry: None,
+        issuer_authorization: None,
+    };
+    let service = &fixture.service;
+    let operation_id = opened.operation_id;
+    let send = |token: String, result: AstraSignerResult| async move {
+        crate::service::operator_signer_result(
+            service,
+            &operation_id,
+            &token,
+            Box::new(result),
+            NOW,
+        )
+        .await
+    };
+    let token = submit_token(&fixture.service, &opened.operation_id).await;
+    send(token, result.clone()).await.expect("the deposit");
+    let held = held_objects(&fixture).await;
+
+    let view = crate::service::operator_operation(&fixture.service, &opened.operation_id, NOW)
+        .await
+        .expect("the operation is still read");
+    assert_eq!(view.campaign_fingerprint, campaign.fingerprint());
+    let token = view.signer_result_token.expect("a deposit token");
+    send(token.clone(), result.clone())
+        .await
+        .expect("the same bytes");
+    assert_eq!(held_objects(&fixture).await, held);
+
+    let mut other = result;
+    other.approval.approved_at += 1;
+    send(token, other).await.expect_err("other bytes");
+}
+
+/// An abort Astra took and the gateway did not apply before `activation_at`.
+/// Revoking the leaves of the staged transition would lift it, but no campaign
+/// covers them. The revocation of the identity in service, with its
+/// replacement at the next epoch, does lift it.
+///
+/// Only the gateway's certificate state is exercised: neither `heliosd`, nor
+/// the sealed key of the replacement, nor a restart.
+#[tokio::test]
+async fn a_late_abort_is_lifted_in_the_gateway_state_by_revoking_the_served_identity() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+    let transition = deposited_transition(&fixture).await;
+    fixture
+        .install(&transition)
+        .expect("the gateway installs it");
+    let opened = fixture.open(OperatorOpenAction::GatewayIdentity).await;
+    let abort = signed_abort(&fixture, &opened, &transition).await;
+    fixture
+        .deposit(&opened, abort.clone())
+        .await
+        .expect("Astra takes the abort");
+
+    let TrustUpdateObject::GatewayTransitionAbort(abort) = abort else {
+        panic!("an abort")
+    };
+    assert!(fixture
+        .gateway
+        .with(|state| state.apply_abort(&abort, &transition, STAGED.1))
+        .is_err());
+    // The state machine alone would promote it at `not_after`. The gateway never
+    // asks it to: `promote_gateway_if_due` refuses an unpublished transition.
+    let mut left = fixture.gateway.with(|state| state.clone());
+    assert!(!left.published);
+    assert!(left.promote_if_due(STAGED.2).expect("promotes"));
+
+    let round = fixture.open(OperatorOpenAction::GatewayRevocation).await;
+    let expiries = round
+        .revocation_expiries
+        .expect("both leaves carry their expiry");
+    let staged_leaf = transition
+        .next_gateway_certificate
+        .as_ref()
+        .map(|certificate| pq_certificate_fingerprint(certificate).expect("fingerprint"))
+        .expect("a staged leaf");
+    let of_the_staged_leaf = fixture.gateway.with(|state| {
+        let mut revocation = sign_revocation(&fixture.authority, state, expiries, None);
+        revocation.revoked_tls_fingerprint = None;
+        revocation.revoked_tls_not_after = None;
+        revocation.revoked_pq_fingerprint = Some(staged_leaf);
+        revocation
+            .sign(&fixture.authority.private)
+            .expect("signed revocation")
+    });
+    // The gateway would drop the staging on it,
+    let mut would = fixture.gateway.with(|state| state.clone());
+    would
+        .apply_revocation(
+            None,
+            Some(&staged_leaf),
+            of_the_staged_leaf.revocation_epoch,
+            None,
+        )
+        .expect("applied");
+    assert!(would.next_gateway_identity_epoch.is_none() && !would.revoked);
+    // but Astra takes no such document.
+    assert!(matches!(
+        fixture
+            .deposit(
+                &round,
+                TrustUpdateObject::CertificateRevocation(Box::new(of_the_staged_leaf)),
+            )
+            .await,
+        Err(crate::service::ServiceError::Refused)
+    ));
+
+    let replacement_round = fixture.open(OperatorOpenAction::GatewayIdentity).await;
+    let replacement = fixture.transition(
+        DECISION_EPOCH + 2,
+        RotationReason::EmergencyReplacement,
+        INERT,
+        true,
+        0x37,
+    );
+    fixture
+        .deposit(
+            &replacement_round,
+            TrustUpdateObject::GatewayIdentityTransition(Box::new(replacement.clone())),
+        )
+        .await
+        .expect("the replacement is deposited");
+    let revocation = fixture.gateway.with(|state| {
+        sign_revocation(
+            &fixture.authority,
+            state,
+            expiries,
+            Some(replacement.fingerprint().expect("fingerprint")),
+        )
+    });
+    fixture
+        .deposit(
+            &round,
+            TrustUpdateObject::CertificateRevocation(Box::new(revocation)),
+        )
+        .await
+        .expect("the revocation is deposited and relayed");
+    assert!(fixture
+        .gateway
+        .with(|state| state.revoked && state.next_gateway_identity_epoch.is_none()));
+    fixture
+        .install(&replacement)
+        .expect("the named replacement installs");
+    assert!(fixture.gateway.with(|state| !state.revoked));
 }

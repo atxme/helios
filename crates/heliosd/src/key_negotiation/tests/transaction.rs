@@ -904,6 +904,7 @@ async fn a_rolled_back_preparation_cannot_install_its_candidate_late() {
             address: "100.64.1.2/32".into(),
             previous_psk: Some(SecretString::new(&previous_psk)),
             install_attempted: false,
+            candidate: None,
         };
         slot.generation
     };
@@ -920,6 +921,7 @@ async fn a_rolled_back_preparation_cannot_install_its_candidate_late() {
             CLIENT_KEY,
             "100.64.1.2/32",
             generation,
+            ProtectionMode::MlKem,
             Some(SecretString::new(candidate)),
             None,
             |handshake_at_pose| Transaction {
@@ -1427,6 +1429,7 @@ async fn a_rollback_naming_another_generation_is_a_no_op() {
             address: "100.64.1.2/32".into(),
             previous_psk: Some(SecretString::new(&previous_psk)),
             install_attempted: false,
+            candidate: None,
         };
         slot.generation
     };

@@ -56,6 +56,9 @@ impl Default for TrustSchedule {
     }
 }
 
+/// Requests made at once, in a row, after batches that carried something.
+const AT_ONCE: u8 = 4;
+
 /// Asks the gateway whether this profile is behind, at once and then for as
 /// long as the profile stays mounted (§8.1.1).
 ///
@@ -65,6 +68,11 @@ impl Default for TrustSchedule {
 /// once per connection, a machine that stayed connected through the whole
 /// preparation missed it, and nothing repairs that after the old authority
 /// expires.
+///
+/// What one batch carries may be what the next one waits for: an authority
+/// serves a gateway revocation alone, and the replacement it names only
+/// afterwards. An applied batch is therefore followed by the next request at
+/// once, [`AT_ONCE`] times at most before the period.
 ///
 /// `tunnel` answers `Some(true)` while the tunnel is up for this profile,
 /// `Some(false)` while it is not up and nothing is to be asked, `None` once the
@@ -156,6 +164,8 @@ struct TrustEpisode {
     unanswered: usize,
     /// The last failure the user was warned of.
     warned: Option<String>,
+    /// Requests made at once since the last one left to the period.
+    at_once: u8,
 }
 
 impl TrustEpisode {
@@ -171,6 +181,7 @@ impl TrustEpisode {
     ) -> Next {
         let error = match outcome {
             Ok(outcome) => {
+                let at_once = self.at_once;
                 *self = Self::default();
                 match outcome {
                     TrustUpdateOutcome::UpToDate => {
@@ -190,6 +201,10 @@ impl TrustEpisode {
                                  appliqué(s) depuis la gateway"
                             ),
                         ));
+                        if at_once < AT_ONCE {
+                            self.at_once = at_once.saturating_add(1);
+                            return Next::Retry(Duration::ZERO);
+                        }
                     }
                 }
                 return Next::Period;
@@ -222,12 +237,20 @@ impl TrustEpisode {
                 ),
             ));
         }
-        if !unanswered && !moved {
-            return Next::Period;
+        let retry = if unanswered || moved {
+            let retry = schedule.retries.get(self.unanswered);
+            self.unanswered = self.unanswered.saturating_add(1);
+            retry
+        } else {
+            None
+        };
+        match retry {
+            Some(delay) => Next::Retry(*delay),
+            None => {
+                self.at_once = 0;
+                Next::Period
+            }
         }
-        let retry = schedule.retries.get(self.unanswered);
-        self.unanswered = self.unanswered.saturating_add(1);
-        retry.map_or(Next::Period, |delay| Next::Retry(*delay))
     }
 }
 
@@ -243,34 +266,86 @@ pub(super) fn spawn_gateway_trust(
     profile_name: String,
     settings: orion_core::KeyNegotiationSettings,
     heliosd_url: String,
+    renewals: Arc<Mutex<std::collections::HashMap<String, InFlightRenewal>>>,
+    replay: ReplaySchedule,
     sink: EventSink,
 ) -> (tokio::task::JoinHandle<()>, tokio::task::JoinHandle<()>) {
     let (first_done, first) = oneshot::channel();
-    let tunnel = move || {
-        let controller = Arc::clone(&controller);
-        let name = profile_name.clone();
-        async move {
-            (controller.mounted_profile().await == Some(name))
-                .then(|| controller.state() == TunnelState::Up)
+    let tunnel = mounted_tunnel(Arc::clone(&controller), profile_name.clone());
+    let pending = {
+        let (renewals, name, settings) = (
+            Arc::clone(&renewals),
+            profile_name.clone(),
+            settings.clone(),
+        );
+        move || {
+            let (renewals, name, settings) =
+                (Arc::clone(&renewals), name.clone(), settings.clone());
+            async move { renewal_unanswered(&renewals, &name, &settings).await }
         }
     };
+    let send = {
+        let (name, settings, url, sink) = (
+            profile_name.clone(),
+            settings.clone(),
+            heliosd_url.clone(),
+            sink.clone(),
+        );
+        move || {
+            let (renewals, name, settings, url, sink) = (
+                Arc::clone(&renewals),
+                name.clone(),
+                settings.clone(),
+                url.clone(),
+                sink.clone(),
+            );
+            async move { retry_unanswered_renewal(&renewals, &name, &settings, &url, &sink).await }
+        }
+    };
+    let unanswered = follow_unanswered_renewal(
+        replay,
+        mounted_tunnel(controller, profile_name),
+        pending,
+        send,
+    );
     let refresh = move || {
         let settings = settings.clone();
         let heliosd_url = heliosd_url.clone();
         async move { orion_core::trust_update::refresh(&settings, &heliosd_url, now_unix()).await }
     };
-    let task = tokio::spawn(follow_gateway_trust(
+    let trust = follow_gateway_trust(
         TrustSchedule::default(),
         tunnel,
         refresh,
         SystemTime::now,
         sink,
         first_done,
-    ));
+    );
+    // One task: the replay lives exactly as long as the trust requests, from
+    // each `Up` to the next `Down` or `Failed`.
+    let task = tokio::spawn(async move {
+        tokio::join!(trust, unanswered);
+    });
     let first = tokio::spawn(async move {
         let _ = first.await;
     });
     (task, first)
+}
+
+/// `Some(true)` while the tunnel is up for this profile, `Some(false)` while
+/// it is not up, `None` once the profile is no longer mounted.
+fn mounted_tunnel(
+    controller: Arc<VpnController>,
+    profile_name: String,
+) -> impl FnMut() -> std::pin::Pin<Box<dyn Future<Output = Option<bool>> + Send>> {
+    move || {
+        let controller = Arc::clone(&controller);
+        let name = profile_name.clone();
+        Box::pin(async move {
+            (controller.mounted_profile().await == Some(name))
+                .then(|| controller.state() == TunnelState::Up)
+        })
+    }
 }
 
 /// Runs the ordinary client renewal at the fixed 80 % threshold.
@@ -367,6 +442,107 @@ async fn run_automatic_certificate_renewal(
     }
 }
 
+/// Between two sends of a renewal commit that got no answer.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ReplaySchedule {
+    /// Before the first send; doubled after each one.
+    pub first: Duration,
+    pub ceiling: Duration,
+    /// Between two looks at what is kept, which touch no network.
+    pub idle: Duration,
+}
+
+impl Default for ReplaySchedule {
+    fn default() -> Self {
+        Self {
+            first: Duration::from_secs(30),
+            ceiling: Duration::from_secs(3_600),
+            idle: Duration::from_secs(30),
+        }
+    }
+}
+
+/// Sends again, with a growing delay, for as long as something is `pending`.
+///
+/// `tunnel` answers as for [`follow_gateway_trust`].
+pub(super) async fn follow_unanswered_renewal<T, TF, P, PF, S, SF>(
+    schedule: ReplaySchedule,
+    mut tunnel: T,
+    mut pending: P,
+    mut send: S,
+) where
+    T: FnMut() -> TF,
+    TF: Future<Output = Option<bool>>,
+    P: FnMut() -> PF,
+    PF: Future<Output = bool>,
+    S: FnMut() -> SF,
+    SF: Future<Output = ()>,
+{
+    let mut delay = schedule.first;
+    let mut since = None;
+    loop {
+        let Some(up) = tunnel().await else {
+            return;
+        };
+        if up {
+            if !pending().await {
+                (since, delay) = (None, schedule.first);
+            } else if since.is_none_or(|at: tokio::time::Instant| at.elapsed() >= delay) {
+                // The first sight of it only starts the delay: whoever just
+                // sent it is not followed at once.
+                if since.is_some() {
+                    send().await;
+                    delay = delay.saturating_mul(2).min(schedule.ceiling);
+                }
+                since = Some(tokio::time::Instant::now());
+            }
+        }
+        let due = since.map(|at| delay.saturating_sub(at.elapsed()));
+        let pause = due
+            .filter(|left| !left.is_zero())
+            .map_or(schedule.idle, |left| left.min(schedule.idle));
+        tokio::time::sleep(pause).await;
+    }
+}
+
+/// Takes one more step on the open recovery of `name`, and retires it once it
+/// has succeeded or is over.
+async fn resume_recovery(
+    recoveries: &mut std::collections::HashMap<String, InFlightRecovery>,
+    name: &str,
+) -> Result<RenewalProgress, String> {
+    let in_flight = recoveries
+        .get(name)
+        .ok_or_else(|| "aucune récupération ouverte pour ce profil".to_string())?;
+    let outcome = orion_core::certificate_recovery::resume(
+        &in_flight.session,
+        &in_flight.settings,
+        now_unix(),
+    )
+    .await;
+    let finished = match &outcome {
+        Ok(step) => {
+            tracing::info!(
+                profile = %name,
+                operation = %in_flight.session.operation_id().to_hex(),
+                ?step,
+                "récupération §7.5 reprise"
+            );
+            matches!(
+                step,
+                orion_core::certificate_recovery::RecoveryStep::Recovered { .. }
+            )
+        }
+        Err(error) => in_flight.session.is_over(Some(error), now_unix()),
+    };
+    if finished {
+        recoveries.remove(name);
+    }
+    outcome
+        .map(|step| RenewalProgress::of_recovery(&step))
+        .map_err(|error| error.to_string())
+}
+
 /// Advances the renewal of `name` by one step, opening it if none is in flight.
 ///
 /// The renewal map is the one the user's actions also drive, so a
@@ -384,15 +560,14 @@ async fn drive_renewal_in_map(
     {
         renewals.remove(name);
     }
-    if let Some(in_flight) = renewals.get_mut(name) {
-        let outcome = orion_core::certificate_renewal::resume(
-            &mut in_flight.session,
-            &mut in_flight.store,
-            &in_flight.settings,
-            now_unix(),
-        )
-        .await;
-        return settle_renewal(&mut renewals, name, outcome, now_unix());
+    if renewals.contains_key(name) {
+        return resume_renewal(&mut renewals, name).await;
+    }
+
+    // A commit an earlier process sent, or was about to: the gateway refuses
+    // a new renewal while it holds that candidate.
+    if let Some(progress) = send_kept_renewal(name, &settings, &url).await? {
+        return Ok(progress);
     }
 
     let (session, store, outcome) =
@@ -409,6 +584,148 @@ async fn drive_renewal_in_map(
         },
     );
     settle_renewal(&mut renewals, name, outcome, now_unix())
+}
+
+/// Takes one more step on the open renewal of `name`.
+async fn resume_renewal(
+    renewals: &mut std::collections::HashMap<String, InFlightRenewal>,
+    name: &str,
+) -> Result<RenewalProgress, String> {
+    let in_flight = renewals
+        .get_mut(name)
+        .ok_or_else(|| "aucun renouvellement ouvert pour ce profil".to_string())?;
+    let outcome = orion_core::certificate_renewal::resume(
+        &mut in_flight.session,
+        &mut in_flight.store,
+        &in_flight.settings,
+        now_unix(),
+    )
+    .await;
+    settle_renewal(renewals, name, outcome, now_unix())
+}
+
+/// Sends the renewal commit kept on disk, if there is one.
+async fn send_kept_renewal(
+    name: &str,
+    settings: &orion_core::KeyNegotiationSettings,
+    url: &str,
+) -> Result<Option<RenewalProgress>, String> {
+    let generation = orion_core::certificate_renewal::replay_kept_commit(settings, url, now_unix())
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(generation.map(|generation| {
+        tracing::info!(profile = %name, generation, "renouvellement : validation gardée confirmée");
+        RenewalProgress::Committed { generation }
+    }))
+}
+
+/// Whether a renewal commit of this profile is still waiting for an answer.
+async fn renewal_unanswered(
+    renewals: &Mutex<std::collections::HashMap<String, InFlightRenewal>>,
+    name: &str,
+    settings: &orion_core::KeyNegotiationSettings,
+) -> bool {
+    // Held while looking: a sender writes the file before its call.
+    let _sender = renewals.lock().await;
+    orion_core::certificate_renewal::has_kept_commit(settings, now_unix()).unwrap_or_else(|error| {
+        tracing::warn!(profile = %name, %error, "renouvellement : validation gardée illisible");
+        false
+    })
+}
+
+/// Sends an unanswered renewal commit once more. Never opens a renewal.
+async fn retry_unanswered_renewal(
+    renewals: &Mutex<std::collections::HashMap<String, InFlightRenewal>>,
+    name: &str,
+    settings: &orion_core::KeyNegotiationSettings,
+    url: &str,
+    sink: &EventSink,
+) {
+    let outcome = {
+        let mut renewals = renewals.lock().await;
+        // Decided by someone else between the look and this lock: nothing more.
+        if !matches!(
+            orion_core::certificate_renewal::has_kept_commit(settings, now_unix()),
+            Ok(true)
+        ) {
+            return;
+        }
+        if renewals
+            .get(name)
+            .is_some_and(|in_flight| in_flight.session.is_over(None, now_unix()))
+        {
+            renewals.remove(name);
+        }
+        if renewals.contains_key(name) {
+            resume_renewal(&mut renewals, name).await.map(Some)
+        } else {
+            send_kept_renewal(name, settings, url).await
+        }
+    };
+    match outcome {
+        Ok(Some(RenewalProgress::Committed { generation })) => sink(ClientEvent::log(
+            "info",
+            format!(
+                "certificats du profil « {name} » : renouvellement confirmé ; génération {generation} prête pour le chevauchement"
+            ),
+        )),
+        Ok(_) => {}
+        Err(error) => {
+            tracing::warn!(profile = %name, %error, "renouvellement : validation non confirmée");
+        }
+    }
+}
+
+/// Between two attempts at a kept recovery commit that got no decision.
+const RECOVERY_REPLAY_RETRY: Duration = Duration::from_secs(10);
+
+/// Sends again the recovery commits an earlier process kept, without waiting
+/// for the user: the operation they belong to lives five minutes at most.
+///
+/// A passing failure is tried again every `retry` until that time has gone by,
+/// so the last attempt finds an expired file and removes it.
+async fn replay_kept_recoveries(
+    config: Arc<Mutex<orion_core::ClientConfig>>,
+    recoveries: Arc<Mutex<std::collections::HashMap<String, InFlightRecovery>>>,
+    retry: Duration,
+) {
+    let mut pending: Vec<(String, orion_core::KeyNegotiationSettings)> = config
+        .lock()
+        .await
+        .profiles
+        .iter()
+        .filter_map(|profile| Some((profile.name.clone(), profile.key_negotiation.clone()?)))
+        .collect();
+    let started = tokio::time::Instant::now();
+    let window = Duration::from_secs(aether::certificates::approval::MAX_APPROVAL_LIFETIME_SECS)
+        .saturating_add(retry);
+
+    loop {
+        let mut failed = Vec::new();
+        for (name, settings) in pending {
+            // Held across the call, as `drive_recovery` does: one sender.
+            let recoveries = recoveries.lock().await;
+            if recoveries.contains_key(&name) {
+                continue;
+            }
+            match orion_core::certificate_recovery::replay_kept_commit(&settings, now_unix()).await
+            {
+                Ok(Some(step)) => {
+                    tracing::info!(profile = %name, ?step, "récupération §7.5 : validation gardée confirmée");
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    tracing::warn!(profile = %name, %error, "récupération §7.5 : validation gardée non confirmée");
+                    failed.push((name, settings));
+                }
+            }
+        }
+        if failed.is_empty() || started.elapsed() >= window {
+            return;
+        }
+        pending = failed;
+        tokio::time::sleep(retry).await;
+    }
 }
 
 /// Records what one step of the renewal of `name` answered, and retires the
@@ -440,6 +757,32 @@ fn settle_renewal(
 }
 
 impl EngineService {
+    /// Starts sending the kept recovery commits, in place of any earlier task.
+    pub(super) fn start_recovery_replay(&self) {
+        let task = tokio::spawn(replay_kept_recoveries(
+            Arc::clone(&self.config),
+            Arc::clone(&self.recoveries),
+            RECOVERY_REPLAY_RETRY,
+        ));
+        let mut slot = self
+            .recovery_replay_task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(previous) = slot.replace(task) {
+            previous.abort();
+        }
+    }
+
+    pub(super) fn stop_recovery_replay(&self) {
+        let mut slot = self
+            .recovery_replay_task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(task) = slot.take() {
+            task.abort();
+        }
+    }
+
     /// The four certificates a connection depends on, with their dates.
     ///
     /// # Why the engine reads them rather than the screen
@@ -699,28 +1042,24 @@ impl EngineService {
         let settings = settings.ok_or_else(|| "ce profil ne négocie pas de clé".to_string())?;
 
         let mut recoveries = self.recoveries.lock().await;
-        if let Some(in_flight) = recoveries.get(name) {
-            let step = orion_core::certificate_recovery::resume(
-                &in_flight.session,
-                &in_flight.settings,
-                now_unix(),
-            )
-            .await
-            .map_err(|error| error.to_string())?;
-            let progress = RenewalProgress::of_recovery(&step);
-            tracing::info!(
-                profile = %name,
-                operation = %in_flight.session.operation_id().to_hex(),
-                ?step,
-                "récupération §7.5 reprise"
-            );
-            if matches!(
-                step,
-                orion_core::certificate_recovery::RecoveryStep::Recovered { .. }
-            ) {
-                recoveries.remove(name);
-            }
-            return Ok(progress);
+        if recoveries
+            .get(name)
+            .is_some_and(|in_flight| in_flight.session.is_over(None, now_unix()))
+        {
+            recoveries.remove(name);
+        }
+        if recoveries.contains_key(name) {
+            return resume_recovery(&mut recoveries, name).await;
+        }
+
+        // The same for a recovery, whose session did not survive either.
+        if let Some(step) =
+            orion_core::certificate_recovery::replay_kept_commit(&settings, now_unix())
+                .await
+                .map_err(|error| error.to_string())?
+        {
+            tracing::info!(profile = %name, ?step, "récupération §7.5 : validation gardée confirmée");
+            return Ok(RenewalProgress::of_recovery(&step));
         }
 
         let (session, step) = orion_core::certificate_recovery::begin(&settings, now_unix())
@@ -746,27 +1085,32 @@ impl EngineService {
     /// Resumes the recovery whose operator ceremony has just released its grant.
     ///
     /// The operation id is only a selector over sessions this Orion process
-    /// already owns. The WebView cannot name a profile, settings or authority,
-    /// and the lock is released before the network call so the ordinary recovery
-    /// driver remains the sole mutator of the session.
+    /// already owns. The WebView cannot name a profile, settings or authority.
     pub async fn resume_certificate_recovery(
         &self,
         operation_id: String,
     ) -> Result<ActionOutcome, String> {
         let operation = aether::certificates::encoding::Id16::parse_hex(&operation_id)
             .map_err(|_| "identifiant de récupération illisible".to_string())?;
-        let found = {
-            let recoveries = self.recoveries.lock().await;
-            recoveries
-                .iter()
-                .find(|(_, recovery)| recovery.session.operation_id() == operation)
-                .map(|(name, recovery)| (name.clone(), recovery.settings.clone()))
+        let mut recoveries = self.recoveries.lock().await;
+        let (name, over) = recoveries
+            .iter()
+            .find(|(_, recovery)| recovery.session.operation_id() == operation)
+            .map(|(name, recovery)| (name.clone(), recovery.session.is_over(None, now_unix())))
+            .ok_or_else(|| {
+                "aucune récupération ouverte dans Orion ne correspond à cette opération".to_string()
+            })?;
+        // Never `drive_recovery`: a ceremony answers one operation, and an
+        // expired one must not be replaced by another behind its back.
+        let outcome = if over {
+            recoveries.remove(&name);
+            Err("cette récupération a échu : la relancer".to_string())
+        } else {
+            resume_recovery(&mut recoveries, &name).await
         };
-        let (name, settings) = found.ok_or_else(|| {
-            "aucune récupération ouverte dans Orion ne correspond à cette opération".to_string()
-        })?;
+        drop(recoveries);
 
-        match self.drive_recovery(&name, Some(settings)).await {
+        match outcome {
             Ok(progress) => {
                 self.last_certificate_error.lock().await.remove(&name);
                 Ok(ActionOutcome::of(&name, progress))

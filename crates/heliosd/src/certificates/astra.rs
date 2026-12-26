@@ -221,14 +221,19 @@ impl ::astra_channel::AstraChannelHandler for CertificateService {
     ///
     /// # What makes this safe on a link the client is not on
     ///
-    /// Three things, and all three are needed. The peer is read off the
-    /// **signed** commit, which carries the signatures of both the expired
-    /// generation and the candidate — so the relay names nobody. The stage
-    /// being closed must be the one this presented authorization opened,
-    /// compared by the fingerprint the registry already recorded — so the
-    /// relay describes nothing. And that authorization must be a `CA-PQ`
-    /// recovery, which is a decision an operator made at a security key, in
-    /// the companion, and which no online process can produce.
+    /// The peer is read off the commit, which the registry accepts only with
+    /// the signatures of both the expired generation and the candidate, or as
+    /// the exact document it already took — so the relay names nobody. The
+    /// authorization must say `CA-PQ` recovery, a decision an operator made at
+    /// a security key, in the companion, and which no online process can
+    /// produce.
+    ///
+    /// While the stage is pending, the authorization must be the one that
+    /// opened it, compared by the fingerprint the registry recorded. Once the
+    /// commit was taken that fingerprint is gone: the authorization must then
+    /// carry a signature of the current `CA-PQ`, name the committing peer and
+    /// that stage, and nothing is written. The registry does not record
+    /// whether the commit it took was a recovery.
     ///
     /// Without the last check this route would be a way for the authority to
     /// commit an ordinary renewal in a client's place — the one operation the
@@ -263,24 +268,35 @@ impl ::astra_channel::AstraChannelHandler for CertificateService {
         // the stage being closed. Matching it here is what turns «the relay
         // says this is a recovery» into «the registry already verified this
         // recovery», which is a different sentence.
-        let recorded = registry
-            .peer(&peer)
-            .and_then(|peer| peer.state.pending.as_ref())
-            .map(|pending| pending.authorization_fingerprint);
+        let recorded = registry.peer(&peer).map(|record| &record.state);
+        let pending = recorded.and_then(|state| state.pending.as_ref());
         let expected = authorization.fingerprint().map_err(|error| {
             tracing::warn!(%peer, %error, "relayed commit refused: unreadable authorization");
             TrustUpdateRefusal::Rejected
         })?;
-        match recorded {
-            Some(recorded) if recorded.matches(&expected) => {}
-            _ => {
-                tracing::warn!(
-                    %peer,
-                    "relayed commit refused: no pending stage of this peer was opened by the \
-                     recovery authorization presented"
-                );
-                return Err(TrustUpdateRefusal::Rejected);
+        let opened_by_it = match pending {
+            Some(pending) => pending.authorization_fingerprint.matches(&expected),
+            // Nothing is pending once the commit was taken, and the answer to
+            // the relay may have been lost: the registry confirms that exact
+            // commit without writing, and refuses any other (§7.3).
+            None => {
+                authorization.client_wg_public_key == peer
+                    && commit.stage_id == authorization.stage_id
+                    && authorization
+                        .verify_authority_signature(&registry.state().gateway.current_ca_public_key)
+                        .is_ok()
+                    && recorded
+                        .and_then(|state| state.last_committed_stage)
+                        .is_some_and(|committed| committed.stage_id == authorization.stage_id)
             }
+        };
+        if !opened_by_it {
+            tracing::warn!(
+                %peer,
+                "relayed commit refused: no stage of this peer, pending or committed, belongs \
+                 to the recovery authorization presented"
+            );
+            return Err(TrustUpdateRefusal::Rejected);
         }
 
         registry

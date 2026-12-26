@@ -111,7 +111,7 @@ pub(super) fn gateway_abort(
 /// A gateway revocation belongs to the **revocation** family, not to
 /// the gateway-identity one: it withdraws a leaf, it does not move an
 /// identity forward, and the two refuse each other's objects.
-fn gateway_revocation_campaign(
+pub(super) fn gateway_revocation_campaign(
     epoch: u64,
     tls: Fingerprint,
     pq: Fingerprint,
@@ -129,7 +129,7 @@ fn gateway_revocation_campaign(
     )
 }
 
-fn gateway_revocation(
+pub(super) fn gateway_revocation(
     anchored: &Anchored,
     revocation_epoch: u64,
     tls: Fingerprint,
@@ -676,4 +676,38 @@ fn the_remembered_tombstone_is_outside_the_store_ceiling() {
         ),
         Err(RegistryError::TransitionStoreFull { .. })
     ));
+}
+
+/// The highest abort takes no place, so a full store still takes it: its
+/// transition is the one an operator has to be able to cancel.
+#[test]
+fn a_full_store_still_takes_the_highest_abort() {
+    let mut anchored = anchored();
+    let tls = Fingerprint::of(b"gateway tls in service");
+    let pq = Fingerprint::of(b"gateway pq in service");
+    let mut last = None;
+    for index in 0..MAX_STORED_TRANSITIONS as u64 {
+        let object = gateway_transition(&anchored, index + 5, tls, pq);
+        anchored
+            .registry
+            .accept_transitions(
+                &gateway_campaign(index + 4, tls, pq),
+                std::slice::from_ref(&object),
+                None,
+                2_000,
+            )
+            .expect("accepted");
+        last = Some(object);
+    }
+    let abort = gateway_abort(&anchored, &last.expect("a transition"), 2_100);
+
+    anchored
+        .registry
+        .accept_transitions(
+            &gateway_campaign(MAX_STORED_TRANSITIONS as u64 + 4, tls, pq),
+            &[abort],
+            None,
+            2_200,
+        )
+        .expect("the abort is taken");
 }

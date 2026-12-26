@@ -76,6 +76,14 @@ pub(super) async fn pose_unshared_key(
     data_plane: &ClientProfile,
     sink: &EventSink,
 ) -> anyhow::Result<()> {
+    backend
+        .rekey_peer(&under_unshared_key(data_plane)?, sink)
+        .await
+}
+
+/// A copy of `data_plane` whose peer is given a random key nobody else holds:
+/// no handshake can complete with it.
+pub(super) fn under_unshared_key(data_plane: &ClientProfile) -> anyhow::Result<ClientProfile> {
     use base64::Engine as _;
 
     let key = aether::random::secret_bytes::<32>().context("drawing a random PresharedKey")?;
@@ -85,7 +93,7 @@ pub(super) async fn pose_unshared_key(
     withdrawn.preshared_key = Some(aether::SecretString::new(
         base64::engine::general_purpose::STANDARD.encode(key.as_slice()),
     ));
-    backend.rekey_peer(&withdrawn, sink).await
+    Ok(withdrawn)
 }
 
 /// Re-registers the previous peer unless disarmed.
@@ -251,6 +259,9 @@ impl Drop for RestorePrevious {
                         )),
                     }
                     drop(fate);
+                    if !backend.adapter_is_up() {
+                        return;
+                    }
                     // The peer was just re-registered: any handshake is new.
                     wait_for_new_handshake(&backend, HandshakeReading::Never, RESTORE_PROOF_WINDOW)
                         .await;

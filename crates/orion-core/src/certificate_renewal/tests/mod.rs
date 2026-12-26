@@ -6,6 +6,7 @@ mod candidate_identity;
 mod fixtures;
 mod gateway_exchange;
 mod gateway_trust;
+mod kept_commit;
 mod preparation;
 mod presented_identity;
 mod promotion;

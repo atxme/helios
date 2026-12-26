@@ -337,11 +337,7 @@ Depuis l'échec, Orion répare seul un tunnel dont le reçu ne prouve plus le PS
 Ensuite, il invite à se reconnecter. Un geste de l'utilisateur annule la réparation. `up`
 n'est affiché qu'après un commit vérifié dont le PSK est encore sur le pilote.
 
-Deux points de cette règle ne sont pas encore réalisés (SDD-MEC-19) :
-
-- pendant la première négociation, l'adaptateur n'existe pas et le trafic part en clair
-  (ECA-37) ;
-- un échec qui suit la pose du PSK laisse l'adaptateur monté, donc l'accès coupé (ECA-43).
+Le cycle de vie de l'adaptateur est décrit par SDD-MEC-19.
 
 ## 3. Données
 
@@ -800,19 +796,21 @@ relu l'état.
 
 ### SDD-MEC-19 — Protection du poste
 
-**Comportement décidé le 24 décembre 2026, conception proposée, non réalisée.** Elle
-répond à ECA-37 et à ECA-43 (ADR-001 §3 bis, amendement).
+Comportement décidé le 24 décembre 2026 (ADR-001 §3 bis, amendement), réalisé le 25.
 
 Principe : pas de pare-feu sur le poste. Orion monte l'adaptateur et ses routes dès la
-demande, avec un pair **sans adresse de gateway** : WireGuard capte les flux du profil
-(`AllowedIPs`) et les jette. Les autres flux ne sont pas touchés. Quand la négociation
-réussit, le même adaptateur reçoit l'adresse et le PSK.
+demande, avec un pair placé **sous une clé aléatoire que personne d'autre n'a** : aucun
+handshake n'aboutit, WireGuard capte les flux du profil (`AllowedIPs`) et les jette. Les
+autres flux ne sont pas touchés. Quand la négociation réussit, le même adaptateur reçoit
+le vrai pair. Un pair sans adresse de gateway, d'abord envisagé, n'est pas possible : la
+bibliothèque du pilote Windows l'exige.
 
 | Moment | Action |
 | --- | --- |
 | demande de connexion | résoudre le nom de la gateway, monter l'adaptateur, puis négocier |
 | nouvel essai | réutiliser l'adresse déjà résolue ; l'adaptateur reste |
-| la connexion demandée échoue | retirer l'adaptateur ; l'échec est affiché, l'accès est rétabli |
+| la connexion demandée échoue | retirer l'adaptateur, puis afficher l'échec : l'accès est rétabli |
+| connexion classique sans handshake après PAR-60 | échec, comme ci-dessus |
 | un tunnel établi se perd | l'adaptateur reste, même si la reprise automatique échoue |
 | changement de profil | l'ancien tunnel reste jusqu'au montage du nouveau |
 | déconnexion voulue, verrouillage `nomade` | retirer l'adaptateur |
@@ -824,14 +822,23 @@ réussit, le même adaptateur reçoit l'adresse et le PSK.
 | tunnel partiel | Internet marche tout du long ; seules les adresses du réseau distant sont bloquées pendant les essais |
 | tunnel complet | Internet est coupé pendant les essais (PAR-20), puis revient seul |
 
-La négociation sort déjà par l'interface physique, hors du tunnel. Après une panne, la
+**Exceptions.** Rien n'est retenu tant que le nom de la gateway n'est pas résolu : il n'y
+a pas encore d'adresse à donner au pilote. Un tunnel partiel classique sans keepalive ne
+parle que si l'utilisateur envoie quelque chose : son silence n'est pas un échec. Si le
+pilote refuse de retirer l'adaptateur, l'erreur le dit et indique de se déconnecter.
+
+La négociation sort par l'interface physique, hors du tunnel : par le choix de
+l'interface sous Windows, par la marque des paquets de WireGuard sous Linux. Après une panne, la
 règle DNS de Windows peut rester, mais elle ne désigne que des résolveurs publics : les
 noms se résolvent encore.
 
 **Risques acceptés** : SEC-RIS-01 et SEC-RIS-10.
 
-À vérifier avant de coder, sous Windows : le montage avec un pair sans adresse ; la
-négociation et une récupération par Astra avec les routes déjà posées.
+Sous Linux, un essai avec le vrai pilote confirme la capture, la sortie de la négociation
+et le rétablissement. Restent à vérifier sous Windows : la négociation avec les routes déjà
+posées ; l'absence de trafic en clair quand la pose du vrai pair reconfigure l'adaptateur,
+que la bibliothèque arrête et redémarre pour changer sa MTU ; une récupération par Astra
+après une connexion échouée.
 
 ## 5. Limites connues
 

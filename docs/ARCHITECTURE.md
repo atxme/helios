@@ -254,10 +254,13 @@ private key, gateway public key, VIP, `AllowedIPs`, keep-alive and the PSK the
 negotiation just produced. The Helios API never takes part in that initial
 bring-up, since it lives behind the tunnel.
 
-Orion has no local kill-switch. With `AllowedIPs = 0.0.0.0/0, ::/0` (the
-default full tunnel), the adapter must stay up after a failure so WireGuard
-keeps capturing and dropping packets; `down()` is called on explicit
-disconnection only. `::/0` is captured even though the gateway routes no IPv6
+Orion has no local kill-switch: the adapter's lifecycle is the protection
+(ADR-001 §3 bis). It goes up as soon as a connection is asked for, before the
+negotiation, with a peer whose random key nobody else holds, so WireGuard
+captures the profile's traffic and drops it. If that connection fails, the
+adapter is removed before the failure is shown. If an established tunnel is
+lost, the adapter stays, even once the automatic repairs have failed. With
+`AllowedIPs = 0.0.0.0/0, ::/0` (the default full tunnel), `::/0` is captured even though the gateway routes no IPv6
 for its peers: WireGuard drops it, which is what keeps a dual-stack machine's
 IPv6 from leaving in clear. For a peer holding an IPv6 VIP, the gateway's
 `forward` chain rejects that traffic towards every uplink with

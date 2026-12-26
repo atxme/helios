@@ -1597,6 +1597,88 @@ jour reçoit le tombstone à la demande suivante, et un Orion ancien, qui le
 refuse, reçoit de nouveau les autres objets une demande sur deux. Ce dernier
 ne suit pas la rotation suivante sans mise à jour.
 
+Quand plusieurs tombstones restent dus à un client (celui de chaque époque
+qu'il a atteinte, tant que la transition avortée n'a pas atteint
+`activation_at`, et celui de la décision qui suit la sienne), Astra les sert à
+tour de rôle, un par lot, à partir de l'époque la plus basse. Cette mémoire est
+perdue au redémarrage, qui fait recommencer le tour.
+
+Astra ne prend un tombstone que sous une campagne qui a gelé l'époque de la
+transition avortée, c'est-à-dire ouverte quand la gateway annonce déjà cette
+décision parce qu'elle détient la transition.
+
+Consigne d'exploitation : appliquer l'avortement sur la gateway avant
+`activation_at`. Orion dépose le tombstone chez Astra, qui le sert aussitôt,
+puis l'applique sur la gateway. Avant le dépôt il relit la gateway et ne dépose
+rien si elle ne répond pas, ou si elle détient encore la transition et que son
+horloge est à moins d'une minute de `activation_at`, ou au-delà. Une gateway
+qui ne détient plus la transition ne bloque pas le dépôt.
+
+Une réponse de dépôt peut se perdre alors qu'Astra détient le tombstone. Avant
+d'envoyer le dépôt, Orion écrit donc à côté de la décision enregistrée une
+marque portant l'empreinte de cet avortement ; s'il ne peut pas l'écrire, il
+n'envoie rien. La campagne approuvée n'est plus relue pour un geste. À la
+reprise du même avortement, Orion lit seulement le jeton de dépôt de
+l'opération, vérifie qu'elle porte la campagne approuvée, et renvoie les mêmes
+octets : Astra les reprend, et en refuse tout autre. La marque retire alors la
+marge d'une minute, non la borne : il est redéposé puis appliqué tant que
+l'horloge de la gateway n'a pas atteint `activation_at` et que sa campagne n'a
+pas expiré (cinq minutes), Astra détenant encore l'opération. Sans marque, avec
+une marque illisible ou d'un autre avortement, la marge reste. La marque part
+avec la décision. Elle dit un dépôt tenté, non reçu : si Astra n'a rien reçu,
+la reprise dans la dernière minute lui remet un tombstone que la gateway peut
+ne plus avoir le temps d'appliquer.
+
+Passé la campagne, un dépôt non confirmé ne se refait plus. Avec la marque,
+Orion garde la décision jusqu'à sa reprise, qui écrit à côté du coffre le
+tombstone signé, `gateway-transition-abort.json`, et dit qu'Astra a pu le
+recevoir : il reste à l'appliquer sur la gateway, avant `activation_at`, par
+`heliosd abort-gateway-transition`, démon arrêté, puis redémarrage.
+
+Le même renvoi des mêmes octets vaut pour un renouvellement, un remplaçant et
+une révocation de la gateway reçus sans réponse, tant que la campagne n'a pas
+expiré, sans marque : Orion apprend à la relecture que la campagne est
+approuvée. Passé la campagne, un renouvellement, un remplaçant ou une
+révocation sans remplaçant dont le dépôt n'est pas confirmé est jeté, et Astra
+a pu le recevoir. Une révocation dont le remplaçant est déposé est gardée : sa
+reprise lit la gateway, ou tente l'installation, pour savoir si elle s'est
+appliquée.
+
+Un avortement déposé et non appliqué reste à reprendre sur le poste de
+l'opérateur, avant `activation_at`. Un avortement appliqué à la main sur la
+gateway n'est plus déposable chez Astra après `activation_at` ni après
+l'expiration de sa campagne.
+
+Passé `activation_at` la gateway refuse l'avortement, et elle ne promeut jamais
+une transition non publiée. La transition reste préparée et l'identité en
+service reste la même. Un processus `heliosd` déjà lancé avec un port de
+négociation continue de la servir, signale dès `activation_at` qu'un
+redémarrage la refuserait, et échoue à chaque passe de maintenance à partir de
+`not_after` à la promouvoir. Aucune nouvelle demande d'identité gateway ni
+aucune nouvelle transition n'est acceptée tant que celle-ci est préparée. Un
+redémarrage de `heliosd` échoue : à partir de `activation_at` quand un port de
+négociation est déclaré, et à partir de `not_after` dans tous les cas. Quand
+les feuilles servies expirent, les postes ne se connectent plus. Aucune
+campagne ne couvre la révocation des seules leaves préparées.
+
+La révocation de l'identité en service (§10) retire la transition préparée,
+avant comme après `not_after`, mais elle n'arrive à la gateway que par le canal
+d'Astra, donc à un `heliosd` encore lancé avec un port de négociation. La
+gateway n'installe ensuite un remplaçant que si une révocation le nomme et
+qu'elle en détient la clé candidate. Aucune demande ne se prépare tant que la
+transition est préparée, et une identité révoquée ne se prépare qu'avec
+`--key-recovery`. L'outil opérateur ne signe pas de remplaçant tant que la
+transition est préparée, ni de seconde révocation d'une gateway révoquée. Avec
+un port de négociation, un redémarrage échoue jusqu'à l'installation. Le
+parcours de révocation ne publie pas ce remplaçant, et Astra ne sert qu'une
+transition publiée : aucune sortie de bout en bout n'a été essayée ni n'est
+établie.
+
+Une transition avortée n'est jamais publiée : un client ne la détient que par
+un import hors ligne. S'il ne reçoit pas son tombstone avant `activation_at`,
+il la promeut à `not_after` et perd l'accès ; il n'accepte pas pour autant une
+autre gateway.
+
 Une limite demeure : seul le tombstone le plus haut survit au `not_after` de sa
 transition, et il ne se vérifie que sous la `CA-PQ` qui l'a signé. Un client
 absent au-delà, après deux avortements successifs ou une rotation `CA-PQ`, ne
@@ -1820,8 +1902,10 @@ active et candidate, les deux nouvelles empreintes, `stage_expires_at` et
 active et une de la clé PQ candidate. En renouvellement ordinaire, le commit
 voyage dans WireGuard et Helios exige la source exacte du pair. En récupération
 expirée, Orion le remet à Astra avec l'opération YubiKey encore valide ; Astra
-le relaie par le veth et Helios exige en plus l'autorisation de récupération
-signée. Ce repli précis n'est accepté pour aucun stage ordinaire.
+le relaie par le veth et Helios exige en plus une autorisation de récupération :
+celle qui a ouvert le candidat en attente, ou, une fois le commit pris, les
+contrôles du §7.5. Aucun candidat ordinaire en attente n'est validé par ce
+repli.
 
 ```text
 "helios-client-certificate-stage-commit-v5"
@@ -1843,14 +1927,64 @@ peut pas antidater un commit arrivé trop tard. Il transforme atomiquement le
 candidat en `next_committed`, synchronise, puis répond de façon idempotente.
 Orion ne transforme son propre candidat en `next` activable qu'après ce succès.
 
-Si la réponse se perd, Orion redépose les octets exacts du commit signé, gardés
-en mémoire : il n'en signe pas un second, que Helios refuserait. Ce rejeu ne
-dépend plus de l'opération Astra et ne rejuge ni le grant ni le bail : un
-commit déjà pris est confirmé, même après `stage_expires_at`, tant que Helios
-n'a pas promu la génération, et Orion l'applique à la date `committed_at`. Seul
-un refus de Helios (`400` ou `403`) met fin au rejeu, sans rien promouvoir.
-Limite : le commit gardé ne survit pas au redémarrage d'Orion ; une génération
-que Helios avait prise n'est alors pas adoptée par ce poste.
+Orion écrit le corps exact du dépôt avant de l'envoyer, dans un fichier à part
+de son magasin de confiance, atomiquement et avec les mêmes droits ; si
+l'écriture échoue, rien n'est envoyé. Le fichier contient le commit signé, le
+grant pour un renouvellement, et pour une récupération les identifiants de
+l'opération Astra : des objets signés publics, ni clé privée ni jeton. Si la
+réponse se perd, Orion redépose ces octets, même après un redémarrage et avant
+d'ouvrir une nouvelle demande ; il n'en signe pas un second commit, que Helios
+refuserait. En renouvellement, ce rejeu ne dépend plus de l'opération Astra. Il
+ne rejuge ni le grant ni le bail : un commit déjà pris est confirmé, même après
+`stage_expires_at`, et Orion l'applique à la date `committed_at`. Seule une
+confirmation fait adopter la candidate : sur la route du tunnel, la réponse
+`204` et aucun autre succès. Un refus (`400` ou `403`) met fin au rejeu, sans
+rien promouvoir.
+
+Après la promotion de la génération par Helios, le même commit reste confirmé,
+sans aucune écriture, si toutes ces conditions tiennent : pair non révoqué,
+aucune génération `next`, `stage_id` et empreinte du commit égaux à ceux du
+dernier commit pris, génération active et ses deux empreintes de certificat
+égales à celles que le commit nomme. Tout autre cas est refusé. En
+renouvellement, ce rejeu voyage dans le tunnel : il ne sert que tant que
+celui-ci le porte encore.
+
+Tant que le tunnel est monté, Orion redépose de lui-même un commit de
+renouvellement resté sans réponse : après trente secondes, puis en doublant le
+délai à chaque envoi, sans dépasser une heure ; chaque remontée du tunnel
+repart de trente secondes. L'envoi cesse sur `204`, `400`, `403` ou à
+l'échéance, et n'ouvre jamais de demande. Tant que le commit reste sans
+décision, aucune nouvelle demande ne s'ouvre : elle écraserait les clés d'un
+candidat peut-être pris. Un commit jamais arrivé reçoit `403` une fois le bail
+échu, ce qui lève ce blocage pour la demande suivante.
+
+**Limites connues :** après un `403`, cette demande suivante n'est pas ouverte
+par la boucle : elle attend la connexion suivante ou l'utilisateur. Le délai de
+trente secondes repart à chaque remontée : un tunnel qui tombe plus souvent que
+toutes les trente secondes n'envoie jamais par cette boucle.
+
+Orion efface le fichier à la réponse, confirmation ou refus. Il l'efface aussi,
+sans rien envoyer, quand il le relit illisible, échu ou nommant un autre
+candidat que celui qu'il garde : l'échéance est le `not_after` du grant, fin du
+recouvrement, pour un renouvellement, et `expires_at` de la demande pour une
+récupération. Un fichier d'une version de format inconnue n'est ni envoyé ni
+effacé : il reste pour la version d'Orion qui l'a écrit. Une version d'Orion
+qui ne connaît pas ce fichier l'ignore.
+
+Limite : en renouvellement, le fichier gardé échoit au `not_after` de la
+fenêtre, instant à partir duquel Helios promeut la génération et cesse
+d'admettre l'ancienne feuille. Quand la réponse s'est perdue et qu'aucun rejeu
+n'a abouti avant, Orion efface le fichier sans l'envoyer et garde l'ancienne
+feuille, désormais refusée, avec laquelle le tunnel ne se renégocie plus. Seul
+un poste dont l'horloge retarde sur celle de Helios, et dont le tunnel tient
+encore, peut obtenir la confirmation ci-dessus. La récupération du §7.5 ne
+s'applique pas : elle exige la dernière génération enregistrée, que ce poste
+n'a pas. La seule sortie est de retirer le pair (`peer remove`), puis
+de l'enrôler de nouveau sous une clé WireGuard neuve, avec deux certificats
+liés à cette clé (`peer add --certificate --pq-certificate`). La même clé ne
+convient pas : la gateway l'accepte et repart à la génération 1, mais Astra
+garde la génération promue et refuse ensuite ce pair au renouvellement et à la
+récupération.
 
 À `stage_expires_at`, Helios purge automatiquement un `pending_grant` non
 committé : retrait du candidat puis persistance de l'état vide sous le verrou,
@@ -1955,13 +2089,27 @@ paire scellée sans attendre l'expiration de la demande. Si l'ancienne clé
 privée a disparu avec le stockage DPAPI/TPM, cette procédure ne s'applique pas :
 il faut une réadmission opérateur à deux YubiKeys.
 
+Si la réponse de Helios à Astra se perd, l'opération reste ouverte et Astra
+relaie de nouveau le commit. Helios ne tient alors plus de candidat ni
+l'empreinte de l'autorisation. Il exige l'émetteur et le motif de récupération,
+la signature de la `CA-PQ` courante, la clé WireGuard du pair et le `stage_id`
+du commit, puis confirme sans écriture ce seul commit, aux conditions de §7.3,
+promotion faite ou non. Les générations, le domaine, le bail et les leaves que
+l'autorisation décrit ne sont pas rejugés. Le registre ne garde pas si le commit
+pris était une récupération : une autorisation de récupération réellement signée
+pour ce pair et ce `stage_id` suffit. Après une rotation de `CA-PQ`,
+l'autorisation de l'ancienne ancre est refusée, et ce volontairement. La réconciliation
+d'Astra à son démarrage aligne son registre sur la gateway mais ne rend rien au
+poste : après un redémarrage d'Astra, celui-ci ne peut plus conclure.
+
 Pendant la durée de vie en mémoire de l’opération Astra, un commit déjà
 confirmé par Helios peut être redemandé après une réponse perdue : seul le
 commit signé strictement identique, identifié par son empreinte canonique
 incluant les deux signatures, retourne de nouveau l’état `Committed`, sans
 nouvel envoi au gateway. Un contenu différent ou une opération expirée reste
 refusé. Orion conserve lui aussi le commit signé exact en mémoire pendant la
-session et sérialise ses tentatives, afin de le redéposer sans le resigner.
+session et sérialise ses tentatives, afin de le redéposer sans le resigner ;
+il l'écrit aussi avant l'envoi, comme en §7.3.
 Pour le grant même que ce commit nomme (même `stage_id`, même empreinte), la
 reprise ne rejuge ni le grant ni le bail et applique le commit à la date
 `committed_at` ; tout autre grant passe tous les contrôles. Orion lit d'abord
@@ -1969,12 +2117,20 @@ l'opération Astra pour obtenir ce grant : une fois l'opération expirée, le
 commit gardé n'est plus redéposé.
 Cette reprise reste bornée par l’expiration de l’opération Astra : une réponse
 perdue suivie d’une tentative après échéance ne peut pas être confirmée par ce
-rejeu et nécessite la réconciliation de la génération installée. Elle ne
-survit pas non plus au redémarrage d’Orion : elle exigerait de conserver
-durablement le commit signé avant son envoi. Le souvenir d’Astra n’est pas
-persistant non plus et ne garantit pas le rejeu après son redémarrage ;
-l’intent de réconciliation durable couvre séparément l’adoption de la
-génération déjà installée par Helios.
+rejeu et nécessite la réconciliation de la génération installée. Cette fenêtre
+vaut cinq minutes à compter de la création de la demande, cérémonie comprise.
+Après un redémarrage, Orion rejoue le commit gardé de lui-même, dès que son
+moteur sert l'interface, sans rien demander à l'utilisateur ; il réessaie toutes
+les dix secondes après une panne passagère, jusqu'à l'échéance, où il efface le
+fichier. Un profil `nomade` encore verrouillé à ce moment est rejoué dès son
+déverrouillage.
+Le souvenir d’Astra n’est pas persistant et ne garantit pas le rejeu après son
+redémarrage ; l’intent de réconciliation durable couvre séparément l’adoption
+de la génération déjà installée par Helios.
+
+Orion abandonne une récupération, et peut en ouvrir une autre à la demande
+suivante, quand Astra la refuse (`403`) ou quand sa demande échoit. Une panne
+de transport, un `429`, un `500` ou un échec local la conservent.
 
 Une seule YubiKey suffit ici parce qu'elle ne constitue pas l'unique preuve :
 la clé PQ privée de la dernière génération admise signe aussi le challenge, la
@@ -2095,10 +2251,16 @@ puis toutes les six heures, moins un aléa d'au plus dix minutes, tant qu'il le
 reste. Sur un `503`, un échec de transport ou un état de base changé pendant
 l'aller-retour, il reprend après 5, 15 puis 60 minutes, puis revient à la
 période ; une réponse remet ces reprises à zéro. Tout autre refus attend la
-période. L'avertissement n'est pas répété tant que le texte de l'erreur ne
-change pas (les échecs sans réponse comptent comme un seul), pour une même
-boucle et jusqu'à la prochaine réponse : une chute du tunnel suivie d'un
-retour à `up`, ou deux erreurs qui alternent, avertissent de nouveau. Chaque
+période. Après un lot appliqué portant au moins un objet, Orion redemande
+aussitôt, tunnel `up`, quatre fois de suite au plus avant de revenir à la
+période : une reprise après échec ne renouvelle pas ce compte. Un lot vide ou
+fait d'objets déjà tenus ne déclenche rien, un échec ou un refus non plus. La
+gateway ne consulte Astra que trois fois par minute et par poste, tant que son
+propre état ne change pas : au-delà elle répond sans lui.
+L'avertissement n'est pas répété tant que le texte de l'erreur ne change pas
+(les échecs sans réponse comptent comme un seul), pour une même boucle et
+jusqu'à la prochaine réponse : une chute du tunnel suivie d'un retour à `up`,
+ou deux erreurs qui alternent, avertissent de nouveau. Chaque
 interrogation est une requête nouvelle, de même forme et sur la même route.
 Aucune n'a lieu hors `up` ; la déconnexion et le changement de profil y
 mettent fin, et un tunnel qui redevient `up` après une chute interroge
@@ -3232,6 +3394,83 @@ offerte à tous les postes. Astra n'offre pas une révocation dont le
 `ca_epoch` diffère de celui de la requête signée : le poste ne pourrait pas la
 vérifier. Un poste qui reçoit de nouveau une révocation qu'il a déjà
 appliquée, aux octets signés identiques, n'en tire aucun effet (§4.2).
+
+Le remplacement d'urgence d'une gateway (`emergency_replacement`) n'est offert
+par Astra qu'une fois publié, avant `activation_at`, et toujours seul : un
+poste qui n'a pas encore appliqué la révocation le refuse, et avec lui toute la
+transaction. La révocation part la première. Les abandons encore dus (§6.3)
+s'intercalent à leur tour. Tant que l'état de base signé par le poste n'a pas
+changé, elle lui est resservie une fois, la réponse ayant pu se perdre ; vient
+ensuite le remplacement, puis ce cycle reprend. Un poste qui tenait déjà la
+révocation reçoit donc le remplacement une demande plus tard. Après deux
+réponses perdues de suite, le poste refuse le remplacement et la révocation
+attend sa demande suivante.
+
+L'outil de l'opérateur fixe `activation_at` à sept jours. Passé cette date, le
+remplacement n'est plus offert ; la révocation continue de l'être. Le parcours
+de révocation ne publie pas le remplaçant : il faut lancer
+`astra gateway-identity publish`, qui signale une non-confirmation, la gateway
+ayant installé le remplacement et ne préparant plus rien. La publication est
+néanmoins enregistrée par Astra.
+
+Orion redemande aussitôt après un lot appliqué (§8.1.1) : la révocation reçue,
+il demande le remplacement dans la foulée, puis une dernière fois sans rien
+recevoir de neuf, et s'arrête. Cela vaut si le remplacement est publié à ce
+moment. Sinon il faut attendre la période ; le poste tenant alors déjà la
+révocation, Astra la lui sert encore deux fois, à une période d'écart, avant le
+remplacement à la troisième demande. Une réponse perdue coûte cinq minutes si
+c'est la révocation ; si c'est le remplacement, la reprise ne reçoit rien de
+neuf et il arrive à la troisième demande comptée depuis elle, environ douze
+heures plus tard. Un Astra d'une version antérieure qui joint les deux objets
+obtient le même refus qu'auparavant, sans nouvelle demande immédiate.
+
+**Limite connue :** la sortie d'urgence n'est pas prouvée de bout en bout. La
+boucle d'Orion est essayée avec des réponses simulées, et les comptes d'objets
+servis par Astra avec le client réel, séparément. Il manque : un essai joignant
+les deux, avec `heliosd` et un tunnel réels, jusqu'à la renégociation sous la
+nouvelle identité ; la publication du remplaçant dans le parcours ; une voie
+pour un poste sans tunnel, le document hors ligne du §8.4 n'ayant aucun
+appelant. Avant la révocation elle-même, un poste connecté peut attendre six
+heures, et un redémarrage de la gateway efface les PSK : aucune nouvelle
+connexion n'est alors négociée pour redemander.
+
+**Procédure d'urgence.** Elle vaut dans cet ordre ; chaque étape n'est établie
+que séparément, par des essais en processus d'Astra, d'Orion et de la gateway.
+
+1. Sur la gateway encore saine, ouvrir la révocation avec remplacement : la
+   demande du remplaçant est préparée, sa transition signée et déposée à Astra.
+2. Signer la révocation. Le même geste la dépose puis installe le remplaçant
+   sur la gateway : l'installation ne se diffère pas. Relever l'époque N de la
+   cible à la première approbation (`--epoch` vaut N+1) et, à la seconde,
+   l'empreinte du remplaçant, à saisir sans espaces. S'il s'arrête avant
+   l'installation, ne pas redémarrer la gateway et reprendre le parcours : une
+   gateway révoquée ne sert plus son identité.
+3. Publier, sans redémarrer : `astra gateway-identity publish --epoch <époque>
+   --transition <empreinte>`. La commande échoue sur une non-confirmation
+   attendue ; la publication est enregistrée par Astra et la relancer n'y
+   change rien. La gateway n'en confirme aucune à aucune étape, puisqu'elle ne
+   prépare rien.
+4. Laisser les postes recevoir la révocation puis le remplaçant, dans le tunnel
+   encore monté. Un poste connecté redemande au plus six heures après ; aucune
+   durée ne garantit la réception. La procédure n'établit aucun moyen de savoir
+   quels postes les ont reçus. Cette attente prolonge d'autant la confiance des
+   postes non à jour envers l'identité compromise.
+5. Redémarrer la gateway. Le balayage du cycle de vie, au plus une minute après
+   l'installation ou au démarrage, a fait des clés scellées pour le remplaçant
+   les clés actives ; le redémarrage les sert. Il coupe les tunnels à PSK
+   négociée : un poste qui n'a pas reçu le remplaçant doit alors être
+   réenrôlé.
+
+Entre la révocation et le redémarrage, la gateway en service présente encore la
+feuille révoquée et ne refuse pas les négociations, même une fois le remplaçant
+installé : un poste qui n'a pas reçu la révocation négocie encore sous elle.
+Celui qui l'a reçue ne négocie plus ; avec le remplaçant, il attend la nouvelle
+feuille (d'après le code).
+
+Restent non prouvés : la chaîne entière d'un seul tenant, le parcours de
+l'opérateur contre une gateway et une Astra réelles, le relais des demandes par
+`heliosd` avant ce redémarrage, la tenue du tunnel jusqu'à la seconde demande et
+la renégociation sous la nouvelle identité.
 
 **Limite connue :** une révocation signée sous l'ancre `CA-PQ` sortante, qu'un
 poste n'a pas reçue avant sa bascule vers la nouvelle ancre, ne lui est plus

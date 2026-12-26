@@ -100,6 +100,10 @@ impl VpnBackend for ClientDataPlane {
         Ok(())
     }
 
+    async fn hold_traffic(&self, profile: &ClientProfile, _sink: &EventSink) -> Result<()> {
+        profile.validate_for_data_plane()
+    }
+
     async fn down(&self, _sink: &EventSink) -> Result<()> {
         self.mounted.lock().unwrap().take();
         Ok(())
@@ -256,6 +260,320 @@ impl ClientFamily {
 enum GatewayLeaf {
     SelfSigned,
     IssuedByCaPq,
+}
+
+/// Characterizes the window between the revocation of the gateway identity
+/// and the restart of the daemon (rotation specification §10.2): the running
+/// listener keeps the identity it read at startup and nothing on the way to the
+/// commit reads the gateway revocation or the installed replacement, so a
+/// workstation that has received neither still negotiates.
+///
+/// This records what the gateway does, not what it should do: whoever makes it
+/// refuse changes this test and §10.2 with it.
+#[tokio::test]
+async fn a_running_gateway_still_negotiates_after_its_identity_is_revoked() {
+    negotiate_past_a_revocation(
+        "a_running_gateway_still_negotiates_after_its_identity_is_revoked",
+        false,
+    )
+    .await;
+}
+
+/// The same once the emergency replacement is installed in the registry, which
+/// is where the operator's gesture leaves the gateway until its restart.
+#[tokio::test]
+async fn a_running_gateway_still_negotiates_once_the_replacement_is_installed() {
+    negotiate_past_a_revocation(
+        "a_running_gateway_still_negotiates_once_the_replacement_is_installed",
+        true,
+    )
+    .await;
+}
+
+async fn negotiate_past_a_revocation(test: &str, replaced: bool) {
+    use aether::certificates::encoding::DerCertificate;
+    use aether::key_negotiation::PqCertificateRole;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    // `start` reads process-wide variables and records its served leaves once.
+    if !super::wiring::in_child(&format!("key_negotiation::tests::interop::{test}")) {
+        return;
+    }
+    let engine = base64::engine::general_purpose::STANDARD;
+    let gateway_wg = aether::wg::generate_keypair().unwrap();
+    let client_wg = aether::wg::generate_keypair().unwrap();
+    let (ca_private, ca_public) = generate_ml_dsa_87_keypair().unwrap();
+    let (client_pq_private, client_pq_public) = generate_ml_dsa_87_keypair().unwrap();
+    let client_pq_certificate = certificate(
+        "orion",
+        PqCertificateRole::Client,
+        &client_wg.public_key,
+        &client_pq_public,
+        ca_private.as_slice(),
+    );
+    let (gateway_pq_private, gateway_pq_public) = generate_ml_dsa_87_keypair().unwrap();
+    let gateway_pq_certificate = certificate(
+        "localhost",
+        PqCertificateRole::Gateway,
+        &gateway_wg.public_key,
+        &gateway_pq_public,
+        ca_private.as_slice(),
+    );
+    let tls = test_tls();
+    let gateway_tls_leaf = tls.server.certificate_chain[0].clone();
+
+    // The files a dry-run start reads in place of the sealed identity.
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let key = directory.path().join("dev-key.json");
+    let stored = StoredPrivateIdentity {
+        tls_private_key: engine.encode(&tls.server.private_key),
+        pq_private_key: engine.encode(gateway_pq_private.as_slice()),
+    };
+    std::fs::write(&key, serde_json::to_vec(&stored).expect("identity")).expect("dev key");
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("mode");
+    for (anchor, bytes) in [
+        (CLIENT_CA_PATH, tls.ca_der.clone()),
+        (CLIENT_PQ_CA_PATH, ca_public.to_vec()),
+    ] {
+        let name = std::path::Path::new(anchor).file_name().expect("file name");
+        std::fs::write(directory.path().join(name), bytes).expect("client anchor");
+    }
+    std::env::set_var("HELIOS_KEY_NEGO_DEV_KEY_DER", &key);
+    std::env::set_var("HELIOS_TEST_LISTENER_ANCHORS", directory.path());
+
+    let mut state = crate::certificates::tests::state();
+    let mut gateway = super::server_startup::gateway_state();
+    gateway.trust_domain_id = state.trust_domain_id;
+    gateway.gateway_wg_public_key =
+        aether::certificates::encoding::WireGuardKey::parse(&gateway_wg.public_key).unwrap();
+    gateway.server_name = "localhost".into();
+    gateway.current_ca_public_key =
+        aether::certificates::encoding::MlDsa87PublicKey::new(ca_public.clone()).unwrap();
+    gateway.active_gateway_tls_certificate =
+        DerCertificate::new(gateway_tls_leaf.clone()).expect("TLS leaf");
+    gateway.active_gateway_certificate = gateway_pq_certificate.clone();
+    state.gateway = gateway;
+    let registry = Arc::new(tokio::sync::Mutex::new(
+        helios_provisioning::certificates::CertificateRegistry::bootstrap(
+            directory.path().join("certificates.json"),
+            state,
+        )
+        .expect("registry"),
+    ));
+
+    let port = std::net::UdpSocket::bind("[::]:0")
+        .or_else(|_| std::net::UdpSocket::bind("0.0.0.0:0"))
+        .and_then(|socket| socket.local_addr())
+        .expect("a free port")
+        .port();
+    let mut network = NetworkConfig {
+        wg_private_key: gateway_wg.private_key.duplicate(),
+        key_negotiation_port: Some(port),
+        ..NetworkConfig::default()
+    };
+    network.peers.push(aether::WgPeer {
+        name: "orion".into(),
+        public_key: client_wg.public_key.clone(),
+        address: "100.64.1.2/32".into(),
+        address_v6: None,
+        admin: false,
+        preshared_key: None,
+        key_negotiation_certificate_sha256: Some(
+            aether_key_negotiation::certificate_fingerprint_der(&tls.client_certificate),
+        ),
+        key_negotiation_pq_certificate_sha256: Some(client_pq_certificate.fingerprint().unwrap()),
+        minimum_key_negotiation_mode: Some(ProtectionMode::MlKem),
+        admission_id: None,
+        persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
+    });
+    let (plane, psk_tx, handshake_tx) = TestDataPlane::spawn();
+    let handler = start(
+        Arc::new(RwLock::new(network)),
+        psk_tx,
+        helios_api::AdmissionEpochs::default(),
+        handshake_tx,
+        Arc::new(RwLock::new(Vec::new())),
+        Some(Arc::clone(&registry)),
+        &BootDecision::Disabled,
+        true,
+        CeilingFeed::of(&helios_api::ConsoleFeeds::default()),
+    )
+    .await
+    .expect("start")
+    .expect("a listener");
+
+    // The revocation, applied to the registry this listener was started on,
+    // followed by the daemon's own sweep.
+    let now = unix_time_now().expect("clock");
+    {
+        let mut registry = registry.lock().await;
+        let serving = registry.state().gateway.clone();
+        let tls_fingerprint = serving.active_tls_fingerprint();
+        let pq_fingerprint = serving.active_pq_fingerprint().expect("active PQ leaf");
+        let replacement = replaced.then(|| {
+            emergency_replacement(&serving, ca_private.as_slice(), now)
+                .expect("sign the replacement")
+        });
+        let named = replacement
+            .as_ref()
+            .map(|replacement| replacement.fingerprint().expect("fingerprint"));
+        assert!(registry
+            .revoke_gateway(
+                Some(&tls_fingerprint),
+                Some(&pq_fingerprint),
+                serving.revocation_epoch + 1,
+                named.as_ref(),
+            )
+            .expect("revocation"));
+        assert!(registry.state().gateway.revoked);
+        assert!(served_identity_slot(Some(&registry.state().gateway), now).is_err());
+        if let Some(replacement) = replacement {
+            registry
+                .install_gateway_transition(&replacement, now)
+                .expect("install the replacement");
+            let installed = &registry.state().gateway;
+            assert!(!installed.revoked);
+            assert_ne!(installed.active_tls_fingerprint(), tls_fingerprint);
+        }
+    }
+    crate::certificates::CertificateService::new(
+        Arc::clone(&registry),
+        Arc::clone(&handler) as Arc<dyn crate::certificates::StageReceiptSigner>,
+    )
+    .maintain(now)
+    .await
+    .expect("sweep");
+
+    // A workstation that has received nothing: the profile and pins of before.
+    let identities = TestIdentities(orion_core::key_negotiation::ClientIdentity {
+        certificate_chain: vec![tls.client_certificate.clone()],
+        private_key: tls.client_key.clone(),
+        pq_certificate: serde_json::to_vec(&client_pq_certificate).unwrap(),
+        pq_private_key: client_pq_private.to_vec(),
+    });
+    let profile = ClientProfile {
+        name: "orion".into(),
+        endpoint: ClientFamily::Ipv4.endpoint(51820),
+        private_key: client_wg.private_key.duplicate(),
+        peer_public_key: gateway_wg.public_key.clone(),
+        address: Some("100.64.1.2/32".into()),
+        key_negotiation: Some(orion_core::KeyNegotiationSettings {
+            mode: ProtectionMode::MlKem,
+            minimum_mode: ProtectionMode::MlKem,
+            endpoint: ClientFamily::Ipv4.endpoint(port),
+            server_name: "localhost".into(),
+            gateway_ca_der: engine.encode(&tls.ca_der),
+            gateway_pq_certificate: engine
+                .encode(serde_json::to_vec(&gateway_pq_certificate).unwrap()),
+            identity: "orion".into(),
+            // The anchor the gateway leaf chains to; the other fields only
+            // shape the block as an enrolled profile carries it.
+            trust: Some(orion_core::TrustMaterial {
+                trust_domain_id: "01010101010101010101010101010101".into(),
+                ca_epoch: 1,
+                ca_pq_public_key: engine.encode(&ca_public),
+                ca_tls_epoch: 1,
+                client_tls_ca_der: engine.encode(&tls.ca_der),
+                client_generation: 1,
+                astra_authority_url: "https://astra.helios.local".into(),
+                webauthn_rp_id: "astra.helios.local".into(),
+                astra_policy_fingerprint: "11".repeat(32),
+                credential_registry_epoch: 1,
+                astra_credential_bindings: Vec::new(),
+                astra_service_key_epoch: 1,
+                astra_service_public_key: engine.encode(&ca_public),
+                active_gateway_identity_epoch: 1,
+                gateway_decision_epoch: 1,
+            }),
+        }),
+        ..ClientProfile::default()
+    };
+    let backend = Arc::new(ClientDataPlane::default());
+    let controller =
+        VpnController::new(backend.clone()).with_key_negotiation_identities(Arc::new(identities));
+    let (send_event, mut events) = mpsc::unbounded_channel();
+    let sink: EventSink = Arc::new(move |event| {
+        let _ = send_event.send(event);
+    });
+    controller.connect(profile, sink).await;
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        backend.polled_stale_handshake.notified(),
+    )
+    .await
+    .expect("Orion installs the PSK negotiated under the withdrawn leaf");
+    plane.handshake_happens().await;
+    backend.fresh_handshake.store(true, Ordering::SeqCst);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            match events.recv().await.expect("Orion state event") {
+                ClientEvent::StateChanged {
+                    state: TunnelState::Up,
+                } => break,
+                ClientEvent::Error { message } => panic!("Orion failed: {message}"),
+                _ => {}
+            }
+        }
+    })
+    .await
+    .expect("the running gateway commits under the leaf it read at startup");
+    let mut transactions = handler.transactions.lock().await;
+    assert!(matches!(
+        transactions.slot(&client_wg.public_key).state,
+        SlotState::Committed(_)
+    ));
+}
+
+/// The emergency replacement of both leaves of `serving`, signed as the
+/// authority signs it.
+fn emergency_replacement(
+    serving: &aether::certificates::state::GatewayCertificateState,
+    ca_private: &[u8],
+    now: u64,
+) -> Result<
+    aether::certificates::gateway::GatewayIdentityTransition,
+    aether::certificates::CertificateError,
+> {
+    use aether::certificates::encoding::{DerCertificate, MlDsa87Signature};
+
+    let (_, pq_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let pq = certificate(
+        &serving.server_name,
+        aether::key_negotiation::PqCertificateRole::Gateway,
+        &serving.gateway_wg_public_key.to_base64(),
+        &pq_public,
+        ca_private,
+    );
+    aether::certificates::gateway::GatewayIdentityTransition {
+        format_version: aether::certificates::CERTIFICATE_FORMAT_VERSION,
+        protocol_version: aether::certificates::CERTIFICATE_PROTOCOL_VERSION,
+        trust_domain_id: serving.trust_domain_id,
+        ca_epoch: serving.ca_epoch,
+        gateway_identity_epoch: serving.active_gateway_identity_epoch + 1,
+        gateway_wg_public_key: serving.gateway_wg_public_key,
+        server_name: serving.server_name.clone(),
+        active_gateway_tls_certificate_fingerprint: serving.active_tls_fingerprint(),
+        next_gateway_tls_certificate: Some(DerCertificate::new(server_leaf(&serving.server_name))?),
+        active_gateway_certificate_fingerprint: serving.active_pq_fingerprint()?,
+        next_gateway_certificate: Some(pq),
+        window: aether::certificates::window::TransitionWindow {
+            not_before: now,
+            activation_at: now + 1_000,
+            not_after: now + 2_000,
+        },
+        reason: aether::certificates::authority::RotationReason::EmergencyReplacement,
+        ca_signature: MlDsa87Signature::placeholder(),
+    }
+    .sign(ca_private)
+}
+
+/// A self-signed TLS leaf a gateway may install.
+fn server_leaf(name: &str) -> Vec<u8> {
+    let mut params = rcgen::CertificateParams::new(vec![name.to_string()]).unwrap();
+    params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
+    params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ServerAuth];
+    let key = rcgen::KeyPair::generate().unwrap();
+    params.self_signed(&key).unwrap().der().to_vec()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

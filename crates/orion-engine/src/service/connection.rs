@@ -14,7 +14,9 @@ use orion_core::{
 };
 use tokio::sync::Mutex;
 
-use super::certificates::{spawn_automatic_certificate_renewal, spawn_gateway_trust};
+use super::certificates::{
+    spawn_automatic_certificate_renewal, spawn_gateway_trust, ReplaySchedule,
+};
 use super::EngineService;
 use crate::events::EventQueue;
 
@@ -216,6 +218,8 @@ impl EngineService {
                                     negotiated_profile.clone(),
                                     settings.clone(),
                                     url.clone(),
+                                    Arc::clone(&renewal_sessions),
+                                    ReplaySchedule::default(),
                                     events.sink(),
                                 );
                                 *trust = Some(requests);
@@ -242,9 +246,10 @@ impl EngineService {
                     }
                     TunnelState::Down | TunnelState::Failed => {
                         telemetry.stop();
-                        // The adapter stays mounted on `Failed`, and a `Failed -> Up`
-                        // recovery reads the proposal retained by the DNS task: only
-                        // `Down` ends it.
+                        // A lost tunnel keeps its adapter on `Failed`, and a
+                        // `Failed -> Up` recovery reads the proposal retained by the
+                        // DNS task: only `Down` ends it, which the removal of the
+                        // adapter always announces.
                         if matches!(state, TunnelState::Down) {
                             if let Some(task) = dns_task_slot
                                 .lock()

@@ -305,3 +305,74 @@ fn the_leaves_a_start_records_are_those_the_registry_names() {
         }
     }
 }
+
+/// From the activation of a published transition, what is served is the
+/// candidate throughout: both leaves the registry names next, and the private
+/// keys sealed in the candidate slot.
+#[test]
+fn a_due_candidate_is_loaded_with_its_own_leaves_and_keys() {
+    let directory = tempfile::tempdir().expect("temporary identity directory");
+    let Some(boot) = super::isolated_boot(directory.path()) else {
+        return;
+    };
+    let secret = boot.secret().expect("fixture secret");
+    let keystores = IdentityKeystores {
+        active: directory.path().join("active.sealed"),
+        candidate: directory.path().join("candidate.sealed"),
+    };
+    let encode = |key: &[u8]| base64::engine::general_purpose::STANDARD.encode(key);
+    let seal = |path: &std::path::Path, context: helios_tpm::Context, json: Vec<u8>| {
+        SealedKeystore::new(path, helios_tpm::DOMAIN_KEY_NEGOTIATION_IDENTITY)
+            .store(secret, &context, &json)
+            .expect("seal");
+    };
+    seal(
+        &keystores.active,
+        negotiation_identity_context(GATEWAY_KEY),
+        serde_json::to_vec(&StoredPrivateIdentity {
+            tls_private_key: encode(b"active tls key"),
+            pq_private_key: encode(b"active pq key"),
+        })
+        .expect("active identity"),
+    );
+    seal(
+        &keystores.candidate,
+        candidate_identity_context(GATEWAY_KEY, 2),
+        serde_json::to_vec(&StoredCandidateIdentity {
+            tls_private_key: Some(encode(b"candidate tls key")),
+            pq_private_key: encode(b"candidate pq key"),
+        })
+        .expect("candidate identity"),
+    );
+    let mut gateway = gateway_state();
+    let next_tls = DerCertificate::new(vec![2; 64]).expect("TLS leaf");
+    let next_pq = pq_fixture().gateway_certificate;
+    gateway.next_gateway_identity_epoch = Some(2);
+    gateway.next_gateway_tls_certificate = Some(next_tls.clone());
+    gateway.next_gateway_certificate = Some(next_pq.clone());
+    gateway.activation_at = Some(ACTIVATION);
+    gateway.retire_active_at = Some(RETIRE_ACTIVE_AT);
+    gateway.published = true;
+    assert_ne!(next_pq, gateway.active_gateway_certificate);
+
+    let loaded = load_served_identity_at(
+        Some(secret),
+        false,
+        GATEWAY_KEY,
+        Some(&gateway),
+        ACTIVATION,
+        &keystores,
+    )
+    .expect("the candidate is served");
+
+    assert_eq!(
+        loaded.tls.certificate_chain,
+        vec![next_tls.as_bytes().to_vec()]
+    );
+    assert_eq!(loaded.pq_certificate, next_pq);
+    assert_eq!(loaded.tls.private_key, b"candidate tls key".to_vec());
+    assert_eq!(
+        loaded.pq_private_key.as_slice(),
+        b"candidate pq key".as_slice()
+    );
+}

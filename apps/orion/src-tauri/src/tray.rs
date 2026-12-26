@@ -76,6 +76,8 @@ pub fn profile_from_menu_id(id: &str) -> Option<&str> {
 pub struct TrayModel {
     /// State of the tunnel, as the connection view reports it.
     pub state: TunnelState,
+    /// Is the adapter mounted, hence the traffic captured?
+    pub adapter_up: bool,
     /// Profile names, in the order the vault holds them.
     pub profiles: Vec<String>,
     /// `nomade` profiles sealed in this session: listed, marked as locked, and
@@ -98,10 +100,16 @@ pub type TrayConfig = (Vec<String>, Vec<String>, Option<String>);
 /// tunnel with nothing to offer: it never claims to be connected on a guess.
 /// Otherwise the active profile is the selected one, usable or locked, or the
 /// first usable one, which is the fallback a connection applies.
-pub fn model_from_engine(state: Option<TunnelState>, config: Option<TrayConfig>) -> TrayModel {
+pub fn model_from_engine(
+    state: Option<TunnelState>,
+    adapter_up: Option<bool>,
+    config: Option<TrayConfig>,
+) -> TrayModel {
+    let adapter_up = adapter_up.unwrap_or(false);
     let (Some(state), Some((profiles, locked, selected))) = (state, config) else {
         return TrayModel {
             state: TunnelState::Failed,
+            adapter_up,
             profiles: Vec::new(),
             locked: Vec::new(),
             active: None,
@@ -112,6 +120,7 @@ pub fn model_from_engine(state: Option<TunnelState>, config: Option<TrayConfig>)
         .or_else(|| profiles.first().cloned());
     TrayModel {
         state,
+        adapter_up,
         profiles,
         locked,
         active,
@@ -148,7 +157,18 @@ fn state_color(state: TunnelState) -> [u8; 3] {
 impl TrayModel {
     /// First line of the menu, the one that cannot be clicked.
     pub fn status_label(&self) -> String {
-        format!("État : {}", state_label(self.state))
+        format!("État : {}", self.condition())
+    }
+
+    /// The state, and what a missing adapter means outside `Down`: the traffic
+    /// is not captured, whatever the state word suggests.
+    fn condition(&self) -> String {
+        let label = state_label(self.state);
+        if self.adapter_up || self.state == TunnelState::Down {
+            label.to_string()
+        } else {
+            format!("{label} — poste exposé")
+        }
     }
 
     /// Hover text of the icon itself.
@@ -159,23 +179,27 @@ impl TrayModel {
     /// profiles needs — which one.
     pub fn tooltip(&self) -> String {
         match (self.carries_traffic(), self.active.as_deref()) {
-            (true, Some(name)) => format!("Orion — {} ({name})", state_label(self.state)),
-            _ => format!("Orion — {}", state_label(self.state)),
+            (true, Some(name)) => format!("Orion — {} ({name})", self.condition()),
+            _ => format!("Orion — {}", self.condition()),
         }
     }
 
     /// Is this profile the one the current connection is about?
     ///
-    /// `Failed` counts: the adapter stays mounted on failure (ADR-001 §3 bis)
-    /// and the profile is still the one in force, so its item must offer to
-    /// take the tunnel down rather than to mount a second one.
+    /// `Failed` counts while the adapter is mounted: a lost tunnel keeps it
+    /// (ADR-001 §3 bis), and the item must then offer to take it down. A
+    /// connection that failed has removed it, and the item connects again.
     pub fn is_engaged(&self, name: &str) -> bool {
         self.carries_traffic() && self.active.as_deref() == Some(name)
     }
 
     /// Does a tunnel exist, in whatever condition?
     fn carries_traffic(&self) -> bool {
-        !matches!(self.state, TunnelState::Down)
+        match self.state {
+            TunnelState::Down => false,
+            TunnelState::Failed => self.adapter_up,
+            TunnelState::Up | TunnelState::Connecting | TunnelState::CaptivePortal => true,
+        }
     }
 }
 
@@ -305,6 +329,14 @@ mod windows {
                 None
             }
         };
+        let adapter_up = match state.client.call(EngineCommand::AdapterIsUp).await {
+            Ok(EngineReply::Flag(up)) => Some(up),
+            Ok(_) => None,
+            Err(error) => {
+                tracing::warn!(%error, "état de l'adaptateur illisible pour le menu");
+                None
+            }
+        };
         let config = match state.client.call(EngineCommand::GetConfig).await {
             Ok(EngineReply::Config(view)) => Some((
                 view.profiles
@@ -323,7 +355,7 @@ mod windows {
                 None
             }
         };
-        model_from_engine(tunnel, config)
+        model_from_engine(tunnel, adapter_up, config)
     }
 
     fn build_menu(app: &AppHandle, model: &TrayModel) -> anyhow::Result<Menu<tauri::Wry>> {
@@ -518,6 +550,7 @@ mod tests {
     fn model(state: TunnelState, profiles: &[&str], active: Option<&str>) -> TrayModel {
         TrayModel {
             state,
+            adapter_up: state != TunnelState::Down,
             profiles: profiles.iter().map(|name| name.to_string()).collect(),
             locked: Vec::new(),
             active: active.map(|name| name.to_string()),
@@ -532,12 +565,12 @@ mod tests {
             Some("bureau".to_string()),
         ));
 
-        let unreadable_state = model_from_engine(None, names.clone());
+        let unreadable_state = model_from_engine(None, Some(true), names.clone());
         assert_eq!(unreadable_state.state, TunnelState::Failed);
         assert!(unreadable_state.profiles.is_empty());
         assert_eq!(unreadable_state.active, None);
 
-        let failed_config = model_from_engine(Some(TunnelState::Up), None);
+        let failed_config = model_from_engine(Some(TunnelState::Up), Some(true), None);
         assert_eq!(failed_config.state, TunnelState::Failed);
         assert!(failed_config.profiles.is_empty());
         assert_eq!(failed_config.active, None);
@@ -553,14 +586,15 @@ mod tests {
             ))
         };
 
-        let selected = model_from_engine(Some(TunnelState::Down), names(Some("bravo")));
+        let selected = model_from_engine(Some(TunnelState::Down), Some(true), names(Some("bravo")));
         assert_eq!(selected.active.as_deref(), Some("bravo"));
 
-        let unknown = model_from_engine(Some(TunnelState::Down), names(Some("absent")));
+        let unknown = model_from_engine(Some(TunnelState::Down), Some(true), names(Some("absent")));
         assert_eq!(unknown.active.as_deref(), Some("alpha"));
 
         let nothing = model_from_engine(
             Some(TunnelState::Down),
+            Some(true),
             Some((Vec::new(), Vec::new(), None)),
         );
         assert_eq!(nothing.active, None);
@@ -578,11 +612,11 @@ mod tests {
             ))
         };
 
-        let model = model_from_engine(Some(TunnelState::Down), config(Some("coffre")));
+        let model = model_from_engine(Some(TunnelState::Down), Some(true), config(Some("coffre")));
         assert_eq!(model.locked, vec!["coffre".to_string()]);
         assert_eq!(model.active.as_deref(), Some("coffre"));
 
-        let other = model_from_engine(Some(TunnelState::Down), config(Some("alpha")));
+        let other = model_from_engine(Some(TunnelState::Down), Some(true), config(Some("alpha")));
         assert_eq!(other.active.as_deref(), Some("alpha"));
         assert_eq!(other.locked, vec!["coffre".to_string()]);
     }
@@ -603,6 +637,30 @@ mod tests {
         );
     }
 
+    /// Outside `Down`, a missing adapter means the traffic is not captured:
+    /// the menu says so, an adapter it cannot read included.
+    #[test]
+    fn a_missing_adapter_is_said_to_leave_the_machine_exposed() {
+        for state in [TunnelState::Connecting, TunnelState::Failed] {
+            for adapter_up in [Some(false), None] {
+                let model = model_from_engine(
+                    Some(state),
+                    adapter_up,
+                    Some((Vec::new(), Vec::new(), None)),
+                );
+                assert!(model.status_label().ends_with(" — poste exposé"));
+                assert!(model.tooltip().contains("poste exposé"));
+            }
+            assert!(!model(state, &[], None).status_label().contains("exposé"));
+        }
+        let down = model_from_engine(
+            Some(TunnelState::Down),
+            Some(false),
+            Some((Vec::new(), Vec::new(), None)),
+        );
+        assert_eq!(down.status_label(), "État : Déconnecté");
+    }
+
     /// Without the name, a machine holding several profiles reads "Connecté"
     /// and still does not know to what.
     #[test]
@@ -617,8 +675,9 @@ mod tests {
         );
     }
 
-    /// A failed tunnel keeps its adapter mounted (ADR-001 §3 bis): the profile
-    /// is still the one in force, and its item must offer to take it down.
+    /// A lost tunnel keeps its adapter mounted (ADR-001 §3 bis): the profile is
+    /// still the one in force, and its item must offer to take it down. A
+    /// connection that failed has removed it: its item connects again.
     #[test]
     fn a_profile_is_engaged_as_long_as_the_adapter_is_not_released() {
         for state in [
@@ -630,6 +689,13 @@ mod tests {
             assert!(model(state, &["bureau"], Some("bureau")).is_engaged("bureau"));
         }
         assert!(!model(TunnelState::Down, &["bureau"], Some("bureau")).is_engaged("bureau"));
+        for (state, engaged) in [(TunnelState::Failed, false), (TunnelState::Up, true)] {
+            let without_adapter = TrayModel {
+                adapter_up: false,
+                ..model(state, &["bureau"], Some("bureau"))
+            };
+            assert_eq!(without_adapter.is_engaged("bureau"), engaged);
+        }
         assert!(!model(TunnelState::Up, &["bureau", "labo"], Some("bureau")).is_engaged("labo"));
     }
 

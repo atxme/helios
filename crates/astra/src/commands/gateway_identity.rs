@@ -113,9 +113,16 @@ pub(crate) fn gateway_identity_publish(
         return Err(console::unexpected(&outcome));
     };
     if !confirmed {
+        // Still a failure: nothing was confirmed. The command does not look at
+        // the transition's reason.
         anyhow::bail!(
-            "the publication is recorded here but the gateway did not confirm it; re-run this \
-             command"
+            "the publication is recorded here but the gateway did not confirm it. For the \
+             emergency replacement of a revoked gateway identity this is expected: the gateway \
+             stages nothing to confirm, and running this command again will not change that; \
+             follow the emergency procedure (rotation specification, §10.2). This command does \
+             not tell a refusal from an unreachable gateway: check that it answers, \
+             workstations get the replacement through it. For any other transition, re-run \
+             this command"
         );
     }
     println!("{transition_fingerprint}");

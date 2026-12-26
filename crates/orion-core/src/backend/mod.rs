@@ -6,15 +6,18 @@
 //! (ADR-001 §3 bis). Its only protection against leaking in clear is a
 //! lifecycle discipline:
 //!
-//! > The adapter (Wintun) carries `AllowedIPs = 0.0.0.0/0, ::/0`. It is
-//! > mounted on connection and **is NEVER unmounted on failure** — neither in
-//! > `Connecting`, nor in `Failed`, nor after N attempts. It is removed only on
-//! > **explicit disconnection** by the user or application shutdown.
+//! > The adapter is mounted as soon as a connection is asked for, before
+//! > anything is negotiated. When **that connection fails**, it is removed and
+//! > the machine gets its access back. When an **established tunnel is lost**,
+//! > it stays, even once the automatic repairs have failed, until another
+//! > connection or a disconnection is asked for.
 //!
 //! As long as the adapter holds, packets go out toward WireGuard, which
 //! **drops** them if the session is dead: an attacker who blocks UDP 51820
-//! only gets a denial of service. If it falls, the default route falls back to
-//! the physical interface and traffic exits **in clear**.
+//! under an established tunnel only gets a denial of service. Once it is gone,
+//! the default route falls back to the physical interface and traffic exits
+//! **in clear**: after the displayed failure of a connection, that is an
+//! accepted risk (SEC-RIS-10).
 //!
 //! The drop covers what the adapter captures and nothing more. A profile
 //! stored with `0.0.0.0/0` alone — the default before `::/0` joined it — sends
@@ -23,9 +26,11 @@
 //! behind the user's back.
 //!
 //! This is why the trait separates [`VpnBackend::up`] from
-//! [`VpnBackend::down`]: `down` is only called from
-//! [`VpnController::disconnect`], never on an error path. The test
-//! `adapter_stays_mounted_after_failure` locks in this property.
+//! [`VpnBackend::down`]: no backend ever unmounts on its own error path, and
+//! `down` is only called through the controller's `Teardown`. The tests
+//! `a_failed_connection_gives_the_access_back` and
+//! `a_lost_tunnel_keeps_the_adapter_after_its_repairs_failed` lock in both
+//! halves of the rule.
 //!
 //! Only [`dryrun::DryRunBackend`] is compiled by default (testable on WSL2). The
 //! real WireGuard backend (BoringTun + Wintun via `defguard_wireguard_rs`) is
@@ -144,6 +149,17 @@ pub trait VpnBackend: Send + Sync {
     /// instead of resolving it a second time (`endpoint_resolution`).
     async fn up(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()>;
 
+    /// Mounts the adapter and its routes for a connection that has no session
+    /// yet: what `profile` sends into the tunnel is captured, and dropped
+    /// (ADR-001 §3 bis, rule 1).
+    ///
+    /// `profile` carries a key nobody else holds
+    /// ([`slot_renewal::under_unshared_key`]), so no handshake completes until
+    /// [`VpnBackend::up`] gives the same adapter its real peer. It names the
+    /// gateway's address because `wireguard-nt` takes no peer without one.
+    /// Same contract as `up` otherwise.
+    async fn hold_traffic(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()>;
+
     /// Applies the resolvers `proposal` names, as the tunnel's DNS, and keeps
     /// the proposal: [`VpnBackend::up`] applies it again on every later
     /// mount, until [`VpnBackend::down`] forgets it.
@@ -161,7 +177,8 @@ pub trait VpnBackend: Send + Sync {
         Ok(())
     }
 
-    /// Unmounts the adapter. **Called only on explicit disconnection.**
+    /// Unmounts the adapter: on a disconnection, or once a connection the user
+    /// asked for has failed. **Never called because a tunnel was lost.**
     async fn down(&self, sink: &EventSink) -> anyhow::Result<()>;
 
     /// Re-registers the peer from `profile`, which resets its WireGuard session.
@@ -206,6 +223,12 @@ pub trait VpnBackend: Send + Sync {
 
     /// Is the adapter currently mounted? Used to check the invariant.
     fn adapter_is_up(&self) -> bool;
+
+    /// Did a re-registration just find the adapter gone, routes and all?
+    /// Answered once per discovery, before the event that reports it.
+    fn take_vanished_adapter(&self) -> bool {
+        false
+    }
 
     /// The MTU the tunnel was last configured with, or `None` when it is
     /// unknown. The renewal path depends on it: a tunnel too narrow for a

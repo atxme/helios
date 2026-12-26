@@ -1,6 +1,6 @@
 [package]
 name = "astra"
-version = "1.11.0"
+version = "1.11.7"
 publish = false
 edition.workspace = true
 rust-version.workspace = true

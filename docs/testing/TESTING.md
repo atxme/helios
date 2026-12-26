@@ -50,7 +50,7 @@ Le développeur reste responsable de la campagne complète avant fusion/livraiso
 | Tauri | commandes IPC, CSP, prototypes figés et capability minimale |
 | Éditeur | permissions 0700/0600, auto-vérification, clés cohérentes et refus d’écrasement |
 | Réseau | états, expiration de handshake, règles fail-closed et transaction préparée avant application, ouverture DHCP scopée au WAN et fermée par défaut |
-| Provisioning PQ | tour ML-KEM complet via l’endpoint, PSK posé avant d’être annoncé, refus fail-closed si la pose échoue, annulation en mémoire et restauration du PSK précédent, adaptateur client jamais démonté |
+| Provisioning PQ | tour ML-KEM complet via l’endpoint, PSK posé avant d’être annoncé, refus fail-closed si la pose échoue, annulation en mémoire et restauration du PSK précédent, adaptateur client jamais démonté sur un tunnel établi |
 | Key-negotiation | JSON strict et borné, anti-downgrade/rejeu, mTLS en enveloppe, certificats et transcripts ML-DSA-65, substitution `kpub`/ciphertext, trois modes, pose gateway avant réponse, handshake client frais, ACK signé, rollback, écoute dual-stack `[::]` (interop Orion en IPv4 et en `[::1]`, source `::ffff:` comptée comme son IPv4, repli IPv4 sur `EAFNOSUPPORT` seulement) |
 | Mise à jour applicative | manifeste `helios-binary-release-v1` : signature hybride, altération du binaire, anti-rollback de `release_sequence`, staging borné et restauration du lien `current` (ADR-003) |
 | Autorisation | routes de mutation réservées aux pairs `admin`, résolution par VIP source en `/32`, refus d'un pair ordinaire, en-têtes de proxy ignorés (ADR-003) |
@@ -369,7 +369,9 @@ poste et la négociation avec une gateway réelle.
 2. Le kill-switch précède tout réseau et reste engagé à l’arrêt.
 3. Un mode réel sans backend noyau opérationnel échoue au démarrage.
 4. Le ruleset Netlink est atomique ; une traduction incomplète n’est pas envoyée.
-5. Orion ne démonte son adaptateur qu’après déconnexion explicite.
+5. Orion monte son adaptateur dès la demande de connexion. Il ne le démonte que sur
+   déconnexion, ou quand une connexion demandée a échoué ; jamais quand un tunnel
+   établi se perd.
 6. Un backend Orion réel indisponible ne retombe pas sur le dry-run.
 7. `GET /api/network` ne sérialise jamais clé privée ni PSK.
 8. Une mutation HTTP sans JSON est refusée et aucun CORS wildcard n’est publié.
@@ -424,7 +426,8 @@ Valider avec accès console :
 - absence de trafic LAN dans tous les états sauf `up` ;
 - erreur Netlink laissant intacte la politique précédente ;
 - API inaccessible depuis le WAN et accessible via `helios0` ;
-- Orion : adaptateur/routes maintenus sur panne UDP, retrait sur déconnexion ;
+- Orion : adaptateur/routes montés avant la négociation, maintenus sur panne UDP d’un
+  tunnel établi, retirés sur déconnexion et après l’échec d’une connexion demandée ;
 - installateur Orion Windows : `wireguard.dll` présente et signée par son
   éditeur dans un bundle produit après `cargo xtask orion-deps`, manifeste
   `asInvoker` (le moteur élevé est lancé par `ShellExecuteExW` `runas`), et

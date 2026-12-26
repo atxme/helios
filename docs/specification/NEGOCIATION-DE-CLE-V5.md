@@ -2294,9 +2294,9 @@ réadmission ([§11.1](#111-états-gateway), priorité 1) et le redémarrage de
 ### 11.4 Désynchronisation client/gateway
 
 Un échec après la pose locale peut laisser le nouveau PSK côté Orion et le slot
-précédent côté gateway. Les handshakes WireGuard échouent alors. Orion conserve
-l'adaptateur monté ; les paquets sont rejetés par WireGuard ; il n'y a pas de
-fuite vers l'interface physique.
+précédent côté gateway. Les handshakes WireGuard échouent alors. Pendant les
+essais, l'adaptateur reste monté : les paquets sont rejetés par WireGuard ; il
+n'y a pas de fuite vers l'interface physique.
 
 Orion tente trois négociations complètes, avec onze secondes entre les
 tentatives : le repos de dix secondes armé après un rollback
@@ -2305,11 +2305,11 @@ reprise plus précoce, et l'écart est celui du
 [§12.5](#125-redémarrage-de-la-gateway). Une tentative complète pose un nouveau
 PSK des deux côtés.
 
-Après trois échecs, le tunnel reste en erreur. Si le reçu détenu ne prouve
-plus le PSK du pilote, Orion renégocie de lui-même
-([§12.5](#125-redémarrage-de-la-gateway)), dans la limite de son budget ;
-sinon, ou une fois ce budget épuisé, l'utilisateur doit se déconnecter puis
-se reconnecter.
+Après trois échecs, une connexion demandée par l'utilisateur est abandonnée :
+Orion retire l'adaptateur et rend l'accès (ADR-001 §3 bis). Un tunnel établi
+puis perdu garde le sien ; si son reçu ne prouve plus le PSK du pilote, Orion
+renégocie de lui-même ([§12.5](#125-redémarrage-de-la-gateway)), dans la limite
+de son budget ; ensuite, l'utilisateur doit se reconnecter.
 
 ### 11.5 Perte du commit : divergence tolérée
 
@@ -2529,14 +2529,14 @@ nouvelle connexion ou une déconnexion annule la tentative, elle la reprend
 avant de monter ou de démonter quoi que ce soit ; la gateway accepte sans effet
 un `release` répété.
 
-Si cette nouvelle connexion échoue avant d'avoir rien posé sur le plan de
-données, le pilote porte encore le PSK précédent, qu'aucun reçu ne vieillit
-plus. Orion le retire alors comme à l'échéance, sous une clé aléatoire que la
-gateway n'a pas, sans démonter l'adaptateur ni retirer ses routes, et
-recommence à chaque sondage tant que la réinscription n'est pas confirmée. Il
-ne le fait pas avant l'échec : sous Linux, l'ancien tunnel peut être le chemin
-de la nouvelle négociation. Dès qu'une pose a pu modifier le pilote, ou après
-une déconnexion réussie, l'ancien pair n'est plus jamais réinscrit.
+L'ancien PSK quitte le pilote avant la nouvelle négociation : Orion y pose
+d'abord un pair sous une clé aléatoire que la gateway n'a pas, qui retient le
+trafic du nouveau profil. Si la nouvelle connexion échoue, l'adaptateur est
+retiré, et l'ancien PSK avec lui. Si ce retrait est refusé alors que rien n'a
+été posé, Orion retire l'ancien PSK comme à l'échéance, sous une clé aléatoire,
+sans toucher aux routes, et recommence tant que la réinscription n'est pas
+confirmée. Dès qu'une pose a pu modifier le pilote, ou après une déconnexion
+réussie, l'ancien pair n'est plus jamais réinscrit.
 
 Une déconnexion dont le retrait de l'interface échoue n'en est pas une :
 l'adaptateur reste tenu pour monté, et le PSK qu'il porte, celui du reçu rendu
@@ -2631,10 +2631,11 @@ plafond dans un binaire livré.
 La gateway enregistre au commit `rx_bytes + tx_bytes` du pair comme point de
 départ et retire le slot committé à 100 % du temps ou du volume, dans la boucle
 qui applique déjà les 24 heures. Si le compteur courant est inférieur au point
-de départ (pair recréé), le point de départ prend la valeur courante. Ces
-limites ne visent jamais un candidat `preparing`. Le journal nomme la cause :
-durée ou volume. Orion applique la même règle de point de départ ; son âge est
-défini ci-dessous.
+de départ (pair recréé), le point de départ prend la valeur courante. Aucun
+retrait n'est décidé sur un candidat `preparing` à ces limites ; le plafond
+strict ci-dessous dit quand un candidat non restauré est jugé. Le journal nomme
+la cause : durée ou volume. Orion applique la même règle de point de départ ;
+son âge est défini ci-dessous.
 
 **Plafond strict (gateway Linux).** Le retrait reste demandé à 24 heures ou
 100 Gio. Si le PSK `ml_kem` committé n'est pas confirmé retiré à 25 heures ou
@@ -2649,11 +2650,23 @@ que deux lectures consécutives de ses compteurs ont ensuite échoué : son volu
 n'est plus borné par rien. Une lecture réussie remet ce compte à zéro. Un
 retrait refusé pour silence ne compte pas. Un retrait refusé reste redemandé,
 même si le compteur repart de zéro. Un slot `preparing` est jugé sur le PSK
-committé qu'il conserve.
+committé qu'il conserve ; tant que sa restauration est refusée, ce retrait est
+tenu pour refusé dès 24 heures ou 100 Gio.
+
+S'il n'en conserve aucun, un candidat `ml_kem` dont la pose a été entreprise et
+dont la restauration est refusée est jugé à sa place, aux mêmes seuils et par
+la même coupure : il peut porter du trafic avant tout commit. Son âge se compte
+depuis la pose, son volume depuis le premier relevé qui suit le refus. Le
+retrait dû est ici la restauration : elle est tenue pour refusée dès 24 heures
+ou 100 Gio. Un candidat `static_psk`, une pose non entreprise et une
+préparation en cours sans restauration refusée ne sont pas jugés.
 
 La coupure cesse quand le retrait est accepté, au commit d'un nouveau PSK ou au
 retrait du pair. Un candidat non committé et un rollback qui restaure l'ancien
-la conservent, comme une horloge reculée ou un compteur reparti de zéro.
+la conservent, comme une horloge reculée ou un compteur reparti de zéro. Pour
+un candidat jugé, elle cesse quand la restauration est acceptée ou au retrait
+du pair ; son propre commit ne la lève pas : le PSK committé garde l'âge, le
+volume compté et la coupure.
 `GET /api/status` porte alors `psk_blocked: true` et `post_quantum: false` pour
 ce pair, seulement une fois les règles acceptées par le pare-feu.
 
@@ -2665,8 +2678,6 @@ Limites. Le plafond est tenu par `heliosd`, non par le noyau :
 - si le pare-feu refuse aussi les règles, la gateway journalise une erreur, le
   signale à la console, ne déclare pas le pair bloqué et réessaie ; aucun autre
   pair n'est coupé ;
-- seul le PSK committé est jugé : le candidat d'une première négociation dont
-  la restauration est refusée n'a aucun plafond ;
 - un compteur qui repart de zéro avant 120 Gio fait repartir le volume compté,
   sauf retrait déjà refusé, alors redemandé ;
 - si les compteurs ne se lisent pas sans qu'aucun retrait dû ait été refusé, le
@@ -3051,11 +3062,19 @@ journal annonce le dernier essai ; son échec est suivi d'un message qui invite
 Une réparation ne s'exécute jamais en même temps qu'une connexion ou une
 déconnexion demandée par l'utilisateur : le geste l'emporte et l'annule.
 
+Un tunnel `up` dont l'interface disparaît est remonté par la même renégociation,
+qui remet d'abord l'adaptateur et bloque le trafic. Un échec est réessayé, avec un
+reçu vérifié ou échu, sous le même budget et le même espacement ; si l'adaptateur
+lui-même est refusé, l'écran dit le poste exposé. Une connexion ou une déconnexion
+demandée par l'utilisateur met fin à ces essais. La disparition n'est
+découverte que sous Linux : sous Windows elle ne l'est pas, et l'écran peut
+continuer d'afficher « Protégé » alors que le trafic sort hors du tunnel.
+
 Restent à la main, par une reconnexion : une erreur après que le budget est
-épuisé ; un échec qui n'a rien posé avec un reçu vérifié, si son handshake ne
-revient pas ; une erreur sans reçu, dont la première connexion ; un reçu échu ;
-un lien de session perdu. Aucun de ces cas ne déclenche de reconnexion
-automatique depuis l'erreur.
+épuisé ; une erreur sans reçu, dont la première connexion ; un lien de session
+perdu ; et, hors d'une interface disparue, un reçu échu ou un échec qui n'a
+rien posé avec un reçu vérifié, si son handshake ne revient pas. Aucun de ces
+cas ne déclenche de reconnexion automatique depuis l'erreur.
 
 ## 13. Déroulement nominal
 
@@ -3636,7 +3655,7 @@ Trois règles complètent le tableau :
 | **tunnel mort après redémarrage gateway** | **renégociation Orion à 150 s d'âge de handshake** |
 | **retrait demandé par un autre pair** | **VIP source résolue vers la clé WireGuard admise, puis certificat et signature ML-DSA-87 du même pair** |
 | **ancien retrait rejoué contre un nouveau tunnel** | **`installed_transaction_id` propriétaire et génération courante obligatoires** |
-| fuite après échec Orion | adaptateur conservé, paquets rejetés |
+| fuite après la perte d'un tunnel établi | adaptateur conservé, paquets rejetés ; après l'échec affiché d'une connexion demandée, l'accès est rendu par choix (ADR-001 §3 bis) |
 | downgrade réseau | planchers persistants des deux côtés |
 | vol du fichier d'identité Windows | DPAPI lié au compte |
 | **fuite de clé privée à l'enrôlement** | **aucune clé privée dans le document** |

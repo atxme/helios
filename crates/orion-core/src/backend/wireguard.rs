@@ -114,6 +114,8 @@ pub struct WireGuardBackend {
     api: Mutex<WgApiImpl>,
     /// Reflects whether the interface exists. Used to check the invariant.
     adapter_up: AtomicBool,
+    /// The adapter was just found gone: see `take_vanished_adapter`.
+    vanished: AtomicBool,
     /// Peer's public key, to find its stats in `read_interface_data`.
     peer_key: Mutex<Option<Key>>,
     /// The resolver proposal the gateway sent, with the name of the profile it
@@ -121,6 +123,10 @@ pub struct WireGuardBackend {
     gateway_dns: Mutex<Option<(String, ClientDnsProposal)>>,
     /// The decision last applied to the adapter's resolvers, until `down`.
     dns_applied: Mutex<Option<DnsDecision>>,
+    /// Resolvers applied earlier may still be on the machine: raised when
+    /// `dns_applied` is forgotten without their removal, lowered by a removal
+    /// or a pose that succeeds.
+    dns_left: AtomicBool,
     /// The MTU the last `up` passed to the interface, `None` when the link's
     /// MTU could not be read. Kept for the renewal path choice.
     tunnel_mtu: Mutex<Option<u32>>,
@@ -142,12 +148,53 @@ impl WireGuardBackend {
             ifname: ifname.to_string(),
             api: Mutex::new(api),
             adapter_up: AtomicBool::new(false),
+            vanished: AtomicBool::new(false),
             peer_key: Mutex::new(None),
             gateway_dns: Mutex::new(None),
             dns_applied: Mutex::new(None),
+            dns_left: AtomicBool::new(false),
             tunnel_mtu: Mutex::new(None),
             pose_reference: Mutex::new(None),
         })
+    }
+
+    /// The interface went behind our back: nothing it held is known any more,
+    /// and the controller has yet to hear of it.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn forget_vanished_interface(&self) {
+        self.adapter_up.store(false, Ordering::SeqCst);
+        self.vanished.store(true, Ordering::SeqCst);
+        *self.peer_key() = None;
+        *self.pose_reference() = None;
+        *self.gateway_dns() = None;
+        self.forget_applied_dns();
+    }
+
+    /// Were resolvers applied that no removal has taken off since?
+    fn dns_may_remain(&self) -> bool {
+        matches!(*self.dns_applied(), Some(DnsDecision::Apply { .. }))
+            || self.dns_left.load(Ordering::SeqCst)
+    }
+
+    /// The next pose applies the resolvers again; what they may have left
+    /// behind is remembered.
+    fn forget_applied_dns(&self) {
+        if self.dns_may_remain() {
+            self.dns_left.store(true, Ordering::SeqCst);
+        }
+        *self.dns_applied() = None;
+    }
+
+    /// What a pose left applied: new resolvers replace any left behind.
+    fn record_dns(&self, applied: Option<DnsDecision>) {
+        if matches!(applied, Some(DnsDecision::Apply { .. })) {
+            self.dns_left.store(false, Ordering::SeqCst);
+        }
+        if applied.is_none() {
+            // Refused: it removed nothing of what was applied before.
+            self.forget_applied_dns();
+        }
+        *self.dns_applied() = applied;
     }
 
     /// The file that exists as long as the interface does.
@@ -1144,9 +1191,23 @@ fn finish_userspace_removal(
     Ok(())
 }
 
-#[async_trait]
-impl VpnBackend for WireGuardBackend {
-    async fn up(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()> {
+/// What the pose of a peer is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PoseKind {
+    /// Its key is the tunnel's.
+    Tunnel,
+    /// Its key is held by nobody else: the adapter only captures.
+    Hold,
+}
+
+impl WireGuardBackend {
+    /// [`VpnBackend::up`] and [`VpnBackend::hold_traffic`]: the same mount.
+    fn mount(
+        &self,
+        profile: &ClientProfile,
+        kind: PoseKind,
+        sink: &EventSink,
+    ) -> anyhow::Result<()> {
         // Up to the creation of the interface included, a failure has posed
         // nothing and says so (§12.2): the peer the driver carried, it still
         // carries. From the configuration on, it may have gone through in part.
@@ -1176,6 +1237,14 @@ impl VpnBackend for WireGuardBackend {
         *self.pose_reference() = Some(HandshakeReading::Never);
         api.configure_peer_routing(&routing_peers(&config.peers))
             .map_err(|e| anyhow::anyhow!("routage du pair : {e}"))?;
+        // `defguard` chose the mark while it routed a default route: the
+        // negotiation socket needs the same one to leave the tunnel.
+        #[cfg(target_os = "linux")]
+        crate::net_pin::set_off_tunnel_mark(
+            api.read_interface_data()
+                .map_err(|e| anyhow::anyhow!("relecture de l'interface : {e}"))?
+                .fwmark,
+        );
 
         // The backend sees a filled or empty slot, never where the secret
         // came from. It's `upgrade_to_post_quantum` that later names it
@@ -1188,17 +1257,22 @@ impl VpnBackend for WireGuardBackend {
         };
         sink(ClientEvent::log(
             "info",
-            format!("pair configuré vers {} — {pq}", profile.endpoint),
+            match kind {
+                PoseKind::Tunnel => format!("pair configuré vers {} — {pq}", profile.endpoint),
+                PoseKind::Hold => format!(
+                    "trafic du profil retenu ({}) jusqu'à la fin de la connexion",
+                    profile.allowed_ips
+                ),
+            },
         ));
 
         // 4. Read back what was really applied (see the module header).
         //
         //    A gap returns `Ok`, with the verdict on the event stream, and
         //    that is a choice, not leniency:
-        //    - the adapter stays mounted whatever happens (ADR-001 §3 bis),
-        //      so an `Err` would not remove the leak — it would only move the
-        //      state to `Failed` and, on a negotiated profile, abort the
-        //      confirmation and lose the IPv4 capture that *is* in place;
+        //    - an `Err` would not remove the leak — it would fail the
+        //      connection, abort the confirmation of a negotiated profile and
+        //      lose the IPv4 capture that *is* in place;
         //    - reconfiguring again would hit the same missing family, and a
         //      silent retry is precisely what must not hide the gap.
         //    So the tunnel keeps what it carries, and the gap is stated where
@@ -1213,7 +1287,7 @@ impl VpnBackend for WireGuardBackend {
         let decision = decide(profile, self.retained_for(profile).as_ref());
         let previous = self.dns_applied().clone();
         let applied = apply_dns(&api, &decision, previous.as_ref(), sink);
-        *self.dns_applied() = applied;
+        self.record_dns(applied);
         drop(api);
         for event in capture_events(&capture) {
             sink(event);
@@ -1223,6 +1297,17 @@ impl VpnBackend for WireGuardBackend {
         // inferred from a recent handshake. It's `VpnController::poll_handshake`
         // that promotes `Connecting` → `Up` (ADR-001 §3).
         Ok(())
+    }
+}
+
+#[async_trait]
+impl VpnBackend for WireGuardBackend {
+    async fn up(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()> {
+        self.mount(profile, PoseKind::Tunnel, sink)
+    }
+
+    async fn hold_traffic(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()> {
+        self.mount(profile, PoseKind::Hold, sink)
     }
 
     async fn down(&self, sink: &EventSink) -> anyhow::Result<()> {
@@ -1237,8 +1322,7 @@ impl VpnBackend for WireGuardBackend {
             reason = "`mut` is required on Windows only (`remove_interface` takes `&mut self` there)"
         )]
         let mut api = self.api()?;
-        #[cfg(target_os = "linux")]
-        let dns_was_set = matches!(*self.dns_applied(), Some(DnsDecision::Apply { .. }));
+        let dns_was_set = self.dns_may_remain();
         let result = api.remove_interface().map_err(|e| e.to_string());
         #[cfg(target_os = "linux")]
         let result = linux_link::finish_removal(&self.ifname, result, dns_was_set, sink);
@@ -1248,16 +1332,27 @@ impl VpnBackend for WireGuardBackend {
         // and macOS, that includes a failure which left it known absent.
         // Otherwise it stays known, with its peer, so that the PSK it carries
         // can still be taken off. DNS and protection may be partly withdrawn:
-        // the next connection poses them again.
+        // the next connection poses them again, and the error says so.
         if result.is_ok() {
             self.adapter_up.store(false, Ordering::SeqCst);
             *self.peer_key() = None;
+            #[cfg(target_os = "linux")]
+            crate::net_pin::set_off_tunnel_mark(None);
+            self.dns_left.store(false, Ordering::SeqCst);
+            *self.dns_applied() = None;
+        } else {
+            self.forget_applied_dns();
         }
         *self.pose_reference() = None;
         *self.gateway_dns() = None;
-        *self.dns_applied() = None;
         drop(api);
-        result.map_err(|e| anyhow::anyhow!("suppression de l'interface : {e}"))?;
+        let doubt = if dns_was_set {
+            " ; la protection DNS du tunnel peut avoir été retirée, et un réglage DNS peut être \
+             resté"
+        } else {
+            ""
+        };
+        result.map_err(|e| anyhow::anyhow!("suppression de l'interface : {e}{doubt}"))?;
 
         sink(ClientEvent::log(
             "info",
@@ -1282,11 +1377,7 @@ impl VpnBackend for WireGuardBackend {
         // absence safely.
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         if path_is_gone(&self.presence_path()) {
-            self.adapter_up.store(false, Ordering::SeqCst);
-            *self.peer_key() = None;
-            *self.pose_reference() = None;
-            *self.gateway_dns() = None;
-            *self.dns_applied() = None;
+            self.forget_vanished_interface();
             sink(ClientEvent::log(
                 "warn",
                 format!(
@@ -1375,7 +1466,7 @@ impl VpnBackend for WireGuardBackend {
             return Ok(());
         }
         let applied = apply_dns(&api, &decision, previous.as_ref(), sink);
-        *self.dns_applied() = applied;
+        self.record_dns(applied);
         Ok(())
     }
 
@@ -1403,10 +1494,25 @@ impl VpnBackend for WireGuardBackend {
         let Some(peer_key) = self.peer_key().clone() else {
             return Ok(None);
         };
-        let host = self
-            .api()?
-            .read_interface_data()
-            .map_err(|error| anyhow::anyhow!("reading the WireGuard interface: {error}"))?;
+        // Held over the check: a removal holds it until the adapter is no
+        // longer taken for mounted, so this read cannot mistake one for a
+        // disappearance.
+        let api = self.api()?;
+        let host = match api.read_interface_data() {
+            Ok(host) => host,
+            // Gone, routes and all: the answer is "no handshake", so that the
+            // poll says so and remounts. Any other failure says nothing about
+            // the tunnel and stays an error.
+            #[cfg(target_os = "linux")]
+            Err(_)
+                if self.adapter_up.load(Ordering::SeqCst)
+                    && path_is_gone(&self.presence_path()) =>
+            {
+                self.forget_vanished_interface();
+                return Ok(None);
+            }
+            Err(error) => anyhow::bail!("reading the WireGuard interface: {error}"),
+        };
         // A peer absent from the interface has no handshake; WireGuard
         // reports the epoch as long as none has happened.
         Ok(host
@@ -1420,6 +1526,10 @@ impl VpnBackend for WireGuardBackend {
         self.pose_reference()
             .take()
             .unwrap_or(HandshakeReading::Unknown)
+    }
+
+    fn take_vanished_adapter(&self) -> bool {
+        self.vanished.swap(false, Ordering::SeqCst)
     }
 
     fn adapter_is_up(&self) -> bool {
@@ -1514,6 +1624,7 @@ mod tests {
         let mut orphan = crate::backend::OrphanedPsk::candidate(profile());
         orphan.due = true;
         *ctrl.orphaned.lock().await = Some(orphan);
+        *ctrl.state.write().unwrap() = TunnelState::Up;
 
         for _ in 0..3 {
             ctrl.poll_renewal(sink.clone()).await;
@@ -1521,9 +1632,150 @@ mod tests {
 
         assert!(!backend.adapter_is_up());
         assert!(ctrl.orphaned.lock().await.is_none());
+        assert_eq!(ctrl.state(), TunnelState::Connecting, "announced");
         let lines = lines.lock().unwrap();
         let said = lines.iter().filter(|line| line.contains("a disparu"));
         assert_eq!(said.count(), 1, "{lines:?}");
+    }
+
+    /// What a failed removal leaves of the resolvers is still said by the next
+    /// one, until a removal succeeds.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_failed_removal_remembers_that_dns_may_remain() {
+        let mut backend = WireGuardBackend::with_ifname("lo").expect("backend");
+        let lines: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+        let recorder = std::sync::Arc::clone(&lines);
+        let sink: EventSink = std::sync::Arc::new(move |event| {
+            if let ClientEvent::Log { message, .. } = event {
+                recorder.lock().unwrap().push(message);
+            }
+        });
+        backend.adapter_up.store(true, Ordering::SeqCst);
+        *backend.dns_applied() = Some(DnsDecision::Apply {
+            servers: vec![Ipv4Addr::new(86, 54, 11, 100)],
+            origin: crate::dns::DnsOrigin::Default,
+        });
+
+        for _ in 0..2 {
+            let error = backend.down(&sink).await.expect_err("refused");
+            assert!(
+                error.to_string().contains("peut avoir été retirée"),
+                "{error}"
+            );
+            assert!(backend.dns_applied().is_none(), "the next pose applies it");
+        }
+
+        // The link is now absent: the removal goes through by netlink.
+        backend.ifname = "orion-absent0".into();
+        let doubts = || {
+            let lines = lines.lock().unwrap();
+            lines
+                .iter()
+                .filter(|line| line.contains("n'a peut-être pas été retiré"))
+                .count()
+        };
+        backend.down(&sink).await.expect("gone");
+        assert_eq!(doubts(), 1);
+        backend.down(&sink).await.expect("gone");
+        assert_eq!(doubts(), 1, "dropped by the successful removal");
+    }
+
+    #[test]
+    fn a_successful_pose_replaces_what_was_left_behind() {
+        let backend = WireGuardBackend::with_ifname("orion-absent0").expect("backend");
+        let applied = DnsDecision::Apply {
+            servers: vec![Ipv4Addr::new(86, 54, 11, 100)],
+            origin: crate::dns::DnsOrigin::Default,
+        };
+        backend.record_dns(Some(applied.clone()));
+        backend.forget_applied_dns();
+        assert!(backend.dns_may_remain());
+
+        backend.record_dns(None);
+        assert!(backend.dns_may_remain(), "a refused pose removes nothing");
+
+        backend.record_dns(Some(applied.clone()));
+        assert!(!backend.dns_left.load(Ordering::SeqCst));
+
+        backend.record_dns(None);
+        assert!(
+            backend.dns_may_remain(),
+            "nor the resolvers applied just before"
+        );
+    }
+
+    /// A real backend holding a peer on `ifname`, under a tunnel said `Up`.
+    #[cfg(target_os = "linux")]
+    async fn up_on(
+        ifname: &str,
+    ) -> (
+        std::sync::Arc<WireGuardBackend>,
+        crate::backend::VpnController,
+    ) {
+        let backend = std::sync::Arc::new(WireGuardBackend::with_ifname(ifname).expect("backend"));
+        backend.adapter_up.store(true, Ordering::SeqCst);
+        *backend.peer_key() =
+            Some(Key::try_from(profile().peer_public_key.as_str()).expect("a test key"));
+        let ctrl = crate::backend::VpnController::new(backend.clone());
+        *ctrl.state.write().unwrap() = TunnelState::Up;
+        (backend, ctrl)
+    }
+
+    /// An interface gone with no re-registration to find it out: the poll does.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_poll_finds_the_interface_gone() {
+        let (backend, ctrl) = up_on("orion-absent0").await;
+        let states: std::sync::Arc<std::sync::Mutex<Vec<TunnelState>>> = Default::default();
+        let lines: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+        let (recorded, said) = (states.clone(), lines.clone());
+        let sink: EventSink = std::sync::Arc::new(move |event| match event {
+            ClientEvent::StateChanged { state } => recorded.lock().unwrap().push(state),
+            ClientEvent::Log { message, .. } => said.lock().unwrap().push(message),
+            _ => {}
+        });
+
+        for _ in 0..3 {
+            ctrl.poll_handshake(sink.clone()).await;
+        }
+
+        assert_eq!(ctrl.state(), TunnelState::Connecting);
+        assert!(!backend.adapter_is_up());
+        let states = states.lock().unwrap();
+        assert!(
+            !states.is_empty() && !states.contains(&TunnelState::Up),
+            "{states:?}"
+        );
+        let lines = lines.lock().unwrap();
+        let exposed = lines
+            .iter()
+            .filter(|line| line.contains("n'est plus bloqué"));
+        assert_eq!(exposed.count(), 1, "{lines:?}");
+    }
+
+    /// A removal that completed meanwhile is not a disappearance.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_read_after_a_removal_finds_nothing_gone() {
+        let (backend, _ctrl) = up_on("orion-absent0").await;
+        backend.adapter_up.store(false, Ordering::SeqCst);
+
+        let _ = backend.last_handshake().await;
+
+        assert!(!backend.take_vanished_adapter());
+    }
+
+    /// A read that fails on an interface still there says nothing (D-53).
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn an_unreadable_interface_still_there_changes_nothing() {
+        let (backend, ctrl) = up_on("lo").await;
+
+        ctrl.poll_handshake(std::sync::Arc::new(|_| {})).await;
+
+        assert_eq!(ctrl.state(), TunnelState::Up);
+        assert!(backend.adapter_is_up());
     }
 
     /// The kernel refuses to delete the loopback link: a removal that fails
@@ -2240,5 +2492,72 @@ mod tests {
             assert_eq!(routed[0].endpoint, peer.endpoint);
         }
         assert!(peer.endpoint.is_some(), "the interface keeps its endpoint");
+    }
+
+    /// The address this machine would send from towards `remote`.
+    #[cfg(target_os = "linux")]
+    fn source_towards(socket: &std::net::UdpSocket, remote: std::net::SocketAddr) -> IpAddr {
+        socket.connect(remote).expect("a route");
+        socket.local_addr().expect("a bound socket").ip()
+    }
+
+    /// The real driver, in a network namespace of its own:
+    ///
+    /// ```text
+    /// unshare -rn sh -c 'ip link add phy type dummy && ip link set phy up &&
+    ///     ip addr add 192.0.2.2/24 dev phy && ip route add default via 192.0.2.1 &&
+    ///     exec "$0" --ignored --exact \
+    ///         backend::wireguard::tests::the_driver_holds_a_full_tunnel_and_gives_it_back' <test binary>
+    /// ```
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    #[ignore = "mounts a WireGuard interface: needs a network namespace of its own"]
+    async fn the_driver_holds_a_full_tunnel_and_gives_it_back() {
+        let backend = WireGuardBackend::new().expect("the WireGuard API");
+        let sink: EventSink = std::sync::Arc::new(|_| {});
+        let elsewhere = "198.51.100.7:443".parse().expect("an address");
+        let gateway = "203.0.113.10:51821".parse().expect("an address");
+        let physical: IpAddr = "192.0.2.2".parse().expect("an address");
+        let vip: IpAddr = "100.64.7.9".parse().expect("an address");
+        let ordinary = || std::net::UdpSocket::bind("0.0.0.0:0").expect("a socket");
+        let negotiating =
+            || crate::net_pin::negotiation_socket(gateway, DEFAULT_IFNAME).expect("a socket");
+        let profile = ClientProfile {
+            name: "bench".into(),
+            endpoint: "203.0.113.10:51820".into(),
+            private_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+            peer_public_key: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into(),
+            address: Some("100.64.7.9/32".into()),
+            allowed_ips: "0.0.0.0/0, ::/0".into(),
+            ..ClientProfile::default()
+        };
+        assert_eq!(source_towards(&ordinary(), elsewhere), physical, "before");
+
+        let held = super::super::slot_renewal::under_unshared_key(&profile).expect("a key");
+        backend.hold_traffic(&held, &sink).await.expect("held");
+
+        assert!(backend.adapter_is_up());
+        assert_eq!(source_towards(&ordinary(), elsewhere), vip, "captured");
+        assert_eq!(
+            source_towards(&negotiating(), gateway),
+            physical,
+            "the negotiation leaves outside the tunnel"
+        );
+        assert_eq!(backend.last_handshake().await.expect("readable"), None);
+
+        backend
+            .up(&held, &sink)
+            .await
+            .expect("the same adapter takes its peer");
+        assert_eq!(source_towards(&ordinary(), elsewhere), vip, "still");
+
+        backend.down(&sink).await.expect("removed");
+        assert!(!backend.adapter_is_up());
+        assert_eq!(
+            source_towards(&ordinary(), elsewhere),
+            physical,
+            "given back"
+        );
+        assert_eq!(source_towards(&negotiating(), gateway), physical);
     }
 }
