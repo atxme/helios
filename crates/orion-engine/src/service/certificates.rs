@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime};
 use aether::certificates::approval::AstraRenewalApproval;
 use aether::TunnelState;
 use orion_core::certificate_approval::{ApprovalManifest, ApprovalMaterial, VerifiedApproval};
-use orion_core::trust_update::{TrustRefresh, TrustUpdateError, TrustUpdateOutcome};
+use orion_core::trust_update::{TrustUpdateError, TrustUpdateOutcome};
 use orion_core::{backend::EventSink, ClientEvent, VpnController};
 use tokio::sync::{oneshot, Mutex};
 
@@ -38,8 +38,10 @@ pub(super) struct TrustSchedule {
     jitter: Duration,
     /// After a `503` or a transport failure, before the period takes over.
     retries: [Duration; 3],
-    /// At most this long, while the gateway identity is revoked.
-    revoked: Duration,
+    /// Longest wait while a revoked gateway identity awaits its replacement,
+    /// less its own jitter.
+    awaiting: Duration,
+    awaiting_jitter: Duration,
     /// How often the deadline and the tunnel are looked at.
     tick: Duration,
 }
@@ -53,7 +55,8 @@ impl Default for TrustSchedule {
             period: minutes(360),
             jitter: minutes(10),
             retries: [minutes(5), minutes(15), minutes(60)],
-            revoked: minutes(5),
+            awaiting: minutes(5),
+            awaiting_jitter: minutes(1),
             tick: minutes(1),
         }
     }
@@ -75,10 +78,11 @@ const AT_ONCE: u8 = 4;
 /// What one batch carries may be what the next one waits for: an authority
 /// serves a gateway revocation alone, and the replacement it names only
 /// afterwards. An applied batch is therefore followed by the next request at
-/// once, [`AT_ONCE`] times at most before the period. That replacement may also
-/// be published later, or its answer be lost, while the tunnel lasts no longer
-/// than its PSK: a client that holds the gateway as revoked asks every five
-/// minutes instead of every six hours.
+/// once, [`AT_ONCE`] times at most before the period.
+///
+/// While `awaiting` says the gateway identity is revoked and not yet replaced,
+/// no wait exceeds five minutes (ROTATION §10.2): the replacement exists from
+/// the authority's decision on, which no schedule foresees.
 ///
 /// `tunnel` answers `Some(true)` while the tunnel is up for this profile,
 /// `Some(false)` while it is not up and nothing is to be asked, `None` once the
@@ -93,6 +97,7 @@ pub(super) async fn follow_gateway_trust<T, TF, R, RF>(
     schedule: TrustSchedule,
     mut tunnel: T,
     mut refresh: R,
+    awaiting: impl Fn() -> bool,
     wall: impl Fn() -> SystemTime,
     sink: EventSink,
     first_done: oneshot::Sender<()>,
@@ -100,30 +105,30 @@ pub(super) async fn follow_gateway_trust<T, TF, R, RF>(
     T: FnMut() -> TF,
     TF: Future<Output = Option<bool>>,
     R: FnMut() -> RF,
-    RF: Future<Output = TrustRefresh>,
+    RF: Future<Output = Result<TrustUpdateOutcome, TrustUpdateError>>,
 {
     let mut episode = TrustEpisode::default();
     let mut first_done = Some(first_done);
     loop {
-        let refreshed = refresh().await;
-        let next = episode.report(refreshed.outcome, &schedule, &sink);
+        let next = episode.report(refresh().await, &schedule, &sink);
         if let Some(done) = first_done.take() {
             // The renewal waiting for it may already be gone.
             let _ = done.send(());
         }
-        let delay = match next {
+        let mut delay = match next {
             Next::Retry(delay) => delay,
             Next::Period => schedule
                 .period
                 .saturating_sub(jitter_up_to(schedule.jitter)),
         };
-        let delay = if refreshed.gateway_revoked {
-            // A minute of it at most is taken off, for the same reason.
-            let spread = schedule.jitter.min(Duration::from_secs(60));
-            delay.min(schedule.revoked.saturating_sub(jitter_up_to(spread)))
-        } else {
-            delay
-        };
+        // A request due at once stays so.
+        if !delay.is_zero() && awaiting() {
+            delay = delay.min(
+                schedule
+                    .awaiting
+                    .saturating_sub(jitter_up_to(schedule.awaiting_jitter)),
+            );
+        }
 
         let since = tokio::time::Instant::now();
         let since_on_the_wall = wall();
@@ -322,6 +327,18 @@ pub(super) fn spawn_gateway_trust(
         pending,
         send,
     );
+    let awaiting = {
+        let settings = settings.clone();
+        move || {
+            orion_core::trust_update::gateway_awaits_replacement(&settings).unwrap_or_else(
+                |error| {
+                    // The request has just said why the store cannot be read.
+                    tracing::warn!(%error, "état de la gateway illisible : période ordinaire");
+                    false
+                },
+            )
+        }
+    };
     let refresh = move || {
         let settings = settings.clone();
         let heliosd_url = heliosd_url.clone();
@@ -331,6 +348,7 @@ pub(super) fn spawn_gateway_trust(
         TrustSchedule::default(),
         tunnel,
         refresh,
+        awaiting,
         SystemTime::now,
         sink,
         first_done,

@@ -18,6 +18,9 @@ struct Model {
     log: Vec<&'static str>,
     addresses: Vec<(IpAddr, u8)>,
     mtu: Option<u32>,
+    /// Routing answers success and poses nothing, as `defguard` does when an
+    /// IPv6 default route is refused.
+    mute_routing: bool,
     key: Option<Key>,
     peers: HashMap<Key, Peer>,
     routed: Vec<Route>,
@@ -85,6 +88,10 @@ impl WireguardInterfaceApi for Fake {
 
     fn configure_peer_routing(&self, peers: &[Peer]) -> Result<(), WireguardInterfaceError> {
         let mut model = self.model();
+        if model.mute_routing {
+            model.record("route");
+            return Ok(());
+        }
         for prefix in peers.iter().flat_map(|peer| &peer.allowed_ips) {
             let route = Route {
                 destination: prefix.address,
@@ -276,4 +283,84 @@ async fn a_pose_keeps_every_captured_prefix_routed_or_guarded() {
     assert_eq!(fake.asked(), ["guard", "configure", "remove", "lift"]);
     assert!(fake.model().guards.is_empty(), "nothing stays blocked");
     assert_eq!(fake.model().uncovered, Vec::<&str>::new());
+}
+
+/// D-187: once the interface is configured and already blocks, the state is
+/// announced again for the screen to read it. Never `Up` from the driver.
+#[tokio::test]
+async fn a_mount_is_announced_once_the_interface_blocks() {
+    let fake = Fake::default();
+    let backend =
+        WireGuardBackend::with_driver("orion9", Box::new(fake.clone()), Box::new(fake.clone()));
+    let seen: Arc<Mutex<Vec<(aether::TunnelState, bool)>>> = Arc::default();
+    let (record, driver) = (Arc::clone(&seen), fake.clone());
+    let sink: EventSink = Arc::new(move |event| {
+        if let ClientEvent::StateChanged { state } = event {
+            let routed = !driver.model().routed.is_empty();
+            record.lock().expect("record").push((state, routed));
+        }
+    });
+    let profile = ClientProfile {
+        name: "bench".into(),
+        endpoint: "203.0.113.10:51820".into(),
+        private_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+        peer_public_key: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into(),
+        address: Some("100.64.7.9/32".into()),
+        allowed_ips: "198.51.100.0/24".into(),
+        ..ClientProfile::default()
+    };
+    let held = super::super::slot_renewal::under_unshared_key(&profile).expect("a key");
+
+    backend.hold_traffic(&held, &sink).await.expect("mounted");
+
+    assert_eq!(
+        *seen.lock().expect("record"),
+        vec![
+            (aether::TunnelState::Connecting, false),
+            (aether::TunnelState::Connecting, true),
+        ]
+    );
+}
+
+/// D-192: a full tunnel written as two halves is routed as its default route,
+/// and the guard of that route holds when the routing poses nothing.
+#[tokio::test]
+async fn two_halves_are_routed_and_guarded_as_a_default_route() {
+    let fake = Fake::default();
+    let backend =
+        WireGuardBackend::with_driver("orion9", Box::new(fake.clone()), Box::new(fake.clone()));
+    let sink: EventSink = Arc::new(|_| {});
+    let held = |address: &str| {
+        let profile = ClientProfile {
+            name: "bench".into(),
+            endpoint: "203.0.113.10:51820".into(),
+            private_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+            peer_public_key: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into(),
+            address: Some(address.into()),
+            allowed_ips: "0.0.0.0/1, 128.0.0.0/1".into(),
+            ..ClientProfile::default()
+        };
+        super::super::slot_renewal::under_unshared_key(&profile).expect("a key")
+    };
+    let default = Route {
+        destination: IpAddr::from([0, 0, 0, 0]),
+        prefix: 0,
+        table: 254,
+    };
+
+    backend
+        .up(&held("100.64.7.9/32"), &sink)
+        .await
+        .expect("mounted");
+    assert_eq!(fake.model().routed, [default]);
+
+    fake.model().mute_routing = true;
+    // Another address: the addresses, and the route with them, are flushed.
+    backend
+        .up(&held("100.64.7.10/32"), &sink)
+        .await
+        .expect("nothing said");
+    assert!(fake.model().routed.is_empty());
+    assert_eq!(fake.model().guards, [default]);
+    assert!(fake.model().uncovered.is_empty());
 }

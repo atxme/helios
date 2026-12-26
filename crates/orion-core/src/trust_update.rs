@@ -354,6 +354,53 @@ struct TrustUpdateAnswer {
     chunk: Option<aether::certificates::transport::TrustUpdateChunk>,
 }
 
+/// Whether this profile's trust state holds a revoked gateway identity whose
+/// replacement is not installed yet (§10.2). Reads the store, asks nobody.
+pub fn gateway_awaits_replacement(
+    settings: &crate::KeyNegotiationSettings,
+) -> Result<bool, TrustUpdateError> {
+    let (_, _, store) = open_profile_store(settings)?;
+    Ok(store.state().gateway.revoked)
+}
+
+/// The sealed identity of this profile and the trust store it names.
+fn open_profile_store(
+    settings: &crate::KeyNegotiationSettings,
+) -> Result<
+    (
+        crate::identity_store::ProtectedIdentityStore,
+        crate::identity_store::ClientIdentityBundle,
+        TrustStore,
+    ),
+    TrustUpdateError,
+> {
+    use crate::certificate_renewal::open_identity_store;
+    use crate::identity_store::ProtectedIdentityStore;
+    use std::path::Path;
+
+    let identity = settings.identity.trim();
+    if identity.is_empty() {
+        return Err(TrustUpdateError::Transport(
+            "ce profil ne nomme aucune identité protégée".into(),
+        ));
+    }
+    let identities = ProtectedIdentityStore::for_current_user()
+        .map_err(|error| TrustUpdateError::Transport(error.to_string()))?;
+    let bundle = identities
+        .load(identity)
+        .map_err(|error| TrustUpdateError::Transport(error.to_string()))?;
+
+    let config = crate::config::ClientConfig::path()
+        .map_err(|error| TrustUpdateError::Transport(error.to_string()))?;
+    let store = open_identity_store(
+        config.parent().unwrap_or_else(|| Path::new(".")),
+        settings,
+        &bundle,
+    )
+    .map_err(|error| TrustUpdateError::Transport(error.to_string()))?;
+    Ok((identities, bundle, store))
+}
+
 /// Asks the gateway once whether this profile is behind, and catches it up.
 ///
 /// # Why this opens the identity store itself
@@ -375,56 +422,13 @@ pub async fn refresh(
     settings: &crate::KeyNegotiationSettings,
     heliosd_url: &str,
     now_unix: u64,
-) -> TrustRefresh {
-    let mut gateway_revoked = false;
-    let outcome = refresh_store(settings, heliosd_url, now_unix, &mut gateway_revoked).await;
-    TrustRefresh {
-        outcome,
-        gateway_revoked,
-    }
-}
-
-/// What one request left behind.
-pub struct TrustRefresh {
-    pub outcome: Result<TrustUpdateOutcome, TrustUpdateError>,
-    /// The store holds the gateway identity as revoked: this client negotiates
-    /// no more until it receives a replacement (rotation spec §10.2).
-    pub gateway_revoked: bool,
-}
-
-async fn refresh_store(
-    settings: &crate::KeyNegotiationSettings,
-    heliosd_url: &str,
-    now_unix: u64,
-    gateway_revoked: &mut bool,
 ) -> Result<TrustUpdateOutcome, TrustUpdateError> {
-    use crate::certificate_renewal::{client_pq_leaf, open_identity_store, promote_due};
-    use crate::identity_store::ProtectedIdentityStore;
-    use std::path::Path;
+    use crate::certificate_renewal::{client_pq_leaf, promote_due};
 
+    let (identities, bundle, mut store) = open_profile_store(settings)?;
     let identity = settings.identity.trim();
-    if identity.is_empty() {
-        return Err(TrustUpdateError::Transport(
-            "ce profil ne nomme aucune identité protégée".into(),
-        ));
-    }
-    let identities = ProtectedIdentityStore::for_current_user()
-        .map_err(|error| TrustUpdateError::Transport(error.to_string()))?;
-    let bundle = identities
-        .load(identity)
-        .map_err(|error| TrustUpdateError::Transport(error.to_string()))?;
-
-    let config = crate::config::ClientConfig::path()
-        .map_err(|error| TrustUpdateError::Transport(error.to_string()))?;
-    let mut store = open_identity_store(
-        config.parent().unwrap_or_else(|| Path::new(".")),
-        settings,
-        &bundle,
-    )
-    .map_err(|error| TrustUpdateError::Transport(error.to_string()))?;
     promote_due(&mut store, &identities, identity, now_unix)
         .map_err(|error| TrustUpdateError::Transport(error.to_string()))?;
-    *gateway_revoked = store.state().gateway.revoked;
 
     let certificate =
         client_pq_leaf(&bundle).map_err(|error| TrustUpdateError::Transport(error.to_string()))?;
@@ -439,9 +443,7 @@ async fn refresh_store(
     );
 
     let session = TrustUpdateSession::prepare(&store, heliosd_url, certificate, &private_key)?;
-    let outcome = session.run(&mut store, now_unix).await;
-    *gateway_revoked = store.state().gateway.revoked;
-    outcome
+    session.run(&mut store, now_unix).await
 }
 
 #[cfg(test)]

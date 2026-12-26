@@ -737,6 +737,58 @@ fn is_default_route(prefix: &IpAddrMask) -> bool {
     prefix.address.is_unspecified() && prefix.cidr == 0
 }
 
+/// Whether the prefixes of one family, taken together, leave no address out.
+/// `all` is the family's highest address.
+fn covers_family(prefixes: &[IpAddrMask], all: u128) -> bool {
+    let mut ranges: Vec<(u128, u128)> = prefixes
+        .iter()
+        .filter_map(|prefix| {
+            let address = match prefix.address {
+                IpAddr::V4(v4) if all != u128::MAX => u128::from(u32::from(v4)),
+                IpAddr::V6(v6) if all == u128::MAX => u128::from(v6),
+                _ => return None,
+            };
+            let host = all.checked_shr(u32::from(prefix.cidr)).unwrap_or(0);
+            Some((address & !host, address | host))
+        })
+        .collect();
+    ranges.sort_unstable();
+    // The first address no range has reached yet.
+    let mut next = 0;
+    for (first, last) in ranges {
+        if first > next {
+            return false;
+        }
+        if last == all {
+            return true;
+        }
+        next = next.max(last.saturating_add(1));
+    }
+    false
+}
+
+/// What Linux routes for `requested`: a family captured whole without a `/0`,
+/// as two halves for one, is routed as its default route (D-192). Only that
+/// path marks the tunnel's own packets; main-table routes over the gateway's
+/// address would send them back into the tunnel. The peer keeps the prefixes
+/// as written.
+fn linux_routed_prefixes(requested: &[IpAddrMask]) -> Vec<IpAddrMask> {
+    let mut routed = requested.to_vec();
+    for (all, unspecified) in [
+        (
+            u128::from(u32::MAX),
+            IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED),
+        ),
+        (u128::MAX, IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED)),
+    ] {
+        if covers_family(requested, all) {
+            routed.retain(|prefix| prefix.address.is_ipv4() != unspecified.is_ipv4());
+            routed.push(IpAddrMask::new(unspecified, 0));
+        }
+    }
+    routed
+}
+
 /// The requested prefixes a Linux read-back of the kernel routes must find.
 ///
 /// Per family, as `defguard`'s `add_peer_routing` routes it: with a default
@@ -751,6 +803,7 @@ fn is_default_route(prefix: &IpAddrMask) -> bool {
 /// every table, so that one is expected. The read proves a route exists, not
 /// the policy rules that steer traffic to its table.
 fn linux_expected_routes(requested: &[IpAddrMask]) -> Vec<IpAddrMask> {
+    let requested = linux_routed_prefixes(requested);
     let default_v4 = requested
         .iter()
         .any(|prefix| prefix.address.is_ipv4() && is_default_route(prefix));
@@ -1008,6 +1061,7 @@ fn routing_peers(peers: &[Peer]) -> Vec<Peer> {
         .cloned()
         .map(|mut peer| {
             if cfg!(target_os = "linux") {
+                peer.allowed_ips = linux_routed_prefixes(&peer.allowed_ips);
                 peer.endpoint = None;
             }
             peer
@@ -1497,7 +1551,7 @@ fn lift_guard(
     allowed_ips: &[IpAddrMask],
     sink: &EventSink,
 ) {
-    let asked: std::collections::HashSet<_> = allowed_ips
+    let asked: std::collections::HashSet<_> = linux_routed_prefixes(allowed_ips)
         .iter()
         .map(canonical_prefix)
         .map(|p| (p.address, p.cidr))
@@ -1779,6 +1833,9 @@ impl WireGuardBackend {
         for event in capture_events(&capture) {
             sink(event);
         }
+        // Said again now that the interface exists and blocks: the screen reads
+        // the adapter on a state event only.
+        sink(ClientEvent::state(TunnelState::Connecting));
 
         // We do NOT signal `Up` here: WireGuard is connectionless, state is
         // inferred from a recent handshake. It's `VpnController::poll_handshake`
@@ -3108,6 +3165,13 @@ mod tests {
     #[tokio::test]
     #[ignore = "mounts a WireGuard interface: needs a network namespace of its own"]
     async fn the_driver_holds_a_full_tunnel_and_gives_it_back() {
+        // Written with `/0`, or as two halves of each family (D-192).
+        holds_a_full_tunnel("0.0.0.0/0, ::/0").await;
+        holds_a_full_tunnel("0.0.0.0/1, 128.0.0.0/1, ::/1, 8000::/1").await;
+    }
+
+    #[cfg(target_os = "linux")]
+    async fn holds_a_full_tunnel(allowed_ips: &str) {
         let backend = WireGuardBackend::new().expect("the WireGuard API");
         let sink: EventSink = std::sync::Arc::new(|_| {});
         let elsewhere = "198.51.100.7:443".parse().expect("an address");
@@ -3123,7 +3187,7 @@ mod tests {
             private_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
             peer_public_key: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into(),
             address: Some("100.64.7.9/32".into()),
-            allowed_ips: "0.0.0.0/0, ::/0".into(),
+            allowed_ips: allowed_ips.into(),
             ..ClientProfile::default()
         };
         assert_eq!(source_towards(&ordinary(), elsewhere), physical, "before");
@@ -3154,6 +3218,31 @@ mod tests {
             "given back"
         );
         assert_eq!(source_towards(&negotiating(), gateway), physical);
+    }
+
+    #[test]
+    fn a_family_captured_without_a_default_route_is_routed_as_one() {
+        for (written, routed) in [
+            ("0.0.0.0/1, 128.0.0.0/1", "0.0.0.0/0"),
+            (
+                "128.0.0.0/1, 10.0.0.0/8, 0.0.0.0/2, 64.0.0.0/2",
+                "0.0.0.0/0",
+            ),
+            ("::/1, 8000::/1, 10.0.0.0/8", "10.0.0.0/8, ::/0"),
+            ("0.0.0.0/0, fd00::/8", "fd00::/8, 0.0.0.0/0"),
+            // One address short: left as written.
+            (
+                "0.0.0.0/1, 128.0.0.0/2, 192.0.0.0/3",
+                "0.0.0.0/1, 128.0.0.0/2, 192.0.0.0/3",
+            ),
+            ("0.0.0.0/1, ::/1", "0.0.0.0/1, ::/1"),
+        ] {
+            assert_eq!(
+                linux_routed_prefixes(&prefixes(written)),
+                prefixes(routed),
+                "{written}"
+            );
+        }
     }
 
     /// Where a datagram towards `remote` goes.

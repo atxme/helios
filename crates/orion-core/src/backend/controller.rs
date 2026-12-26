@@ -1362,9 +1362,8 @@ impl VpnController {
         if self.backend.adapter_is_up() && !negotiating && current != TunnelState::Failed {
             self.adapter_lost.store(false, Ordering::SeqCst);
         }
-        // No receipt: the user's own connection or disconnection failed, and
-        // nothing is to be mounted again behind it.
-        if current == TunnelState::Failed && self.installed.lock().await.is_none() {
+        // Without a receipt nothing can remount: no retry to count or announce.
+        if current == TunnelState::Failed && !negotiating && self.installed.lock().await.is_none() {
             self.adapter_lost.store(false, Ordering::SeqCst);
         }
         let lost = self.adapter_lost.load(Ordering::SeqCst);

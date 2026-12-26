@@ -243,19 +243,19 @@ branche de la campagne à `149d1e7c`, le 26 décembre 2026.
 | D-156, D-157 | ECA-44 | renouvellement bloqué | corrigé, 6.9.6 |
 | D-158 | ECA-51 | alerte de redémarrage | corrigé, 6.9.8 |
 | D-182 | ECA-55 | gateway bloquée par une transition jamais publiée | corrigé (question 30) : côté gateway par la campagne (Helios 6.11.17), côté Astra et outil opérateur à part ; répond à D-195, où aucun outil ne signait un abandon tardif |
-| D-185 | ECA-56 | sortie d'urgence d'une gateway révoquée | corrigé, à part (question 31), avec D-188 ; la chaîne entière reste à prouver |
+| D-185 | ECA-56 | sortie d'urgence d'une gateway révoquée | publication par le parcours : corrigée à part (question 31) ; demande toutes les cinq minutes (D-188) : par la campagne (Orion 7.11.13) ; la chaîne entière reste à prouver |
 | D-189 | ECA-57 | gateway révoquée qui négocie encore | corrigé (question 32) |
 | D-190 | ECA-59, ECA-61 | routes retirées à chaque nouvelle pose | corrigé sous Linux : pair seul remplacé, à part (ECA-59), et routes de garde de la campagne (Orion 7.11.11) ; reste Windows (ECA-61) |
-| D-191 | ECA-60 | textes de la retenue ; plantage sous Linux | SDD corrigée ; le plantage et les textes de la V5 sont à la campagne |
+| D-191 | ECA-60 | textes de la retenue ; plantage sous Linux | SDD et V5 §11.4 corrigées ; le plantage reste à la campagne |
 | D-194 | ECA-48 | pair remis démon arrêté | corrigé si le retrait a été vu par le démon, à chaud ou à un démarrage ; retiré puis remis pendant un même arrêt, il reste admis (limite de la V5 §11.1) |
-| D-192 | — | nom résolu dans le tunnel mort ; tunnel complet sans `/0` | à établir par essai, à la campagne |
+| D-192 | — | nom résolu dans le tunnel mort ; tunnel complet sans `/0` | corrigé par la campagne (Orion 7.11.13) : sous Linux, une famille couverte entière est routée comme sa route par défaut |
 
 Corrigés sans écart ouvert ici : D-116 à D-118, D-120 à D-122, D-124, D-128, D-129, D-132 à
 D-135, D-137, D-140 à D-142, D-144, D-145, D-147 à D-151, D-159, D-160, D-163 à D-169,
 D-171 à D-177, D-179 à D-181, D-183 et D-184. Clos sans correction : D-146, et D-161 et
 D-162 (macOS, hors périmètre). D-152 est corrigée par la campagne (Orion 7.11.9).
-Corrigés le 26 décembre 2026, à part : D-187 (remontage aussi depuis `Failed`) et D-188 (avec
-D-185) ; D-186 est écrite dans ROTATION §7.3. D-170 est couvert : Orion redemande déjà
+Corrigées par la campagne le 26 décembre 2026 (Orion 7.11.13) : D-187 (remontage aussi depuis
+`Failed`) et D-188 ; D-186 est écrite dans ROTATION §7.3. D-170 est couvert : Orion redemande déjà
 dans le même tour, et la limite de l'abandon signé sous l'ancienne `CA-PQ` est écrite au
 §6.3. D-178 est corrigée par la campagne (Helios 6.11.14) ; sa borne horaire est levée
 par D-182 : l'abandon reste possible tant qu'Astra n'a pas publié la transition.

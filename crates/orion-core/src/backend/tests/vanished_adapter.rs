@@ -361,3 +361,42 @@ async fn a_failed_disconnection_whose_adapter_goes_is_not_remounted() {
     assert!(!ctrl.adapter_lost.load(Ordering::SeqCst));
     assert!(!dry.adapter_is_up());
 }
+
+/// D-187: found gone while the state already says `Failed`, with a receipt
+/// kept, the adapter is remounted like one lost from `Up` (§12.5).
+#[tokio::test(start_paused = true)]
+async fn an_adapter_found_gone_from_failed_is_remounted_too() {
+    let (dry, ctrl, refuse, _next) = gone_and_unable_to_remount().await;
+    *ctrl.state.write().unwrap() = TunnelState::Failed;
+    refuse.store(false, Ordering::SeqCst);
+    let (sink, events) = recording();
+
+    // The expired PSK's withdrawal is what finds it gone.
+    ctrl.poll_renewal(sink.clone()).await;
+    assert!(!ctrl.adapter_is_up());
+    assert_eq!(announced(&events), vec![TunnelState::Failed]);
+    let at = poll_for(&ctrl, &sink, &events, Duration::from_secs(60)).await;
+
+    assert_eq!(at.len(), 1, "{at:?}");
+    assert!(dry.adapter_is_up());
+    assert_eq!(ctrl.state(), TunnelState::Up, "a verified commit, then Up");
+}
+
+/// Without a receipt there is nothing to remount with: no attempt, and no
+/// announcement of one.
+#[tokio::test(start_paused = true)]
+async fn a_loss_from_failed_without_a_receipt_retries_nothing() {
+    let (dry, ctrl, _refuse, _next) = gone_and_unable_to_remount().await;
+    let (sink, events) = recording();
+    ctrl.disconnect(sink.clone()).await.expect("down");
+    *ctrl.state.write().unwrap() = TunnelState::Failed;
+    // A spent attempt would otherwise be followed by an announced next one.
+    ctrl.stale_renegotiations.store(1, Ordering::SeqCst);
+    ctrl.adapter_lost.store(true, Ordering::SeqCst);
+
+    let at = poll_for(&ctrl, &sink, &events, Duration::from_secs(600)).await;
+
+    assert!(at.is_empty(), "{at:?}");
+    assert!(!said(&events, "nouvel essai automatique"));
+    assert!(!dry.adapter_is_up());
+}

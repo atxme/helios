@@ -2294,12 +2294,14 @@ période ; une réponse remet ces reprises à zéro. Tout autre refus attend la
 période. Après un lot appliqué portant au moins un objet, Orion redemande
 aussitôt, tunnel `up`, quatre fois de suite au plus avant de revenir à la
 période : une reprise après échec ne renouvelle pas ce compte. Un lot vide ou
-fait d'objets déjà tenus ne déclenche rien, un échec ou un refus non plus.
-Tant que son magasin tient l'identité de la gateway pour révoquée, sans
-remplaçant, Orion redemande toutes les cinq minutes au plus, quelle que soit la
-réponse : il ne négocie plus, et son tunnel ne dure que ce que dure son PSK. La
+fait d'objets déjà tenus ne déclenche rien, un échec ou un refus non plus. La
 gateway ne consulte Astra que trois fois par minute et par poste, tant que son
 propre état ne change pas : au-delà elle répond sans lui.
+Tant que son magasin dit l'identité de la gateway révoquée et pas encore
+remplacée, Orion n'attend jamais plus de cinq minutes, moins un aléa d'une
+minute au plus, reprises comprises : le remplaçant existe dès la décision
+d'Astra, qu'aucun calendrier ne prévoit. Les demandes faites aussitôt ne
+changent pas, et cette cadence s'arrête dès le remplaçant installé.
 L'avertissement n'est pas répété tant que le texte de l'erreur ne change pas
 (les échecs sans réponse comptent comme un seul), pour une même boucle et
 jusqu'à la prochaine réponse : une chute du tunnel suivie d'un retour à `up`,
@@ -3462,12 +3464,15 @@ les postes ne recevront pas ce remplaçant par Astra.
 Orion redemande aussitôt après un lot appliqué (§8.1.1) : la révocation reçue,
 il demande le remplacement dans la foulée, puis une dernière fois sans rien
 recevoir de neuf, et s'arrête. Cela vaut si le remplacement est publié à ce
-moment. Sinon, le poste tenant alors déjà la révocation, il redemande toutes les
-cinq minutes (§8.1.1) ; Astra la lui sert encore deux fois avant le remplacement
-à la troisième demande. Une réponse perdue coûte cinq minutes si c'est la
-révocation ; si c'est le remplacement, la reprise ne reçoit rien de neuf et il
-arrive à la troisième demande comptée depuis elle, environ dix minutes plus
-tard. Un Astra d'une version antérieure qui joint les deux objets
+moment. Sinon, tant que son magasin dit la gateway révoquée et pas remplacée et
+que le tunnel est `up`, il redemande au plus toutes les cinq minutes. Après la
+publication, Astra lui sert encore la révocation deux fois avant le remplaçant,
+à la troisième demande : une publication tardive est rattrapée en une quinzaine
+de minutes. Une réponse perdue coûte cinq minutes si c'est la révocation ; si
+c'est le remplaçant, la reprise ne reçoit rien de neuf et il revient à la
+troisième demande comptée depuis elle, soit une quinzaine de minutes aussi. Ces
+durées sont déduites du code d'Astra et de la boucle d'Orion, non rejouées
+ensemble. Un Astra d'une version antérieure qui joint les deux objets
 obtient le même refus qu'auparavant, sans nouvelle demande immédiate.
 
 **Limite connue :** la sortie d'urgence n'est pas prouvée de bout en bout. La
@@ -3497,8 +3502,9 @@ que séparément, par des essais en processus d'Astra, d'Orion et de la gateway.
    La commande échoue sur une non-confirmation attendue ; la publication est
    enregistrée par Astra et la relancer n'y change rien.
 4. Laisser les postes recevoir la révocation puis le remplaçant, dans le tunnel
-   encore monté. Un poste connecté redemande au plus six heures après, puis
-   toutes les cinq minutes dès qu'il tient la révocation ; aucune durée ne garantit la réception. La procédure n'établit aucun moyen de savoir
+   encore monté. Un poste connecté qui n'a pas la révocation redemande au plus
+   six heures après ; une fois reçue sans remplaçant, au plus toutes les cinq
+   minutes ; aucune durée ne garantit la réception. La procédure n'établit aucun moyen de savoir
    quels postes les ont reçus. Cette attente prolonge d'autant la confiance des
    postes non à jour envers l'identité compromise.
 5. Redémarrer la gateway, au plus tard 24 heures après la révocation : la durée
