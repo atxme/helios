@@ -1135,6 +1135,13 @@ struct RequestedCapture<'a> {
     addresses: &'a [IpAddrMask],
 }
 
+/// Whether a route is for one of `prefixes`, however either is written.
+#[cfg(any(target_os = "linux", windows))]
+fn keeping(prefixes: &[IpAddrMask]) -> impl Fn(IpAddr, u8) -> bool {
+    let kept: HashSet<IpAddrMask> = prefixes.iter().map(canonical_prefix).collect();
+    move |network, length| kept.contains(&canonical_prefix(&IpAddrMask::new(network, length)))
+}
+
 /// A prefix with its host bits cleared.
 ///
 /// `10.1.2.3/8` and `10.0.0.0/8` capture the same traffic, and a driver may
@@ -1700,6 +1707,43 @@ impl WireGuardBackend {
         Ok(true)
     }
 
+    /// Takes off the adapter what only the former profile put there (ECA-65).
+    /// Windows keeps its addresses and its routes, and Linux its IPv6 routes:
+    /// `defguard` only adds, and the kernel drops the rest with the addresses.
+    #[cfg(target_os = "linux")]
+    fn remove_former_profile(&self, requested: &RequestedCapture<'_>) -> Result<(), String> {
+        let keeps = keeping(&linux_routed_prefixes(requested.allowed_ips));
+        self.routing
+            .link(&self.ifname)
+            .and_then(|link| {
+                let mut routes = self.routing.through(link.index)?;
+                routes.retain(|route| !keeps(route.destination, route.prefix));
+                self.routing.unroute(link.index, &routes)
+            })
+            .map_err(|e| e.to_string())
+    }
+
+    #[cfg(windows)]
+    fn remove_former_profile(&self, requested: &RequestedCapture<'_>) -> Result<(), String> {
+        use crate::net_pin::windows_impl;
+
+        let index = windows_impl::interface_index(&self.ifname)
+            .ok_or_else(|| format!("adaptateur {} introuvable", self.ifname))?;
+        let addresses: Vec<IpAddr> = requested.addresses.iter().map(|a| a.address).collect();
+        windows_impl::keep_only(index, &addresses, keeping(requested.allowed_ips))
+            .map_err(|e| format!("{e:#}"))
+    }
+
+    #[cfg(not(any(target_os = "linux", windows)))]
+    #[expect(
+        clippy::unnecessary_wraps,
+        clippy::unused_self,
+        reason = "the other platforms can fail"
+    )]
+    fn remove_former_profile(&self, _requested: &RequestedCapture<'_>) -> Result<(), String> {
+        Ok(())
+    }
+
     /// [`VpnBackend::up`] and [`VpnBackend::hold_traffic`]: the same mount.
     fn mount(
         &self,
@@ -1811,6 +1855,21 @@ impl WireGuardBackend {
             .map_err(|e| anyhow::anyhow!("routage du pair : {e}"))?;
         #[cfg(target_os = "linux")]
         lift_guard(self.routing.as_ref(), &self.ifname, &peer.allowed_ips, sink);
+        // Last: the new profile is in place, nothing it captures is given back.
+        let former = if configured {
+            self.remove_former_profile(&requested)
+        } else {
+            Ok(())
+        };
+        if let Err(error) = &former {
+            sink(ClientEvent::log(
+                "warn",
+                format!(
+                    "adresses ou routes du profil précédent non retirées : une partie du réseau \
+                     peut rester bloquée jusqu'à la déconnexion ({error})"
+                ),
+            ));
+        }
         // `defguard` chose the mark while it routed a default route: the
         // negotiation socket needs the same one to leave the tunnel.
         #[cfg(target_os = "linux")]
@@ -1858,7 +1917,8 @@ impl WireGuardBackend {
         } else {
             wanted.forget_filled(&observed, &gap_of(&capture));
         }
-        *self.mounted() = Some(wanted);
+        // With something left of another profile, the next pose tries again.
+        *self.mounted() = former.is_ok().then_some(wanted);
         let decision = decide(profile, self.retained_for(profile).as_ref());
         let previous = self.dns_applied().clone();
         let applied = apply_dns(api.as_ref(), &decision, previous.as_ref(), sink);

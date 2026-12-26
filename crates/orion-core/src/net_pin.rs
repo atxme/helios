@@ -188,11 +188,14 @@ pub(crate) mod windows_impl {
 
     use anyhow::{anyhow, Result};
     #[cfg(feature = "wireguard")]
-    use windows_sys::Win32::NetworkManagement::IpHelper::{
-        GetUnicastIpAddressTable, MIB_UNICASTIPADDRESS_TABLE,
+    use windows_sys::Win32::{
+        Foundation::ERROR_NOT_FOUND,
+        NetworkManagement::IpHelper::{
+            DeleteIpForwardEntry2, DeleteUnicastIpAddressEntry, GetUnicastIpAddressTable,
+            MIB_IPFORWARD_ROW2, MIB_UNICASTIPADDRESS_ROW, MIB_UNICASTIPADDRESS_TABLE,
+        },
+        Networking::WinSock::{AF_UNSPEC, MIB_IPPROTO_NETMGMT},
     };
-    #[cfg(feature = "wireguard")]
-    use windows_sys::Win32::Networking::WinSock::AF_UNSPEC;
     use windows_sys::Win32::{
         NetworkManagement::IpHelper::{
             ConvertInterfaceAliasToLuid, ConvertInterfaceLuidToIndex, FreeMibTable,
@@ -200,6 +203,79 @@ pub(crate) mod windows_impl {
         },
         Networking::WinSock::{setsockopt, AF_INET, AF_INET6, IPPROTO_IP, IPPROTO_IPV6},
     };
+
+    /// The rows of the routing table that name interface `index`, both address
+    /// families.
+    #[cfg(feature = "wireguard")]
+    fn routes_on(index: u32) -> Result<Vec<MIB_IPFORWARD_ROW2>> {
+        let mut table: *mut MIB_IPFORWARD_TABLE2 = std::ptr::null_mut();
+        // SAFETY: `table` is a valid out-pointer; on success the OS allocates
+        // the table and the caller frees it with FreeMibTable.
+        let status = unsafe { GetIpForwardTable2(AF_UNSPEC, &mut table) };
+        if status != 0 || table.is_null() {
+            return Err(anyhow!("GetIpForwardTable2 failed with status {status}"));
+        }
+        // SAFETY: the call succeeded and `table` is non-null, so it points at
+        // a table the OS allocated, valid until FreeMibTable below.
+        let count = unsafe { (*table).NumEntries } as usize;
+        // SAFETY: as above; `Table` is the header's trailing array, so the rows
+        // follow it, `NumEntries` of them; the pointer keeps the table's provenance.
+        let first = unsafe { std::ptr::addr_of!((*table).Table).cast::<MIB_IPFORWARD_ROW2>() };
+        // SAFETY: the table holds `count` initialised rows from `first`, and is
+        // not freed or modified while `rows` is used.
+        let rows = unsafe { std::slice::from_raw_parts(first, count) };
+        // The table is owned by the OS: the rows are copied out, then freed.
+        let rows = rows
+            .iter()
+            .filter(|row| row.InterfaceIndex == index)
+            .copied()
+            .collect();
+        // SAFETY: `table` came from GetIpForwardTable2 and is freed once; what
+        // was borrowed from it is not used after this call.
+        unsafe { FreeMibTable(table.cast()) };
+        Ok(rows)
+    }
+
+    /// The same for the unicast addresses interface `index` carries.
+    #[cfg(feature = "wireguard")]
+    fn addresses_on(index: u32) -> Result<Vec<MIB_UNICASTIPADDRESS_ROW>> {
+        let mut table: *mut MIB_UNICASTIPADDRESS_TABLE = std::ptr::null_mut();
+        // SAFETY: `table` is a valid out-pointer; on success the OS allocates
+        // the table and the caller frees it with FreeMibTable.
+        let status = unsafe { GetUnicastIpAddressTable(AF_UNSPEC, &mut table) };
+        if status != 0 || table.is_null() {
+            return Err(anyhow!(
+                "GetUnicastIpAddressTable failed with status {status}"
+            ));
+        }
+        // SAFETY: the call succeeded and `table` is non-null, so it points at
+        // a table the OS allocated, valid until FreeMibTable below.
+        let count = unsafe { (*table).NumEntries } as usize;
+        // SAFETY: as above; `Table` is the header's trailing array, so the rows
+        // follow it, `NumEntries` of them; the pointer keeps the table's provenance.
+        let first =
+            unsafe { std::ptr::addr_of!((*table).Table).cast::<MIB_UNICASTIPADDRESS_ROW>() };
+        // SAFETY: the table holds `count` initialised rows from `first`, and is
+        // not freed or modified while `rows` is used.
+        let rows = unsafe { std::slice::from_raw_parts(first, count) };
+        let rows = rows
+            .iter()
+            .filter(|row| row.InterfaceIndex == index)
+            .copied()
+            .collect();
+        // SAFETY: `table` came from GetUnicastIpAddressTable and is freed once;
+        // what was borrowed from it is not used after this call.
+        unsafe { FreeMibTable(table.cast()) };
+        Ok(rows)
+    }
+
+    /// The prefix a route covers, `None` for another family.
+    #[cfg(feature = "wireguard")]
+    fn prefix_of(row: &MIB_IPFORWARD_ROW2) -> Option<(IpAddr, u8)> {
+        // SAFETY: a socket address the OS filled in.
+        let address = unsafe { address_of(&row.DestinationPrefix.Prefix) }?;
+        Some((address, row.DestinationPrefix.PrefixLength))
+    }
 
     /// Destination prefixes of every route carried by interface `index`,
     /// both address families, as the routing table holds them.
@@ -211,44 +287,7 @@ pub(crate) mod windows_impl {
     /// not routed to the tunnel at all.
     #[cfg(feature = "wireguard")]
     pub fn prefixes_routed_through(index: u32) -> Result<Vec<(IpAddr, u8)>> {
-        let mut table: *mut MIB_IPFORWARD_TABLE2 = std::ptr::null_mut();
-        // SAFETY: `table` is a valid out-pointer; on success the OS allocates
-        // the table and the caller frees it with FreeMibTable.
-        let status = unsafe { GetIpForwardTable2(AF_UNSPEC, &mut table) };
-        if status != 0 || table.is_null() {
-            return Err(anyhow!("GetIpForwardTable2 failed with status {status}"));
-        }
-        // Same discipline as `best_interface_avoiding`: the table is owned by
-        // the OS, so the loop only collects and every path reaches the free.
-        let mut prefixes = Vec::new();
-        // SAFETY: the call succeeded and `table` is non-null, so it points at
-        // a table the OS allocated, valid until FreeMibTable below.
-        let count = unsafe { (*table).NumEntries } as usize;
-        // SAFETY: as above; `Table` is the header's trailing array, so the rows
-        // follow it, `NumEntries` of them; the pointer keeps the table's provenance.
-        let first = unsafe {
-            std::ptr::addr_of!((*table).Table)
-                .cast::<windows_sys::Win32::NetworkManagement::IpHelper::MIB_IPFORWARD_ROW2>()
-        };
-        // SAFETY: the table holds `count` initialised rows from `first`, and is
-        // not freed or modified while `rows` is used.
-        let rows = unsafe { std::slice::from_raw_parts(first, count) };
-        for row in rows {
-            if row.InterfaceIndex != index {
-                continue;
-            }
-            let raw = &row.DestinationPrefix.Prefix;
-            // SAFETY: `raw` is a socket address the OS filled in.
-            let address = unsafe { address_of(raw) };
-            let Some(address) = address else {
-                continue;
-            };
-            prefixes.push((address, row.DestinationPrefix.PrefixLength));
-        }
-        // SAFETY: `table` came from GetIpForwardTable2 and is freed once;
-        // `rows` is not used after this call.
-        unsafe { FreeMibTable(table.cast()) };
-        Ok(prefixes)
+        Ok(routes_on(index)?.iter().filter_map(prefix_of).collect())
     }
 
     /// Unicast addresses carried by interface `index`, both address families,
@@ -256,48 +295,53 @@ pub(crate) mod windows_impl {
     ///
     /// `defguard_wireguard_rs` skips, without an error, the addresses of a
     /// family the adapter does not carry; this is where an address the
-    /// profile asked for and the adapter does not have becomes visible. Same
-    /// table discipline as [`prefixes_routed_through`].
+    /// profile asked for and the adapter does not have becomes visible.
     #[cfg(feature = "wireguard")]
     pub fn unicast_addresses_on(index: u32) -> Result<Vec<(IpAddr, u8)>> {
-        let mut table: *mut MIB_UNICASTIPADDRESS_TABLE = std::ptr::null_mut();
-        // SAFETY: `table` is a valid out-pointer; on success the OS allocates
-        // the table and the caller frees it with FreeMibTable.
-        let status = unsafe { GetUnicastIpAddressTable(AF_UNSPEC, &mut table) };
-        if status != 0 || table.is_null() {
-            return Err(anyhow!(
-                "GetUnicastIpAddressTable failed with status {status}"
-            ));
-        }
-        let mut addresses = Vec::new();
-        // SAFETY: the call succeeded and `table` is non-null, so it points at
-        // a table the OS allocated, valid until FreeMibTable below.
-        let count = unsafe { (*table).NumEntries } as usize;
-        // SAFETY: as above; `Table` is the header's trailing array, so the rows
-        // follow it, `NumEntries` of them; the pointer keeps the table's provenance.
-        let first = unsafe {
-            std::ptr::addr_of!((*table).Table)
-                .cast::<windows_sys::Win32::NetworkManagement::IpHelper::MIB_UNICASTIPADDRESS_ROW>()
+        Ok(addresses_on(index)?
+            .iter()
+            .filter_map(|row| {
+                // SAFETY: a socket address the OS filled in.
+                let address = unsafe { address_of(&row.Address) }?;
+                Some((address, row.OnLinkPrefixLength))
+            })
+            .collect())
+    }
+
+    /// Takes off interface `index` the addresses and the routes a program added
+    /// and that are not to be kept. `defguard_wireguard_rs` only ever adds
+    /// (ECA-65). What Windows added on its own stays: it follows the addresses.
+    #[cfg(feature = "wireguard")]
+    pub fn keep_only(
+        index: u32,
+        addresses: &[IpAddr],
+        keeps: impl Fn(IpAddr, u8) -> bool,
+    ) -> Result<()> {
+        let checked = |call: &str, status: u32| match status {
+            0 | ERROR_NOT_FOUND => Ok(()),
+            _ => Err(anyhow!("{call} failed with status {status}")),
         };
-        // SAFETY: the table holds `count` initialised rows from `first`, and is
-        // not freed or modified while `rows` is used.
-        let rows = unsafe { std::slice::from_raw_parts(first, count) };
-        for row in rows {
-            if row.InterfaceIndex != index {
-                continue;
-            }
-            let raw = &row.Address;
-            // SAFETY: `raw` is a socket address the OS filled in.
-            let address = unsafe { address_of(raw) };
-            let Some(address) = address else {
+        for row in addresses_on(index)? {
+            // SAFETY: a socket address the OS filled in.
+            let Some(address) = (unsafe { address_of(&row.Address) }) else {
                 continue;
             };
-            addresses.push((address, row.OnLinkPrefixLength));
+            let own = matches!(address, IpAddr::V6(v6) if v6.is_unicast_link_local());
+            if !own && !addresses.contains(&address) {
+                // SAFETY: `row` is a whole row the OS filled in, borrowed for the call.
+                let status = unsafe { DeleteUnicastIpAddressEntry(&row) };
+                checked("DeleteUnicastIpAddressEntry", status)?;
+            }
         }
-        // SAFETY: `table` came from GetUnicastIpAddressTable and is freed once;
-        // `rows` is not used after this call.
-        unsafe { FreeMibTable(table.cast()) };
-        Ok(addresses)
+        for row in routes_on(index)? {
+            let added = row.Protocol == MIB_IPPROTO_NETMGMT;
+            if added && prefix_of(&row).is_some_and(|(network, length)| !keeps(network, length)) {
+                // SAFETY: `row` is a whole row the OS filled in, borrowed for the call.
+                let status = unsafe { DeleteIpForwardEntry2(&row) };
+                checked("DeleteIpForwardEntry2", status)?;
+            }
+        }
+        Ok(())
     }
 
     /// The IP address a socket address carries, or `None` for another family.

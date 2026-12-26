@@ -21,6 +21,8 @@ struct Model {
     /// Routing answers success and poses nothing, as `defguard` does when an
     /// IPv6 default route is refused.
     mute_routing: bool,
+    /// The kernel refuses to take a route off.
+    stuck: bool,
     key: Option<Key>,
     peers: HashMap<Key, Peer>,
     routed: Vec<Route>,
@@ -68,8 +70,8 @@ impl WireguardInterfaceApi for Fake {
         config: &InterfaceConfiguration,
     ) -> Result<(), WireguardInterfaceError> {
         let mut model = self.model();
-        // The addresses are flushed, and the routes go with them.
-        model.routed.clear();
+        // The addresses are flushed, and the IPv4 routes go with them.
+        model.routed.retain(|route| route.destination.is_ipv6());
         model.record("configure");
         model.addresses = config
             .addresses
@@ -186,6 +188,20 @@ impl Routing for Fake {
         let mut model = self.model();
         model.guards.retain(|guard| !routes.contains(guard));
         model.record("lift");
+        Ok(())
+    }
+
+    fn unroute(&self, _: u32, routes: &[Route]) -> std::io::Result<()> {
+        if routes.is_empty() {
+            return Ok(());
+        }
+        let mut model = self.model();
+        if model.stuck {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+        model.routed.retain(|route| !routes.contains(route));
+        model.captured.retain(|route| !routes.contains(route));
+        model.record("unroute");
         Ok(())
     }
 }
@@ -363,4 +379,56 @@ async fn two_halves_are_routed_and_guarded_as_a_default_route() {
     assert!(fake.model().routed.is_empty());
     assert_eq!(fake.model().guards, [default]);
     assert!(fake.model().uncovered.is_empty());
+}
+
+/// ECA-65: an IPv6 route outlives the addresses, and would go on capturing for
+/// a profile that is gone. A route that stays is said, and tried again.
+#[tokio::test]
+async fn what_only_the_former_profile_captured_is_given_back() {
+    let fake = Fake::default();
+    let backend =
+        WireGuardBackend::with_driver("orion9", Box::new(fake.clone()), Box::new(fake.clone()));
+    let warnings = Arc::new(Mutex::new(0));
+    let counted = Arc::clone(&warnings);
+    let sink: EventSink = Arc::new(move |event| {
+        if matches!(&event, ClientEvent::Log { message, .. } if message.contains("profil précédent"))
+        {
+            *counted.lock().expect("count") += 1;
+        }
+    });
+    let capturing = |allowed_ips: &str| ClientProfile {
+        name: "bench".into(),
+        endpoint: "203.0.113.10:51820".into(),
+        private_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+        peer_public_key: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into(),
+        address: Some("100.64.7.9/32".into()),
+        allowed_ips: allowed_ips.into(),
+        ..ClientProfile::default()
+    };
+    let routed = || -> Vec<(IpAddr, u8)> {
+        let model = fake.model();
+        model
+            .routed
+            .iter()
+            .map(|r| (r.destination, r.prefix))
+            .collect()
+    };
+    let v4 = (IpAddr::from([198, 51, 100, 0]), 24);
+    let v6 = ("2001:db8:1::".parse().expect("an address"), 48);
+
+    let wide = capturing("198.51.100.0/24, 2001:db8:1::/48");
+    backend.up(&wide, &sink).await.expect("mounted");
+    assert_eq!(routed(), [v4, v6]);
+
+    let narrow = capturing("198.51.100.0/24");
+    fake.model().stuck = true;
+    backend.up(&narrow, &sink).await.expect("carried anyway");
+    assert_eq!(routed(), [v6, v4], "the kernel refused");
+    assert_eq!(*warnings.lock().expect("count"), 1);
+
+    fake.model().stuck = false;
+    backend.up(&narrow, &sink).await.expect("tried again");
+    assert_eq!(routed(), [v4]);
+    assert_eq!(*warnings.lock().expect("count"), 1);
+    assert_eq!(fake.model().uncovered, [] as [&str; 0]);
 }
