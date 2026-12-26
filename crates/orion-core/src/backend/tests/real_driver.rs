@@ -41,9 +41,33 @@ fn source_towards(remote: &str) -> Option<IpAddr> {
     } else {
         "[::]:0"
     };
-    let socket = UdpSocket::bind(any).expect("a socket");
+    let socket = a_socket(any);
     socket.connect(remote).ok()?;
     Some(socket.local_addr().expect("a bound socket").ip())
+}
+
+/// The watch opens hundreds of sockets a second, and Windows was seen to run
+/// short of them for an instant. How long nothing was watched is said.
+fn a_socket(any: &str) -> UdpSocket {
+    let began = Instant::now();
+    loop {
+        match UdpSocket::bind(any) {
+            Ok(socket) => {
+                if began.elapsed() > Duration::from_millis(20) {
+                    say(&format!(
+                        "nothing watched for {} ms: no socket",
+                        began.elapsed().as_millis()
+                    ));
+                }
+                return socket;
+            }
+            Err(error) => assert!(
+                began.elapsed() < Duration::from_secs(1),
+                "a socket: {error}"
+            ),
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 fn reaches_the_internet() -> bool {
@@ -506,7 +530,16 @@ async fn another_profile_on_a_mounted_adapter_replaces_the_former_one() {
     )
     .await;
 
-    for (from, wide) in [("another address", None), ("a network", Some(&networked))] {
+    // The same, the former profile having asked for that route itself.
+    let narrow_networked = ClientProfile {
+        allowed_ips: partial.allowed_ips.clone(),
+        ..networked.duplicate()
+    };
+    for (from, wide) in [
+        ("another address", None),
+        ("a network", Some(&networked)),
+        ("its own network", Some(&narrow_networked)),
+    ] {
         if let Some(wide) = wide {
             trial.backend.up(wide, &sink).await.expect("widened");
         }
@@ -522,6 +555,8 @@ async fn another_profile_on_a_mounted_adapter_replaces_the_former_one() {
         )
         .await;
     }
+    // What the system takes off with an address, it may take off late.
+    tokio::time::sleep(Duration::from_millis(500)).await;
     let (_, inside, _) = watch.stop();
     assert!(!inside.contains(&trial.physical), "{inside:?}");
     if on_the_internet() {

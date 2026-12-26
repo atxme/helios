@@ -177,21 +177,31 @@ fn pin_to_off_tunnel_interface(
     Ok(())
 }
 
-/// The two halves of a prefix, `None` for a single address.
+/// Other routes that cover a prefix: its two halves, or for a single address the
+/// smallest prefix around it.
 #[cfg(any(all(windows, feature = "wireguard"), test))]
-fn halves((network, length): (IpAddr, u8)) -> Option<[(IpAddr, u8); 2]> {
-    let longer = length.checked_add(1)?;
-    let upper = match network {
-        IpAddr::V4(v4) => {
-            let bit = 32u8.checked_sub(longer)?;
-            IpAddr::from((u32::from(v4) | 1u32.checked_shl(bit.into())?).to_be_bytes())
-        }
-        IpAddr::V6(v6) => {
-            let bit = 128u8.checked_sub(longer)?;
-            IpAddr::from((u128::from(v6) | 1u128.checked_shl(bit.into())?).to_be_bytes())
-        }
+fn covering((network, length): (IpAddr, u8)) -> Vec<(IpAddr, u8)> {
+    let (bits, value) = match network {
+        IpAddr::V4(v4) => (32, u128::from(u32::from(v4))),
+        IpAddr::V6(v6) => (128, u128::from(v6)),
     };
-    Some([(network, longer), (upper, longer)])
+    let address = |value: u128| match network {
+        IpAddr::V4(_) => u32::try_from(value).ok().map(|v| Ipv4Addr::from(v).into()),
+        IpAddr::V6(_) => Some(Ipv6Addr::from(value).into()),
+    };
+    let covers = if length == bits {
+        vec![(value & !1, bits.saturating_sub(1))]
+    } else {
+        let longer = length.saturating_add(1);
+        let bit = bits
+            .checked_sub(longer)
+            .and_then(|shift: u8| 1u128.checked_shl(shift.into()));
+        bit.map_or_else(Vec::new, |bit| vec![(value, longer), (value | bit, longer)])
+    };
+    covers
+        .into_iter()
+        .filter_map(|(value, length)| Some((address(value)?, length)))
+        .collect()
 }
 
 /// Windows routing-table access.
@@ -401,20 +411,17 @@ pub(crate) mod windows_impl {
             }
         }
         if !going.is_empty() {
-            // A route Windows added for one of them may be the only one of a
-            // wanted prefix: the profile's own was refused as a duplicate. It
-            // goes with the address, so its two halves hold the prefix until the
-            // profile's own route is there.
-            let borrowed: Vec<_> = routes_on(index)?
+            // Windows routes the network of an address itself, and drops that
+            // route with it. It may be the one a wanted prefix goes through: the
+            // profile's own is refused as a duplicate. Other routes hold every
+            // wanted prefix until its own is there again.
+            let wanted: Vec<_> = routes_on(index)?
                 .iter()
-                .filter(|row| row.Protocol != MIB_IPPROTO_NETMGMT)
                 .filter_map(prefix_of)
                 .filter(|(network, length)| keeps(*network, *length))
                 .collect();
-            for half in borrowed.iter().filter_map(|prefix| super::halves(*prefix)) {
-                for route in half {
-                    add_route(index, route)?;
-                }
+            for route in wanted.iter().flat_map(|prefix| super::covering(*prefix)) {
+                add_route(index, route)?;
             }
             for (mut row, length) in going {
                 if let Some(length) = length {
@@ -428,7 +435,7 @@ pub(crate) mod windows_impl {
                     checked("DeleteUnicastIpAddressEntry", status);
                 }
             }
-            for route in borrowed {
+            for route in wanted {
                 add_route(index, route)?;
             }
         }
@@ -630,32 +637,24 @@ pub(crate) mod windows_impl {
 
 #[cfg(test)]
 mod tests {
-    use super::{halves, matches_prefix};
+    use super::{covering, matches_prefix};
 
     #[test]
-    fn the_halves_of_a_prefix_cover_it_exactly() {
-        let split = |network: &str, length| {
-            halves((network.parse().unwrap(), length))
-                .map(|halves| halves.map(|(network, length)| format!("{network}/{length}")))
+    fn other_routes_cover_a_prefix() {
+        let cover = |network: &str, length| {
+            covering((network.parse().unwrap(), length))
+                .into_iter()
+                .map(|(network, length)| format!("{network}/{length}"))
+                .collect::<Vec<_>>()
         };
-        let expected = |a: &str, b: &str| Some([a.to_owned(), b.to_owned()]);
-        assert_eq!(split("0.0.0.0", 0), expected("0.0.0.0/1", "128.0.0.0/1"));
-        assert_eq!(
-            split("10.0.0.0", 24),
-            expected("10.0.0.0/25", "10.0.0.128/25")
-        );
-        assert_eq!(
-            split("10.0.0.2", 31),
-            expected("10.0.0.2/32", "10.0.0.3/32")
-        );
-        assert_eq!(split("10.0.0.2", 32), None);
-        assert_eq!(split("::", 0), expected("::/1", "8000::/1"));
-        assert_eq!(
-            split("fd64::", 64),
-            expected("fd64::/65", "fd64::8000:0:0:0/65")
-        );
-        assert_eq!(split("fd64::2", 128), None);
-        assert_eq!(split("10.0.0.0", 255), None);
+        assert_eq!(cover("0.0.0.0", 0), ["0.0.0.0/1", "128.0.0.0/1"]);
+        assert_eq!(cover("10.0.0.0", 24), ["10.0.0.0/25", "10.0.0.128/25"]);
+        assert_eq!(cover("10.0.0.2", 31), ["10.0.0.2/32", "10.0.0.3/32"]);
+        assert_eq!(cover("10.0.0.3", 32), ["10.0.0.2/31"]);
+        assert_eq!(cover("::", 0), ["::/1", "8000::/1"]);
+        assert_eq!(cover("fd64::", 64), ["fd64::/65", "fd64::8000:0:0:0/65"]);
+        assert_eq!(cover("fd64::3", 128), ["fd64::2/127"]);
+        assert!(cover("10.0.0.0", 255).is_empty());
     }
     #[cfg(windows)]
     use super::negotiation_socket;
