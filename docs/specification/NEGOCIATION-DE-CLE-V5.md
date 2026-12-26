@@ -1792,8 +1792,11 @@ Les priorités sont normatives :
    Limite : un pair retiré puis remis, les deux démon arrêté, est admis sans
    marque, `network.toml` étant alors celui d'un pair resté. Il en va de même
    d'un retrait publié par un démon qui ne sert pas la négociation de clé, ou
-   dont la marque n'a pas pu être écrite. Le refus après un retrait n'est alors
-   pas tenu ; seuls les certificats de la fiche sont acceptés.
+   dont la marque n'a pas pu être écrite. De même d'un retrait dont la
+   synchronisation WireGuard échoue : la publication s'arrête avant la marque,
+   qui n'est écrite que si une publication suivante aboutit sans le pair avant
+   l'arrêt du démon. Le refus après un retrait n'est alors pas tenu ; seuls les
+   certificats de la fiche sont acceptés.
    Limite de retour arrière : `pins_refused` n'est écrit que posé, et un
    registre sans ce champ se lit comme non marqué. Une version de `heliosd`
    qui ne le connaît pas refuse un registre qui le porte : elle ne démarre
