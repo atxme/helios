@@ -1667,7 +1667,7 @@ avortement de la même transition, qu'elle détienne ou non le premier, tant
 qu'elle détient cette transition. La reprise
 écrit aussi à côté du coffre le tombstone signé,
 `gateway-transition-abort.json`, pour une gateway dont le démon est arrêté et ne
-peut plus redémarrer : `heliosd abort-gateway-transition` l'y applique, sous la
+redémarre pas : `heliosd abort-gateway-transition` l'y applique, sous la
 réserve ci-dessus. Limite : une fois l'avortement appliqué à la main, la gateway
 n'a plus de transition à annuler et Orion ne peut plus le déposer. Si Astra ne
 l'avait pas reçu, elle ne le servira jamais, et un poste resté à l'époque
@@ -1692,22 +1692,33 @@ savoir si elle s'est appliquée.
 
 La gateway ne promeut jamais une transition non publiée. Tant qu'aucun
 avortement ne lui est appliqué, la transition reste préparée et l'identité en
-service reste la même. Un processus `heliosd` déjà lancé avec un port de
-négociation continue de la servir, signale dès `activation_at` qu'un
-redémarrage la refuserait, et échoue à chaque passe de maintenance à partir de
-`not_after` à la promouvoir. Aucune nouvelle demande d'identité gateway ni
-aucune nouvelle transition n'est acceptée tant que celle-ci est préparée. Un
-redémarrage de `heliosd` échoue : à partir de `activation_at` quand un port de
-négociation est déclaré, et à partir de `not_after` dans tous les cas. Quand
-les feuilles servies expirent, les postes ne se connectent plus. Aucune
-campagne ne couvre la révocation des seules leaves préparées.
+service reste la même, `activation_at` et `not_after` passés compris : un
+`heliosd` déjà lancé continue de la servir, et un `heliosd` qui redémarre la sert
+aussi (décision du 26 décembre 2026). C'est la seule que les postes attendent.
+Dès `activation_at`, le journal le rappelle au démarrage et à chaque passe de
+maintenance. Aucune nouvelle demande d'identité gateway ni aucune nouvelle
+transition n'est acceptée tant que celle-ci est préparée. Quand les feuilles
+servies expirent, les postes ne se connectent plus. Aucune campagne ne couvre la
+révocation des seules leaves préparées.
 
-La sortie est l'avortement tardif, à signer et appliquer **avant** de redémarrer
-`heliosd` : l'outil opérateur lit la transition par le tunnel, que seul
-`heliosd` monte. L'avortement signé n'est exporté pour une gateway arrêtée que
-dans le cas ci-dessus, un dépôt tenté sans réponse ; appliqué alors par
-`heliosd abort-gateway-transition`, il fait redémarrer la gateway sur l'identité
-d'avant.
+Si Astra a publié la transition mais que sa marque n'est jamais arrivée à la
+gateway, celle-ci la tient pour non publiée et garde l'ancienne identité. À
+partir de `not_after`, les postes qui ont reçu la transition la refusent : le
+service leur manque, mais aucune identité retirée n'est acceptée. La marque se
+renvoie avant `not_after`, en reprenant la publication depuis Orion. Après, Astra
+a oublié la transition et ne renvoie plus rien : ces postes sont à réenrôler.
+L'avortement tardif ne convient pas ici, Astra le refuse. Seule la révocation de
+la gateway (§10) retire alors la transition, et le domaine est à reconstruire.
+
+Tant que la transition n'est pas publiée, la gateway n'accepte, pour le
+renouvellement des postes, que les reçus signés par l'identité en service,
+quelles que soient les dates de la transition.
+
+Quand Astra n'a pas publié la transition, la sortie est l'avortement tardif.
+L'outil opérateur lit la transition par le tunnel, que seul `heliosd` monte.
+L'avortement signé n'est exporté pour une gateway arrêtée qu'après un dépôt
+tenté sans réponse, décrit plus haut ; il s'applique alors par
+`heliosd abort-gateway-transition`.
 
 La révocation de l'identité en service (§10) retire la transition préparée,
 avant comme après `not_after`, mais elle n'arrive à la gateway que par le canal
@@ -3426,6 +3437,13 @@ numéro de génération concurrent. Une empreinte révoquée reste mémorisée
 jusqu'à la fin de sa validité cryptographique signée. À capacité maximale, les
 tombstones expirés sont retirés avant toute décision ; si toutes les entrées
 sont encore vivantes, la nouvelle révocation est refusée sans éviction.
+
+Une exception : la gateway applique la révocation de sa **propre** identité même
+si la liste est pleine (décision du 26 décembre 2026, ECA-64). Une gateway
+compromise doit pouvoir être révoquée. Le journal porte alors une erreur : la
+leaf révoquée n'est pas mémorisée, et rien sur la gateway ne refuserait une
+transition ultérieure qui la ramènerait. Dans les autres cas, la gateway mémorise
+ses propres leaves révoquées, même celles qu'elle n'a jamais détenues.
 
 Pour une gateway compromise, la révocation doit atteindre Orion par un canal
 que l'attaquant ne peut pas falsifier : import du document signé, distribution

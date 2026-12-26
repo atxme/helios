@@ -13,10 +13,10 @@ fn psk() -> String {
 }
 
 #[derive(Clone, Default)]
-struct Journal(Arc<StdMutex<Vec<u8>>>);
+pub(crate) struct Journal(Arc<StdMutex<Vec<u8>>>);
 
 impl Journal {
-    fn capture(&self) -> tracing::subscriber::DefaultGuard {
+    pub(crate) fn capture(&self) -> tracing::subscriber::DefaultGuard {
         let writer = self.clone();
         tracing::subscriber::set_default(
             tracing_subscriber::fmt()
@@ -26,10 +26,14 @@ impl Journal {
         )
     }
 
+    /// Everything written so far, taken out of the journal.
+    pub(crate) fn taken(&self) -> String {
+        String::from_utf8(std::mem::take(&mut *self.0.lock().expect("journal"))).expect("UTF-8")
+    }
+
     /// The only line holding `cause`, taken out of the journal.
-    fn line(&self, cause: &str) -> String {
-        let text = String::from_utf8(std::mem::take(&mut *self.0.lock().expect("journal")))
-            .expect("UTF-8");
+    pub(crate) fn line(&self, cause: &str) -> String {
+        let text = self.taken();
         let found: Vec<&str> = text.lines().filter(|line| line.contains(cause)).collect();
         assert_eq!(found.len(), 1, "{cause:?} in {text}");
         found[0].to_owned()

@@ -15,7 +15,7 @@ dependencies = [
 
 [[package]]
 name = "aether"
-version = "5.8.4"
+version = "5.8.5"
 dependencies = [
  "aws-lc-rs",
  "aws-lc-sys",
@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "astra-operator"
-version = "3.7.6"
+version = "3.7.7"
 dependencies = [
  "aether",
  "aether-fido",
@@ -986,7 +986,7 @@ dependencies = [
 
 [[package]]
 name = "helios-provisioning"
-version = "1.11.18"
+version = "1.11.19"
 dependencies = [
  "aether",
  "base64 0.23.1",

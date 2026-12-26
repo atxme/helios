@@ -63,20 +63,6 @@ fn startup_refuses_a_revoked_gateway_identity_before_unsealing_or_reading_identi
 }
 
 #[test]
-fn startup_refuses_an_unpublished_candidate_at_activation_before_unsealing() {
-    let mut gateway = gateway_state();
-    gateway.next_gateway_identity_epoch = Some(2);
-    gateway.activation_at = Some(ACTIVATION);
-    gateway.retire_active_at = Some(RETIRE_ACTIVE_AT);
-    gateway.published = false;
-
-    let error = startup_error(&gateway, ACTIVATION);
-
-    assert!(error.contains("before publication"), "{error}");
-    assert!(!error.contains("TPM secret unavailable"), "{error}");
-}
-
-#[test]
 fn startup_refuses_an_unpromoted_identity_at_the_end_of_its_overlap() {
     let mut gateway = gateway_state();
     gateway.next_gateway_identity_epoch = Some(2);

@@ -828,6 +828,7 @@ fn commit_during_rotation(
     gateway.next_gateway_certificate = Some(successor_leaf);
     gateway.activation_at = Some(SUCCESSOR_FROM);
     gateway.retire_active_at = Some(OUTGOING_UNTIL);
+    gateway.published = true;
 
     let candidate = keys();
     let candidate_leaf = leaf(
@@ -921,6 +922,24 @@ fn a_commit_refuses_any_receipt_of_a_revoked_gateway() {
                 .expect("revocation");
         });
         assert!(refused.is_err());
+    }
+}
+
+/// Spec §6.3: a successor never published signs nothing, and its dates do not
+/// retire the leaf the gateway goes on serving.
+#[test]
+fn a_commit_keeps_the_leaf_in_service_while_the_successor_is_unpublished() {
+    let in_service = Receipt {
+        signed_by_successor: false,
+        names_successor: false,
+    };
+    for now in [SUCCESSOR_FROM, OUTGOING_UNTIL, OUTGOING_UNTIL + 500] {
+        let unpublished = |state: &mut RegistryState, _| state.gateway.published = false;
+        assert!(matches!(
+            commit_during_rotation(in_service, now, unpublished),
+            Ok(InstallOutcome::Installed)
+        ));
+        assert!(commit_during_rotation(BY_SUCCESSOR, now, unpublished).is_err());
     }
 }
 

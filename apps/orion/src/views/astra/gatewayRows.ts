@@ -199,8 +199,8 @@ export function gatewayRow(o: RotationsOverview, local: number): GatewayRow {
         waiting.decision_kind === 'renewal' &&
         waiting.installed &&
         waiting.publication_refused
-      // Never published, it cancels whatever the clock (spec §6.3). Once activated, a restart of
-      // heliosd fails until then: the revocation is offered too, for a cancellation refused.
+      // Never published, it cancels whatever the clock (spec §6.3), and blocks any other identity
+      // until then. Once activated, the revocation is offered too, for a cancellation refused.
       if (refused) {
         detail.push('La publication est refusée : annuler la transition.')
         actions = activated ? ['abort', 'resume', 'force_discard'] : ['abort', 'resume']

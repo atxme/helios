@@ -1582,8 +1582,9 @@ prérequis que la section I. Chaque étape : action, puis état attendu.
 111. **Impasse B après activation.** **[cible]** (Astra refusant la publication, gateway dont
     l'horloge a atteint `activation_at`). Attendu : « Annuler », « Reprendre » et
     « Abandonner la décision » ; la confirmation de ce dernier dit « La transition reste
-    installée sur la gateway, sans publication. heliosd ne redémarrera pas tant qu'elle n'est
-    pas annulée, ou la gateway révoquée sans remplaçant. ». Cocher la case, confirmer.
+    installée sur la gateway, sans publication. La gateway garde son identité actuelle,
+    mais ne peut en préparer aucune autre tant que celle-ci n'est pas annulée, ou la
+    gateway révoquée sans remplaçant. ». Cocher la case, confirmer.
     Attendu : le registre disparaît, et la ligne propose « Annuler » et « Révoquer la
     gateway », sans remplaçant seulement : « Avec remplaçant »
     est désactivé, avec « Une transition est en cours : le remplaçant n'est possible qu'après sa

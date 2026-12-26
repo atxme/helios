@@ -5,6 +5,9 @@ use aether::certificates::client::IssuerKind;
 use aether::certificates::encoding::Id16;
 use aether::certificates::encoding::{generate_ml_dsa_87_keypair, DerCertificate};
 use aether::certificates::gateway::AbortReason;
+use aether::certificates::revocation::{
+    EmergencyCertificateRevocation, RevocationReason, RevocationScope,
+};
 use aether::certificates::window::TransitionWindow;
 use aether::key_negotiation::{issue_pq_certificate, PqCertificateRole, PQ_CERTIFICATE_VERSION};
 use base64::{engine::general_purpose::STANDARD, Engine as _};

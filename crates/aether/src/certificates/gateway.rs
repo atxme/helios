@@ -525,7 +525,7 @@ impl GatewayTransitionAbort {
     ///
     /// `published` is their durable marker. Without it no client was ever given
     /// the transition, and it stays cancellable past `activation_at`: refusing
-    /// would leave a gateway that does not start, with no way out.
+    /// would leave a gateway that can prepare no other identity, with no way out.
     pub fn verify_unpublished(
         &self,
         ca_pq: &MlDsa87PublicKey,

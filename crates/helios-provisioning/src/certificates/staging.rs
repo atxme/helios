@@ -342,7 +342,7 @@ impl CertificateRegistry {
 
         // The receipt names the leaf that signed it: the served one, which
         // past `activation_at` may be the installed successor.
-        let (gateway_pq_public_key, gateway_fingerprint) = self.state.gateway.receipt_signer(
+        let (gateway_pq_public_key, gateway_fingerprint) = self.state.gateway.own_receipt_signer(
             &grant.stage_receipt.gateway_certificate_fingerprint,
             now_unix,
         )?;

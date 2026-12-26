@@ -372,17 +372,19 @@ impl CertificateService {
 
         let already_withdrawn =
             crate::key_negotiation::served_identity_withdrawn(&registry.state().gateway);
-        let hit = registry
-            .revoke_gateway(
-                revocation.revoked_tls_fingerprint.as_ref(),
-                revocation.revoked_pq_fingerprint.as_ref(),
-                revocation.revocation_epoch,
-                revocation.replacement_transition_fingerprint.as_ref(),
-            )
-            .map_err(|error| {
+        let now = now_unix();
+        let GatewayRevoked { hit, remembered } =
+            registry.revoke_gateway(revocation, now).map_err(|error| {
                 tracing::warn!(%error, "gateway revocation could not be applied");
                 classify(error)
             })?;
+        if !remembered {
+            tracing::error!(
+                revocation_epoch = revocation.revocation_epoch,
+                "the gateway revocation is applied, but the list of revoked certificates is \
+                 full: a later transition may bring a certificate it names back"
+            );
+        }
         let gateway = &registry.state().gateway;
         let withdrawn =
             !already_withdrawn && crate::key_negotiation::served_identity_withdrawn(gateway);
@@ -400,7 +402,7 @@ impl CertificateService {
                  in service is unchanged"
             );
         } else if hit {
-            crate::key_negotiation::note_gateway_revoked(now_unix());
+            crate::key_negotiation::note_gateway_revoked(now);
             let next = if gateway.awaited_replacement.is_some() {
                 "do not restart before the replacement is installed and published, then restart \
                  within 24 hours"

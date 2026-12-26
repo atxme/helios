@@ -668,7 +668,9 @@ témoin est là, arrête le démarrage (SRS-PKI-029, SRS-PKI-063).
 
 Une révocation laisse une trace jusqu'à la fin de validité du certificat, dans la
 limite PAR-40. Une trace échue libère sa place ; une trace vivante n'est jamais
-évincée. Une demande de certificat vaut PAR-42 au plus, une demande de récupération
+évincée. La gateway trace aussi ses propres certificats révoqués ; si la liste est
+pleine, elle applique quand même la révocation de sa propre identité, et le journal
+porte une erreur. Une demande de certificat vaut PAR-42 au plus, une demande de récupération
 PAR-43, et une campagne vise PAR-44 cibles au plus.
 
 Une révocation ne se programme pas à l'avance : Astra refuse toute révocation à
@@ -838,7 +840,8 @@ pair. Sinon il pose à côté de chaque route du tunnel une **route de garde** `
 dernier rang, retirée dès que la route du tunnel est revenue. Entre les deux, et après une
 pose qui échoue, le trafic du profil est refusé, il ne sort pas. La pose suivante, le retrait
 de l'adaptateur et le démarrage du moteur retirent ces routes. Si le moteur meurt avant, elles
-restent, et le poste reste coupé pour ces préfixes (ECA-60).
+restent, et le poste reste coupé pour ces préfixes jusqu'au prochain démarrage du moteur :
+limite acceptée par le responsable le 26 décembre 2026.
 
 **Écart ouvert (ECA-61).** Sous Windows, les adresses et les routes restent. Mais la
 bibliothèque arrêtait puis relançait l'adaptateur pour changer sa MTU, et le trafic sortait
