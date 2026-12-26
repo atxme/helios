@@ -2596,10 +2596,11 @@ plafond dans un binaire livré.
 La gateway enregistre au commit `rx_bytes + tx_bytes` du pair comme point de
 départ et retire le slot committé à 100 % du temps ou du volume, dans la boucle
 qui applique déjà les 24 heures. Si le compteur courant est inférieur au point
-de départ (pair recréé), le point de départ prend la valeur courante. Ces
-limites ne visent jamais un candidat `preparing`. Le journal nomme la cause :
-durée ou volume. Orion applique la même règle de point de départ ; son âge est
-défini ci-dessous.
+de départ (pair recréé), le point de départ prend la valeur courante. Aucun
+retrait n'est décidé sur un candidat `preparing` à ces limites ; le plafond
+strict ci-dessous dit quand un candidat non restauré est jugé. Le journal nomme
+la cause : durée ou volume. Orion applique la même règle de point de départ ;
+son âge est défini ci-dessous.
 
 **Plafond strict (gateway Linux).** Le retrait reste demandé à 24 heures ou
 100 Gio. Si le PSK `ml_kem` committé n'est pas confirmé retiré à 25 heures ou
@@ -2614,7 +2615,8 @@ que deux lectures consécutives de ses compteurs ont ensuite échoué : son volu
 n'est plus borné par rien. Une lecture réussie remet ce compte à zéro. Un
 retrait refusé pour silence ne compte pas. Un retrait refusé reste redemandé,
 même si le compteur repart de zéro. Un slot `preparing` est jugé sur le PSK
-committé qu'il conserve.
+committé qu'il conserve ; tant que sa restauration est refusée, ce retrait est
+tenu pour refusé dès 24 heures ou 100 Gio.
 
 S'il n'en conserve aucun, un candidat `ml_kem` dont la pose a été entreprise et
 dont la restauration est refusée est jugé à sa place, aux mêmes seuils et par
