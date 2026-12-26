@@ -478,6 +478,61 @@ pub(super) struct IdentityKeystores {
     pub(super) candidate: std::path::PathBuf,
 }
 
+/// Seals an active identity made of the two given byte strings at `keystore`.
+#[cfg(test)]
+pub(crate) fn seal_active_identity_for_test(
+    secret: &SecretKey,
+    gateway_wg_public_key: &str,
+    keystore: &Path,
+    tls_private_key: &[u8],
+    pq_private_key: &[u8],
+) -> Result<()> {
+    let encode = |key: &[u8]| base64::engine::general_purpose::STANDARD.encode(key);
+    let identity = serde_json::to_vec(&StoredPrivateIdentity {
+        tls_private_key: encode(tls_private_key),
+        pq_private_key: encode(pq_private_key),
+    })?;
+    SealedKeystore::new(keystore, helios_tpm::DOMAIN_KEY_NEGOTIATION_IDENTITY).store(
+        secret,
+        &negotiation_identity_context(gateway_wg_public_key),
+        &identity,
+    )?;
+    Ok(())
+}
+
+/// The TLS leaf, the PQ leaf, then the TLS and PQ private keys.
+#[cfg(test)]
+pub(crate) type ServedForTest = (Vec<u8>, PqCertificate, Vec<u8>, Vec<u8>);
+
+/// What a start would serve from these slots: the TLS leaf, the PQ leaf, then
+/// the TLS and PQ private keys.
+#[cfg(test)]
+pub(crate) fn served_identity_for_test(
+    secret: &SecretKey,
+    gateway: &aether::certificates::state::GatewayCertificateState,
+    now_unix: u64,
+    active: &Path,
+) -> Result<ServedForTest> {
+    let keystores = IdentityKeystores {
+        active: active.into(),
+        candidate: next_private_keystore_path(),
+    };
+    let loaded = load_served_identity_at(
+        Some(secret),
+        false,
+        &gateway.gateway_wg_public_key.to_base64(),
+        Some(gateway),
+        now_unix,
+        &keystores,
+    )?;
+    Ok((
+        loaded.tls.certificate_chain.concat(),
+        loaded.pq_certificate,
+        loaded.tls.private_key.clone(),
+        loaded.pq_private_key.to_vec(),
+    ))
+}
+
 pub(super) fn load_served_identity(
     secret: Option<&SecretKey>,
     dry_run: bool,
@@ -602,18 +657,7 @@ fn load_active_private_identity_at(
     serde_json::from_slice(&encoded).context("decoding the sealed key-negotiation identity")
 }
 
-pub(super) fn load_active_private_identity_with_secret(
-    secret: &SecretKey,
-    gateway_wg_public_key: &str,
-) -> Result<StoredPrivateIdentity> {
-    unseal_active_identity(
-        Path::new(PRIVATE_KEYSTORE_PATH),
-        secret,
-        gateway_wg_public_key,
-    )
-}
-
-fn unseal_active_identity(
+pub(super) fn unseal_active_identity(
     keystore: &Path,
     secret: &SecretKey,
     gateway_wg_public_key: &str,

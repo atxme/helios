@@ -509,6 +509,7 @@ struct IdentityDocuments {
     transition: std::path::PathBuf,
     marker: std::path::PathBuf,
     pending_request: std::path::PathBuf,
+    active: crate::key_negotiation::ActiveIdentitySlot,
 }
 
 impl IdentityDocuments {
@@ -517,6 +518,7 @@ impl IdentityDocuments {
             transition: staged_transition_path(),
             marker: promotion_marker_path(),
             pending_request: pending_request_path(),
+            active: crate::key_negotiation::ActiveIdentitySlot::installed(),
         }
     }
 }
@@ -618,6 +620,7 @@ fn maintain_gateway_identity_in(
             secret,
             &registry.state().gateway.gateway_wg_public_key.to_base64(),
             &transition,
+            &documents.active,
         )
         .context("opening the gateway identity before its registry promotion")?;
 
@@ -633,6 +636,7 @@ fn maintain_gateway_identity_in(
             secret,
             &registry.state().gateway,
             &transition,
+            &documents.active,
         )
         .context("synchronizing the promoted gateway private identity")?;
         write_document(

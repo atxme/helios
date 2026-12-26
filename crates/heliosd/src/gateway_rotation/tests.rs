@@ -328,6 +328,10 @@ fn leaf_for(public_key: &MlDsa87PublicKey) -> PqCertificate {
 }
 
 fn leaf_for_ca(public_key: &MlDsa87PublicKey, ca_private: &[u8]) -> PqCertificate {
+    leaf_for_ca_at(public_key, ca_private, NOW)
+}
+
+fn leaf_for_ca_at(public_key: &MlDsa87PublicKey, ca_private: &[u8], now: u64) -> PqCertificate {
     issue_pq_certificate(
         PqCertificate {
             version: PQ_CERTIFICATE_VERSION,
@@ -337,8 +341,8 @@ fn leaf_for_ca(public_key: &MlDsa87PublicKey, ca_private: &[u8]) -> PqCertificat
             role: PqCertificateRole::Gateway,
             wireguard_public_key: WireGuardKey::from_bytes([9; 32]).to_base64(),
             ml_dsa_87_public_key: public_key.to_base64(),
-            not_before_unix: NOW - 86_400,
-            not_after_unix: NOW + 1_000_000,
+            not_before_unix: now - 86_400,
+            not_after_unix: now + 1_000_000,
             ml_dsa_87_signature: String::new(),
         },
         ca_private,
@@ -508,6 +512,11 @@ fn documents_in(directory: &std::path::Path) -> IdentityDocuments {
         transition: directory.join("transition.json"),
         marker: directory.join("promotion.json"),
         pending_request: directory.join("request.json"),
+        active: crate::key_negotiation::ActiveIdentitySlot {
+            keystore: directory.join("active.vault"),
+            certificate: directory.join("certificate.der"),
+            pq_certificate: directory.join("pq-certificate.json"),
+        },
     }
 }
 
@@ -1362,4 +1371,155 @@ fn signed_document_reader_reports_missing_and_malformed_inputs() {
     let error = read_signed_document::<GatewayTransitionAbort>(&path, "abort")
         .expect_err("malformed signed input is refused");
     assert!(error.to_string().contains("decoding the abort"));
+}
+
+/// Spec §10 on the gateway, end to end: the replacement is prepared on the
+/// healthy gateway, the identity is revoked, the replacement installed, and
+/// the next sweep leaves a start serving it with the keys sealed for it. At no
+/// step does the gateway take Astra's publication: it holds nothing staged.
+#[test]
+fn an_installed_emergency_replacement_is_served_after_the_next_sweep() {
+    const CHILD: &str = "HELIOS_TEST_GATEWAY_EMERGENCY";
+    const TEST_NAME: &str =
+        "gateway_rotation::tests::an_installed_emergency_replacement_is_served_after_the_next_sweep";
+
+    let Some(directory) = std::env::var_os(CHILD).map(std::path::PathBuf::from) else {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let root = directory.path();
+        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args(["--exact", TEST_NAME, "--nocapture"])
+            .env(CHILD, root)
+            .env("HELIOS_GATEWAY_REQUEST", root.join("request.json"))
+            .env("HELIOS_KEY_NEGO_NEXT_CERT", root.join("candidate.der"))
+            .env("HELIOS_KEY_NEGO_NEXT_KEY", root.join("candidate.vault"))
+            .output()
+            .expect("start isolated test");
+        assert!(
+            output.status.success()
+                && String::from_utf8_lossy(&output.stdout).contains("running 1 test"),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    };
+
+    let Some(boot) = crate::key_negotiation::tests::isolated_boot(&directory) else {
+        return;
+    };
+    let secret = boot.secret().expect("fixture secret");
+    // The candidate TLS leaf is dated by the real clock when it is sealed.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after the epoch")
+        .as_secs();
+    let documents = documents_in(&directory);
+    let (ca_private, ca_public) = generate_ml_dsa_87_keypair().expect("CA keypair");
+    let mut served = gateway();
+    let active_public =
+        MlDsa87PublicKey::parse(&served.active_gateway_certificate.ml_dsa_87_public_key)
+            .expect("active gateway public key");
+    served.active_gateway_certificate = leaf_for_ca_at(&active_public, &ca_private, now);
+    served.current_ca_public_key = ca_public;
+    let seed = registry_in(&directory, served);
+    let mut registry =
+        CertificateRegistry::bootstrap(directory.join("certificates.json"), seed.state().clone())
+            .expect("persist initial registry");
+    crate::key_negotiation::seal_active_identity_for_test(
+        secret,
+        &registry.state().gateway.gateway_wg_public_key.to_base64(),
+        &documents.active.keystore,
+        b"compromised tls key",
+        b"compromised pq key",
+    )
+    .expect("seal the identity in service");
+
+    // Round 1 of the operator's revocation: the replacement's request, then
+    // the ceremony, on a gateway that is still healthy.
+    let prepared = prepare_request(&registry, Some(secret), false, true, false, true, now)
+        .expect("prepare the replacement");
+    let gateway = &registry.state().gateway;
+    let next_pq = leaf_for_ca_at(&prepared.request.new_ml_dsa_87_public_key, &ca_private, now);
+    let next_tls = prepared.tls_certificate.expect("a candidate TLS leaf");
+    let mut replacement = transition(
+        prepared.request.gateway_identity_epoch,
+        Some(next_pq.clone()),
+        Some(next_tls.clone()),
+    );
+    replacement.reason = aether::certificates::authority::RotationReason::EmergencyReplacement;
+    replacement.window = aether::certificates::window::TransitionWindow {
+        not_before: now,
+        activation_at: now + 1_000,
+        not_after: now + 2_000,
+    };
+    replacement.active_gateway_tls_certificate_fingerprint = gateway.active_tls_fingerprint();
+    replacement.active_gateway_certificate_fingerprint =
+        gateway.active_pq_fingerprint().expect("active PQ");
+    let replacement = replacement.sign(&ca_private).expect("sign replacement");
+    let named = replacement.fingerprint().expect("fingerprint");
+    let epoch = replacement.gateway_identity_epoch;
+    let unconfirmed = |registry: &mut CertificateRegistry| {
+        let refusal = registry
+            .publish_gateway_transition(epoch, &named)
+            .expect_err("nothing is staged");
+        assert!(
+            format!("{refusal}").contains("no staged transition"),
+            "{refusal}"
+        );
+    };
+    unconfirmed(&mut registry);
+
+    // Round 2: the revocation, naming it.
+    let tls = registry.state().gateway.active_tls_fingerprint();
+    let pq = registry.state().gateway.active_pq_fingerprint().unwrap();
+    assert!(registry
+        .revoke_gateway(Some(&tls), Some(&pq), 1, Some(&named))
+        .expect("revoked"));
+    unconfirmed(&mut registry);
+    let serves = |registry: &CertificateRegistry| {
+        crate::key_negotiation::served_identity_for_test(
+            secret,
+            &registry.state().gateway,
+            now,
+            &documents.active.keystore,
+        )
+    };
+    let refused = serves(&registry).expect_err("a revoked identity is not served");
+    assert!(format!("{refused:#}").contains("revoked"), "{refused:#}");
+
+    install_transition_at(
+        &mut registry,
+        replacement,
+        now,
+        read_pending(&documents.pending_request)
+            .expect("pending request")
+            .as_ref(),
+        Some(&next_tls),
+        documents.transition.clone(),
+    )
+    .expect("install the replacement");
+    assert!(!registry.state().gateway.revoked);
+    unconfirmed(&mut registry);
+
+    assert!(
+        maintain_gateway_identity_in(&mut registry, Some(secret), now, &documents)
+            .expect("the sweep moves the sealed keys")
+    );
+
+    let (tls_leaf, pq_leaf, tls_key, pq_key) = serves(&registry).expect("a start serves it");
+    assert_eq!(tls_leaf, next_tls.as_bytes());
+    assert_eq!(pq_leaf, next_pq);
+    assert_ne!(tls_key, b"compromised tls key".to_vec());
+    assert_ne!(pq_key, b"compromised pq key".to_vec());
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
+    rustls::sign::CertifiedKey::from_der(
+        vec![tls_leaf.into()],
+        rustls::pki_types::PrivateKeyDer::Pkcs8(tls_key.into()),
+        &provider,
+    )
+    .expect("the sealed TLS key answers for the new leaf")
+    .keys_match()
+    .expect("verify the leaf's public key");
+    assert!(!documents.transition.exists());
+    assert!(!documents.pending_request.exists());
 }

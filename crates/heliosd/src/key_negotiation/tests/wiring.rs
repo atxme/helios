@@ -17,7 +17,7 @@ const CHILD: &str = "HELIOS_TEST_RESTART_WIRING_CHILD";
 const OUT_OF_DATE: &str = "the key-negotiation identity in service is out of date";
 
 /// Runs `test` again in a child process; `true` in that child.
-fn in_child(test: &str) -> bool {
+pub(super) fn in_child(test: &str) -> bool {
     if std::env::var_os(CHILD).is_some() {
         return true;
     }
