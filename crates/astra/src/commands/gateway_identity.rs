@@ -113,9 +113,14 @@ pub(crate) fn gateway_identity_publish(
         return Err(console::unexpected(&outcome));
     };
     if !confirmed {
+        // Still a failure: the authority cannot tell this case from a gateway
+        // that has yet to install the transition.
         anyhow::bail!(
-            "the publication is recorded here but the gateway did not confirm it; re-run this \
-             command"
+            "the publication is recorded here but the gateway did not confirm it. For the \
+             emergency replacement of a revoked gateway identity this is expected: the gateway \
+             stages nothing to confirm, and running this command again will not change that; \
+             follow the emergency procedure (rotation specification, §10.2). For any other \
+             transition, re-run this command"
         );
     }
     println!("{transition_fingerprint}");

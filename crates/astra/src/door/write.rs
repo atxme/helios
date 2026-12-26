@@ -182,8 +182,8 @@ pub(super) async fn relay_gateway_publication(
             tracing::warn!(
                 epoch = mark.epoch,
                 %error,
-                "the publication is recorded but the gateway did not confirm it; ask for the \
-                 same publication again"
+                "the publication is recorded but the gateway did not confirm it; except for an \
+                 emergency replacement, ask for the same publication again"
             );
             false
         }
