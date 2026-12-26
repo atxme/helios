@@ -874,7 +874,8 @@ Décidé par l'utilisateur le 24 novembre 2026 ; détail dans la spécification
 ### 8. Avortement, leases et atomicité logique
 
 Une transition gateway peut être avortée sans révocation seulement tant
-qu'elle est `staged`, avant `activation_at` **et avant toute publication**.
+qu'elle est `staged` et **avant toute publication** ; `activation_at` ne la ferme
+plus (décision du 26 décembre 2026, spécification §6.3).
 Astra persiste `published` avant d'émettre le premier octet ou document ; après
 ce point, un client hors ligne pourrait conserver la décision initiale puis la
 promouvoir à `not_after`. L'avortement signé retire le slot suivant, laisse

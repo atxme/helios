@@ -2672,8 +2672,8 @@ Limites. Le plafond est tenu par `heliosd`, non par le noyau :
 - si le pare-feu refuse aussi les règles, la gateway journalise une erreur, le
   signale à la console, ne déclare pas le pair bloqué et réessaie ; aucun autre
   pair n'est coupé ;
-- seul le PSK committé est jugé : le candidat d'une première négociation dont
-  la restauration est refusée n'a aucun plafond ;
+- est jugé le PSK committé ou, sans lui, le candidat `ml_kem` d'une première
+  négociation dont la restauration est refusée, daté de sa pose ;
 - un compteur qui repart de zéro avant 120 Gio fait repartir le volume compté,
   sauf retrait déjà refusé, alors redemandé ;
 - si les compteurs ne se lisent pas sans qu'aucun retrait dû ait été refusé, le

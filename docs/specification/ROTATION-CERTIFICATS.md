@@ -57,7 +57,7 @@ de rotation de parc défini ci-dessous.
 | état d'un client admis | génération active et suivante, chacune associant exactement une empreinte TLS et une empreinte PQ |
 | fenêtre | `not_before < activation_at < not_after`, chevauchement limité à 30 jours |
 | anti-rollback | génération `u64` strictement séquentielle et persistée avant activation |
-| abandon | un staging gateway peut être annulé avant toute publication et avant `activation_at` par un objet signé ; son époque reste consommée et mémorisée |
+| abandon | un staging gateway peut être annulé avant toute publication par un objet signé, même après `activation_at` (§6.3) ; son époque reste consommée et mémorisée |
 | staging client | lease signée de 24 heures au plus, puis purge atomique si Orion n'a pas committé le grant |
 | autorité d'une transition leaf | `CA-PQ` pour gateway, récupération et autorités ; émetteur Astra délégué pour renouvellement client ordinaire |
 | exploitation | coordinateur Astra co-implanté dans un conteneur séparé sur la gateway ; opérations ordinaires relayées de WireGuard vers un veth privé mTLS, HTTPS public réservé aux chemins sans tunnel et aux campagnes opérateur hors tunnel |
@@ -1514,9 +1514,9 @@ staged -> aborted
    la nouvelle, mais peut redémarrer temporairement sur l'ancienne.
 5. `promoted` : à `not_after`, la suivante devient active et l'ancienne est
    supprimée, même si le client ne l'a jamais observée.
-6. `aborted` : avant publication et `activation_at`, la tentative est annulée,
-   le slot suivant est supprimé et synchronisé, l'ancienne identité reste seule
-   active et un tombstone conserve l'époque consommée.
+6. `aborted` : avant publication, la tentative est annulée, avant comme après
+   `activation_at` ; le slot suivant est supprimé et synchronisé, l'ancienne
+   identité reste seule active et un tombstone conserve l'époque consommée.
 7. `revoked` : état terminal de l'identité gateway quand la règle d'urgence de
    §10 nomme une leaf de la génération active ; il domine toutes les phases et
    toutes les dates.
@@ -1541,10 +1541,12 @@ L'avortement emploie un `GatewayTransitionAbort` contenant
 signature `CA-PQ` sous le domaine
 `helios-gateway-identity-transition-abort-v5`. Il est accepté uniquement dans
 `staged`, pour la transition exacte, tant qu'aucun marqueur `published` n'a été
-persisté, avec `aborted_at < activation_at` **et** une horloge locale lue sous
-verrou encore strictement antérieure à `activation_at`. Antidater l'objet ne
-permet donc pas d'annuler une transition distribuée ou un overlap. Le
-rejeu identique est idempotent ; toute autre valeur à la même époque est un
+persisté. La gateway et Astra tiennent ce marqueur : elles acceptent donc
+l'avortement même après `activation_at` et `not_after`, puisqu'aucun client n'a
+reçu la transition d'elles. Un client ne sait pas si elle a été publiée : il
+exige `aborted_at < activation_at` **et** une horloge locale lue sous verrou
+encore strictement antérieure à `activation_at`. Antidater l'objet ne permet
+donc pas d'annuler une transition distribuée ou un overlap. Le rejeu identique est idempotent ; toute autre valeur à la même époque est un
 conflit. La suppression du slot et la persistance du tombstone forment une
 seule écriture atomique.
 
@@ -1607,29 +1609,32 @@ Astra ne prend un tombstone que sous une campagne qui a gelé l'époque de la
 transition avortée, c'est-à-dire ouverte quand la gateway annonce déjà cette
 décision parce qu'elle détient la transition.
 
-Consigne d'exploitation : appliquer l'avortement sur la gateway avant
-`activation_at`. Orion dépose le tombstone chez Astra, qui le sert aussitôt,
-puis l'applique sur la gateway. Avant le dépôt il relit la gateway et ne dépose
-rien si elle ne répond pas, ou si elle détient encore la transition et que son
-horloge est à moins d'une minute de `activation_at`, ou au-delà. Une gateway
-qui ne détient plus la transition ne bloque pas le dépôt. Un avortement déposé
-et non appliqué reste à reprendre sur le poste de l'opérateur ; à moins d'une
-minute de `activation_at`, la reprise d'un dépôt resté sans réponse est refusée
-elle aussi, même si Astra détient déjà le tombstone. Un avortement appliqué à
-la main sur la gateway n'est plus déposable chez Astra après `activation_at`
-ni après l'expiration de sa campagne.
+Orion dépose le tombstone chez Astra, qui le sert aussitôt, puis l'applique sur
+la gateway. Le dépôt d'abord : Astra le refuse si elle a publié la transition,
+même quand la gateway n'a pas encore reçu sa marque. Avant le dépôt il relit la
+gateway et ne dépose rien si elle ne répond pas, ou si elle détient la
+transition comme publiée. Une gateway qui ne détient plus la transition ne
+bloque pas le dépôt. Un avortement déposé et non appliqué reste à reprendre sur
+le poste de l'opérateur. Ne jamais appliquer à la main sur la gateway un
+avortement qu'Astra n'a pas accepté : un client pourrait détenir la transition.
 
-Passé `activation_at` la gateway refuse l'avortement, et elle ne promeut jamais
-une transition non publiée. La transition reste préparée et l'identité en
-service reste la même. Un processus `heliosd` déjà lancé avec un port de
-négociation continue de la servir, signale dès `activation_at` qu'un
-redémarrage la refuserait, et échoue à chaque passe de maintenance à partir de
-`not_after` à la promouvoir. Aucune nouvelle demande d'identité gateway ni
-aucune nouvelle transition n'est acceptée tant que celle-ci est préparée. Un
-redémarrage de `heliosd` échoue : à partir de `activation_at` quand un port de
-négociation est déclaré, et à partir de `not_after` dans tous les cas. Quand
-les feuilles servies expirent, les postes ne se connectent plus. Aucune
-campagne ne couvre la révocation des seules leaves préparées.
+Tant qu'une transition non publiée reste préparée, la gateway ne la promeut
+jamais et l'identité en service reste la même. Un processus `heliosd` déjà lancé
+avec un port de négociation continue de la servir, signale dès `activation_at`
+qu'un redémarrage la refuserait, et échoue à chaque passe de maintenance à
+partir de `not_after` à la promouvoir. Aucune nouvelle demande d'identité
+gateway ni aucune nouvelle transition n'est acceptée. Un redémarrage de
+`heliosd` échoue : à partir de `activation_at` quand un port de négociation est
+déclaré, et à partir de `not_after` dans tous les cas. Quand les feuilles
+servies expirent, les postes ne se connectent plus. Aucune campagne ne couvre la
+révocation des seules leaves préparées.
+
+La sortie est l'avortement tardif, à signer et appliquer **avant** de redémarrer
+`heliosd` : l'outil opérateur lit la transition par le tunnel, que seul
+`heliosd` monte, et rien n'exporte l'avortement signé vers une gateway arrêtée,
+où `heliosd abort-gateway-transition` l'appliquerait. Limite : Astra oublie une
+transition après `not_after`, au premier dépôt qui suit ; elle ne prend alors
+plus son avortement.
 
 La révocation de l'identité en service (§10) retire la transition préparée,
 avant comme après `not_after`, mais elle n'arrive à la gateway que par le canal
@@ -1640,9 +1645,8 @@ transition est préparée, et une identité révoquée ne se prépare qu'avec
 `--key-recovery`. L'outil opérateur ne signe pas de remplaçant tant que la
 transition est préparée, ni de seconde révocation d'une gateway révoquée. Avec
 un port de négociation, un redémarrage échoue jusqu'à l'installation. Le
-parcours de révocation ne publie pas ce remplaçant, et Astra ne sert qu'une
-transition publiée : aucune sortie de bout en bout n'a été essayée ni n'est
-établie.
+parcours de révocation publie ensuite ce remplaçant (§10.2) ; aucune sortie de
+bout en bout n'a été essayée ni n'est établie.
 
 Une transition avortée n'est jamais publiée : un client ne la détient que par
 un import hors ligne. S'il ne reçoit pas son tombstone avant `activation_at`,
@@ -1978,6 +1982,11 @@ qui rend la nouvelle génération immédiatement utilisable.
 Un changement de clé WireGuard cliente suit le protocole de réadmission, pas ce
 grant.
 
+Après `peer remove`, la fiche de certificats du pair reste au registre de la
+gateway, marquée retirée : c'est elle qui refuse son ancien certificat s'il est
+réadmis. **Limite connue :** le pair reste aussi, sans aucun accès, dans les
+campagnes de flotte d'Astra.
+
 ### 7.4 Compromission cliente
 
 Une identité cliente soupçonnée compromise ne bénéficie pas du chevauchement
@@ -2224,7 +2233,10 @@ période ; une réponse remet ces reprises à zéro. Tout autre refus attend la
 période. Après un lot appliqué portant au moins un objet, Orion redemande
 aussitôt, tunnel `up`, quatre fois de suite au plus avant de revenir à la
 période : une reprise après échec ne renouvelle pas ce compte. Un lot vide ou
-fait d'objets déjà tenus ne déclenche rien, un échec ou un refus non plus. La
+fait d'objets déjà tenus ne déclenche rien, un échec ou un refus non plus.
+Tant que son magasin tient l'identité de la gateway pour révoquée, sans
+remplaçant, Orion redemande toutes les cinq minutes au plus, quelle que soit la
+réponse : il ne négocie plus, et son tunnel ne dure que ce que dure son PSK. La
 gateway ne consulte Astra que trois fois par minute et par poste, tant que son
 propre état ne change pas : au-delà elle répond sans lui.
 L'avertissement n'est pas répété tant que le texte de l'erreur ne change pas
@@ -3378,29 +3390,30 @@ attend sa demande suivante.
 
 L'outil de l'opérateur fixe `activation_at` à sept jours. Passé cette date, le
 remplacement n'est plus offert ; la révocation continue de l'être. Le parcours
-de révocation ne publie pas le remplaçant : il faut lancer
-`astra gateway-identity publish`, qui signale une non-confirmation, la gateway
-ayant installé le remplacement et ne préparant plus rien. La publication est
-néanmoins enregistrée par Astra.
+de révocation publie lui-même le remplaçant, dès que la gateway l'a installé et
+jamais avant : c'est irréversible, et l'écran le dit avant la première signature.
+La gateway, qui ne prépare plus rien, ne confirme pas cette publication ; Astra
+l'a néanmoins enregistrée. Si la réponse d'Astra se perd, le parcours reste à
+reprendre et ne redemande que la publication.
 
 Orion redemande aussitôt après un lot appliqué (§8.1.1) : la révocation reçue,
 il demande le remplacement dans la foulée, puis une dernière fois sans rien
 recevoir de neuf, et s'arrête. Cela vaut si le remplacement est publié à ce
-moment. Sinon il faut attendre la période ; le poste tenant alors déjà la
-révocation, Astra la lui sert encore deux fois, à une période d'écart, avant le
-remplacement à la troisième demande. Une réponse perdue coûte cinq minutes si
-c'est la révocation ; si c'est le remplacement, la reprise ne reçoit rien de
-neuf et il arrive à la troisième demande comptée depuis elle, environ douze
-heures plus tard. Un Astra d'une version antérieure qui joint les deux objets
+moment. Sinon, le poste tenant alors déjà la révocation, il redemande toutes les
+cinq minutes (§8.1.1) ; Astra la lui sert encore deux fois avant le remplacement
+à la troisième demande. Une réponse perdue coûte cinq minutes si c'est la
+révocation ; si c'est le remplacement, la reprise ne reçoit rien de neuf et il
+arrive à la troisième demande comptée depuis elle, environ dix minutes plus
+tard. Un Astra d'une version antérieure qui joint les deux objets
 obtient le même refus qu'auparavant, sans nouvelle demande immédiate.
 
 **Limite connue :** la sortie d'urgence n'est pas prouvée de bout en bout. La
 boucle d'Orion est essayée avec des réponses simulées, et les comptes d'objets
 servis par Astra avec le client réel, séparément. Il manque : un essai joignant
 les deux, avec `heliosd` et un tunnel réels, jusqu'à la renégociation sous la
-nouvelle identité ; la publication du remplaçant dans le parcours ; une voie
-pour un poste sans tunnel, le document hors ligne du §8.4 n'ayant aucun
-appelant. Avant la révocation elle-même, un poste connecté peut attendre six
+nouvelle identité. Un poste sans tunnel qui n'a pas reçu le remplaçant est
+réenrôlé : le document hors ligne du §8.4 n'a aucun appelant, et n'en aura pas
+(décision du 26 décembre 2026). Avant la révocation elle-même, un poste connecté peut attendre six
 heures, et un redémarrage de la gateway efface les PSK : aucune nouvelle
 connexion n'est alors négociée pour redemander.
 
@@ -3409,25 +3422,26 @@ que séparément, par des essais en processus d'Astra, d'Orion et de la gateway.
 
 1. Sur la gateway encore saine, ouvrir la révocation avec remplacement : la
    demande du remplaçant est préparée, sa transition signée et déposée à Astra.
-2. Signer la révocation. Le même geste la dépose puis installe le remplaçant
-   sur la gateway : l'installation ne se diffère pas. Relever l'époque N de la
-   cible à la première approbation (`--epoch` vaut N+1) et, à la seconde,
-   l'empreinte du remplaçant, à saisir sans espaces. S'il s'arrête avant
-   l'installation, ne pas redémarrer la gateway et reprendre le parcours : une
-   gateway révoquée ne sert plus son identité.
-3. Publier, sans redémarrer : `astra gateway-identity publish --epoch <époque>
-   --transition <empreinte>`. La commande échoue sur une non-confirmation
-   attendue ; la publication est enregistrée par Astra et la relancer n'y
-   change rien. La gateway n'en confirme aucune à aucune étape, puisqu'elle ne
-   prépare rien.
+2. Signer la révocation. Le même geste la dépose, installe le remplaçant sur la
+   gateway puis le publie aux postes : rien de cela ne se diffère, et la
+   publication est irréversible. S'il s'arrête avant la fin, ne pas redémarrer la
+   gateway et reprendre le parcours : une gateway révoquée ne sert plus son
+   identité, et un remplaçant non publié n'est offert à personne.
+3. Si le parcours ne peut pas être repris, publier depuis Astra :
+   `astra gateway-identity publish --epoch <époque> --transition <empreinte>`.
+   L'époque vaut un de plus que celle de la cible, lue à la première approbation ;
+   l'empreinte est celle du remplaçant, lue à la seconde, à saisir sans espaces.
+   La commande échoue sur une non-confirmation attendue ; la publication est
+   enregistrée par Astra et la relancer n'y change rien.
 4. Laisser les postes recevoir la révocation puis le remplaçant, dans le tunnel
-   encore monté. Un poste connecté redemande au plus six heures après ; aucune
-   durée ne garantit la réception. La procédure n'établit aucun moyen de savoir
+   encore monté. Un poste connecté redemande au plus six heures après, puis
+   toutes les cinq minutes dès qu'il tient la révocation ; aucune durée ne garantit la réception. La procédure n'établit aucun moyen de savoir
    quels postes les ont reçus. Cette attente prolonge d'autant la confiance des
    postes non à jour envers l'identité compromise.
-5. Redémarrer la gateway. Le balayage du cycle de vie, au plus une minute après
-   l'installation ou au démarrage, a fait des clés scellées pour le remplaçant
-   les clés actives ; le redémarrage les sert. Il coupe les tunnels à PSK
+5. Redémarrer la gateway, au plus tard 24 heures après la révocation : la durée
+   maximale d'un PSK négocié, et quatre demandes d'un poste connecté. Le
+   balayage du cycle de vie, au plus une minute après l'installation ou au
+   démarrage, a fait des clés scellées pour le remplaçant les clés actives ; le redémarrage les sert. Il coupe les tunnels à PSK
    négociée : un poste qui n'a pas reçu le remplaçant doit alors être
    réenrôlé.
 
@@ -3435,7 +3449,18 @@ Entre la révocation et le redémarrage, la gateway en service présente encore 
 feuille révoquée et ne refuse pas les négociations, même une fois le remplaçant
 installé : un poste qui n'a pas reçu la révocation négocie encore sous elle.
 Celui qui l'a reçue ne négocie plus ; avec le remplaçant, il attend la nouvelle
-feuille (d'après le code).
+feuille (d'après le code). C'est voulu (décision du 26 décembre 2026) : un refus
+immédiat couperait le tunnel qui distribue le remplaçant. L'alerte de la gateway
+le dit à chaque passe, avec la nécessité du redémarrage.
+
+**Couper maintenant.** L'administrateur peut fermer cette fenêtre sans attendre,
+par la console de la gateway (`POST /api/certificates/gateway-negotiations/cut`) :
+aucune négociation n'est plus acceptée, et celles qui attendent leur preuve ne
+sont pas validées. Le geste n'est accepté que si l'identité servie est révoquée
+ou retirée du registre. Il dure jusqu'au redémarrage de `heliosd`. Il ne coupe
+pas les tunnels ouverts, qui tiennent jusqu'à la fin de leur PSK. Un poste qui
+n'a pas reçu le remplaçant doit alors être réenrôlé. Sans remplaçant installé,
+et avec un port de négociation déclaré, `heliosd` ne redémarre pas.
 
 Restent non prouvés : la chaîne entière d'un seul tenant, le parcours de
 l'opérateur contre une gateway et une Astra réelles, le relais des demandes par
@@ -4595,13 +4620,13 @@ qu'il sert.
   distinctes ; refus d'un discriminant supérieur à 1, d'un couple
   empreinte/`not_after` incomplet ou séparé et d'une empreinte de remplacement
   dont le discriminant ne correspond pas aux octets présents ;
-- avortement gateway accepté seulement avant publication et activation,
-  tombstone persisté, époque consommée et transition suivante obligatoirement
-  séquentielle ;
+- avortement accepté par la gateway et Astra seulement avant publication, y
+  compris après `activation_at`, tombstone persisté, époque consommée et
+  transition suivante obligatoirement séquentielle ;
 - avortement refusé dans `published`, `overlap`, après promotion et pour une
   autre empreinte de transition ;
-- avortement antidaté mais reçu après `activation_at` refusé sous l'horloge
-  locale ;
+- avortement antidaté mais reçu après `activation_at` refusé par un client qui
+  détient la transition, sous l'horloge locale ;
 - rollback vers l'ancienne leaf autorisé seulement pendant le chevauchement ;
 - promotion définitive malgré un recul simulé de l'horloge ;
 - refus de tous les couples mixtes TLS/PQ entre générations clientes ;

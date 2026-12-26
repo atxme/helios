@@ -233,8 +233,9 @@ suivant selon PAR-36. À la limite du PSK, Orion l'efface, le retire du pilote s
 La gateway ne dépend jamais du client pour retirer un secret.
 
 Côté Orion, un PSK `ml_kem` posé sans reçu a sa propre échéance, comptée depuis sa pose.
-Si une connexion échoue avant toute pose, l'ancien PSK est retiré de la même façon. Trois
-cas rares échappent encore à ce suivi (ECA-52).
+Si une connexion échoue avant toute pose, l'ancien PSK est retiré de la même façon.
+Côté gateway, le candidat d'une première négociation dont la restauration est refusée
+est daté de sa pose et soumis au plafond d'un PSK validé.
 
 Au changement de profil, Orion libère d'abord l'ancien slot par l'ancien tunnel.
 Il garde le reçu à part jusqu'à la fin de cette tentative : succès, échec ou
@@ -789,7 +790,7 @@ flowchart LR
 | modification ou retrait par l'API | enregistrée et mise en file | l'état de la gateway, relu ensuite |
 | `heliosd peer add`, `heliosd peer remove` | enregistrée ; le démon la relit en PAR-49 | la commande de retrait échoue si le démon en marche refuse le fichier ; sinon l'état de la gateway |
 
-**Conception visée, non disponible par l'API** (ECA-46) : la réponse distingue « enregistrée »
+**Conception visée, non disponible par l'API** : la réponse distingue « enregistrée »
 et « appliquée », et un refus à l'application remonte à l'appelant. Tant qu'elle
 manque, une interface ne doit pas présenter un retrait comme effectif avant d'avoir
 relu l'état.

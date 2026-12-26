@@ -77,7 +77,7 @@ Bilan : 49 complètes, 2 divergences, déjà tranchées.
 | CLE-02 | complète | NEG-001, PSK-046, NEG-049 | dépend de SYRS-ENV-03 et SYRS-ENV-04 |
 | CLE-03 | complète | NEG-010, NEG-036, NEG-050 | dépend de SYRS-ENV-14 |
 | CLE-04 | complète | NEG-017, NEG-044 | — |
-| CLE-05 | complète | NEG-010, PSK-012, PSK-025, PSK-053, SEC-008, SEC-009 | ECA-52 |
+| CLE-05 | complète | NEG-010, PSK-012, PSK-025, PSK-053, SEC-008, SEC-009 | — |
 | CLE-06 | complète | NEG-017, NEG-045 à NEG-048 | — |
 | ETAT-01 | complète | PSK-009, PSK-023, PSK-024, PSK-056 | — |
 | ETAT-02 | complète | PSK-001, PSK-004, PSK-043 | — |
@@ -227,7 +227,7 @@ branche de la campagne à `149d1e7c`, le 26 décembre 2026.
 | D-105 | ECA-32 | double saut d'horloge | limite écrite dans V5 |
 | D-107 | ECA-33 | état peu visible, scripts sans verrou | corrigé |
 | D-109 | ECA-41 | handshake daté du futur côté Orion | corrigé |
-| D-110 | ECA-31 | PSK gardé par le pilote d'Orion après 24 h | corrigé ; reste ECA-52 |
+| D-110 | ECA-31 | PSK gardé par le pilote d'Orion après 24 h | corrigé |
 | D-111 | ECA-37, ECA-43 | trafic pendant et après une connexion échouée | corrigé le 25 décembre 2026 |
 | D-112 | ECA-39 | plafond du PSK | corrigé ; livraison acceptée (question 24) |
 | D-113 | ECA-40 | épingles comparées au commit | corrigé |
@@ -239,17 +239,21 @@ branche de la campagne à `149d1e7c`, le 26 décembre 2026.
 | D-130, D-138 | ECA-49 | révocation dont l'époque saute | corrigé côté Orion (questions 19 et 20) ; la purge reste une limite connue |
 | D-136, D-139 | ECA-45 | abandon d'une rotation de gateway | corrigé, 6.10.2 |
 | D-143 | ECA-50 | clé de service d'Astra | reporté (question 23) |
-| D-153 | ECA-52 | PSK sans suivi | à faire ; D-154 et D-155 corrigés |
+| D-153 | ECA-52 | candidat sans plafond côté gateway | corrigé, à part ; D-154 et D-155 corrigés |
 | D-156, D-157 | ECA-44 | renouvellement bloqué | corrigé, 6.9.6 |
 | D-158 | ECA-51 | alerte de redémarrage | corrigé, 6.9.8 |
-| D-182 | ECA-55 | gateway bloquée par une transition jamais publiée | décidé (question 30), à faire |
-| D-185 | ECA-56 | sortie d'urgence d'une gateway révoquée | procédure écrite, 6.11.11 ; décidé (question 31), le reste à faire |
-| D-189 | ECA-57 | gateway révoquée qui négocie encore | décidé (question 32), à faire |
+| D-182 | ECA-55 | gateway bloquée par une transition jamais publiée | corrigé (question 30) |
+| D-185 | ECA-56 | sortie d'urgence d'une gateway révoquée | corrigé, à part (question 31), avec D-188 ; la chaîne entière reste à prouver |
+| D-189 | ECA-57 | gateway révoquée qui négocie encore | corrigé (question 32) |
 
 Corrigés sans écart ouvert ici : D-116 à D-118, D-120 à D-122, D-124, D-128, D-129, D-132 à
 D-135, D-137, D-140 à D-142, D-144, D-145, D-147 à D-151, D-159, D-160, D-163 à D-169,
 D-171 à D-177, D-179 à D-181, D-183 et D-184. Clos sans correction : D-146, et D-161 et
-D-162 (macOS, hors périmètre). Restent ouverts : D-152, D-170, D-178 et D-186 à D-188.
+D-162 (macOS, hors périmètre). Corrigés le 26 décembre 2026, à part : D-152 (une
+promotion d'identité à la fois), D-187 (remontage aussi depuis `Failed`) et D-188 (avec
+D-185) ; D-186 est écrite dans ROTATION §7.3. D-170 est couvert : Orion redemande déjà
+dans le même tour, et la limite de l'abandon signé sous l'ancienne `CA-PQ` est écrite au
+§6.3. D-178 l'est par D-182 : l'abandon tardif est accepté. Aucune ne reste ouverte.
 
 **À transmettre à la campagne** :
 
@@ -316,9 +320,9 @@ relâche une garantie, change un format ou coupe un parc déployé.
 | 27 (b) | oui (D-127) : un pair retiré puis remis avec son ancienne ligne est refusé ; il faut l'admettre de nouveau par `peer add` | faite, lot de la campagne repris de `fix/formal-D-125` |
 | 27 (c) | oui (D-127) : une marque persistée dans le registre maintient ce refus après un redémarrage. Le changement de format est accepté | faite, à part : marque `withdrawn` de la fiche |
 | 28 | non : Orion n'essaie pas son candidat après `activation_at` quand la réponse du renouvellement s'est perdue. La limite reste écrite | aucune |
-| 30 | oui (D-182, ECA-55) : la gateway accepte, après `activation_at`, l'abandon d'une transition d'identité **jamais publiée**, et d'elle seule. ROTATION §6.3 est à changer | campagne |
-| 31 | (a) (D-185, ECA-56) : un poste sans tunnel qui n'a pas reçu le remplaçant est réenrôlé ; pas d'import hors ligne. Le parcours de révocation de l'opérateur publie lui-même le remplaçant, geste irréversible à annoncer comme tel | campagne |
-| 32 | non au refus d'office (D-189, ECA-57) : la gateway révoquée continue de négocier jusqu'à son redémarrage, pour distribuer le remplaçant. Les journaux et l'alerte doivent le dire, un délai maximal de redémarrage est écrit, et l'opérateur a une option explicite « couper maintenant » | campagne |
+| 30 | oui (D-182, ECA-55) : la gateway accepte, après `activation_at`, l'abandon d'une transition d'identité **jamais publiée**, et d'elle seule. ROTATION §6.3 est à changer | faite, à part ; Astra l'accepte aussi, car l'outil y dépose d'abord |
+| 31 | (a) (D-185, ECA-56) : un poste sans tunnel qui n'a pas reçu le remplaçant est réenrôlé ; pas d'import hors ligne. Le parcours de révocation de l'opérateur publie lui-même le remplaçant, geste irréversible à annoncer comme tel | faite, à part, avec D-188 (demande toutes les cinq minutes) |
+| 32 | non au refus d'office (D-189, ECA-57) : la gateway révoquée continue de négocier jusqu'à son redémarrage, pour distribuer le remplaçant. Les journaux et l'alerte doivent le dire, un délai maximal de redémarrage est écrit, et l'opérateur a une option explicite « couper maintenant » | faite, à part : délai de 24 heures |
 
 La question 29 a été retirée par la campagne. Risque accepté avec la réponse 32 : une clé de
 gateway volée reste utilisable jusqu'au redémarrage. « Couper maintenant » doit prévenir que
