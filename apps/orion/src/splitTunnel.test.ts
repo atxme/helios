@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   gatewayPrefix,
   gatewayPrefixV6,
+  capturesAllIpv4,
   leavesIpv6Uncaptured,
   matchPreset,
   presetPrefixes,
@@ -208,5 +209,22 @@ describe('leavesIpv6Uncaptured', () => {
     expect(leavesIpv6Uncaptured(presetPrefixes('full', source()))).toBe(false)
     expect(leavesIpv6Uncaptured(presetPrefixes('private', source()))).toBe(false)
     expect(leavesIpv6Uncaptured(presetPrefixes('gateway', source()))).toBe(false)
+  })
+})
+
+// The same cases as `orion_core`'s DNS and capture tests (D-197).
+describe('a family covered without a zero prefix', () => {
+  it('is captured whole, as halves or as smaller parts', () => {
+    expect(capturesAllIpv4('0.0.0.0/1, 128.0.0.0/1')).toBe(true)
+    expect(capturesAllIpv4('128.0.0.0/1, 0.0.0.0/2, 64.0.0.0/2')).toBe(true)
+    expect(capturesAllIpv4('0.0.0.0/1, 128.0.0.0/2')).toBe(false)
+    expect(capturesAllIpv4('1.2.3.4/1, 200.0.0.1/1')).toBe(true)
+  })
+
+  it('counts for each family apart', () => {
+    expect(leavesIpv6Uncaptured('0.0.0.0/1, 128.0.0.0/1')).toBe(true)
+    expect(leavesIpv6Uncaptured('0.0.0.0/1, 128.0.0.0/1, ::/1, 8000::/1')).toBe(false)
+    expect(leavesIpv6Uncaptured('0.0.0.0/1, 128.0.0.0/1, ::/1, c000::/2, 8000::/2')).toBe(false)
+    expect(leavesIpv6Uncaptured('0.0.0.0/1, 128.0.0.0/1, ::/1, 8000::/2')).toBe(true)
   })
 })
