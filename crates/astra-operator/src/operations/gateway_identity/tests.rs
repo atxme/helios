@@ -2276,3 +2276,25 @@ fn another_transition_held_by_the_gateway_does_not_hold_the_abort_back() {
 
     assert!(remote.called("submit_campaign"));
 }
+
+/// Reading the record drops nothing: the resume does, and says that Astra may
+/// hold the decision.
+#[test]
+fn an_expired_unconfirmed_renewal_waits_for_its_resume_to_say_why() {
+    let scenario = Scenario::new(false);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    remote.lose_answer.set(true);
+    let decision = signed_decision(&remote, domain, options());
+    carry(&remote, &domain.path, decision, NOW).expect_err("the answer was lost");
+
+    let waiting = pending(&domain.path, EXPIRES)
+        .expect("read")
+        .expect("not dropped in silence");
+    let said = carry(&remote, &domain.path, waiting, EXPIRES)
+        .expect_err("expired")
+        .to_string();
+
+    assert!(said.contains("Astra a pu la recevoir"), "{said}");
+    assert!(!record_on_disk(domain));
+}

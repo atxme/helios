@@ -1063,6 +1063,192 @@ mod tests {
         assert_eq!(marks, [true, false, false]);
     }
 
+    /// V5 spec §11.1: a peer removed while the daemon runs, then written back
+    /// while it is stopped, is refused when its record contradicts the line
+    /// removed. A healthy peer is marked too, for what its record may become;
+    /// written back under pins the record accepts, it meets no refusal.
+    #[test]
+    fn a_peer_removed_while_running_stays_refused_when_written_back() {
+        const CHILD: &str = "HELIOS_TEST_REMOVAL_MARK_CHILD";
+        const NAME: &str =
+            "daemon::tests::a_peer_removed_while_running_stays_refused_when_written_back";
+        if let Some(directory) = std::env::var_os(CHILD) {
+            let directory = std::path::PathBuf::from(directory);
+            let registry_path = directory.join("certificates.json");
+            if let Some(mut gateway) =
+                crate::key_negotiation::tests::wiring::dev_gateway(&directory)
+            {
+                let mut state = crate::certificates::tests::state();
+                gateway.trust_domain_id = state.trust_domain_id;
+                state.gateway = gateway;
+                for (seed, name) in (10u8..).zip(["kept", "renewed", "healthy"]) {
+                    let mut record = crate::certificates::tests::peer();
+                    record.state.active.tls_certificate_fingerprint = pin(name, "tls");
+                    record.state.active.pq_certificate_fingerprint = pin(name, "pq");
+                    // The record renewed since the line was written.
+                    if name == "renewed" {
+                        record.state.active.tls_certificate_fingerprint = pin(name, "next tls");
+                        record.state.active.pq_certificate_fingerprint = pin(name, "next pq");
+                    }
+                    state.peers.insert(peer_key(seed), record);
+                }
+                helios_provisioning::certificates::CertificateRegistry::bootstrap(
+                    registry_path,
+                    state,
+                )
+                .expect("registry");
+            }
+            tokio::runtime::Runtime::new()
+                .expect("runtime")
+                .block_on(async {
+                    let plane = DataPlane::for_mode(true, FirewallMode::Enforced);
+                    let (loaded, network) = crate::orchestrator::behind_stamp(NetworkConfig::load);
+                    guard_startup(&plane, Default::default, async |kill_switch| {
+                        super::run(
+                            network.expect("network.toml"),
+                            loaded,
+                            true,
+                            FirewallMode::Enforced,
+                            kill_switch,
+                            |_| Ok(helios_tpm::BootDecision::Disabled),
+                        )
+                        .await
+                    })
+                    .await
+                    .expect("daemon");
+                });
+            return;
+        }
+        let directory = tempfile::tempdir().expect("temp dir");
+        let registry_path = directory.path().join("certificates.json");
+        let network_path = directory.path().join("network.toml");
+        let port = std::net::UdpSocket::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+            .and_then(|socket| socket.local_addr())
+            .expect("a free port")
+            .port();
+        let network = NetworkConfig {
+            wan_ifaces: vec!["wan-test".into()],
+            wg_private_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+            wg_address: "100.64.1.1/24".into(),
+            key_negotiation_port: Some(port),
+            peers: (10u8..)
+                .zip(["kept", "renewed", "healthy"])
+                .map(|(seed, name)| aether::WgPeer {
+                    name: name.into(),
+                    public_key: peer_key(seed),
+                    address: format!("100.64.1.{seed}/32"),
+                    address_v6: None,
+                    admin: false,
+                    preshared_key: None,
+                    key_negotiation_certificate_sha256: Some(pin(name, "tls").to_hex()),
+                    key_negotiation_pq_certificate_sha256: Some(pin(name, "pq").to_hex()),
+                    minimum_key_negotiation_mode: Some(
+                        aether::key_negotiation::ProtectionMode::MlKem,
+                    ),
+                    admission_id: None,
+                    persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
+                })
+                .collect(),
+            ..NetworkConfig::default()
+        };
+        let write = || {
+            crate::with_network_config_test(&network_path, || network.save_for_development())
+                .expect("network.toml");
+        };
+        let start = || {
+            let api = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+                .and_then(|listener| listener.local_addr())
+                .expect("a free port");
+            let daemon = std::process::Command::new(std::env::current_exe().expect("tests"))
+                .args([NAME, "--exact", "--nocapture"])
+                .env(CHILD, directory.path())
+                .env("HELIOS_NETWORK_CONFIG", &network_path)
+                .env("HELIOS_CERTIFICATE_REGISTRY", &registry_path)
+                .env("HELIOS_IDENTITY_DIR", directory.path())
+                .env(API_BIND_OF_THE_RUN, api.to_string())
+                .spawn()
+                .expect("daemon process");
+            (Running(daemon), api)
+        };
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        let wait = |running: &mut Running| {
+            assert!(
+                std::time::Instant::now() < deadline
+                    && running.0.try_wait().expect("poll").is_none(),
+                "the daemon stopped or did not answer"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        let marks = || {
+            let registry =
+                helios_provisioning::certificates::CertificateRegistry::read(&registry_path)
+                    .expect("readable registry")
+                    .expect("a registry");
+            [10u8, 11, 12].map(|seed| registry.state().peers[&peer_key(seed)].pins_refused)
+        };
+
+        write();
+        let (mut daemon, api) = start();
+        let (version, body) = loop {
+            if let Some(served) = served(api) {
+                break served;
+            }
+            wait(&mut daemon);
+        };
+        assert_eq!(
+            peer_names(&body).expect("peers"),
+            ["kept", "renewed", "healthy"]
+        );
+        let mut removal: serde_json::Value = serde_json::from_str(&body).expect("JSON");
+        removal["peers"]
+            .as_array_mut()
+            .expect("peers")
+            .retain(|peer| peer["name"] == "kept");
+        let answer = post(api, &version, &removal.to_string()).expect("an answer");
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        loop {
+            let applied = served(api).and_then(|(_, body)| peer_names(&body));
+            if applied.is_some_and(|names| names == ["kept"]) {
+                break;
+            }
+            wait(&mut daemon);
+        }
+        // The marks follow the publication the API already shows.
+        while marks() != [false, true, true] {
+            wait(&mut daemon);
+        }
+        drop(daemon);
+
+        write();
+        let (mut daemon, api) = start();
+        let names = loop {
+            if let Some((_, body)) = served(api) {
+                break peer_names(&body).expect("peers");
+            }
+            wait(&mut daemon);
+        };
+        assert_eq!(names, ["kept", "healthy"]);
+        assert_eq!(marks(), [false, true, false]);
+    }
+
+    /// A test daemon, stopped even when an assertion fails.
+    struct Running(std::process::Child);
+
+    impl Drop for Running {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    fn peer_key(seed: u8) -> String {
+        aether::certificates::encoding::WireGuardKey::from_bytes([seed; 32]).to_base64()
+    }
+
+    fn pin(name: &str, label: &str) -> aether::certificates::encoding::Fingerprint {
+        aether::certificates::encoding::Fingerprint::of(format!("{name} {label}").as_bytes())
+    }
+
     /// Where the API of a test daemon listens, in place of the fixed port.
     const API_BIND_OF_THE_RUN: &str = "HELIOS_TEST_API_BIND";
 
@@ -1111,6 +1297,10 @@ mod tests {
     /// Posts back, unchanged, what the daemon serves.
     fn post_back(api: std::net::SocketAddr) -> Option<String> {
         let (version, body) = served(api)?;
+        post(api, &version, &body)
+    }
+
+    fn post(api: std::net::SocketAddr, version: &str, body: &str) -> Option<String> {
         exchange(
             api,
             &format!(

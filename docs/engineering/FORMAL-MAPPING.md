@@ -248,6 +248,7 @@ branche de la campagne à `149d1e7c`, le 26 décembre 2026.
 | D-190 | ECA-59, ECA-61 | routes retirées à chaque nouvelle pose | corrigé sous Linux : pair seul remplacé, à part (ECA-59), et routes de garde de la campagne (Orion 7.11.11) ; reste Windows (ECA-61) |
 | D-191 | ECA-60 | textes de la retenue ; plantage sous Linux | SDD et V5 §11.4 corrigées ; le plantage reste à la campagne |
 | D-194 | ECA-48 | pair remis démon arrêté | corrigé si le retrait a été vu par le démon, à chaud ou à un démarrage ; retiré puis remis pendant un même arrêt, il reste admis (limite de la V5 §11.1) |
+| D-193 | — | décision de l'opérateur jetée en silence à la relecture | corrigé par la campagne (Helios 6.11.19) : la reprise la jette et dit qu'Astra a pu la recevoir |
 | D-192 | — | nom résolu dans le tunnel mort ; tunnel complet sans `/0` | corrigé par la campagne (Orion 7.11.13) : sous Linux, une famille couverte entière est routée comme sa route par défaut |
 
 Corrigés sans écart ouvert ici : D-116 à D-118, D-120 à D-122, D-124, D-128, D-129, D-132 à

@@ -1788,8 +1788,11 @@ Les priorités sont normatives :
    absent ne marque personne.
    Limites : un pair retiré puis remis pendant un même arrêt du démon n'est pas
    marqué, et est admis ; seuls les certificats de la fiche sont alors acceptés.
-   Si le registre ne peut pas être écrit, l'erreur est au journal, et la marque
-   est redemandée à chaque publication et au démarrage suivant.
+   Il en va de même d'un retrait publié par un démon qui ne sert pas la
+   négociation de clé. Si le registre ne peut pas être écrit, ou si la
+   synchronisation WireGuard échoue avant la marque, l'erreur est au journal, et
+   la marque est redemandée à la publication suivante et au démarrage suivant,
+   s'il a lieu sans le pair.
    Limite de retour arrière : `pins_refused` n'est écrit que posé, et un
    registre sans ce champ se lit comme non marqué. Une version de `heliosd`
    qui ne le connaît pas refuse un registre qui le porte : elle ne démarre
