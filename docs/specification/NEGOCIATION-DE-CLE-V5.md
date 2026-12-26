@@ -2354,6 +2354,11 @@ C'est un choix de la campagne : ne pas fuir plutôt que ne pas bloquer. Il est
 soumis au responsable au regard de la règle 4 d'`ADR-001`, qui n'est pas
 modifiée.
 
+Sous Linux, une famille dont les préfixes couvrent ensemble tout l'espace,
+`0.0.0.0/1` et `128.0.0.0/1` par exemple, est routée comme sa route par défaut :
+sans cela les paquets chiffrés repartiraient dans le tunnel. Le choix des
+résolveurs, lui, ne voit toujours qu'un préfixe `/0`.
+
 Essayé sur le pilote noyau, dans un espace de noms réseau, pour le trafic IPv4,
 en tunnel complet et partagé. IPv6, la mort du processus (simulée par l'abandon
 du backend) et l'échec du pilote en cours de configuration (simulé après elle)
