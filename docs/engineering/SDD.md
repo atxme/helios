@@ -820,7 +820,7 @@ bibliothèque du pilote Windows l'exige.
 | mort du moteur | l'accès est rétabli : sous Windows, l'adaptateur disparaît avec lui ; sous Linux, le gardien le retire |
 | mort de l'interface | le moteur retire l'adaptateur et s'arrête |
 
-**Poser la clé sans ouvrir de trou (ECA-59).** Reconfigurer une interface retire un
+**Poser la clé sans ouvrir de trou (ECA-59).** Sous Linux, reconfigurer une interface retire un
 instant ses adresses, donc ses routes. Orion ne remplace donc que le pair quand
 l'interface porte déjà les mêmes adresses, les mêmes préfixes et le même pair : c'est le cas
 à la pose de la vraie clé et au renouvellement. Avant de s'y fier à une pose, il relit les routes et
@@ -856,15 +856,22 @@ peut servir à une autre instance. Pour les seules routes de garde, le responsab
 reste le 26 décembre 2026. Autre limite : un Orion relancé qui se connecte pendant les quelques
 millisecondes de ce nettoyage perdrait son interface.
 
-**Écart ouvert (ECA-61).** Windows n'a pas de route de garde : cette reconfiguration y ouvre
-encore un court passage en clair.
+Sous Windows, les adresses et les routes restent (ECA-61). La bibliothèque arrêtait puis
+relançait l'adaptateur pour changer sa MTU, et le trafic sortait entre les deux : Orion pose la
+MTU à part, sans arrêt.
+
+**Écart ouvert (ECA-65).** Sous Windows, rien ne retire l'adresse et les routes du profil
+précédent à un changement de profil sans déconnexion : ce que seul l'ancien profil captait
+peut rester bloqué, et le poste garde l'ancienne adresse source, jusqu'à la déconnexion.
 
 | Profil | Ce que voit l'utilisateur pendant une connexion qui échoue |
 | --- | --- |
 | tunnel partiel | Internet marche tout du long ; seules les adresses du réseau distant sont bloquées pendant les essais |
 | tunnel complet | Internet est coupé pendant les essais (PAR-20), puis revient seul |
 
-**Exceptions.** Rien n'est retenu tant que le nom de la gateway n'est pas résolu : il n'y
+**Exceptions.** Quand une connexion demandée échoue, l'accès revient dès le retrait de
+l'adaptateur, avant l'affichage de l'échec : environ deux secondes avant, constaté sous
+Windows. Rien n'est retenu tant que le nom de la gateway n'est pas résolu : il n'y
 a pas encore d'adresse à donner au pilote. Un tunnel partiel classique sans keepalive ne
 parle que si l'utilisateur envoie quelque chose : son silence n'est pas un échec. Si le
 pilote refuse de retirer l'adaptateur, l'erreur le dit et indique de se déconnecter.
@@ -877,9 +884,9 @@ noms se résolvent encore.
 **Risques acceptés** : SEC-RIS-01 et SEC-RIS-10.
 
 Sous Linux, un essai avec le vrai pilote confirme la capture, la sortie de la négociation
-et le rétablissement. Restent à vérifier sous Windows : la négociation avec les routes déjà
-posées et l'absence de trafic en clair à la pose de la vraie clé, que la CI joue avec le
-vrai pilote ; une récupération par Astra après une connexion échouée.
+et le rétablissement. La CI le confirme avec celui de Windows, vraies connexions vers
+Internet comprises : négociation routes posées, pose de la vraie clé, reconfiguration. Reste
+à vérifier une récupération par Astra après une connexion échouée.
 
 ## 5. Limites connues
 

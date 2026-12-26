@@ -156,10 +156,9 @@ pub struct WireGuardBackend {
 
 /// Everything a configured interface carries besides its peer's secret.
 ///
-/// Configuring an interface again removes its addresses, and with them its
-/// routes (and restarts the adapter on Windows): for that long, the traffic it
-/// captures leaves in clear. A pose that changes nothing here replaces the peer
-/// only (ADR-001 §3 bis, rule 1).
+/// On Linux, configuring an interface again removes its addresses, and with
+/// them its routes: only the guards then keep the traffic in. A pose that
+/// changes nothing here replaces the peer only (ADR-001 §3 bis, rule 1).
 ///
 /// Recorded once the capture was read back, with what it lacked then: a gap
 /// that appears since is worth a configuration, one that a configuration left
@@ -171,7 +170,8 @@ struct Mounted {
     /// Set on its own when only the link's changes (see [`Mounted::carries`]).
     mtu: Option<u32>,
     /// The last change of the MTU failed, maybe after one IP family took it:
-    /// `mtu` is then the lower of the two, and the next pose sets it again.
+    /// `mtu` is then the lower of the wanted one and the one known before, if
+    /// any, and the next pose sets it again.
     mtu_unsure: bool,
     peer_key: Key,
     allowed_ips: Vec<IpAddrMask>,
@@ -689,8 +689,8 @@ impl WireGuardBackend {
 /// and 0.12.3): a renewal went through them, announced the peer
 /// re-registered, and left the previous PSK in the driver — the gateway
 /// waited 45 s for a handshake that could not come, then rolled back.
-/// `configure_interface` is no substitute either: it resets the MTU, and
-/// restoring it takes the adapter down, which a renewal must never do.
+/// `configure_interface` is no substitute either: it resets the MTU of the
+/// adapter, which a renewal has no reason to do.
 ///
 /// `set_config` always replaces the peers: the peer is recreated, its
 /// session dropped, and its keep-alive starts the proving handshake. No
@@ -1719,30 +1719,26 @@ impl WireGuardBackend {
 
         // 3. Configuration. On failure we propagate the error WITHOUT
         //    unmounting (ADR-001 §3 bis): on Linux the guards then hold the
-        //    prefixes; elsewhere what a half-configured adapter keeps in is
-        //    not verified.
+        //    prefixes; on Windows the adapter keeps the addresses and routes
+        //    it had; elsewhere what a half-configured one keeps in is not
+        //    verified.
         //
-        //    That configuration takes the addresses off, and the routes with
-        //    them: only the peer changes when the interface already carries the
-        //    rest, as [`Mounted`] remembers it, or as the kernel says it on
-        //    Linux. A route or an address that another program took off since is
-        //    put back by a configuration. The peer table is not asked, a
-        //    replacement rewrites it.
+        //    On Linux that configuration takes the addresses off, and the
+        //    routes with them: only the peer changes when the interface
+        //    already carries the rest, as [`Mounted`] remembers it, or as the
+        //    kernel says it on Linux. A route or an address that another
+        //    program took off since is put back by a configuration. The peer
+        //    table is not asked, a replacement rewrites it.
         let addresses = config.addresses.clone();
         let requested = RequestedCapture {
             allowed_ips: &peer.allowed_ips,
             addresses: &addresses,
         };
         let fitting = link_mtu.map(|mtu| mtu_keeping_ipv6(mtu, &requested));
-        // On Windows the library gives one MTU to both IP families, and IPv6
-        // takes no less than its minimum: IPv4 is lowered on its own, below.
-        config.mtu = fitting.map(|mtu| {
-            if cfg!(windows) {
-                mtu.max(aether::mtu::MTU_MIN_IPV6)
-            } else {
-                mtu
-            }
-        });
+        // On Windows the library takes the adapter down and up again when it is
+        // given an MTU, and a mounted one then lets the traffic out (ECA-61):
+        // the MTU is set on its own, below.
+        config.mtu = fitting.filter(|_| !cfg!(windows));
         let mut wanted = Mounted::of(&config, &peer)?;
         let carried = self.mounted().take();
         let now = gap_of(&assess_capture(&requested, &self.observe_interface()));

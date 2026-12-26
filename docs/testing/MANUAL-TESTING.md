@@ -2092,7 +2092,7 @@ l'adaptateur ne porte pas l'IPv6, est signalé au lieu d'être tu.
 Rien de ceci n'a encore été observé sur cible : ni l'effet de
 `DisabledComponents` ou de `Disable-NetAdapterBinding` sur un adaptateur
 WireGuard-NT, ni la présence des routes juste après la remise en service de
-l'adaptateur (`defguard` le désactive puis le réactive pour appliquer la MTU).
+l'adaptateur.
 L'étape 1 est celle qui écarte un faux positif, l'étape 2 celle qui prouve la
 détection.
 
@@ -2101,7 +2101,8 @@ détection.
 **Automatisé.** Les étapes 1 à 6 sont jouées par les essais `real_driver` d'`orion-core`,
 avec le vrai pilote : la CI `orion-windows` les lance sous Windows avec de vraies
 connexions vers Internet, et `scripts/orion-driver-trial.sh` sous Linux, dans des espaces
-réseau isolés, à lancer soi-même : aucune CI ne le joue. Sous Linux s'ajoutent un poste
+réseau isolés, à lancer soi-même : aucune CI ne le joue. Deux essais de plus reconfigurent
+dix fois un tunnel complet monté et montent trente adaptateurs de suite, sur les deux systèmes. Sous Linux s'ajoutent un poste
 sans IPv6 et un lien dont la MTU baisse. L'étape 4 remplace l'attente du handshake périmé
 par une reprise lancée directement. Ces essais relèvent toutes les 2 ms l'adresse source
 choisie en IPv4 : un trou plus court, et l'IPv6, leur échappent. Restent la capture de

@@ -7,6 +7,7 @@
 //! `orion-windows` CI job.
 
 use std::net::{IpAddr, SocketAddr, TcpStream, UdpSocket};
+use std::sync::LazyLock;
 use std::time::Instant;
 
 use defguard_wireguard_rs::{
@@ -47,6 +48,13 @@ fn on_the_internet() -> bool {
     std::env::var_os(INTERNET).is_some()
 }
 
+/// Prints one line of the trial with its instant: events, changes of path and
+/// connections that got through are then read together.
+fn say(what: &str) {
+    static BEGAN: LazyLock<Instant> = LazyLock::new(Instant::now);
+    println!("+{} ms {what}", BEGAN.elapsed().as_millis());
+}
+
 /// The successive sources used towards one destination.
 type Path = Vec<IpAddr>;
 
@@ -67,6 +75,7 @@ impl Watch {
             let note = |path: &mut Path, remote: &str| {
                 if let Some(source) = source_towards(remote) {
                     if path.last() != Some(&source) {
+                        say(&format!("{remote} from {source}"));
                         path.push(source);
                     }
                 }
@@ -85,6 +94,10 @@ impl Watch {
                 while !stopped.load(Ordering::SeqCst) {
                     let began = Instant::now();
                     if reaches_the_internet() {
+                        say(&format!(
+                            "Internet, asked {} ms ago",
+                            began.elapsed().as_millis()
+                        ));
                         reached.push((began, Instant::now()));
                     }
                     std::thread::sleep(Duration::from_millis(100));
@@ -116,7 +129,7 @@ fn dated_sink() -> (EventSink, Dated) {
     let recorder = Arc::clone(&events);
     (
         Arc::new(move |event: ClientEvent| {
-            println!("{event:?}");
+            say(&format!("{event:?}"));
             recorder.lock().unwrap().push((Instant::now(), event));
         }),
         events,
@@ -131,15 +144,14 @@ fn held_at(events: &Dated) -> Instant {
     )
 }
 
-fn failed_at(events: &Dated) -> Instant {
-    dated(events, |event| {
-        matches!(
-            event,
-            ClientEvent::StateChanged {
-                state: TunnelState::Failed
-            }
-        )
-    })
+/// When the connection was given up. The adapter is removed from then on, which
+/// was seen to take two seconds on Windows, and the failure is shown last: the
+/// access is back in between, by design (SDD-MEC-19).
+fn given_up_at(events: &Dated) -> Instant {
+    dated(
+        events,
+        |event| matches!(event, ClientEvent::Log { message, .. } if message.starts_with("négociation abandonnée")),
+    )
 }
 
 fn dated(events: &Dated, wanted: impl Fn(&ClientEvent) -> bool) -> Instant {
@@ -202,10 +214,10 @@ impl Trial {
         if on_the_internet() {
             assert!(reaches_the_internet(), "the Internet is back");
             if negotiates {
-                let (held, failed) = (held_at(&events), failed_at(&events));
+                let (held, given_up) = (held_at(&events), given_up_at(&events));
                 let during = reached
                     .iter()
-                    .filter(|(began, end)| *began > held && *end < failed)
+                    .filter(|(began, end)| *began > held && *end < given_up)
                     .count();
                 if full {
                     assert_eq!(during, 0, "nothing left in clear while connecting");
@@ -386,6 +398,98 @@ async fn a_classic_profile_nobody_answers_gives_the_access_back() {
     let (outside, _) = trial.fails_and_gives_back(profile, identities).await;
 
     assert_eq!(outside, trial.captured_then_given_back());
+}
+
+/// Another address on a mounted adapter has the whole interface configured
+/// again: the profile's traffic stays held meanwhile (ECA-61). Ten times, for
+/// the watch to meet a gap of a few milliseconds.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "moves the default route of this machine: see the module"]
+async fn a_mounted_adapter_configured_again_lets_nothing_out() {
+    let (profile, _) = serve_a_gateway_posing(Duration::from_secs(5), Arc::new(|_| {}));
+    let mut profile = silent(full_tunnel(profile));
+    profile.profile_type = Some(crate::config::ProfileKind::Classic);
+    profile.key_negotiation = None;
+    let another = ClientProfile {
+        address: Some("100.64.0.9/32".into()),
+        ..profile.duplicate()
+    };
+    let trial = Trial::begin(&profile);
+    let (sink, events) = dated_sink();
+    trial.backend.up(&profile, &sink).await.expect("mounted");
+    // The system may take a moment to use the routes of a new adapter.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while [OUTSIDE, INSIDE].map(source_towards) != [Some(trial.vip); 2] {
+        assert!(Instant::now() < deadline, "the profile is not captured");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let mtu = trial.backend.tunnel_mtu();
+    let watch = Watch::start();
+
+    for _ in 0..5 {
+        for next in [&another, &profile] {
+            trial.backend.up(next, &sink).await.expect("posed again");
+        }
+    }
+
+    let (outside, inside, reached) = watch.stop();
+    let carried = [trial.vip, IpAddr::from([100, 64, 0, 9])];
+    for path in [outside, inside] {
+        assert!(
+            !path.is_empty() && path.iter().all(|source| carried.contains(source)),
+            "{path:?}"
+        );
+    }
+    assert!(reached.is_empty(), "nothing left in clear");
+    // What the backend remembers is no proof that the adapter took it.
+    assert_eq!(trial.backend.tunnel_mtu(), mtu);
+    assert!(
+        !events.lock().unwrap().iter().any(|(_, event)| matches!(
+            event,
+            ClientEvent::Log { message, .. } if message.starts_with("MTU du tunnel non adaptée")
+        )),
+        "the adapter took each MTU"
+    );
+    trial.backend.down(&sink).await.expect("removed");
+    assert_eq!(source_towards(OUTSIDE), Some(trial.physical), "given back");
+}
+
+/// Mounted for a connection, then given its real peer, thirty times: a new
+/// adapter captures as soon as it is announced, and the pose of the key changes
+/// no path. Once is not enough, a late capture is rare.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "moves the default route of this machine: see the module"]
+async fn every_new_adapter_captures_at_once_and_keeps_the_traffic() {
+    const PAUSE: Duration = Duration::from_millis(300);
+
+    let (profile, _) = serve_a_gateway_posing(Duration::from_secs(5), Arc::new(|_| {}));
+    let mut profile = silent(full_tunnel(profile));
+    profile.profile_type = Some(crate::config::ProfileKind::Classic);
+    profile.key_negotiation = None;
+    let keyed = ClientProfile {
+        preshared_key: Some(ANOTHER_KEY.into()),
+        ..profile.duplicate()
+    };
+    let trial = Trial::begin(&profile);
+    let (sink, _) = dated_sink();
+    let mut late = Vec::new();
+
+    for round in 0..30 {
+        let hold = trial.backend.hold_traffic(&profile, &sink).await;
+        hold.expect("held");
+        let watch = Watch::start();
+        tokio::time::sleep(PAUSE).await;
+        trial.backend.up(&keyed, &sink).await.expect("the real key");
+        tokio::time::sleep(PAUSE).await;
+        let (outside, inside, reached) = watch.stop();
+        let captured = [vec![trial.vip], vec![trial.vip]];
+        if [&outside, &inside] != [&captured[0], &captured[1]] || !reached.is_empty() {
+            late.push((round, outside, inside, reached.len()));
+        }
+        trial.backend.down(&sink).await.expect("removed");
+    }
+
+    assert!(late.is_empty(), "left in clear: {late:?}");
 }
 
 /// A machine without IPv6 never carries `::/0`: that gap must not have the

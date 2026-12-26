@@ -74,7 +74,7 @@ par le tunnel ou est jeté, jamais envoyé en clair.
 | --- | --- | --- | --- |
 | avant connexion | absent | en clair, sans promesse | `down` |
 | première négociation | présent, dès le nom de la gateway résolu | protégé, donc coupé | `connecting` |
-| connexion demandée puis échouée | retiré, ou jamais monté | en clair, par choix, une fois l'échec affiché | `failed` |
+| connexion demandée puis échouée | retiré, ou jamais monté | en clair, par choix, dès le retrait, juste avant l'affichage de l'échec | `failed` |
 | PSK posé, attente du handshake | présent | protégé | `connecting` |
 | handshake pas encore obtenu, nouvel essai | présent | protégé, donc coupé | `connecting` |
 | tunnel établi | présent | protégé | `up` |
