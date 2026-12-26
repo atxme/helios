@@ -98,8 +98,8 @@ pub struct SignedGatewayRevocation {
     /// Astra serves the replacement to the workstations. Irreversible.
     #[serde(default)]
     pub replacement_published: bool,
-    /// Astra refused the publication for good, and said why. A transient refusal or an
-    /// unreachable gateway leaves it unset, as for a renewal.
+    /// The publication was refused for good, by Astra or by the gateway on the way to it, and
+    /// why. A transient refusal or an unreachable gateway leaves it unset, as for a renewal.
     #[serde(default)]
     pub publication_refused: Option<String>,
     /// The replacement's request was one the gateway had prepared already and returned unchanged.
