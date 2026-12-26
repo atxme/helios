@@ -757,6 +757,9 @@ pub(super) async fn handle_external_cmd(
             let mut next_policy = new_cfg.firewall_policy();
             next_policy.blocked_peers = carried_blocks(policy, &feeds.ceiling, &new_cfg);
             let mut removals_only = false;
+            // Peers taken off for added pins alone: their sealed PSK is the
+            // operator's configuration and stays (see `purge_retired_static_psks`).
+            let mut pins_added_only = Vec::new();
             if let Err(error) = commit_policy(fw, &mut candidate_policy, next_policy, state).await {
                 emit_log(
                     event_tx,
@@ -773,6 +776,12 @@ pub(super) async fn handle_external_cmd(
                 else {
                     return Ok(());
                 };
+                let repinned = repinned_peers(&*shared_network.read().await, &new_cfg);
+                pins_added_only = reidentified
+                    .iter()
+                    .filter(|key| !repinned.contains(key))
+                    .cloned()
+                    .collect();
                 *new_cfg = kept;
                 reidentified.clear();
                 removals_only = true;
@@ -861,7 +870,12 @@ pub(super) async fn handle_external_cmd(
             };
             // After the data plane, which no longer carries the removed peers.
             purge_retired_static_psks(
-                retired.iter().chain(&repinned).cloned().collect(),
+                retired
+                    .iter()
+                    .chain(&repinned)
+                    .filter(|key| !pins_added_only.contains(key))
+                    .cloned()
+                    .collect(),
                 identity.expose(),
                 unpurged_psks,
                 event_tx,
