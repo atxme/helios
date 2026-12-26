@@ -127,8 +127,8 @@ pub struct WireGuardBackend {
     /// `dns_applied` is forgotten without their removal, lowered by a removal
     /// or a pose that succeeds.
     dns_left: AtomicBool,
-    /// The MTU of the packets that really pass, `None` when neither the link's
-    /// nor an earlier one is known. Kept for the renewal path choice.
+    /// The MTU of the packets that really pass, `None` when the interface was
+    /// configured without knowing the link's. Kept for the renewal path choice.
     tunnel_mtu: Mutex<Option<u32>>,
     /// What the interface was last configured with, forgotten as soon as it is
     /// configured again, removed or found gone.
@@ -1438,41 +1438,53 @@ impl WireGuardBackend {
             allowed_ips: &peer.allowed_ips,
             addresses: &addresses,
         };
-        config.mtu = link_mtu.map(|mtu| mtu_keeping_ipv6(mtu, &requested));
+        let fitting = link_mtu.map(|mtu| mtu_keeping_ipv6(mtu, &requested));
+        // On Windows the library gives one MTU to both IP families, and IPv6
+        // takes no less than its minimum: IPv4 is lowered on its own, below.
+        config.mtu = fitting.map(|mtu| {
+            if cfg!(windows) {
+                mtu.max(aether::mtu::MTU_MIN_IPV6)
+            } else {
+                mtu
+            }
+        });
         let mut wanted = Mounted::of(&config, &peer)?;
         let carried = self.mounted().take();
         let now = gap_of(&assess_capture(&requested, &self.observe_interface()));
         let carried = carried.filter(|carried| carried.carries(&wanted, &now));
         let configured = carried.is_none();
-        let mut tunnel_mtu = link_mtu;
-        if let Some(mut carried) = carried {
+        let mut before = None;
+        if let Some(carried) = carried {
             if let Err(error) = self.replace_peer(&api, &peer) {
                 // The addresses and routes are untouched: the next pose may
                 // still replace the peer alone.
                 *self.mounted() = Some(carried);
                 return Err(error);
             }
-            if let Some(mtu) = wanted
-                .mtu
-                .filter(|_| carried.mtu_unsure || carried.mtu != wanted.mtu)
-            {
-                let outcome = set_interface_mtu(&self.ifname, mtu);
-                if let Err(error) = &outcome {
-                    sink(ClientEvent::log(
-                        "warn",
-                        format!(
-                            "MTU du lien changée, celle du tunnel en partie ou pas du tout : des \
-                             paquets peuvent se perdre ({error})"
-                        ),
-                    ));
-                }
-                carried.record_mtu(mtu, outcome.is_ok());
-            }
-            tunnel_mtu = passing_mtu(link_mtu, carried.mtu, self.tunnel_mtu());
+            before = self.tunnel_mtu();
             wanted = carried;
         } else {
             api.configure_interface(&config)
                 .map_err(|e| anyhow::anyhow!("configuration de l'interface : {e}"))?;
+        }
+        if let Some(mtu) = fitting.filter(|_| wanted.mtu_unsure || wanted.mtu != fitting) {
+            let outcome = set_interface_mtu(&self.ifname, mtu);
+            if let Err(error) = &outcome {
+                sink(ClientEvent::log(
+                    "warn",
+                    format!(
+                        "MTU du tunnel non adaptée au lien, en partie ou pas du tout : des \
+                         paquets peuvent se perdre ({error})"
+                    ),
+                ));
+            }
+            wanted.record_mtu(mtu, outcome.is_ok());
+        }
+        let tunnel_mtu = passing_mtu(link_mtu, wanted.mtu, before);
+        if !configured {
+            // The routing below may fail: the interface is as it was, and the
+            // next pose reads its routes again.
+            *self.mounted() = Some(wanted.clone());
         }
         // Kept once the interface really carries it: a failed configuration
         // must not leave a renewal path chosen from an MTU never applied.
