@@ -1621,26 +1621,28 @@ ni après l'expiration de sa campagne.
 
 Passé `activation_at` la gateway refuse l'avortement, et elle ne promeut jamais
 une transition non publiée. La transition reste préparée et l'identité en
-service reste la même. Un processus `heliosd` déjà lancé continue de la servir,
-signale dès `activation_at` qu'un redémarrage la refuserait, et échoue à chaque
-passe de maintenance à partir de `not_after` à la promouvoir. Aucune nouvelle
-demande d'identité gateway ni aucune nouvelle transition n'est acceptée tant
-que celle-ci est préparée. Un redémarrage de `heliosd` échoue : à partir de
-`activation_at` quand un port de négociation est déclaré, et à partir de
-`not_after` dans tous les cas. Quand les feuilles servies expirent, les postes
-ne se connectent plus. Aucune campagne ne couvre la révocation des seules
-leaves préparées.
+service reste la même. Un processus `heliosd` déjà lancé avec un port de
+négociation continue de la servir, signale dès `activation_at` qu'un
+redémarrage la refuserait, et échoue à chaque passe de maintenance à partir de
+`not_after` à la promouvoir. Aucune nouvelle demande d'identité gateway ni
+aucune nouvelle transition n'est acceptée tant que celle-ci est préparée. Un
+redémarrage de `heliosd` échoue : à partir de `activation_at` quand un port de
+négociation est déclaré, et à partir de `not_after` dans tous les cas. Quand
+les feuilles servies expirent, les postes ne se connectent plus. Aucune
+campagne ne couvre la révocation des seules leaves préparées.
 
 La révocation de l'identité en service (§10) retire la transition préparée,
 avant comme après `not_after`, mais elle n'arrive à la gateway que par le canal
-d'Astra, donc à un `heliosd` encore lancé. La gateway n'installe ensuite un
-remplaçant que si une révocation le nomme et qu'elle en détient la clé
-candidate ; une nouvelle clé (`--key-recovery`) ne se prépare qu'une fois la
-transition préparée retirée, ce qui demande alors une première révocation,
-avant celle qui nomme le remplaçant. Jusqu'à l'installation, un redémarrage
-échoue. Le parcours de révocation ne publie pas ce remplaçant, et Astra ne sert
-qu'une transition publiée : aucune sortie de bout en bout n'a été essayée ni
-n'est établie.
+d'Astra, donc à un `heliosd` encore lancé avec un port de négociation. La
+gateway n'installe ensuite un remplaçant que si une révocation le nomme et
+qu'elle en détient la clé candidate. Aucune demande ne se prépare tant que la
+transition est préparée, et une identité révoquée ne se prépare qu'avec
+`--key-recovery`. L'outil opérateur ne signe pas de remplaçant tant que la
+transition est préparée, ni de seconde révocation d'une gateway révoquée. Avec
+un port de négociation, un redémarrage échoue jusqu'à l'installation. Le
+parcours de révocation ne publie pas ce remplaçant, et Astra ne sert qu'une
+transition publiée : aucune sortie de bout en bout n'a été essayée ni n'est
+établie.
 
 Une transition avortée n'est jamais publiée : un client ne la détient que par
 un import hors ligne. S'il ne reçoit pas son tombstone avant `activation_at`,
