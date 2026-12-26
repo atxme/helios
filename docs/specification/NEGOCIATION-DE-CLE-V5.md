@@ -3126,7 +3126,9 @@ Une réparation ne s'exécute jamais en même temps qu'une connexion ou une
 déconnexion demandée par l'utilisateur : le geste l'emporte et l'annule.
 
 Un tunnel `up` dont l'interface disparaît est remonté par la même renégociation,
-qui remet d'abord l'adaptateur et bloque le trafic. Un échec est réessayé, avec un
+qui remet d'abord l'adaptateur et bloque le trafic. Il en va de même d'une
+disparition constatée depuis l'erreur quand un reçu est gardé ; sans reçu, rien
+n'est tenté. Un échec est réessayé, avec un
 reçu vérifié ou échu, sous le même budget et le même espacement ; si l'adaptateur
 lui-même est refusé, l'écran dit le poste exposé. Une connexion ou une déconnexion
 demandée par l'utilisateur met fin à ces essais. La disparition n'est
