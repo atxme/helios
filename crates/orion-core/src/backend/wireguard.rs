@@ -144,17 +144,23 @@ pub struct WireGuardBackend {
 /// routes (and restarts the adapter on Windows): for that long, the traffic it
 /// captures leaves in clear. A pose that changes nothing here replaces the peer
 /// only (ADR-001 §3 bis, rule 1).
-#[derive(PartialEq)]
+///
+/// Recorded only once the capture was read back without a gap: a record of
+/// what was asked, and not carried, would keep the gap for every later pose.
+#[derive(Clone, PartialEq)]
 struct Mounted {
     interface_key: Key,
     addresses: Vec<IpAddrMask>,
+    /// Kept as it is when only the link's changes: a different MTU is not
+    /// worth a moment in clear (see [`Mounted::carries`]).
     mtu: Option<u32>,
     peer_key: Key,
     allowed_ips: Vec<IpAddrMask>,
-    /// Windows names it to its DNS leak protection when the interface is
-    /// configured, and only then.
+    /// The gateway's address when it listens on the DNS port: Windows exempts
+    /// it from its DNS leak protection when the interface is configured, and
+    /// only then. Any other endpoint the peer replacement sets by itself.
     #[cfg(windows)]
-    endpoint: Option<std::net::SocketAddr>,
+    dns_port_endpoint: Option<IpAddr>,
 }
 
 impl Mounted {
@@ -168,8 +174,20 @@ impl Mounted {
             peer_key: peer.public_key.clone(),
             allowed_ips: peer.allowed_ips.clone(),
             #[cfg(windows)]
-            endpoint: peer.endpoint,
+            dns_port_endpoint: peer
+                .endpoint
+                .filter(|endpoint| endpoint.port() == 53)
+                .map(|endpoint| endpoint.ip()),
         })
+    }
+
+    /// Whether an interface carrying `self` takes `wanted` by a peer
+    /// replacement alone. The MTU is not compared: the one in place stays.
+    fn carries(&self, wanted: &Self) -> bool {
+        Self {
+            mtu: wanted.mtu,
+            ..self.clone()
+        } == *wanted
     }
 }
 
@@ -1297,10 +1315,38 @@ impl WireGuardBackend {
         //
         //    Only the peer when the interface already carries the rest: see
         //    [`Mounted`].
-        let wanted = Mounted::of(&config, &peer)?;
+        //    And only when it carries it really: a prefix or an address gone
+        //    since, refused by the driver or taken off by another program, is
+        //    put back by a configuration.
+        let mut wanted = Mounted::of(&config, &peer)?;
         let carried = self.mounted().take();
-        if carried.as_ref() == Some(&wanted) {
-            self.replace_peer(&api, &peer)?;
+        let requested = RequestedCapture {
+            allowed_ips: &peer.allowed_ips,
+            addresses: &config.addresses,
+        };
+        let carried = carried.filter(|carried| {
+            carried.carries(&wanted)
+                && !matches!(
+                    assess_capture(&requested, &self.observe_capture(&api, &peer.public_key)),
+                    CaptureCheck::Incomplete { .. }
+                )
+        });
+        let mut tunnel_mtu = tunnel_mtu;
+        if let Some(carried) = carried {
+            if let Err(error) = self.replace_peer(&api, &peer) {
+                // The interface is untouched: the next pose may still replace
+                // the peer alone.
+                *self.mounted() = Some(carried);
+                return Err(error);
+            }
+            if carried.mtu != wanted.mtu {
+                sink(ClientEvent::log(
+                    "info",
+                    "MTU du lien changée : l'interface garde la sienne jusqu'à la déconnexion",
+                ));
+            }
+            wanted.mtu = carried.mtu;
+            tunnel_mtu = carried.mtu;
         } else {
             api.configure_interface(&config)
                 .map_err(|e| anyhow::anyhow!("configuration de l'interface : {e}"))?;
@@ -1319,7 +1365,6 @@ impl WireGuardBackend {
         *self.pose_reference() = Some(HandshakeReading::Never);
         api.configure_peer_routing(&routing_peers(&config.peers))
             .map_err(|e| anyhow::anyhow!("routage du pair : {e}"))?;
-        *self.mounted() = Some(wanted);
         // `defguard` chose the mark while it routed a default route: the
         // negotiation socket needs the same one to leave the tunnel.
         #[cfg(target_os = "linux")]
@@ -1360,13 +1405,10 @@ impl WireGuardBackend {
         //      silent retry is precisely what must not hide the gap.
         //    So the tunnel keeps what it carries, and the gap is stated where
         //    the user looks: an error on screen and an amber posture row.
-        let capture = assess_capture(
-            &RequestedCapture {
-                allowed_ips: &peer.allowed_ips,
-                addresses: &config.addresses,
-            },
-            &self.observe_capture(&api, &peer.public_key),
-        );
+        let capture = assess_capture(&requested, &self.observe_capture(&api, &peer.public_key));
+        if !matches!(capture, CaptureCheck::Incomplete { .. }) {
+            *self.mounted() = Some(wanted);
+        }
         let decision = decide(profile, self.retained_for(profile).as_ref());
         let previous = self.dns_applied().clone();
         let applied = apply_dns(&api, &decision, previous.as_ref(), sink);
@@ -1416,9 +1458,11 @@ impl VpnBackend for WireGuardBackend {
         // Otherwise it stays known, with its peer, so that the PSK it carries
         // can still be taken off. DNS and protection may be partly withdrawn:
         // the next connection poses them again, and the error says so.
+        // Even when the removal fails: it may have taken off part of what the
+        // interface carried, its DNS leak protection on Windows.
+        *self.mounted() = None;
         if result.is_ok() {
             self.adapter_up.store(false, Ordering::SeqCst);
-            *self.mounted() = None;
             *self.peer_key() = None;
             #[cfg(target_os = "linux")]
             crate::net_pin::set_off_tunnel_mark(None);
@@ -1496,6 +1540,10 @@ impl VpnBackend for WireGuardBackend {
             },
             &observed,
         );
+        if matches!(capture, CaptureCheck::Incomplete { .. }) {
+            // The next pose configures the interface again (see `Mounted`).
+            *self.mounted() = None;
+        }
         for event in capture_events(&capture) {
             sink(event);
         }

@@ -165,9 +165,14 @@ fn default_route_iface(table: &str) -> Option<&str> {
             let mut fields = line.split_whitespace();
             let iface = fields.next()?;
             let destination = fields.next()?;
+            // The mask too: `0.0.0.0/1`, which a full tunnel routes with
+            // `128.0.0.0/1`, is not the default route.
+            let mask = fields.nth(5)?;
             // `u32::from_str_radix` rather than a comparison to "00000000":
             // the kernel may zero-pad differently depending on the version.
-            (u32::from_str_radix(destination, 16).ok()? == 0).then_some(iface)
+            (u32::from_str_radix(destination, 16).ok()? == 0
+                && u32::from_str_radix(mask, 16).ok()? == 0)
+                .then_some(iface)
         })
         .next()
 }
@@ -184,6 +189,14 @@ eth0\t00004E0A\t00000000\t0001\t0\t0\t0\t00F0FFFF\t0\t0\t0";
     #[test]
     fn the_default_route_is_recognized() {
         assert_eq!(default_route_iface(TABLE), Some("eth0"));
+    }
+
+    #[test]
+    fn a_half_of_the_address_space_is_not_the_default_route() {
+        let halves = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\n\
+             orion0\t00000000\t00000000\t0001\t0\t0\t0\t00000080\t0\t0\t0\n\
+             eth0\t00000000\t01004E0A\t0003\t0\t0\t100\t00000000\t0\t0\t0";
+        assert_eq!(default_route_iface(halves), Some("eth0"));
     }
 
     #[test]
