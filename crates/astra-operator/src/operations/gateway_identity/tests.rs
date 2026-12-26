@@ -236,6 +236,8 @@ pub struct Remote<'a> {
     pub rolled: RefCell<Vec<CertificateServiceRollbackAuthorization>>,
     /// The gateway's view cannot be read: the network is down.
     pub gateway_unreachable: Cell<bool>,
+    /// Astra cannot be asked for the campaign: nothing can be submitted.
+    pub fetch_fails: Cell<bool>,
 }
 
 impl<'a> Remote<'a> {
@@ -270,6 +272,7 @@ impl<'a> Remote<'a> {
             rollback_replies: RefCell::default(),
             rolled: RefCell::default(),
             gateway_unreachable: Cell::new(false),
+            fetch_fails: Cell::new(false),
         }
     }
 
@@ -317,6 +320,9 @@ impl GatewayIdentityRemote for Remote<'_> {
     fn fetch_campaign(&self, operation_id: &Id16) -> Result<CampaignRequest> {
         self.note("fetch_campaign");
         assert_eq!(*operation_id, operation());
+        if self.fetch_fails.get() {
+            return Err(admin_refusal(500, None));
+        }
         Ok(self.domain.request(self.campaign.clone()))
     }
 
@@ -1971,7 +1977,7 @@ fn an_abort_refused_on_resume_does_not_claim_astra_never_got_it() {
     let waiting = pending(&domain.path, NOW)
         .expect("read")
         .expect("the abort waits");
-    remote.gateway.now_unix = Some(activation - 30);
+    remote.gateway.now_unix = Some(activation);
 
     let error = carry_abort(&remote, &domain.path, waiting, NOW).expect_err("not sent");
 
@@ -1979,6 +1985,142 @@ fn an_abort_refused_on_resume_does_not_claim_astra_never_got_it() {
     let said = error.to_string();
     assert!(said.contains("Astra la détient peut-être déjà"), "{said}");
     assert!(!said.contains("n'est pas annulée"), "{said}");
+}
+
+fn mark_of(domain: &Domain) -> std::path::PathBuf {
+    domain
+        .path
+        .parent()
+        .expect("parent")
+        .join("pending-gateway-decision.deposit-attempted")
+}
+
+/// A cancellation whose first deposit was sent and never answered, as recorded.
+fn lost_abort(remote: &Remote<'_>, domain: &Domain) -> SignedGatewayDecision {
+    remote.submit_replies.borrow_mut().push_back(Err(500));
+    let decision = signed_abort_of(remote, domain);
+    carry_abort(remote, &domain.path, decision, NOW).expect_err("the answer was lost");
+    pending(&domain.path, NOW)
+        .expect("read")
+        .expect("the abort waits")
+}
+
+/// Astra may hold an abort whose answer was lost, and serves it: the resume of
+/// that same abort goes on to the gateway up to the activation.
+#[test]
+fn an_abort_already_sent_is_carried_to_the_gateway_in_the_last_minute() {
+    let scenario = Scenario::new(false);
+    let transition = staged(&scenario);
+    let activation = transition.window.activation_at;
+    let domain = &scenario.domain;
+    let mut remote = remote_with(&scenario, &transition, Some(NOW), false);
+    let waiting = lost_abort(&remote, domain);
+    assert!(mark_of(domain).exists());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = std::fs::metadata(mark_of(domain))
+            .expect("mark")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+    remote.gateway.now_unix = Some(activation - 1);
+
+    carry_abort(&remote, &domain.path, waiting, NOW).expect("carried");
+
+    assert_eq!(remote.count("submit_campaign"), 2);
+    let submitted = remote.submitted.borrow();
+    assert_eq!(submitted[0], submitted[1]);
+    assert_eq!(remote.count("abort"), 1);
+    assert!(!record_on_disk(domain) && !mark_of(domain).exists());
+}
+
+/// Past the activation neither side takes a cancellation it does not hold, and
+/// a clock of Astra behind the gateway's must not be what decides.
+#[test]
+fn an_abort_already_sent_is_not_replayed_once_the_activation_is_reached() {
+    let scenario = Scenario::new(false);
+    let transition = staged(&scenario);
+    let activation = transition.window.activation_at;
+    let domain = &scenario.domain;
+    let mut remote = remote_with(&scenario, &transition, Some(NOW), false);
+    let waiting = lost_abort(&remote, domain);
+    remote.gateway.now_unix = Some(activation);
+
+    let error = carry_abort(&remote, &domain.path, waiting, NOW).expect_err("too late");
+
+    assert_eq!(error, GatewayRefusal::AbortNotSent(activation));
+    assert_eq!(remote.count("submit_campaign"), 1);
+    assert!(!remote.called("abort"));
+}
+
+/// The mark names one cancellation: it opens nothing for another, and an
+/// unreadable one opens nothing at all.
+#[test]
+fn the_mark_of_another_abort_does_not_lift_the_margin() {
+    let scenario = Scenario::new(false);
+    let transition = staged(&scenario);
+    let activation = transition.window.activation_at;
+    let domain = &scenario.domain;
+    for other in [
+        Fingerprint::of(b"another abort").to_hex().into_bytes(),
+        vec![0xff; 8],
+        Vec::new(),
+    ] {
+        let mut remote = remote_with(&scenario, &transition, Some(NOW), false);
+        let waiting = lost_abort(&remote, domain);
+        std::fs::write(mark_of(domain), other).expect("mark");
+        remote.gateway.now_unix = Some(activation - 30);
+
+        let error = carry_abort(&remote, &domain.path, waiting, NOW).expect_err("not sent");
+
+        assert_eq!(error, GatewayRefusal::AbortNotSent(activation));
+        assert_eq!(remote.count("submit_campaign"), 1);
+        discard_pending(&domain.path).expect("discarded");
+        assert!(!mark_of(domain).exists(), "the mark goes with the record");
+    }
+}
+
+/// Astra was never asked to take it: nothing was sent, so the margin holds.
+#[test]
+fn an_abort_whose_campaign_could_not_be_read_keeps_the_margin() {
+    let scenario = Scenario::new(false);
+    let transition = staged(&scenario);
+    let activation = transition.window.activation_at;
+    let domain = &scenario.domain;
+    let mut remote = remote_with(&scenario, &transition, Some(NOW), false);
+    let decision = signed_abort_of(&remote, domain);
+    remote.fetch_fails.set(true);
+    carry_abort(&remote, &domain.path, decision, NOW).expect_err("Astra is away");
+    assert!(!mark_of(domain).exists());
+    let waiting = pending(&domain.path, NOW)
+        .expect("read")
+        .expect("the abort waits");
+    remote.fetch_fails.set(false);
+    remote.gateway.now_unix = Some(activation - 30);
+
+    let error = carry_abort(&remote, &domain.path, waiting, NOW).expect_err("not sent");
+
+    assert_eq!(error, GatewayRefusal::AbortNotSent(activation));
+    assert!(!remote.called("submit_campaign"));
+}
+
+/// Without the mark on disk, a lost answer could not be told apart: nothing is
+/// sent.
+#[test]
+fn an_abort_is_not_sent_when_the_attempt_cannot_be_recorded() {
+    let scenario = Scenario::new(false);
+    let transition = staged(&scenario);
+    let domain = &scenario.domain;
+    let remote = remote_with(&scenario, &transition, Some(NOW), false);
+    let decision = signed_abort_of(&remote, domain);
+    std::fs::create_dir(mark_of(domain)).expect("in the way");
+
+    let error = carry_abort(&remote, &domain.path, decision, NOW).expect_err("not sent");
+
+    assert!(matches!(error, GatewayRefusal::Internal(_)), "{error}");
+    assert!(!remote.called("submit_campaign") && !remote.called("abort"));
 }
 
 /// Only the transition the abort cancels holds its deposit back: a gateway that

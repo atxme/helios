@@ -25,7 +25,8 @@
 //! once the gateway holds the transition, `published` once Astra relays it, and the
 //! file is removed after that. A resume that finds `installed` set publishes without
 //! asking for a key, and a deposit whose answer was lost is replayed with the same
-//! bytes.
+//! bytes. For a cancellation, the attempt is also marked beside the record before it is
+//! sent, so that a resume can tell it may already be at Astra ([`carry_abort`]).
 
 use std::path::Path;
 
@@ -74,6 +75,10 @@ use crate::vault_gestures::DAY_SECS;
 
 /// The name of the record, beside the vault.
 const PENDING_FILE: &str = "pending-gateway-decision.json";
+
+/// Beside the record: the fingerprint of the cancellation whose deposit was attempted.
+/// Kept out of the record, which refuses a field it does not know.
+const ATTEMPT_FILE: &str = "pending-gateway-decision.deposit-attempted";
 
 /// The window of the campaign, as the door opens it (spec §7.6).
 pub(super) const CAMPAIGN_WINDOW_SECS: u64 = 300;
@@ -1099,11 +1104,13 @@ const ABORT_DEPOSIT_MARGIN_SECS: u64 = 60;
 
 /// Reads the gateway again before the cancellation leaves for Astra, which serves it to the
 /// clients as soon as it holds it: while the gateway holds the transition, its activation
-/// must still be ahead. A gateway that no longer holds it has applied the cancellation, or
-/// has nothing to apply it to: the deposit goes on, so that it can always be replayed.
+/// must still be at least `margin_secs` ahead. A gateway that no longer holds it has applied
+/// the cancellation, or has nothing to apply it to: the deposit goes on, so that it can
+/// always be replayed.
 fn assert_abort_can_be_applied(
     remote: &dyn GatewayIdentityRemote,
     abort: &GatewayTransitionAbort,
+    margin_secs: u64,
     now: u64,
 ) -> Result<(), GatewayRefusal> {
     let gateway = remote.gateway().map_err(unreachable_or_internal)?;
@@ -1118,7 +1125,7 @@ fn assert_abort_can_be_applied(
         .fingerprint()
         .map_err(internal)?
         .matches(&abort.gateway_transition_fingerprint)
-        && gateway_clock(&gateway, now).saturating_add(ABORT_DEPOSIT_MARGIN_SECS) >= activation_at
+        && gateway_clock(&gateway, now).saturating_add(margin_secs) >= activation_at
     {
         return Err(GatewayRefusal::AbortNotSent(activation_at));
     }
@@ -1127,6 +1134,10 @@ fn assert_abort_can_be_applied(
 
 /// Sends the recorded cancellation to Astra, then installs it on the gateway. Each step is
 /// recorded before the next one starts, as for the renewal. No key is asked for here.
+///
+/// The attempt to deposit is itself recorded before the request leaves: its answer may be
+/// lost while Astra holds the cancellation and serves it. A resume of that same cancellation
+/// then keeps only the bound the gateway applies, its activation, without the margin.
 pub fn carry_abort(
     remote: &dyn GatewayIdentityRemote,
     vault_path: &Path,
@@ -1145,8 +1156,16 @@ pub fn carry_abort(
                     .into(),
             ));
         }
-        assert_abort_can_be_applied(remote, &abort, now)?;
-        deposit(remote, &decision)?;
+        let attempt = abort.fingerprint().to_hex();
+        let margin_secs = if deposit_was_attempted(vault_path, &attempt) {
+            0
+        } else {
+            ABORT_DEPOSIT_MARGIN_SECS
+        };
+        assert_abort_can_be_applied(remote, &abort, margin_secs, now)?;
+        deposit_marked(remote, &decision, || {
+            record_deposit_attempt(vault_path, &attempt).map_err(internal)
+        })?;
         decision.deposited = true;
         save(&record_path(vault_path), &decision).map_err(internal)?;
     }
@@ -1392,12 +1411,38 @@ pub(super) fn deposit(
     )
 }
 
+/// [`deposit`] with `mark` run between the campaign read and the submission: the last point
+/// before the decision leaves, so that a campaign Astra did not return marks nothing.
+fn deposit_marked(
+    remote: &dyn GatewayIdentityRemote,
+    decision: &SignedGatewayDecision,
+    mark: impl FnOnce() -> Result<(), GatewayRefusal>,
+) -> Result<(), GatewayRefusal> {
+    submit_marked(
+        remote,
+        &decision.operation_id,
+        &decision.campaign_id,
+        &decision.result,
+        mark,
+    )
+}
+
 /// The deposit of any signed result of a campaign: a renewal, a cancellation, or a revocation.
 pub(super) fn deposit_result(
     remote: &dyn GatewayIdentityRemote,
     operation_id: &Id16,
     campaign_id: &Id16,
     result: &AstraSignerResult,
+) -> Result<(), GatewayRefusal> {
+    submit_marked(remote, operation_id, campaign_id, result, || Ok(()))
+}
+
+fn submit_marked(
+    remote: &dyn GatewayIdentityRemote,
+    operation_id: &Id16,
+    campaign_id: &Id16,
+    result: &AstraSignerResult,
+    mark: impl FnOnce() -> Result<(), GatewayRefusal>,
 ) -> Result<(), GatewayRefusal> {
     let request = remote
         .fetch_campaign(operation_id)
@@ -1407,6 +1452,7 @@ pub(super) fn deposit_result(
             "la campagne relue n'est pas celle de la décision enregistrée.".into(),
         ));
     }
+    mark()?;
     match remote.submit_campaign(operation_id, &request.result_token, result) {
         Ok(SigningOperationState::Approved) => Ok(()),
         Ok(SigningOperationState::AwaitingOperator) => Err(GatewayRefusal::Guidance(
@@ -1590,6 +1636,23 @@ fn record_path(vault_path: &Path) -> std::path::PathBuf {
         .join(PENDING_FILE)
 }
 
+fn attempt_path(vault_path: &Path) -> std::path::PathBuf {
+    record_path(vault_path).with_file_name(ATTEMPT_FILE)
+}
+
+/// Whether the deposit of the cancellation named `fingerprint` was attempted. A mark that
+/// is absent, unreadable or names another one says no, which keeps the margin.
+fn deposit_was_attempted(vault_path: &Path, fingerprint: &str) -> bool {
+    std::fs::read(attempt_path(vault_path)).is_ok_and(|bytes| bytes == fingerprint.as_bytes())
+}
+
+/// Writes the mark, atomically and privately, like the record.
+fn record_deposit_attempt(vault_path: &Path, fingerprint: &str) -> Result<()> {
+    let path = attempt_path(vault_path);
+    aether::private_file::write_private_atomic(&path, fingerprint.as_bytes())
+        .with_context(|| format!("écriture de {}", path.display()))
+}
+
 /// Writes the record, atomically and privately, like the rotation journal.
 fn save(path: &Path, signed: &SignedGatewayDecision) -> Result<()> {
     if let Some(parent) = path.parent() {
@@ -1603,10 +1666,15 @@ fn save(path: &Path, signed: &SignedGatewayDecision) -> Result<()> {
         .with_context(|| format!("écriture de {}", path.display()))
 }
 
-/// Removes the record. Already gone is success.
+/// Removes the record and its deposit mark, the mark first: a record left without it only
+/// keeps the margin. Already gone is success.
 fn clear(vault_path: &Path) -> Result<()> {
-    let path = record_path(vault_path);
-    match std::fs::remove_file(&path) {
+    remove_if_there(&attempt_path(vault_path))?;
+    remove_if_there(&record_path(vault_path))
+}
+
+fn remove_if_there(path: &Path) -> Result<()> {
+    match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error).with_context(|| format!("suppression de {}", path.display())),
