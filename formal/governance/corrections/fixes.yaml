@@ -5607,7 +5607,7 @@ fixes:
 - id: D-178
   source: corrections/reviews/B62-vague-28.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5625,6 +5625,24 @@ fixes:
   - ROTATION §6.3
   adr: []
   batch: B62
+  branch: fix/formal-D-178
+  commits:
+  - d807d3b2
+  - afc4bf02
+  - 675eee1b
+  - 044b881a
+  - 37cbe448
+  - 1f4d1dd0
+  - 75a63d4c
+  - 82f088ea
+  - 6d330bfe
+  tests:
+  - 'astra-operator : tests/tunnel.rs (vrai Tunnel, relecture typée), opérations de gateway (rejeu aux mêmes octets, autres refusés)'
+  - 'astra : mêmes octets repris, autres refusés'
+  - 'régression complète : main 727defe8 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.14 / Orion 7.11.10'
+  merged_in: 727defe8
+  reexamen: 'Un dépôt de gateway reçu par Astra sans réponse est rejoué aux mêmes octets par le vrai tunnel. Non essayé : Astra réel joint au tunnel. Reste : D-193. Relecture : corrections/reviews/B62-vague-38.md.'
 - id: D-179
   source: corrections/reviews/B62-vague-28.md
   nature: écart
@@ -5956,5 +5974,20 @@ fixes:
     Par lecture, à établir par essai. Restes de D-119 : en réparation d’un tunnel complet avec une gateway désignée par son nom, la résolution du nom passe par le tunnel mort ; un tunnel complet écrit sans préfixe `/0` ne reçoit aucune marque. Gravité proposée : moyenne.
   clauses:
   - NEGOCIATION §11
+  adr: []
+  batch: B62
+- id: D-193
+  source: corrections/reviews/B62-vague-38.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par lecture. Dans l’outil de l’opérateur, `pending` et `pending_revocation` jettent en
+    silence une décision de gateway échue dont le dépôt n’est pas confirmé, avant que
+    l’opérateur voie le message qui dit qu’Astra a pu la recevoir. Suite non établie pour
+    une révocation sans remplaçant reçue par Astra mais non relayée à la gateway. La
+    lecture du document d’abandon exporté par la vraie commande de `heliosd` n’est pas
+    essayée. Gravité proposée : faible.
+  clauses:
+  - ROTATION §6.3
   adr: []
   batch: B62
