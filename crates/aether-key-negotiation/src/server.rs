@@ -398,6 +398,7 @@ async fn handle_connection(
     if !within_budget {
         tracing::warn!(
             %remote,
+            peer = %admitted_peer,
             client_certificate_sha256 = %fingerprint,
             "key-negotiation rate exceeded for this admitted identity"
         );
@@ -430,7 +431,7 @@ async fn handle_connection(
     let mut issued_challenge: Option<[u8; SERVER_CHALLENGE_LEN]> = None;
     let mut challenge_requests = 0u32;
     let challenge_deadline = Instant::now()
-        .checked_add(CHALLENGE_VALIDITY)
+        .checked_add(challenge_validity())
         .ok_or_else(|| TransportError::Protocol("challenge validity overflows the clock".into()))?;
 
     let request = loop {
@@ -459,9 +460,9 @@ async fn handle_connection(
                         REQUEST_REFUSED,
                     )
                     .await?;
-                    return Err(TransportError::Protocol(
-                        "a connection may request only one challenge".into(),
-                    ));
+                    return Err(TransportError::Protocol(format!(
+                        "a connection may request only one challenge (peer {admitted_peer})"
+                    )));
                 }
                 challenge_requests = challenge_requests.saturating_add(1);
                 if protocol_version != KEY_NEGOTIATION_VERSION {
@@ -473,7 +474,7 @@ async fn handle_connection(
                     )
                     .await?;
                     return Err(TransportError::Protocol(format!(
-                        "unsupported protocol version {protocol_version}"
+                        "unsupported protocol version {protocol_version} (peer {admitted_peer})"
                     )));
                 }
                 let expires_in_secs =
@@ -516,6 +517,7 @@ async fn handle_connection(
                     &mut issued_challenge,
                     challenge_deadline,
                     request.request.server_challenge,
+                    &admitted_peer,
                 ) {
                     // §5.3: the gateway closes after every `rejected`. Returning
                     // here only dropped the handle: the close was implicit and
@@ -533,15 +535,15 @@ async fn handle_connection(
                     REQUEST_REFUSED,
                 )
                 .await?;
-                return Err(TransportError::Protocol(
-                    "confirmation received before any negotiation".into(),
-                ));
+                return Err(TransportError::Protocol(format!(
+                    "confirmation received before any negotiation (peer {admitted_peer})"
+                )));
             }
         }
     };
 
     if let Err(error) = request.request.validate() {
-        tracing::warn!(%remote, %error, "key negotiation refused: malformed request");
+        tracing::warn!(%remote, peer = %admitted_peer, %error, "key negotiation refused: malformed request");
         refuse(
             &connection,
             &mut send,
@@ -555,6 +557,7 @@ async fn handle_connection(
     if request.request.client_wg_public_key != admitted_peer {
         tracing::warn!(
             %remote,
+            peer = %admitted_peer,
             "key negotiation refused: certificate and WireGuard identities differ"
         );
         refuse(
@@ -647,6 +650,12 @@ async fn handle_connection(
         // that went silent or closed its stream reads nothing, and the
         // drain is bounded.
         _ => {
+            tracing::warn!(
+                %remote,
+                transaction = %hex::encode(transaction_id),
+                peer = %admitted_peer,
+                "key negotiation refused: no usable confirmation in time"
+            );
             guard.roll_back().await;
             let _ = write_frame(
                 &mut send,
@@ -683,7 +692,9 @@ async fn handle_connection(
                 "confirmation rejected",
             )
             .await?;
-            return Err(TransportError::Protocol(error.to_string()));
+            return Err(TransportError::Protocol(format!(
+                "{error} at the confirmation (peer {admitted_peer})"
+            )));
         }
     };
     guard.disarm();
@@ -772,17 +783,18 @@ fn consume_challenge(
     issued: &mut Option<[u8; SERVER_CHALLENGE_LEN]>,
     deadline: Instant,
     presented: [u8; SERVER_CHALLENGE_LEN],
+    peer: &str,
 ) -> Result<(), PublicError> {
     let Some(expected) = issued.take() else {
-        tracing::warn!("key negotiation: request without a live challenge on this connection");
+        tracing::warn!(%peer, "key negotiation: request without a live challenge on this connection");
         return Err(PublicError::Rejected);
     };
     if Instant::now() > deadline {
-        tracing::warn!("key negotiation: challenge expired before it was used");
+        tracing::warn!(%peer, "key negotiation: challenge expired before it was used");
         return Err(PublicError::Rejected);
     }
     if expected != presented {
-        tracing::warn!("key negotiation: request carries a challenge this connection never issued");
+        tracing::warn!(%peer, "key negotiation: request carries a challenge this connection never issued");
         return Err(PublicError::Rejected);
     }
     Ok(())
@@ -793,6 +805,22 @@ thread_local! {
     /// Makes [`random_challenge`] fail on this thread: the DRBG test provider
     /// of `aether` is not reachable from this crate.
     static NO_CHALLENGE_DRAW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Shortens [`CHALLENGE_VALIDITY`] on this thread: a test cannot wait out
+    /// the real one.
+    pub(crate) static SHORT_CHALLENGE_VALIDITY: std::cell::Cell<Option<std::time::Duration>> =
+        const { std::cell::Cell::new(None) };
+}
+
+fn challenge_validity() -> std::time::Duration {
+    #[cfg(test)]
+    if let Some(short) = SHORT_CHALLENGE_VALIDITY.with(std::cell::Cell::get) {
+        return short;
+    }
+    CHALLENGE_VALIDITY
 }
 
 fn random_challenge() -> Result<[u8; SERVER_CHALLENGE_LEN], TransportError> {

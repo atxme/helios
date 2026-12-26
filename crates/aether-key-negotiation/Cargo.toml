@@ -41,6 +41,7 @@ libc = "0.2"
 
 [dev-dependencies]
 rcgen.workspace = true
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

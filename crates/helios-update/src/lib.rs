@@ -766,6 +766,106 @@ mod tests {
         assert_eq!(store.status().unwrap().activation_pending, Some(7));
     }
 
+    /// A release signed for `payload`, in a store that trusts its publisher.
+    fn staged_as(
+        root: &Path,
+        change: impl FnOnce(&mut BinaryReleasePayload),
+    ) -> (UpdateStore, SignedBinaryRelease) {
+        let signer = PublisherSigner::from_seed_material(1, &[1; 32], &[2; 32]).unwrap();
+        let mut payload = signed(&test_elf(), 7).0.payload;
+        change(&mut payload);
+        (
+            UpdateStore::with_keyring(layout(root), vec![signer.public_keys()]),
+            signer.sign(payload).unwrap(),
+        )
+    }
+
+    fn received(store: &UpdateStore) -> u64 {
+        fs::metadata(store.layout().staged_dir(7).join(PART_FILE))
+            .unwrap()
+            .len()
+    }
+
+    #[test]
+    fn a_signed_release_announcing_an_oversized_binary_is_refused() {
+        for (size, accepted) in [(MAX_BINARY_SIZE, true), (MAX_BINARY_SIZE + 1, false)] {
+            let dir = tempfile::tempdir().unwrap();
+            let (store, manifest) = staged_as(dir.path(), |payload| payload.binary_size = size);
+            assert_eq!(store.stage_manifest(&manifest).is_ok(), accepted, "{size}");
+            assert_eq!(
+                store.layout().staged_dir(7).exists(),
+                accepted,
+                "a refused release leaves nothing"
+            );
+        }
+    }
+
+    #[test]
+    fn bytes_past_the_announced_or_the_maximum_size_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, manifest, binary) = store_with_test_keys(dir.path());
+        store.stage_manifest(&manifest).unwrap();
+        let size = binary.len() as u64;
+        store.append_chunk(7, 0, &binary).unwrap();
+        assert!(store.append_chunk(7, size, &[0]).is_err(), "one byte more");
+        assert_eq!(received(&store), size);
+
+        let dir = tempfile::tempdir().unwrap();
+        let (store, manifest) =
+            staged_as(dir.path(), |payload| payload.binary_size = MAX_BINARY_SIZE);
+        store.stage_manifest(&manifest).unwrap();
+        // Sparse: the transfer is one byte short of the maximum.
+        OpenOptions::new()
+            .write(true)
+            .open(store.layout().staged_dir(7).join(PART_FILE))
+            .unwrap()
+            .set_len(MAX_BINARY_SIZE - 1)
+            .unwrap();
+        assert!(store.append_chunk(7, MAX_BINARY_SIZE - 1, &[0; 2]).is_err());
+        assert_eq!(received(&store), MAX_BINARY_SIZE - 1);
+        store.append_chunk(7, MAX_BINARY_SIZE - 1, &[0]).unwrap();
+    }
+
+    #[test]
+    fn an_oversized_chunk_is_refused_and_keeps_what_was_received() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, manifest) = staged_as(dir.path(), |payload| {
+            payload.binary_size = MAX_BINARY_SIZE;
+        });
+        store.stage_manifest(&manifest).unwrap();
+        let start = store.append_chunk(7, 0, b"already received").unwrap();
+
+        let oversized = vec![0; MAX_CHUNK_SIZE + 1];
+        assert!(store.append_chunk(7, start, &oversized).is_err());
+        assert_eq!(received(&store), start);
+
+        let next = store
+            .append_chunk(7, start, &oversized[..MAX_CHUNK_SIZE])
+            .unwrap();
+        assert_eq!(next, start + MAX_CHUNK_SIZE as u64);
+    }
+
+    #[test]
+    fn a_signed_binary_of_another_architecture_is_refused() {
+        // s390x: none of the architectures this gateway is built for.
+        let mut foreign = test_elf();
+        foreign[18..20].copy_from_slice(&u16::to_le_bytes(22));
+        for (binary, accepted) in [(test_elf(), true), (foreign, false)] {
+            let dir = tempfile::tempdir().unwrap();
+            let (manifest, keys) = signed(&binary, 7);
+            let store = UpdateStore::with_keyring(layout(dir.path()), vec![keys]);
+            store.stage_manifest(&manifest).unwrap();
+            store.append_chunk(7, 0, &binary).unwrap();
+            assert_eq!(store.finalize(7).is_ok(), accepted);
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let (store, manifest) = staged_as(dir.path(), |payload| {
+            payload.target = "s390x-unknown-linux-gnu".into();
+        });
+        assert!(store.stage_manifest(&manifest).is_err(), "another target");
+    }
+
     #[test]
     fn restaging_is_idempotent_only_for_the_exact_signed_release() {
         let dir = tempfile::tempdir().unwrap();

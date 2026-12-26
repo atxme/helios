@@ -6,6 +6,7 @@ mod fixtures;
 mod generation_limits;
 mod identity;
 mod interop;
+mod journal;
 mod reclaimer;
 mod registry;
 mod renewal;

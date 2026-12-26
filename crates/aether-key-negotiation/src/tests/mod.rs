@@ -4,4 +4,5 @@ mod limits;
 mod material;
 mod protocol;
 mod rollback;
+mod session_rules;
 mod transport;

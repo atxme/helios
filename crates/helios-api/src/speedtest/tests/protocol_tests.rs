@@ -794,3 +794,57 @@ async fn udp_upload_drains_late_data_and_can_replay_the_same_summary() {
         "a lost summary can be recovered"
     );
 }
+
+/// SPEEDTEST: one TCP stream too many is closed without an answer, and a place
+/// given back is a place available.
+#[tokio::test]
+async fn a_tcp_stream_past_the_maximum_is_refused_until_one_ends() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, shutdown) = watch::channel(false);
+    let server = tokio::spawn(async move {
+        run_tcp_server(listener, &test_state(), shutdown)
+            .await
+            .unwrap();
+    });
+    // The stream once ready, or `None` when it was closed instead.
+    let open = || async {
+        let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
+        let hello = tcp_control(TCP_KIND_HELLO, SPEEDTEST_MODE_UPLOAD, 1, 21);
+        // A server closing at once may refuse the write as well as the read.
+        client.write_all(&hello).await.ok()?;
+        let mut answer = [0; TCP_CONTROL_BYTES];
+        time::timeout(Duration::from_secs(2), client.read_exact(&mut answer))
+            .await
+            .expect("an answer or a closure")
+            .ok()?;
+        assert_eq!(parse_tcp_control(&answer).unwrap().0, TCP_KIND_READY);
+        Some(client)
+    };
+
+    let mut held = Vec::new();
+    for index in 0..MAX_TCP_STREAMS {
+        held.push(open().await.unwrap_or_else(|| panic!("stream {index}")));
+    }
+    assert!(open().await.is_none(), "one stream too many was served");
+
+    drop(held.pop());
+    let mut admitted = false;
+    for _ in 0..20 {
+        time::sleep(Duration::from_millis(50)).await;
+        if open().await.is_some() {
+            admitted = true;
+            break;
+        }
+    }
+    assert!(admitted, "a place given back is available again");
+
+    drop(held);
+    stop.send_replace(true);
+    time::timeout(Duration::from_secs(5), server)
+        .await
+        .expect("the server stops")
+        .unwrap();
+}

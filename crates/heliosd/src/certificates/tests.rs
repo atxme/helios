@@ -1621,6 +1621,38 @@ async fn gateway_revocation_rejects_a_bad_signature_without_consuming_its_epoch(
     assert_eq!(registry.state().gateway.revocation_epoch, 0);
 }
 
+/// The channel's own key authorizes nothing: what comes through it is refused
+/// unless the authority signed it, for a peer as for the gateway.
+#[tokio::test]
+async fn the_private_channel_refuses_what_the_authority_did_not_sign() {
+    use ::astra_channel::AstraChannelHandler as _;
+
+    let mut registry_state = state();
+    registry_state.peers.insert(key(2).to_base64(), peer());
+    let (_, ca_public) = generate_ml_dsa_87_keypair().expect("CA keypair");
+    registry_state.gateway.current_ca_public_key = ca_public;
+    let (other_private, _) = generate_ml_dsa_87_keypair().expect("other keypair");
+    let gateway_fingerprint = aether::certificates::gateway::pq_certificate_fingerprint(
+        &registry_state.gateway.active_gateway_certificate,
+    )
+    .expect("active PQ fingerprint");
+    let forged = [
+        client_revocation(&registry_state, &other_private, 1),
+        gateway_revocation(&registry_state, &other_private, 1, gateway_fingerprint),
+    ];
+    let (service, _directory) = service(registry_state);
+
+    for revocation in forged {
+        assert!(matches!(
+            service.revoke(Box::new(revocation)).await,
+            Err(TrustUpdateRefusal::Rejected)
+        ));
+    }
+    let registry = service.registry.lock().await;
+    assert!(!registry.peer(&key(2)).expect("peer").state.revoked);
+    assert!(!registry.state().gateway.revoked);
+}
+
 /// The console draws the same rungs the protocol decides on.
 ///
 /// A screen with its own arithmetic is a screen that eventually says

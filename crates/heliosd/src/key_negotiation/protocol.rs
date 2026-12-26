@@ -259,12 +259,24 @@ impl NegotiationHandler for GatewayHandler {
                 .iter()
                 .find(|peer| peer.public_key == admitted_public_key)
             else {
+                tracing::warn!(
+                    %transaction,
+                    peer = %peer_key,
+                    "key negotiation refused: this peer left the configuration meanwhile"
+                );
                 return Err(PublicError::Rejected);
             };
             if !peer
                 .minimum_key_negotiation_mode
                 .is_some_and(|minimum| request.mode.satisfies(minimum))
             {
+                tracing::warn!(
+                    %transaction,
+                    peer = %peer_key,
+                    requested = ?request.mode,
+                    floor = ?peer.minimum_key_negotiation_mode,
+                    "key negotiation refused: this peer's floor rose above the mode meanwhile"
+                );
                 return Err(PublicError::Rejected);
             }
             // Removed or re-identified since this connection proved its
