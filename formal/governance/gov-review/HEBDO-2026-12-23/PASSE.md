@@ -419,6 +419,30 @@ garde à la mort du moteur) ? Par lecture, non essayé : après un plantage sous
 Linux l’interface du noyau restait déjà, et le poste était déjà coupé, à
 l’inverse de ce qu’écrivent `ADR-001:213` et `SDD.md:817`.
 
+**Question 34 au responsable, 2026-12-26 (D-182, D-195 ; réponse 30).** La
+gateway accepte maintenant, après `activation_at`, l’abandon d’une transition
+jamais publiée. Mais aucun outil ne signe ni ne dépose un abandon après cette
+date : une gateway bloquée dont l’opérateur n’a pas déjà le document signé en
+fichier le reste. Pour la débloquer, deux bornes seraient à relâcher :
+(a) l’outil de l’opérateur ouvre un abandon tardif seulement si la gateway
+répond « non publiée », avec un avertissement ; (b) Astra accepte ce dépôt
+tardif pour une transition qu’il n’a jamais publiée, sinon les postes
+prennent la rotation suivante pour un saut d’époque et perdent la gateway. Le
+responsable accepte-t-il (a) et (b) ? (c) Faut-il aussi écrire le fichier
+d’abandon dès la signature ? Cela ne relâche aucune borne, mais un abandon
+appliqué à la main et jamais reçu par Astra fait perdre la gateway aux postes
+à la rotation suivante ; la campagne ne le fait pas avant la réponse.
+
+**Question 35 au responsable, 2026-12-26 (D-196).** Une révocation d’identité
+de gateway reçue par Astra, non relayée à la gateway, puis refaite par
+l’opérateur passé la campagne, donne deux révocations différentes au même
+compteur : le poste refuse le lot entier (`GenerationConflict`, par essai),
+remplaçant compris, tant qu’Astra sert les deux (par lecture). Correction la
+plus sûre selon le relecteur : Astra refuse une seconde révocation différente
+au même compteur **et relaie lui-même la première à la gateway**. Le refus
+seul rendrait la révocation impossible. Astra appliquerait alors seul une
+révocation qui coupe le parc : le responsable l’accepte-t-il ?
+
 ## 4. Non exécuté
 
 Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de

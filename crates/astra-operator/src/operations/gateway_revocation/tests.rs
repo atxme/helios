@@ -1858,3 +1858,24 @@ fn force_discard_without_the_view_discards_nothing() {
     assert_eq!(refusal, GatewayRefusal::Unreachable);
     assert!(record_on_disk(domain), "the record stays");
 }
+
+/// The same for a replacement: its resume says that Astra may hold it.
+#[test]
+fn an_expired_unconfirmed_replacement_waits_for_its_resume_to_say_why() {
+    let scenario = Scenario::new(true);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    remote.lose_answer.set(true);
+    let replacement = sign_replacement(&remote, domain);
+    carry_revocation(&remote, &domain.path, replacement, NOW).expect_err("the answer was lost");
+
+    let waiting = pending_revocation(&domain.path, EXPIRES)
+        .expect("read")
+        .expect("not dropped in silence");
+    let said = carry_revocation(&remote, &domain.path, waiting, EXPIRES)
+        .expect_err("expired")
+        .to_string();
+
+    assert!(said.contains("Astra a pu le recevoir"), "{said}");
+    assert!(!record_on_disk(domain));
+}

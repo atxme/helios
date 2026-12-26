@@ -330,7 +330,8 @@ impl GatewayCertificateState {
         Ok(())
     }
 
-    /// Cancels a staged, unpublished transition (spec §6.3).
+    /// Cancels a staged, unpublished transition (spec §6.3), before
+    /// `activation_at` only.
     ///
     /// The slot is removed and the tombstone persisted in one write. The epoch
     /// stays consumed: the next attempt uses `decision_epoch + 1`.
@@ -339,6 +340,28 @@ impl GatewayCertificateState {
         abort: &GatewayTransitionAbort,
         transition: &GatewayIdentityTransition,
         now_unix: u64,
+    ) -> Result<InstallOutcome, CertificateError> {
+        self.abort_staged(abort, |ca_pq, published| {
+            abort.verify(ca_pq, transition, published, now_unix)
+        })
+    }
+
+    /// [`Self::apply_abort`] as the gateway takes it: at any date while it has
+    /// not published the transition (spec §6.3). No client uses it.
+    pub fn apply_gateway_abort(
+        &mut self,
+        abort: &GatewayTransitionAbort,
+        transition: &GatewayIdentityTransition,
+    ) -> Result<InstallOutcome, CertificateError> {
+        self.abort_staged(abort, |ca_pq, published| {
+            abort.verify_never_published(ca_pq, transition, published)
+        })
+    }
+
+    fn abort_staged(
+        &mut self,
+        abort: &GatewayTransitionAbort,
+        verify: impl FnOnce(&MlDsa87PublicKey, bool) -> Result<(), CertificateError>,
     ) -> Result<InstallOutcome, CertificateError> {
         if let Some(tombstone) = &self.last_aborted_transition {
             if tombstone.abort_fingerprint.matches(&abort.fingerprint()) {
@@ -350,12 +373,7 @@ impl GatewayCertificateState {
                 "no staged transition at this epoch",
             ));
         }
-        abort.verify(
-            &self.current_ca_public_key,
-            transition,
-            self.published,
-            now_unix,
-        )?;
+        verify(&self.current_ca_public_key, self.published)?;
 
         self.next_gateway_identity_epoch = None;
         self.next_transition_fingerprint = None;

@@ -510,6 +510,36 @@ impl GatewayTransitionAbort {
         published: bool,
         now_unix: u64,
     ) -> Result<(), CertificateError> {
+        self.verify_names(transition, published)?;
+        if self.aborted_at >= transition.window.activation_at
+            || now_unix >= transition.window.activation_at
+        {
+            return Err(CertificateError::IllegalStateTransition(
+                "abort after activation",
+            ));
+        }
+        verify_ml_dsa_87(ca_pq, &self.signing_bytes(), &self.ca_signature)
+    }
+
+    /// [`Self::verify`] without its bound at `activation_at`, for the gateway
+    /// alone (spec §6.3): a transition it never published is held by no
+    /// client, and it would otherwise stay stuck on it. `published` must be
+    /// the gateway's own record, never a claim of the caller.
+    pub fn verify_never_published(
+        &self,
+        ca_pq: &MlDsa87PublicKey,
+        transition: &GatewayIdentityTransition,
+        published: bool,
+    ) -> Result<(), CertificateError> {
+        self.verify_names(transition, published)?;
+        verify_ml_dsa_87(ca_pq, &self.signing_bytes(), &self.ca_signature)
+    }
+
+    fn verify_names(
+        &self,
+        transition: &GatewayIdentityTransition,
+        published: bool,
+    ) -> Result<(), CertificateError> {
         self.check_versions()?;
         if published {
             return Err(CertificateError::AlreadyPublished);
@@ -535,14 +565,7 @@ impl GatewayTransitionAbort {
         {
             return Err(CertificateError::FingerprintMismatch("gateway transition"));
         }
-        if self.aborted_at >= transition.window.activation_at
-            || now_unix >= transition.window.activation_at
-        {
-            return Err(CertificateError::IllegalStateTransition(
-                "abort after activation",
-            ));
-        }
-        verify_ml_dsa_87(ca_pq, &self.signing_bytes(), &self.ca_signature)
+        Ok(())
     }
 
     /// Verifies an abort by a client that does not hold the transition it

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use aether::certificates::CertificateError;
 use orion_core::certificates::TrustError;
 use orion_core::trust_update::{TrustUpdateError, TrustUpdateOutcome};
-use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 use tokio::sync::{mpsc, oneshot};
@@ -57,6 +57,8 @@ fn replayed() -> Result<TrustUpdateOutcome, TrustUpdateError> {
 struct Session {
     asked: Arc<Mutex<Vec<Instant>>>,
     tunnel: Arc<AtomicU8>,
+    /// What the store says of a gateway revoked and not yet replaced.
+    awaiting: Arc<AtomicBool>,
     /// What the wall clock has gained on the monotonic one: a suspend.
     slept: Arc<AtomicU64>,
     warnings: mpsc::UnboundedReceiver<ClientEvent>,
@@ -76,6 +78,8 @@ impl Session {
         let asked = Arc::new(Mutex::new(Vec::new()));
         let tunnel = Arc::new(AtomicU8::new(UP));
         let slept = Arc::new(AtomicU64::new(0));
+        let awaiting = Arc::new(AtomicBool::new(false));
+        let read = awaiting.clone();
         let (sender, warnings) = mpsc::unbounded_channel();
         let sink: EventSink = Arc::new(move |event| {
             if matches!(&event, ClientEvent::Log { level, .. } if level == "warn") {
@@ -89,6 +93,7 @@ impl Session {
         let task = tokio::spawn(follow_gateway_trust(
             TrustSchedule {
                 jitter: Duration::ZERO,
+                awaiting_jitter: Duration::ZERO,
                 ..TrustSchedule::default()
             },
             move || {
@@ -108,6 +113,7 @@ impl Session {
                 asked.push(Instant::now());
                 async move { answer() }
             },
+            move || read.load(Ordering::SeqCst),
             move || {
                 SystemTime::UNIX_EPOCH
                     + (Instant::now() - start)
@@ -120,6 +126,7 @@ impl Session {
         Self {
             asked,
             tunnel,
+            awaiting,
             slept,
             warnings,
             task,
@@ -331,4 +338,31 @@ async fn nothing_follows_an_applied_batch_while_the_tunnel_is_down() {
     session.tunnel.store(UP, Ordering::SeqCst);
 
     assert_eq!(session.after(2 * MINUTE).await.len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_replacement_is_asked_for_every_five_minutes_until_it_is_installed() {
+    let session = Session::open(vec![nothing]).await;
+    session.awaiting.store(true, Ordering::SeqCst);
+    // The first request was answered before the store said revoked.
+    assert_eq!(session.after(6 * HOUR + MINUTE).await.len(), 2);
+    let asked = session.after(11 * MINUTE).await;
+    assert_eq!(asked.len(), 4, "{asked:?}");
+    assert_eq!(asked[3] - asked[2], 5 * MINUTE);
+
+    session.awaiting.store(false, Ordering::SeqCst);
+    // The one already due, then the ordinary period.
+    let asked = session.after(5 * HOUR).await;
+    assert_eq!(asked.len(), 5, "{asked:?}");
+    session.task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_retry_outlasts_five_minutes_while_a_replacement_is_awaited() {
+    let session = Session::open(vec![unreachable]).await;
+    session.awaiting.store(true, Ordering::SeqCst);
+    let asked = session.after(36 * MINUTE).await;
+    let gaps: Vec<_> = asked.windows(2).map(|pair| pair[1] - pair[0]).collect();
+    assert_eq!(gaps, [5 * MINUTE; 7]);
+    session.task.abort();
 }
