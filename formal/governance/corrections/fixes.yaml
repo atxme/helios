@@ -5639,7 +5639,7 @@ fixes:
 - id: D-180
   source: corrections/reviews/B62-vague-29.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5656,10 +5656,21 @@ fixes:
   - NEGOCIATION §12.5
   adr: []
   batch: B62
+  branch: fix/formal-D-180
+  commits:
+  - 498b209c
+  - 6fab0619
+  - d36fb678
+  tests:
+  - 'orion-core : vanished_adapter.rs (trois essais de remontage, message final, mémoire effacée)'
+  - 'régression complète : main 34322811 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.9 / Orion 7.11.6'
+  merged_in: '34322811'
+  reexamen: 'Le remontage est réessayé trois fois au plus, puis Orion dit de se reconnecter. Reste : D-187. Relecture : corrections/reviews/B62-vague-33.md.'
 - id: D-181
   source: corrections/reviews/B62-vague-29.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5675,6 +5686,17 @@ fixes:
   - NEGOCIATION §12.5
   adr: []
   batch: B62
+  branch: fix/formal-D-180
+  commits:
+  - fabccc51
+  - a5eaad96
+  - 6fab0619
+  tests:
+  - 'orion-core : lecture après un retrait ; orion : mention « poste exposé »'
+  - 'régression complète : main 34322811 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.9 / Orion 7.11.6'
+  merged_in: '34322811'
+  reexamen: 'Zone de notification et course avec down corrigées sous Linux ; Windows : limite écrite, module non compilé. Relecture : corrections/reviews/B62-vague-33.md.'
 - id: D-182
   source: corrections/reviews/B62-vague-31.md
   nature: écart
@@ -5778,3 +5800,18 @@ fixes:
     question 27).
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-19.md
+- id: D-187
+  source: corrections/reviews/B62-vague-33.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Restes de D-180 et D-181, par lecture, gravité proposée faible. Une disparition de
+    l’interface découverte alors que l’état est déjà `Failed` n’est pas remontée ; aucun
+    événement d’état n’est émis entre la création de l’interface et `Up`, si bien que la
+    zone de notification et la fenêtre peuvent garder « exposé » alors que l’adaptateur
+    monté bloque déjà (sens prudent) ; moteur illisible : « Échec — poste exposé » est
+    affirmé sans le savoir.
+  clauses:
+  - NEGOCIATION §12.5
+  adr: []
+  batch: B62
