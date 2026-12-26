@@ -259,6 +259,9 @@ fn answering(gateway: &Arc<std::sync::Mutex<Option<WGApi<Kernel>>>>) -> PoseSlot
         let mut peer = Peer::new(Key::try_from(slot.client_public_key).expect("a key"));
         peer.preshared_key = slot.psk.map(|psk| Key::try_from(psk).expect("a key"));
         peer.set_allowed_ips(vec!["100.64.0.2/32".parse().expect("a prefix")]);
+        // Windows refuses a peer without one. The client's port is not known
+        // here: WireGuard takes the real one from its first handshake.
+        peer.endpoint = Some("127.0.0.1:1".parse().expect("an endpoint"));
         let mut held = gateway.lock().unwrap();
         let api = held.get_or_insert_with(|| {
             let mut api = WGApi::<Kernel>::new("trialgw0").expect("the WireGuard API");
