@@ -56,7 +56,7 @@ jobs:
           elif [ "$EVENT" = push ] && [[ "$PUSH_BASE" =~ ^[0-9a-f]{40}$ ]] && [[ "$PUSH_BASE" =~ [1-9a-f] ]]; then
             args=(--base "$PUSH_BASE")
           fi
-          python3 scripts/ci-plan.py "${args[@]}" --output "$GITHUB_OUTPUT"
+          python3 scripts/ci-plan.py --mode impacted "${args[@]}" --output "$GITHUB_OUTPUT"
 
   version:
     name: Version des produits
@@ -122,7 +122,7 @@ jobs:
   frontend:
     name: Interfaces web
     needs: changes
-    if: github.event_name != 'push' && (needs.changes.outputs.web == 'true' || needs.changes.outputs.orion_ui == 'true')
+    if: github.event_name != 'push' && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.embed_web != 'true') || needs.changes.outputs.orion_ui == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -137,7 +137,7 @@ jobs:
             web/package-lock.json
             apps/orion/package-lock.json
       - name: Console gateway
-        if: needs.changes.outputs.web == 'true'
+        if: needs.changes.outputs.web == 'true' && needs.changes.outputs.embed_web != 'true'
         run: |
           npm ci --prefix web --no-audit --no-fund
           npm run test:unit --prefix web
@@ -179,11 +179,15 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - name: Dépendances de la console embarquée
+        if: needs.changes.outputs.embed_web == 'true'
+        run: npm ci --prefix web --no-audit --no-fund
+      - name: Tests de la console avant incorporation
+        if: needs.changes.outputs.embed_web == 'true' && needs.changes.outputs.web == 'true'
+        run: npm run test:unit --prefix web
       - name: Interface embarquée pour les tests API
         if: needs.changes.outputs.embed_web == 'true'
-        run: |
-          npm ci --prefix web --no-audit --no-fund
-          npm run build --prefix web
+        run: npm run build --prefix web
       - name: Clippy et tests des composants concernés
         run: |
           read -r -a packages <<< "$PACKAGES"

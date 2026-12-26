@@ -33,6 +33,7 @@ l'écart est à corriger ici, ou à inscrire au
 | [SEC](SEC.md) | Security Documentation | biens, adversaires, scénarios, risques résiduels | rédigé |
 | [CRYPTO-SPEC](CRYPTO-SPEC.md) | Cryptographic Specification | algorithmes, clés, octets signés, dérivations | rédigé, à l'octet |
 | [VTP](VTP.md) | Verification Test Plan | méthodes, environnements, campagnes, essais système, critères | rédigé |
+| [REGRESSION](REGRESSION.md) | Régression sélective | audit, choix, mesures et limites | expérimentation locale |
 | [VTR](VTR.md) | Verification Test Report | résultats | tests automatisés concluants ; aucun essai sur cible |
 | [RTM](RTM.md) | Requirements Traceability Matrix | exigence → conception → code → test → verdict | complète ; 325 lignes dont les tests restent à relire |
 | [PERF](PERF.md) | Performance Documentation | objectifs, limites, méthodes, mesures | 13 objectifs à chiffrer ; presque aucune mesure |
