@@ -1454,14 +1454,20 @@ impl VpnBackend for WireGuardBackend {
         let Some(peer_key) = self.peer_key().clone() else {
             return Ok(None);
         };
-        let read = self.api()?.read_interface_data();
-        let host = match read {
+        // Held over the check: a removal holds it until the adapter is no
+        // longer taken for mounted, so this read cannot mistake one for a
+        // disappearance.
+        let api = self.api()?;
+        let host = match api.read_interface_data() {
             Ok(host) => host,
             // Gone, routes and all: the answer is "no handshake", so that the
             // poll says so and remounts. Any other failure says nothing about
             // the tunnel and stays an error.
             #[cfg(target_os = "linux")]
-            Err(_) if path_is_gone(&self.presence_path()) => {
+            Err(_)
+                if self.adapter_up.load(Ordering::SeqCst)
+                    && path_is_gone(&self.presence_path()) =>
+            {
                 self.forget_vanished_interface();
                 return Ok(None);
             }
@@ -1706,6 +1712,18 @@ mod tests {
             .iter()
             .filter(|line| line.contains("n'est plus bloqué"));
         assert_eq!(exposed.count(), 1, "{lines:?}");
+    }
+
+    /// A removal that completed meanwhile is not a disappearance.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_read_after_a_removal_finds_nothing_gone() {
+        let (backend, _ctrl) = up_on("orion-absent0").await;
+        backend.adapter_up.store(false, Ordering::SeqCst);
+
+        let _ = backend.last_handshake().await;
+
+        assert!(!backend.take_vanished_adapter());
     }
 
     /// A read that fails on an interface still there says nothing (D-53).
