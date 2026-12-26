@@ -50,10 +50,13 @@
 //! pinned with `astra pin-ca-tls`. Gateway transitions are selected only after
 //! publication and for peers naming the preceding decision and active leaf.
 //! An accepted gateway abort stays unpublished and travels alone, one per
-//! batch; the aborts a peer may still need take turns (§6.3).
+//! batch; the aborts a peer may still need take turns (§6.3). The emergency
+//! replacement of a revoked gateway identity travels alone too, in the same
+//! turns, behind the revocation (§10).
 
 use std::sync::Arc;
 
+use aether::certificates::authority::RotationReason;
 use aether::certificates::encoding::Fingerprint;
 use aether::certificates::{
     revocation::RevocationScope,
@@ -213,17 +216,23 @@ pub async fn prepare(
                 .map_err(PrepareError::Request)?;
         }
 
-        let mut objects = select_objects(state, &relayed.request, now_unix);
-        let aborts = pending_aborts(state, &relayed.request, now_unix);
-        if !aborts.is_empty() {
-            let mut turns = service.batches_before_abort.lock().await;
+        let (replacements, mut objects): (Vec<_>, Vec<_>) =
+            select_objects(state, &relayed.request, now_unix)
+                .into_iter()
+                .partition(is_emergency_replacement);
+        // What travels alone: the aborts, then the emergency replacement, which
+        // an abort may have to precede.
+        let mut alone = pending_aborts(state, &relayed.request, now_unix);
+        alone.extend(replacements);
+        if !alone.is_empty() {
+            let mut turns = service.turns_alone.lock().await;
             let peer = caller.to_base64();
-            if let Some(abort) = next_abort(&aborts, turns.aborts.get(&peer)) {
-                let fingerprint = abort.fingerprint().map_err(PrepareError::Internal)?;
-                objects = take_turns(abort.clone(), objects, &mut turns.batches, peer.clone())
+            if let Some(object) = next_alone(&alone, turns.alone.get(&peer)) {
+                let fingerprint = object.fingerprint().map_err(PrepareError::Internal)?;
+                objects = take_turns(object.clone(), objects, &mut turns.batches, peer.clone())
                     .map_err(PrepareError::Internal)?;
-                if objects == [abort] {
-                    turns.aborts.insert(peer, fingerprint);
+                if objects == [object] {
+                    turns.alone.insert(peer, fingerprint);
                 }
             }
         }
@@ -329,60 +338,72 @@ fn pending_aborts(
     aborts.into_iter().map(|(_, abort)| abort).collect()
 }
 
-/// What this authority remembers of the trust updates of a peer an abort is
-/// pending for, by WireGuard key. Lost on restart, which only starts the turns
-/// over.
-#[derive(Debug, Default)]
-pub struct AbortTurns {
-    /// The last batch served in place of the abort.
-    batches: std::collections::BTreeMap<String, Fingerprint>,
-    /// The last abort served.
-    aborts: std::collections::BTreeMap<String, Fingerprint>,
+/// Whether `object` is the replacement of a revoked gateway identity
+/// (spec §10).
+///
+/// A client takes it only once it has applied the revocation naming it, and
+/// otherwise refuses the whole transaction, the revocation included: the two
+/// never travel together.
+fn is_emergency_replacement(object: &TrustUpdateObject) -> bool {
+    matches!(object, TrustUpdateObject::GatewayIdentityTransition(transition)
+        if transition.reason == RotationReason::EmergencyReplacement)
 }
 
-/// The abort whose turn it is: the one after the last served, else the first.
-fn next_abort(
-    aborts: &[TrustUpdateObject],
+/// What this authority remembers of the trust updates of a peer an abort or an
+/// emergency replacement is pending for, by WireGuard key. Lost on restart,
+/// which only starts the turns over.
+#[derive(Debug, Default)]
+pub struct AloneTurns {
+    /// The last batch served in place of an object that travels alone.
+    batches: std::collections::BTreeMap<String, Fingerprint>,
+    /// The last object served alone.
+    alone: std::collections::BTreeMap<String, Fingerprint>,
+}
+
+/// The object whose turn it is: the one after the last served, else the first.
+fn next_alone(
+    alone: &[TrustUpdateObject],
     last: Option<&Fingerprint>,
 ) -> Option<TrustUpdateObject> {
-    let served = |abort: &TrustUpdateObject| {
+    let served = |object: &TrustUpdateObject| {
         last.is_some_and(|last| {
-            abort
+            object
                 .fingerprint()
                 .is_ok_and(|fingerprint| fingerprint.matches(last))
         })
     };
-    let following = aborts.iter().skip_while(|abort| !served(abort)).nth(1);
-    following.or_else(|| aborts.first()).cloned()
+    let following = alone.iter().skip_while(|object| !served(object)).nth(1);
+    following.or_else(|| alone.first()).cloned()
 }
 
-/// The rest first; the abort alone when there is nothing else, or when this
+/// The rest first; `object` alone when there is nothing else, or when this
 /// very batch was the last one served.
 ///
 /// A client older than this rule refuses an abort of a transition it does not
-/// hold, and the whole transaction with it: batched with a revocation or an
-/// anchor, the abort would keep those from it. A request names no client
-/// version, so the abort never travels with anything, and a new decision never
-/// waits behind it.
+/// hold, and any client refuses an emergency replacement before the revocation
+/// that awaits it; the whole transaction goes with it. Batched with a
+/// revocation or an anchor, either would keep those from the client. A request
+/// names neither a client version nor a revocation counter, so these never
+/// travel with anything, and a new decision never waits behind them.
 fn take_turns(
-    abort: TrustUpdateObject,
+    object: TrustUpdateObject,
     others: Vec<TrustUpdateObject>,
     served: &mut std::collections::BTreeMap<String, Fingerprint>,
     peer: String,
 ) -> Result<Vec<TrustUpdateObject>, CertificateError> {
     if others.is_empty() {
-        return Ok(vec![abort]);
+        return Ok(vec![object]);
     }
     let mut batch = Vec::new();
-    for object in &others {
-        batch.extend_from_slice(object.fingerprint()?.as_bytes());
+    for other in &others {
+        batch.extend_from_slice(other.fingerprint()?.as_bytes());
     }
     let batch = Fingerprint::of(&batch);
     if served
         .remove(&peer)
         .is_some_and(|last| last.matches(&batch))
     {
-        return Ok(vec![abort]);
+        return Ok(vec![object]);
     }
     served.insert(peer, batch);
     Ok(others)
@@ -468,11 +489,19 @@ fn select_objects(
                 .request
                 .active_gateway_certificate_fingerprint
                 .matches(&transition.active_gateway_certificate_fingerprint);
-            if follows_the_clients_decision
-                && names_the_clients_leaf
-                && now_unix < transition.window.not_after
-            {
-                objects.push(stored.object.clone());
+            if follows_the_clients_decision && names_the_clients_leaf {
+                // Before `activation_at` only, as for the anchors: a manifest
+                // is refused past the first activation among its objects,
+                // and one expired object would take the others with it.
+                if now_unix < transition.window.activation_at {
+                    objects.push(stored.object.clone());
+                } else {
+                    tracing::warn!(
+                        epoch = transition.gateway_identity_epoch,
+                        "preparation: a published gateway transition this peer lacks is past its \
+                         activation and is not offered"
+                    );
+                }
             }
         }
     }
