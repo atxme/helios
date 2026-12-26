@@ -7,7 +7,7 @@
 //! `orion-windows` CI job.
 
 use std::net::{IpAddr, SocketAddr, TcpStream, UdpSocket};
-use std::sync::LazyLock;
+use std::sync::{atomic::AtomicU64, LazyLock};
 use std::time::Instant;
 
 use defguard_wireguard_rs::{
@@ -46,18 +46,24 @@ fn source_towards(remote: &str) -> Option<IpAddr> {
     Some(socket.local_addr().expect("a bound socket").ip())
 }
 
-/// The watch opens hundreds of sockets a second, and Windows was seen to run
-/// short of them for an instant. How long nothing was watched is said.
+/// How long no socket was to be had, in milliseconds: nothing was watched then.
+static UNWATCHED: AtomicU64 = AtomicU64::new(0);
+/// More than this in one watch, and it proves nothing.
+const UNWATCHED_AT_MOST: u64 = 100;
+
+/// The watch opens hundreds of sockets a second, and Windows was seen to refuse
+/// one for an instant.
 fn a_socket(any: &str) -> UdpSocket {
     let began = Instant::now();
+    let mut refused = false;
     loop {
         match UdpSocket::bind(any) {
             Ok(socket) => {
-                if began.elapsed() > Duration::from_millis(20) {
-                    say(&format!(
-                        "nothing watched for {} ms: no socket",
-                        began.elapsed().as_millis()
-                    ));
+                if refused {
+                    let lasted = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
+                    say(&format!("nothing watched for {lasted} ms: no socket"));
+                    // One at least: a refusal under a millisecond is still one.
+                    UNWATCHED.fetch_add(lasted.max(1), Ordering::SeqCst);
                 }
                 return socket;
             }
@@ -66,7 +72,8 @@ fn a_socket(any: &str) -> UdpSocket {
                 "a socket: {error}"
             ),
         }
-        std::thread::sleep(Duration::from_millis(5));
+        refused = true;
+        std::thread::sleep(Duration::from_millis(1));
     }
 }
 
@@ -92,6 +99,8 @@ type Path = Vec<IpAddr>;
 /// Watches where the traffic leaves, without a pause, until it is stopped.
 struct Watch {
     stop: Arc<AtomicBool>,
+    /// [`UNWATCHED`] when it started.
+    unwatched: u64,
     routes: std::thread::JoinHandle<(Path, Path)>,
     /// When each connection to the Internet that succeeded began and ended.
     reached: Option<std::thread::JoinHandle<Vec<(Instant, Instant)>>>,
@@ -99,6 +108,7 @@ struct Watch {
 
 impl Watch {
     fn start() -> Self {
+        let unwatched = UNWATCHED.load(Ordering::SeqCst);
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = Arc::clone(&stop);
         let routes = std::thread::spawn(move || {
@@ -138,6 +148,7 @@ impl Watch {
         });
         Self {
             stop,
+            unwatched,
             routes,
             reached,
         }
@@ -148,6 +159,13 @@ impl Watch {
         self.stop.store(true, Ordering::SeqCst);
         let (outside, inside) = self.routes.join().expect("the watch");
         let reached = self.reached.map(|watch| watch.join().expect("the watch"));
+        let unwatched = UNWATCHED
+            .load(Ordering::SeqCst)
+            .saturating_sub(self.unwatched);
+        assert!(
+            unwatched <= UNWATCHED_AT_MOST,
+            "nothing watched for {unwatched} ms"
+        );
         (outside, inside, reached.unwrap_or_default())
     }
 }
@@ -554,9 +572,9 @@ async fn another_profile_on_a_mounted_adapter_replaces_the_former_one() {
             ],
         )
         .await;
+        // What the system takes off with an address, it may take off late.
+        tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    // What the system takes off with an address, it may take off late.
-    tokio::time::sleep(Duration::from_millis(500)).await;
     let (_, inside, _) = watch.stop();
     assert!(!inside.contains(&trial.physical), "{inside:?}");
     if on_the_internet() {
