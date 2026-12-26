@@ -275,23 +275,8 @@ impl CertificateService {
 
         let peer_key =
             WireGuardKey::parse(peer_wg_public_key).map_err(|_| TrustUpdateRefusal::Protocol)?;
-        // The leaf must name the key it is being recorded against. Two halves
-        // of two identities, assembled here, would be a pair the domain never
-        // issued — §3.3 refuses exactly that at the other end.
-        if pq_certificate.wireguard_public_key.trim() != peer_key.to_base64() {
-            return Err(TrustUpdateRefusal::Rejected);
-        }
-        let facts = aether::certificates::x509::inspect(&tls_certificate)
-            .map_err(|_| TrustUpdateRefusal::Protocol)?;
-        // The narrower of the two windows, because the generation is only
-        // presentable while **both** halves are. Taking the PQ window alone
-        // would date a generation by a certificate the TLS layer has already
-        // stopped accepting.
-        let not_before = facts.not_before.max(pq_certificate.not_before_unix);
-        let not_after = facts.not_after.min(pq_certificate.not_after_unix);
-        if not_after <= not_before {
-            return Err(TrustUpdateRefusal::Rejected);
-        }
+        let (not_before, not_after) =
+            admission::leaves_window(&peer_key, &tls_certificate, &pq_certificate)?;
 
         let mut registry = self.registry.lock().await;
         let state = registry.state();

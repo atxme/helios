@@ -73,13 +73,105 @@ fn keep_running_pins(
                 event_tx,
                 "error",
                 &format!(
-                    "New certificate pins of peer {} refused, the running ones are kept: {}",
+                    "New certificate pins of peer {} refused, the running ones are kept: {}. \
+                     Restore them in network.toml: until then the API refuses every change but a \
+                     revocation",
                     peer.public_key,
                     helios_api::certificates::PINS_HELD_BY_REGISTRY
                 ),
             );
         }
     }
+}
+
+/// `running` less the peers `published` drops or admits again (`reidentified`),
+/// or `None` when it does neither.
+fn without_retired(
+    running: &NetworkConfig,
+    published: &NetworkConfig,
+    reidentified: &[String],
+) -> Option<NetworkConfig> {
+    let mut retired = dropped_peers(running, published);
+    retired.extend(reidentified.iter().cloned());
+    if retired.is_empty() {
+        return None;
+    }
+    let mut kept = running.duplicate();
+    kept.peers
+        .retain(|peer| !retired.contains(&peer.public_key));
+    Some(kept)
+}
+
+/// The peers `published` admits that `running` does not hold.
+fn added_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec<String> {
+    published
+        .peers
+        .iter()
+        .filter(|peer| {
+            !running
+                .peers
+                .iter()
+                .any(|known| known.public_key == peer.public_key)
+        })
+        .map(|peer| peer.public_key.clone())
+        .collect()
+}
+
+/// Takes out of `published` the added peers that are not to be admitted: those
+/// whose pins the registry contradicts (`refused`), whose former certificate it
+/// would go on accepting, and those that carry a pin another peer keeps because
+/// its new ones were refused.
+fn leave_out_refused_additions(
+    running: &NetworkConfig,
+    published: &mut NetworkConfig,
+    added: &[String],
+    refused: &[String],
+    event_tx: &broadcast::Sender<HeliosEvent>,
+) {
+    let kept: Vec<String> = published
+        .peers
+        .iter()
+        .filter(|peer| refused.contains(&peer.public_key) && !added.contains(&peer.public_key))
+        .flat_map(|peer| {
+            [
+                peer.key_negotiation_certificate_sha256.clone(),
+                peer.key_negotiation_pq_certificate_sha256.clone(),
+            ]
+        })
+        .flatten()
+        .collect();
+    let taken = |pin: &Option<String>| pin.as_ref().is_some_and(|pin| kept.contains(pin));
+    published.peers.retain(|peer| {
+        if !added.contains(&peer.public_key)
+            || running
+                .peers
+                .iter()
+                .any(|known| known.public_key == peer.public_key)
+        {
+            return true;
+        }
+        let why = if refused.contains(&peer.public_key) {
+            helios_api::certificates::PINS_HELD_BY_REGISTRY
+        } else if taken(&peer.key_negotiation_certificate_sha256)
+            || taken(&peer.key_negotiation_pq_certificate_sha256)
+        {
+            "another peer keeps one of its pins"
+        } else {
+            return true;
+        };
+        emit_log(
+            event_tx,
+            "error",
+            &format!(
+                "Peer {} not admitted: {why}. Put in network.toml the pins of its current \
+                 certificates, or remove it and admit it again with `heliosd peer add` (the only \
+                 way if they are revoked); until then the API refuses every change but a \
+                 revocation",
+                peer.public_key
+            ),
+        );
+        false
+    });
 }
 
 /// Keeps the identity in use over a different one published, as the
@@ -637,10 +729,14 @@ pub(super) async fn handle_external_cmd(
             new_cfg.adopt_negotiation_trust_from(&*shared_network.read().await);
             let mut reidentified = reidentified_peers(&*shared_network.read().await, &new_cfg);
             if let Some(negotiation) = negotiation {
-                let repinned = other_pins(&*shared_network.read().await, &new_cfg);
-                let refused = negotiation.contradicted_pins(&new_cfg, &repinned).await;
+                // Peers added too: the record of a key outlives its removal.
+                let added = added_peers(&*shared_network.read().await, &new_cfg);
+                let mut checked = other_pins(&*shared_network.read().await, &new_cfg);
+                checked.extend(added.iter().cloned());
+                let refused = negotiation.contradicted_pins(&new_cfg, &checked).await;
                 let running = shared_network.read().await;
                 keep_running_pins(&running, &mut new_cfg, &refused, event_tx);
+                leave_out_refused_additions(&running, &mut new_cfg, &added, &refused, event_tx);
                 // A peer that kept its pins may still have been admitted again.
                 reidentified = reidentified_peers(&running, &new_cfg);
             }
@@ -660,6 +756,7 @@ pub(super) async fn handle_external_cmd(
             let mut candidate_policy = policy.clone();
             let mut next_policy = new_cfg.firewall_policy();
             next_policy.blocked_peers = carried_blocks(policy, &feeds.ceiling, &new_cfg);
+            let mut removals_only = false;
             if let Err(error) = commit_policy(fw, &mut candidate_policy, next_policy, state).await {
                 emit_log(
                     event_tx,
@@ -669,7 +766,16 @@ pub(super) async fn handle_external_cmd(
                          {error:#}"
                     ),
                 );
-                return Ok(());
+                // A removal does not wait for the firewall: without its
+                // WireGuard peer, the rules naming its address match nothing.
+                let Some(kept) =
+                    without_retired(&*shared_network.read().await, &new_cfg, &reidentified)
+                else {
+                    return Ok(());
+                };
+                *new_cfg = kept;
+                reidentified.clear();
+                removals_only = true;
             }
 
             // Aligns the data plane with the new peer list (client
@@ -783,6 +889,11 @@ pub(super) async fn handle_external_cmd(
                 );
                 *running = *new_cfg;
             }
+            if let Some(negotiation) = negotiation {
+                // Copied out: the registry is never locked under this guard.
+                let running = shared_network.read().await.duplicate();
+                negotiation.follow_admissions(&running).await;
+            }
             *policy = candidate_policy;
             sync_policy(shared_policy, policy).await;
             // Now that the driver holds the new addresses, the former ones of a
@@ -801,7 +912,16 @@ pub(super) async fn handle_external_cmd(
                 )
                 .await;
             }
-            emit_log(event_tx, "info", "Network configuration applied");
+            if removals_only {
+                emit_log(
+                    event_tx,
+                    "warn",
+                    "Peers removed or admitted again were taken off the data plane; nothing \
+                     else of that configuration is applied",
+                );
+            } else {
+                emit_log(event_tx, "info", "Network configuration applied");
+            }
         }
         // Emitted by the handshake poller on the **internal** channel, never
         // by the API: no route builds it. If it arrived through the

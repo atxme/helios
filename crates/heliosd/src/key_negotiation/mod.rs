@@ -133,7 +133,7 @@ pub use identity::{
 #[cfg(test)]
 pub(crate) use identity::{seal_active_identity_for_test, served_identity_for_test};
 pub use server::{start, CeilingFeed};
-pub use transaction::{GatewayHandler, InstalledPsk};
+pub use transaction::{leave_out_withdrawn, GatewayHandler, InstalledPsk};
 
 // What the sibling modules name of each other, through `use super::*`.
 use self::{candidate::*, identity::*, telemetry::*, transaction::*};

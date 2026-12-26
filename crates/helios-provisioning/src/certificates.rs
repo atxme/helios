@@ -153,6 +153,12 @@ pub struct PeerCertificates {
     /// costs a comparison.
     #[serde(default)]
     pub distribution: Option<PendingDistribution>,
+    /// The peer left the configuration, and its record stayed. Admitted again
+    /// under pins this record contradicts, it is refused, at a start too:
+    /// without this mark, a start cannot tell that peer from one whose
+    /// certificate was renewed since its admission (V5 spec §11.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub withdrawn: bool,
 }
 
 /// A signed transaction the authority left here for one peer.
@@ -319,6 +325,14 @@ impl RegistryState {
                     let pq = generation.pq_certificate_fingerprint.to_hex();
                     pins == (Some(tls.as_str()), Some(pq.as_str()))
                 })
+    }
+
+    /// Whether the record of `peer` outlived its removal from the
+    /// configuration, no accepted readmission having come since.
+    pub fn is_withdrawn(&self, peer: &aether::WgPeer) -> bool {
+        self.peers
+            .get(peer.public_key.trim())
+            .is_some_and(|record| record.withdrawn)
     }
 
     /// Every ML-DSA-87 key that may have signed an admitted client's leaf.
