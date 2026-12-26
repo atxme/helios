@@ -1570,7 +1570,9 @@ et refuseront la décision suivante de la gateway comme un saut.
 
 Le rejeu identique est idempotent ; toute autre valeur à la même époque est un
 conflit. La suppression du slot et la persistance du tombstone forment une
-seule écriture atomique.
+seule écriture atomique. Appliqué à la gateway, ce rejeu achève aussi la
+destruction du candidat qu'une coupure a interrompue après l'écriture du
+registre ; il ne touche pas au candidat d'une préparation faite depuis.
 
 Astra conserve le tombstone accepté aussi longtemps que la transition qu'il
 nomme, soit jusqu'au `not_after` de celle-ci : c'est lui qui interdit de la
@@ -1665,10 +1667,17 @@ Le même renvoi des mêmes octets vaut pour un renouvellement, un remplaçant et
 une révocation de la gateway reçus sans réponse, tant que la campagne n'a pas
 expiré, sans marque : Orion apprend à la relecture que la campagne est
 approuvée. Passé la campagne, un renouvellement, un remplaçant ou une
-révocation sans remplaçant dont le dépôt n'est pas confirmé est jeté, et Astra
-a pu le recevoir. Une révocation dont le remplaçant est déposé est gardée : sa
-reprise lit la gateway, ou tente l'installation, pour savoir si elle s'est
-appliquée.
+révocation sans remplaçant dont le dépôt n'est pas confirmé est jeté par sa
+reprise, qui dit qu'Astra a pu le recevoir. Une relecture ne jette rien :
+l'enregistrement reste jusqu'à la reprise, ou à un abandon demandé par
+l'opérateur. D'ici là, un renouvellement ou un avortement en attente empêche
+d'ouvrir un renouvellement, un avortement ou une révocation de la gateway, sauf
+l'avortement d'un renouvellement installé et non publié ; le retour arrière de
+service (§4.4) n'en est pas empêché. Un remplaçant ou une révocation en attente
+empêche d'ouvrir un renouvellement, un avortement, un retour arrière de service
+ou une autre révocation de la gateway. Une révocation dont le remplaçant est
+déposé est gardée : sa reprise lit la gateway, ou tente l'installation, pour
+savoir si elle s'est appliquée.
 
 Un avortement déposé et non appliqué reste à reprendre sur le poste de
 l'opérateur ; la gateway le prend aussi après `activation_at`, si son démon
@@ -2298,6 +2307,11 @@ période : une reprise après échec ne renouvelle pas ce compte. Un lot vide ou
 fait d'objets déjà tenus ne déclenche rien, un échec ou un refus non plus. La
 gateway ne consulte Astra que trois fois par minute et par poste, tant que son
 propre état ne change pas : au-delà elle répond sans lui.
+Tant que son magasin dit l'identité de la gateway révoquée et pas encore
+remplacée, Orion n'attend jamais plus de cinq minutes, moins un aléa d'une
+minute au plus, reprises comprises : le remplaçant existe dès la décision
+d'Astra, qu'aucun calendrier ne prévoit. Les demandes faites aussitôt ne
+changent pas, et cette cadence s'arrête dès le remplaçant installé.
 L'avertissement n'est pas répété tant que le texte de l'erreur ne change pas
 (les échecs sans réponse comptent comme un seul), pour une même boucle et
 jusqu'à la prochaine réponse : une chute du tunnel suivie d'un retour à `up`,
@@ -3457,12 +3471,15 @@ néanmoins enregistrée par Astra.
 Orion redemande aussitôt après un lot appliqué (§8.1.1) : la révocation reçue,
 il demande le remplacement dans la foulée, puis une dernière fois sans rien
 recevoir de neuf, et s'arrête. Cela vaut si le remplacement est publié à ce
-moment. Sinon il faut attendre la période ; le poste tenant alors déjà la
-révocation, Astra la lui sert encore deux fois, à une période d'écart, avant le
-remplacement à la troisième demande. Une réponse perdue coûte cinq minutes si
-c'est la révocation ; si c'est le remplacement, la reprise ne reçoit rien de
-neuf et il arrive à la troisième demande comptée depuis elle, environ douze
-heures plus tard. Un Astra d'une version antérieure qui joint les deux objets
+moment. Sinon, tant que son magasin dit la gateway révoquée et pas remplacée et
+que le tunnel est `up`, il redemande au plus toutes les cinq minutes. Après la
+publication, Astra lui sert encore la révocation deux fois avant le remplaçant,
+à la troisième demande : une publication tardive est rattrapée en une quinzaine
+de minutes. Une réponse perdue coûte cinq minutes si c'est la révocation ; si
+c'est le remplaçant, la reprise ne reçoit rien de neuf et il revient à la
+troisième demande comptée depuis elle, soit une quinzaine de minutes aussi. Ces
+durées sont déduites du code d'Astra et de la boucle d'Orion, non rejouées
+ensemble. Un Astra d'une version antérieure qui joint les deux objets
 obtient le même refus qu'auparavant, sans nouvelle demande immédiate.
 
 **Limite connue :** la sortie d'urgence n'est pas prouvée de bout en bout. La
@@ -3492,7 +3509,9 @@ que séparément, par des essais en processus d'Astra, d'Orion et de la gateway.
    change rien. La gateway n'en confirme aucune à aucune étape, puisqu'elle ne
    prépare rien.
 4. Laisser les postes recevoir la révocation puis le remplaçant, dans le tunnel
-   encore monté. Un poste connecté redemande au plus six heures après ; aucune
+   encore monté. Un poste connecté qui n'a pas la révocation redemande au plus
+   six heures après ; une fois reçue sans remplaçant, au plus toutes les cinq
+   minutes ; aucune
    durée ne garantit la réception. La procédure n'établit aucun moyen de savoir
    quels postes les ont reçus. Cette attente prolonge d'autant la confiance des
    postes non à jour envers l'identité compromise.

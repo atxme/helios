@@ -838,3 +838,118 @@ async fn an_undecided_kept_commit_blocks_a_new_renewal() {
     server.abort();
     std::fs::write(directory.join("ran"), b"").expect("proof of the run");
 }
+
+/// Lets `minutes` pass on the simulated clock, one tick of the loop at a time.
+async fn pass(minutes: u32) {
+    tokio::time::pause();
+    for _ in 0..minutes {
+        tokio::time::advance(std::time::Duration::from_secs(61)).await;
+        for _ in 0..64 {
+            tokio::task::yield_now().await;
+        }
+    }
+    tokio::time::resume();
+}
+
+/// Gives the sealed leaf and key what a signed request needs: the commit
+/// fixtures never sign one. Returns the signature the leaves now carry.
+fn signing_identity() -> String {
+    let signature = STANDARD.encode(vec![0u8; MlDsa87Signature::placeholder().as_bytes().len()]);
+    let identities =
+        orion_core::ProtectedIdentityStore::for_current_user().expect("identity store");
+    let mut bundle = identities.load("sealed-identity").expect("sealed identity");
+    let mut leaf: PqCertificate = serde_json::from_slice(
+        &STANDARD
+            .decode(&bundle.pq_certificate)
+            .expect("leaf base64"),
+    )
+    .expect("leaf");
+    leaf.ml_dsa_87_signature = signature.clone();
+    let (private_key, _) =
+        aether::certificates::encoding::generate_ml_dsa_87_keypair().expect("keys");
+    bundle.pq_certificate = STANDARD.encode(serde_json::to_vec(&leaf).expect("leaf"));
+    bundle.pq_private_key = STANDARD.encode(private_key.as_slice()).into();
+    identities.store(&bundle).expect("sealed identity");
+    signature
+}
+
+/// The trust requests of a mounted connection over a sealed store, `revoked`
+/// or not: how many reach the gateway at the start, then five minutes later.
+async fn trust_requests(directory: &Path, revoked: bool) -> (usize, usize) {
+    let (listener, url) = loopback().await;
+    let (mut settings, kept) = left_on_disk(directory, &url, serde_json::Value::Null, 300);
+    // Read by the trust request, not by the replay of a kept commit.
+    settings
+        .trust
+        .as_mut()
+        .expect("trust")
+        .astra_policy_fingerprint = Fingerprint::of(b"policy").to_hex();
+    let state = PathBuf::from(kept.to_string_lossy().replace(".commit.json", ".json"));
+    std::fs::remove_file(&kept).expect("no renewal beside the requests");
+    let signature = signing_identity();
+    let mut saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&state).expect("state")).expect("json");
+    let gateway = saved
+        .pointer_mut("/gateway")
+        .expect("the gateway part of the state");
+    gateway["revoked"] = revoked.into();
+    gateway["revocation_epoch"] = u64::from(revoked).into();
+    gateway["active_gateway_certificate"]["ml_dsa_87_signature"] = signature.into();
+    std::fs::write(&state, serde_json::to_vec(&saved).expect("json")).expect("write");
+
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = Arc::clone(&asked);
+    let server = tokio::spawn(async move {
+        loop {
+            // Nothing for this client: the gateway holds no replacement yet.
+            answer(&listener, 200, b"{}".to_vec()).await;
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    });
+    let controller = Arc::new(super::super::automatic::controller());
+    super::super::automatic::mount(&controller, "bureau").await;
+    let (task, first) = spawn_gateway_trust(
+        controller,
+        "bureau".into(),
+        settings,
+        url,
+        Arc::default(),
+        ReplaySchedule::default(),
+        Arc::new(|event| eprintln!("{event:?}")),
+    );
+    first.await.expect("the first request");
+    let settle = || tokio::time::sleep(std::time::Duration::from_millis(500));
+    settle().await;
+    let at_once = asked.load(std::sync::atomic::Ordering::SeqCst);
+    pass(6).await;
+    settle().await;
+    let later = asked.load(std::sync::atomic::Ordering::SeqCst);
+    task.abort();
+    server.abort();
+    (at_once, later)
+}
+
+/// A gateway revoked with no replacement is asked again within five minutes
+/// while the tunnel holds (ROTATION §10.2): the replacement exists only from
+/// the moment the authority decides it, hours may separate it from the
+/// ordinary period.
+#[tokio::test]
+async fn a_revoked_gateway_awaiting_its_replacement_is_asked_again_in_five_minutes() {
+    let Some(directory) =
+        in_child("a_revoked_gateway_awaiting_its_replacement_is_asked_again_in_five_minutes")
+    else {
+        return;
+    };
+    assert_eq!(trust_requests(&directory, true).await, (1, 2));
+    std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+}
+
+/// Without a revocation the period stays the ordinary one.
+#[tokio::test]
+async fn a_served_gateway_is_not_asked_again_in_five_minutes() {
+    let Some(directory) = in_child("a_served_gateway_is_not_asked_again_in_five_minutes") else {
+        return;
+    };
+    assert_eq!(trust_requests(&directory, false).await, (1, 1));
+    std::fs::write(directory.join("ran"), b"").expect("proof of the run");
+}

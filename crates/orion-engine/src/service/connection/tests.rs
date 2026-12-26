@@ -520,6 +520,105 @@ mod start_connection {
         assert_eq!(service.controller.state(), TunnelState::Down);
     }
 
+    /// An identity store that never answers: the negotiation stays suspended
+    /// with the profile's traffic held.
+    #[derive(Default)]
+    struct Unanswered {
+        asked: tokio::sync::Notify,
+        /// Raised while the request is being waited for.
+        waiting: Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    #[async_trait::async_trait]
+    impl orion_core::key_negotiation::IdentityProvider for Unanswered {
+        async fn load(
+            &self,
+            _identity: &str,
+        ) -> anyhow::Result<orion_core::key_negotiation::ClientIdentity> {
+            struct Waiting(Arc<std::sync::atomic::AtomicBool>);
+            impl Drop for Waiting {
+                fn drop(&mut self) {
+                    self.0.store(false, Ordering::SeqCst);
+                }
+            }
+            self.waiting.store(true, Ordering::SeqCst);
+            let _waiting = Waiting(Arc::clone(&self.waiting));
+            self.asked.notify_one();
+            std::future::pending().await
+        }
+    }
+
+    /// A disconnection asked while the traffic is held ends the attempt and
+    /// gives the traffic back: nothing of it goes on afterwards.
+    #[tokio::test]
+    async fn a_disconnection_during_the_hold_ends_the_attempt_and_the_hold() {
+        let scratch = Scratch::new("cancel-hold");
+        let backend = Arc::new(DryRunBackend::default());
+        let observed = Arc::clone(&backend);
+        let identities = Arc::new(Unanswered::default());
+        let mut service = EngineService::open(
+            paths_under(scratch.path()),
+            backend.clone(),
+            None,
+            "0.0.0-test",
+            Arc::new(orion_core::vault::UnavailablePassphraseSource),
+        )
+        .expect("service opens");
+        Arc::get_mut(&mut service)
+            .expect("not shared yet")
+            .controller = Arc::new(
+            orion_core::VpnController::new(backend)
+                .with_key_negotiation_identities(identities.clone()),
+        );
+        let mut profile = classic_profile("target");
+        profile.key_negotiation = Some(KeyNegotiationSettings {
+            endpoint: "127.0.0.1:9".into(),
+            gateway_ca_der: "AQEB".into(),
+            gateway_pq_certificate: pinned_gateway_certificate(&profile.peer_public_key),
+            ..settings(ProtectionMode::MlKem)
+        });
+        service.config.lock().await.profiles = vec![profile];
+        let (events, mut receiver) = EventQueue::new();
+
+        service
+            .start_connection(&events, Some("target".into()))
+            .await
+            .expect("connect");
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            identities.asked.notified(),
+        )
+        .await
+        .expect("the negotiation asks for the identity");
+        assert!(observed.adapter_is_up(), "held");
+        assert_eq!(service.controller.state(), TunnelState::Connecting);
+
+        service
+            .stop_connection(events.sink())
+            .await
+            .expect("disconnect");
+
+        assert!(!observed.adapter_is_up(), "given back");
+        assert_eq!(service.controller.state(), TunnelState::Down);
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while identities.waiting.load(Ordering::SeqCst) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the attempt is dropped");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let mut states = Vec::new();
+        while let Ok(event) = receiver.try_recv() {
+            if let ClientEvent::StateChanged { state } = event {
+                states.push(state);
+            }
+        }
+        assert_eq!(states.last(), Some(&TunnelState::Down), "{states:?}");
+        assert!(!states.contains(&TunnelState::Up), "{states:?}");
+        assert!(!observed.adapter_is_up());
+    }
+
     #[tokio::test]
     async fn absent_or_unknown_profile_is_refused_before_starting_a_poll_or_adapter() {
         let scratch = Scratch::new("profile-not-found");

@@ -1,5 +1,6 @@
 use super::trust_domain_seeding_tests::{gateway_identity, initial_state, key};
 use super::*;
+use aether::certificates::gateway::GatewayCertificateRequest;
 use aether::certificates::{
     approval::{
         superseded_per_request_policy_fingerprint, AstraCredentialBinding, CredentialRegistry,
@@ -744,6 +745,77 @@ fn the_command_refuses_a_late_abort_of_a_published_transition() {
             assert!(root.join("candidate.sealed").exists());
         },
     );
+}
+
+/// The daemon cut between the registry write and the destruction of the
+/// candidate: the same abort sent again finishes it, and never touches what a
+/// later preparation left.
+#[test]
+fn a_replayed_abort_finishes_the_cleanup_a_cut_interrupted() {
+    isolated(
+        "a_replayed_abort_finishes_the_cleanup_a_cut_interrupted",
+        |root| {
+            let mut fixture = Fixture::new(root);
+            let transition = stage_past_activation(&mut fixture, false);
+            let document = fixture.input(&fixture.abort(&transition));
+            let staged = fs::read(root.join("staged.json")).expect("staged document");
+            abort_gateway_transition(&document).expect("abort");
+            let aborted = registry_bytes();
+            let request = |epoch: u64| {
+                serde_json::to_vec(&pending_request(&fixture, epoch)).expect("request")
+            };
+            let leave = |files: &[(&str, &[u8])]| {
+                for (name, bytes) in files {
+                    fs::write(root.join(name), bytes).expect("left by the cut");
+                }
+            };
+
+            // Cut before the slot was destroyed, then before the request was.
+            for files in [
+                &[
+                    ("staged.json", staged.as_slice()),
+                    ("candidate.sealed", b"slot".as_slice()),
+                    ("request.json", request(2).as_slice()),
+                ][..],
+                &[("request.json", request(2).as_slice())][..],
+            ] {
+                leave(files);
+                abort_gateway_transition(&document).expect("replay");
+                for name in ["staged.json", "candidate.sealed", "request.json"] {
+                    assert!(!root.join(name).exists(), "{name}");
+                }
+                assert_eq!(registry_bytes(), aborted);
+            }
+
+            // A preparation made since: its candidate is not the aborted one.
+            leave(&[
+                ("staged.json", staged.as_slice()),
+                ("candidate.sealed", b"next slot"),
+                ("request.json", request(3).as_slice()),
+            ]);
+            abort_gateway_transition(&document).expect("replay");
+            for name in ["candidate.sealed", "request.json"] {
+                assert!(root.join(name).exists(), "{name}");
+            }
+        },
+    );
+}
+
+fn pending_request(fixture: &Fixture, epoch: u64) -> GatewayCertificateRequest {
+    let gateway = &fixture.state.gateway;
+    GatewayCertificateRequest {
+        format_version: CERTIFICATE_FORMAT_VERSION,
+        trust_domain_id: gateway.trust_domain_id,
+        gateway_identity_epoch: epoch,
+        gateway_wg_public_key: gateway.gateway_wg_public_key,
+        server_name: gateway.server_name.clone(),
+        new_ml_dsa_87_public_key: gateway.current_ca_public_key.clone(),
+        request_id: aether::certificates::encoding::Id16::new([4; 16]).expect("id"),
+        created_at: 0,
+        expires_at: 1,
+        new_key_proof: MlDsa87Signature::placeholder(),
+        current_key_authorization: None,
+    }
 }
 
 #[test]
