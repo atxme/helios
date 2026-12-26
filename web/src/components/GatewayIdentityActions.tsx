@@ -73,6 +73,7 @@ export function GatewayIdentityActions({ domain }: Props) {
   const [rotateTls, setRotateTls] = useState(false)
   const [newKey, setNewKey] = useState(false)
   const [document, setDocument] = useState('')
+  const [abortAsked, setAbortAsked] = useState(false)
 
   const staged = domain.gateway_transition_pending
   // The window a rollback lives in, computed the same way the daemon does:
@@ -147,6 +148,7 @@ export function GatewayIdentityActions({ domain }: Props) {
   }
 
   const onApply = async (kind: 'install' | 'abort') => {
+    setAbortAsked(false)
     let parsed: unknown
     try {
       parsed = JSON.parse(document)
@@ -312,8 +314,8 @@ export function GatewayIdentityActions({ domain }: Props) {
             <Button
               variant="outlined"
               color="inherit"
-              disabled={busy !== null || document.trim() === '' || !staged}
-              onClick={() => void onApply('abort')}
+              disabled={busy !== null || document.trim() === '' || !staged || abortAsked}
+              onClick={() => setAbortAsked(true)}
               startIcon={
                 busy === 'abort' ? <CircularProgress size={16} color="inherit" /> : <Undo2 size={18} />
               }
@@ -336,6 +338,30 @@ export function GatewayIdentityActions({ domain }: Props) {
               Installer la rotation CA-PQ
             </Button>
           </Stack>
+
+          {abortAsked && (
+            <Alert
+              severity="error"
+              action={
+                <Stack direction="row" spacing={1}>
+                  <Button color="inherit" onClick={() => setAbortAsked(false)}>
+                    Garder
+                  </Button>
+                  <Button
+                    color="error"
+                    variant="contained"
+                    disabled={busy !== null || document.trim() === '' || !staged}
+                    onClick={() => void onApply('abort')}
+                  >
+                    Avorter
+                  </Button>
+                </Stack>
+              }
+            >
+              Si Astra n’a pas accepté cet avortement, des postes peuvent détenir la transition : ils
+              ne pourraient plus se connecter.
+            </Alert>
+          )}
 
           {anchor && (
             <Box>
