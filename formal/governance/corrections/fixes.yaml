@@ -6175,7 +6175,13 @@ fixes:
 - id: D-196
   source: corrections/reviews/B62-vague-43.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Gravité haute. Part sûre sans le responsable : Astra ne SERT que la première des révocations de gateway de même effet (compteur, feuilles, échéances, remplaçant nommé) ; l’acceptation ne change pas, le dépôt de la seconde reste relayé à la gateway. Répare aussi les registres existants ; ni format, ni poste à mettre à jour. Essai d’Astra vers `orion-core` requis. Écartés : refuser la seconde seule (gateway jamais révocable) ; relais par l’outil. Restent à la question 35 : la première jamais refaite ; une seconde qui nomme un autre remplaçant ou aucun.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-23.md
   proposition: >-
     Par essai côté poste (`orion-core` : `GenerationConflict`, les deux ensemble comme la
     seconde après la première), par lecture côté Astra (aucun compteur de gateway,
@@ -6193,7 +6199,13 @@ fixes:
 - id: D-197
   source: corrections/reviews/B62-vague-42.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité moyenne pour la part DNS, établie par lecture : `tunnel_capture` ne compte que `/0`, donc un tunnel complet écrit `0/1` + `128/1` garde les résolveurs du système (un résolveur du réseau local est joint en clair) et sans alerte IPv6 ; atteignable depuis D-192. À corriger à un seul endroit, rien de relâché. La boucle d’un partage couvrant la gateway reste faible, essai d’abord.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-23.md
   proposition: >-
     Par lecture, non essayé. Orion, Linux : un profil partagé dont les préfixes couvrent
     l’adresse de la gateway sans couvrir toute la famille fait probablement boucler la
