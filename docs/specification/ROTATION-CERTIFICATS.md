@@ -3409,11 +3409,12 @@ comme avant. Limites : le témoin ne protège ni contre la suppression des deux
 fichiers, ni contre le retour d'une ancienne copie du registre, ni entre la
 création du registre et le premier démarrage qui suit.
 
-La révocation bloque les nouvelles négociations. Pour couper un tunnel déjà
-ouvert, retirer le pair avec `peer remove` ou depuis Orion. Après ce retrait,
-une nouvelle admission avec de nouveaux certificats remplace la fiche.
-Avec `heliosd peer add`, la gateway peut refuser le poste jusqu'au traitement
-de la file d'admission par le démon.
+La révocation d'un client bloque ses nouvelles négociations ; celle de la
+gateway ne les bloque qu'à son redémarrage (voir plus bas). Pour couper un
+tunnel déjà ouvert, retirer le pair avec `peer remove` ou depuis Orion. Après ce
+retrait, une nouvelle admission avec de nouveaux certificats remplace la fiche.
+Avec `heliosd peer add`, la gateway peut refuser le poste jusqu'au traitement de
+la file d'admission par le démon.
 
 Le compteur de révocation est persisté avec les empreintes retirées et avance
 indépendamment des générations de certificat. Une rotation ultérieure ne peut
@@ -3515,17 +3516,39 @@ que séparément, par des essais en processus d'Astra, d'Orion et de la gateway.
    durée ne garantit la réception. La procédure n'établit aucun moyen de savoir
    quels postes les ont reçus. Cette attente prolonge d'autant la confiance des
    postes non à jour envers l'identité compromise.
-5. Redémarrer la gateway. Le balayage du cycle de vie, au plus une minute après
-   l'installation ou au démarrage, a fait des clés scellées pour le remplaçant
-   les clés actives ; le redémarrage les sert. Il coupe les tunnels à PSK
-   négociée : un poste qui n'a pas reçu le remplaçant doit alors être
-   réenrôlé.
+5. Redémarrer la gateway, au plus tard 6 h 30 après la révocation : `heliosd
+   cut-gateway-identity`, ou `systemctl restart heliosd`. Le balayage du cycle
+   de vie, au plus une minute après l'installation ou au démarrage, a fait des
+   clés scellées pour le remplaçant les clés actives ; le redémarrage les sert.
+   Il coupe les tunnels à PSK négociée : un poste qui n'a pas reçu le remplaçant
+   doit alors être réenrôlé.
 
 Entre la révocation et le redémarrage, la gateway en service présente encore la
 feuille révoquée et ne refuse pas les négociations, même une fois le remplaçant
 installé : un poste qui n'a pas reçu la révocation négocie encore sous elle.
 Celui qui l'a reçue ne négocie plus ; avec le remplaçant, il attend la nouvelle
-feuille (d'après le code).
+feuille (d'après le code). La gateway n'est ni coupée ni redémarrée d'office :
+elle distribue ainsi le remplaçant (décision du responsable, 26 décembre 2026).
+**Risque accepté** par le responsable : une clé de gateway volée reste
+utilisable jusqu'au redémarrage, auprès des postes qui n'ont pas reçu la
+révocation.
+
+**Délai maximal de redémarrage :** 6 h 30 après la révocation (valeur fixée par
+la campagne, soumise au responsable). C'est la période à laquelle un poste
+connecté redemande (six heures au plus, §8.1.1), augmentée de ses deux premières
+reprises (cinq puis quinze minutes) et d'une marge. Il ne garantit pas la
+réception : un poste déconnecté, ou dont la réponse portant le remplaçant s'est
+perdue, peut ne pas l'avoir. Le processus qui sert l'identité révoquée le dit
+dans son journal et dans l'alerte de redémarrage du domaine ; à l'échéance,
+l'alerte dit que le délai est dépassé et le journal passe au niveau erreur. Rien
+d'autre ne se produit d'office. Le délai se compte depuis que ce processus a
+connaissance de la révocation.
+
+**Couper maintenant :** `heliosd cut-gateway-identity` redémarre le service.
+Avec un `key_negotiation_port` déclaré et aucun remplaçant installé, `heliosd`
+ne redémarrerait pas, pour aucun pair, négocié ou classique, et systemd le
+relancerait en boucle : la commande le dit et ne redémarre rien, sauf avec
+`--leave-gateway-down`.
 
 Restent non prouvés : la chaîne entière d'un seul tenant, le parcours de
 l'opérateur contre une gateway et une Astra réelles, le relais des demandes par
