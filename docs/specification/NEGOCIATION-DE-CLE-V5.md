@@ -2277,8 +2277,8 @@ démarrage du moteur d'Orion retirent les routes de garde.
 **Conséquence.** Une route de garde ne nomme aucune interface. Si Orion meurt
 pendant une pose, ou après une pose échouée, les préfixes restent refusés, et
 supprimer l'interface ne rend plus l'accès. En tunnel complet, c'est tout le
-trafic. Il faut relancer le moteur d'Orion, redémarrer le poste, ou retirer les
-routes de garde à la main :
+trafic hors réseaux locaux. Il faut relancer le moteur d'Orion, redémarrer le
+poste, ou retirer les routes de garde à la main, en `root` :
 
 ```sh
 ip route flush table all proto 171
