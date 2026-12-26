@@ -1912,11 +1912,16 @@ récupération. Un fichier d'une version de format inconnue n'est ni envoyé ni
 effacé : il reste pour la version d'Orion qui l'a écrit. Une version d'Orion
 qui ne connaît pas ce fichier l'ignore.
 
-Limite : en renouvellement, le fichier gardé échoit à l'instant même où Helios
-promeut la génération. Après un redémarrage, Orion ne redépose donc un commit
-déjà promu que si son horloge retarde sur celle de Helios, et si le tunnel le
-porte encore. Sinon, une génération promue dont le poste n'a pas reçu la
-confirmation n'est pas adoptée par lui.
+Limite : en renouvellement, le fichier gardé échoit au `not_after` de la
+fenêtre, instant à partir duquel Helios promeut la génération et cesse
+d'admettre l'ancienne feuille. Quand la réponse s'est perdue et qu'aucun rejeu
+n'a abouti avant, Orion efface le fichier sans l'envoyer et garde l'ancienne
+feuille, désormais refusée, avec laquelle le tunnel ne se renégocie plus. Seul
+un poste dont l'horloge retarde sur celle de Helios, et dont le tunnel tient
+encore, peut obtenir la confirmation ci-dessus. La récupération du §7.5 ne
+s'applique pas : elle exige la dernière génération enregistrée, que ce poste
+n'a pas. La seule sortie est de retirer le pair (`peer remove`), puis de
+l'enrôler de nouveau sous une clé WireGuard neuve.
 
 À `stage_expires_at`, Helios purge automatiquement un `pending_grant` non
 committé : retrait du candidat puis persistance de l'état vide sous le verrou,
