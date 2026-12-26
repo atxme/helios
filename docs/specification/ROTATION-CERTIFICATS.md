@@ -1542,7 +1542,7 @@ signature `CA-PQ` sous le domaine
 `helios-gateway-identity-transition-abort-v5`. Il est accepté uniquement dans
 `staged`, pour la transition exacte, tant qu'aucun marqueur `published` n'a été
 persisté. La gateway et Astra l'acceptent donc même après `activation_at` et
-`not_after` (décision du responsable, `DEC-26`). La signature `CA-PQ`, l'objet
+`not_after` (décision du responsable). La signature `CA-PQ`, l'objet
 nommé et l'époque sont vérifiés dans tous les cas. « Jamais publiée » est un
 fait du registre de chacune, jamais une affirmation de l'avortement ou de
 l'opérateur. Astra pose son marqueur avant de relayer la publication. Pour la
@@ -1552,7 +1552,8 @@ gateway :
 - elle n'a mis en file, pour aucun client, de transaction qui porte la
   transition : la mettre en file pose `published`, même sans marqueur, car la
   gateway est le seul chemin par lequel Astra la distribue ;
-- aucune transaction encore en file ne la porte.
+- aucune transaction encore en file ne la porte ; si l'une la porte déjà quand
+  la gateway l'installe, `published` est posé à ce moment.
 
 Elle ne met ensuite plus en file la dernière transition qu'elle a avortée : si
 Astra la tient pour publiée, la transaction entière est refusée et journalisée,
@@ -1577,6 +1578,11 @@ nomme, soit jusqu'au `not_after` de celle-ci : c'est lui qui interdit de la
 publier. Les deux enregistrements occupent chacun une place dans le magasin
 borné des transitions et le quittent ensemble, sauf le tombstone de l'époque la
 plus haute, conservé ensuite hors de ces places.
+
+La dernière transition préparée, tant qu'elle n'est pas publiée, reste chez
+Astra au-delà de son `not_after`, jusqu'à la décision suivante : la gateway peut
+encore y être bloquée, et son avortement, ou un second après une réponse perdue,
+se vérifie contre elle. Passé `not_after`, elle n'est plus publiable.
 
 ```text
 "helios-gateway-identity-transition-abort-v5"
@@ -1692,9 +1698,7 @@ La sortie est l'avortement tardif, à signer et appliquer **avant** de redémarr
 `heliosd` monte. L'avortement signé n'est exporté pour une gateway arrêtée que
 dans le cas ci-dessus, un dépôt tenté sans réponse ; appliqué alors par
 `heliosd abort-gateway-transition`, il fait redémarrer la gateway sur l'identité
-d'avant. Limite : Astra oublie une
-transition après `not_after`, au premier dépôt qui suit ; elle ne prend alors
-plus son avortement.
+d'avant.
 
 La révocation de l'identité en service (§10) retire la transition préparée,
 avant comme après `not_after`, mais elle n'arrive à la gateway que par le canal

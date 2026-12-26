@@ -802,7 +802,8 @@ fn a_transition_already_waiting_in_a_queue_is_not_aborted() {
         .registry
         .install_gateway_transition(&transition, 1_500)
         .expect("install");
-    assert!(!fixture.registry.state().gateway.published);
+    // Delivered whole before the abort, it would be found in no queue.
+    assert!(fixture.registry.state().gateway.published);
     let abort = gateway_abort(&fixture, &transition, 2_400);
 
     assert!(matches!(

@@ -845,7 +845,7 @@ ne demande aucune clé.
 | À faire | une échéance de feuille gateway est à moins de 30 jours. « Renouveler », « Révoquer la gateway » |
 | Échéance le … | la plus proche des deux échéances, au-delà de 30 jours. « Renouveler », « Révoquer la gateway » |
 | Échéance inconnue | aucune échéance lue. « Renouveler », « Révoquer la gateway » |
-| Installée, publication à faire | transition installée, non publiée. « Annuler » tant que l'activation n'est pas atteinte (l'annulation remplace la décision de renouvellement en attente, pour l'époque en attente) ; avec une décision en attente : aussi « Reprendre » et « Jeter la décision en attente » (ce dernier est refusé, voir ci-dessous). Publication refusée pour de bon : avant l'activation, « Annuler » et « Reprendre », avec « La publication est refusée : annuler la transition avant le … » ; après, « Abandonner la décision » et « Reprendre » (§7.1, impasse B). Sans registre, après l'activation (transition laissée par un jet forcé) : « Révoquer la gateway », sans remplaçant seulement |
+| Installée, publication à faire | transition installée, non publiée. « Annuler », même après l'activation (l'annulation remplace la décision de renouvellement en attente, pour l'époque en attente) ; avec une décision en attente : aussi « Reprendre » et « Jeter la décision en attente » (ce dernier est refusé, voir ci-dessous). Publication refusée pour de bon : avant l'activation, « Annuler » et « Reprendre », avec « La publication est refusée : annuler la transition avant le … » ; après, « Annuler », « Reprendre » et « Abandonner la décision » (§7.1, impasse B). Sans registre, après l'activation (transition laissée par un jet forcé) : « Annuler », et « Révoquer la gateway », sans remplaçant seulement |
 | Décision à reprendre | décision en attente non installée. « Reprendre », « Jeter la décision en attente » |
 | Annulation à reprendre | annulation en attente. « Reprendre », « Jeter la décision en attente » ; jamais une nouvelle annulation |
 | Bascule le … | publiée, avant l'activation. « Révoquer la gateway », sans remplaçant : « Avec remplaçant » est désactivé (§7.1) |
@@ -940,9 +940,10 @@ la même transition au démarrage suivant.
 heliosd abort-gateway-transition /chemin/avortement.json
 ```
 
-Accepté seulement tant que la transition est `staged`, qu'aucun octet n'est
-parti et qu'`activation_at` est encore devant — sur l'horloge locale autant que
-dans le document, donc antidater n'ouvre rien. L'identité candidate est
+Accepté seulement tant que la transition est `staged` et qu'elle n'a été ni
+publiée, ni mise en file pour un client, avant comme après `activation_at`. Ne
+jamais appliquer ainsi un avortement qu'Astra a refusé : un client pourrait
+détenir la transition. L'identité candidate est
 détruite et **l'époque reste consommée** : un parc ne doit jamais avoir à
 choisir entre deux décisions portant le même numéro.
 
@@ -1008,7 +1009,7 @@ emploierait : elle lit alors `ASTRA_GATEWAY_CHANNEL` et
 `ASTRA_GATEWAY_CERTIFICATE` dans son environnement, et refuse sans eux.
 
 Pour annuler, tant que rien n'est publié : *Rotations*, bloc « Identité de la
-gateway », « Annuler » (avant activation), voir « Annuler avant publication »
+gateway », « Annuler », avant ou après l'activation, voir « Annuler avant publication »
 plus haut.
 
 **Limite connue** : un client qui n'a jamais reçu la transition reste à

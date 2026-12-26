@@ -339,11 +339,13 @@ fn an_abort_is_refused_once_the_transition_has_been_published() {
         .is_err());
 }
 
-/// ECA-55: a transition never published is cancelled whatever the clock, as
-/// long as this authority still holds it.
+/// ECA-55: a transition never published is cancelled whatever the clock. The
+/// sweep does not forget it: a gateway may still be stuck on it. A second abort
+/// of it, after a lost answer, is taken too.
 #[test]
 fn an_unpublished_transition_is_still_aborted_after_its_activation() {
-    for now in [100_000, 10_000_000] {
+    // Inside the overlap, then past `not_after`.
+    for now in [4_000, 100_000] {
         let mut anchored = anchored();
         let tls = Fingerprint::of(b"gateway tls in service");
         let pq = Fingerprint::of(b"gateway pq in service");
@@ -362,7 +364,12 @@ fn an_unpublished_transition_is_still_aborted_after_its_activation() {
                 2_000,
             )
             .expect("staged");
-        let late = window.activation_at.max(now);
+        assert_eq!(window.not_after, 5_000);
+        let late = now;
+        anchored
+            .registry
+            .forget_expired_transitions(late)
+            .expect("sweep");
         let abort = gateway_abort(&anchored, &transition, late);
 
         assert_eq!(
@@ -372,11 +379,57 @@ fn an_unpublished_transition_is_still_aborted_after_its_activation() {
                 .expect("nobody was given this transition"),
             1
         );
+        anchored
+            .registry
+            .forget_expired_transitions(late)
+            .expect("sweep");
+        let again = gateway_abort(&anchored, &transition, late + 600);
+        assert_eq!(
+            anchored
+                .registry
+                .accept_transitions(&gateway_campaign(5, tls, pq), &[again], None, late + 600)
+                .expect("redone after a lost answer"),
+            1
+        );
         assert!(anchored
             .registry
             .publish_gateway_transition(5, &fingerprint, late)
             .is_err());
     }
+}
+
+/// Kept to be cancelled, not to be published: past `not_after` it moves nobody.
+/// The next decision takes its place.
+#[test]
+fn an_expired_transition_kept_for_its_abort_is_not_published() {
+    let mut anchored = anchored();
+    let tls = Fingerprint::of(b"gateway tls in service");
+    let pq = Fingerprint::of(b"gateway pq in service");
+    let transition = gateway_transition(&anchored, 5, tls, pq);
+    let fingerprint = transition.fingerprint().expect("fingerprint");
+    anchored
+        .registry
+        .accept_transitions(&gateway_campaign(4, tls, pq), &[transition], None, 2_000)
+        .expect("staged");
+
+    assert_eq!(
+        anchored
+            .registry
+            .forget_expired_transitions(5_000)
+            .expect("sweep"),
+        0
+    );
+    assert!(anchored
+        .registry
+        .publish_gateway_transition(5, &fingerprint, 5_000)
+        .is_err());
+
+    let next = gateway_transition(&anchored, 6, tls, pq);
+    anchored
+        .registry
+        .accept_transitions(&gateway_campaign(5, tls, pq), &[next], None, 5_001)
+        .expect("the next decision");
+    assert_eq!(anchored.registry.state().transitions.len(), 1);
 }
 
 /// A cancelled decision never becomes publishable again.
@@ -612,13 +665,10 @@ fn the_highest_abort_tombstone_outlives_its_transition() {
     let pq = Fingerprint::of(b"gateway pq in service");
     cancelled_transition(&mut anchored, tls, pq);
 
-    assert_eq!(
-        anchored
-            .registry
-            .forget_expired_transitions(5_000)
-            .expect("sweep"),
-        1
-    );
+    anchored
+        .registry
+        .forget_expired_transitions(5_000)
+        .expect("sweep");
     let replacement = gateway_transition(&anchored, 5, tls, pq);
     assert!(matches!(
         anchored.registry.accept_transitions(
@@ -635,6 +685,30 @@ fn the_highest_abort_tombstone_outlives_its_transition() {
         .registry
         .accept_transitions(&gateway_campaign(5, tls, pq), &[next], None, 2_300)
         .expect("the next decision");
+    let fingerprint_of_the_next = anchored
+        .registry
+        .state()
+        .transitions
+        .last()
+        .map(|stored| stored.object.fingerprint().expect("fingerprint"));
+    anchored
+        .registry
+        .forget_expired_transitions(5_000)
+        .expect("sweep");
+    let transitions: Vec<_> = anchored
+        .registry
+        .state()
+        .transitions
+        .iter()
+        .filter(|stored| {
+            matches!(
+                stored.object,
+                TrustUpdateObject::GatewayIdentityTransition(_)
+            )
+        })
+        .map(|stored| stored.object.fingerprint().expect("fingerprint"))
+        .collect();
+    assert_eq!(transitions, Vec::from_iter(fingerprint_of_the_next));
     assert!(anchored
         .registry
         .state()

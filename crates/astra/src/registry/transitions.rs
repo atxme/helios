@@ -279,6 +279,13 @@ impl AstraRegistry {
                 .map(|stored| &stored.object)
                 .chain(fresh.iter()),
         );
+        let latest = latest_gateway_epoch(
+            self.state
+                .transitions
+                .iter()
+                .map(|stored| &stored.object)
+                .chain(fresh.iter()),
+        );
         let held_revocations = self
             .state
             .transitions
@@ -305,8 +312,9 @@ impl AstraRegistry {
             .filter(|stored| {
                 !matches!(stored.object, TrustUpdateObject::CertificateRevocation(_))
                     && !is_remembered(&stored.object, consumed)
-                    && retained_until(&stored.object, &windows)
-                        .is_some_and(|not_after| now_unix < not_after)
+                    && (may_still_be_aborted(stored, latest)
+                        || retained_until(&stored.object, &windows)
+                            .is_some_and(|not_after| now_unix < not_after))
             })
             .count();
         // Revocations are counted from `fresh`, so they never exceed its length.
@@ -329,6 +337,7 @@ impl AstraRegistry {
         // in-memory state exactly as it was.
         self.state.transitions.retain(|stored| {
             is_remembered(&stored.object, consumed)
+                || may_still_be_aborted(stored, latest)
                 || retained_until(&stored.object, &windows)
                     .is_some_and(|not_after| now_unix < not_after)
         });
@@ -387,7 +396,8 @@ impl AstraRegistry {
     /// received it would refuse it, and one that did not has to be repaired by
     /// an operator rather than by a delivery that arrives after the window it
     /// was signed for. Forgetting it is what keeps the bounded store from
-    /// filling with objects that can no longer do anything. Promotion and the
+    /// filling with objects that can no longer do anything. The last gateway
+    /// transition, while unpublished, stays for its abort. Promotion and the
     /// removal of the transition it consumes share this method and therefore
     /// one atomic registry write: after a restart Astra cannot observe one
     /// without the other.
@@ -413,8 +423,11 @@ impl AstraRegistry {
         });
         let windows = gateway_windows(&self.state.transitions);
         let consumed = consumed_epoch(self.state.transitions.iter().map(|stored| &stored.object));
+        let latest =
+            latest_gateway_epoch(self.state.transitions.iter().map(|stored| &stored.object));
         self.state.transitions.retain(|stored| {
             is_remembered(&stored.object, consumed)
+                || may_still_be_aborted(stored, latest)
                 || match retained_until(&stored.object, &windows) {
                     Some(not_after) => now_unix < not_after,
                     // Something with no window is something this store does
@@ -535,6 +548,14 @@ impl AstraRegistry {
             self.save()?;
             return Ok(*transition);
         }
+        // Kept past its window for its abort alone.
+        if now_unix >= transition.window.not_after {
+            return Err(RegistryError::Transition(
+                aether::certificates::CertificateError::IllegalStateTransition(
+                    "this transition expired before it was published",
+                ),
+            ));
+        }
         // An aborted decision never becomes publishable: the tombstone that
         // cancelled it is itself a stored object at the same epoch.
         let cancelled = self
@@ -646,6 +667,35 @@ fn is_remembered(
         aether::certificates::transport::TrustUpdateObject::GatewayTransitionAbort(abort)
             if Some(abort.gateway_identity_epoch) == consumed
     )
+}
+
+/// The highest gateway decision epoch, staged or aborted.
+fn latest_gateway_epoch<'a>(
+    objects: impl Iterator<Item = &'a aether::certificates::transport::TrustUpdateObject>,
+) -> Option<u64> {
+    use aether::certificates::transport::TrustUpdateObject;
+
+    objects
+        .filter_map(|object| match object {
+            TrustUpdateObject::GatewayIdentityTransition(transition) => {
+                Some(transition.gateway_identity_epoch)
+            }
+            TrustUpdateObject::GatewayTransitionAbort(abort) => Some(abort.gateway_identity_epoch),
+            _ => None,
+        })
+        .max()
+}
+
+/// Whether `stored` is the last gateway transition, never published. The
+/// gateway may hold it past its `not_after`, and its abort, or a second one
+/// after a lost answer, is verified against it (spec §6.3). One at most.
+fn may_still_be_aborted(stored: &StoredTransition, latest: Option<u64>) -> bool {
+    !stored.published
+        && matches!(
+            &stored.object,
+            aether::certificates::transport::TrustUpdateObject::GatewayIdentityTransition(held)
+                if Some(held.gateway_identity_epoch) == latest
+        )
 }
 
 /// The `not_after` of every stored gateway transition, by fingerprint.

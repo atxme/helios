@@ -1177,7 +1177,6 @@ fn abort_refused_once_published() {
     assert_eq!(error, GatewayRefusal::AbortPublished);
     assert!(!remote.called("open_campaign"));
     assert!(no_key_touched(&scenario.domain));
-    assert!(no_key_touched(&scenario.domain));
 }
 
 #[test]
