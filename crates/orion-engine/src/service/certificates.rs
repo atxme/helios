@@ -56,6 +56,9 @@ impl Default for TrustSchedule {
     }
 }
 
+/// Requests made at once, in a row, after batches that carried something.
+const AT_ONCE: u8 = 4;
+
 /// Asks the gateway whether this profile is behind, at once and then for as
 /// long as the profile stays mounted (§8.1.1).
 ///
@@ -65,6 +68,11 @@ impl Default for TrustSchedule {
 /// once per connection, a machine that stayed connected through the whole
 /// preparation missed it, and nothing repairs that after the old authority
 /// expires.
+///
+/// What one batch carries may be what the next one waits for: an authority
+/// serves a gateway revocation alone, and the replacement it names only
+/// afterwards. An applied batch is therefore followed by the next request at
+/// once, [`AT_ONCE`] times at most before the period.
 ///
 /// `tunnel` answers `Some(true)` while the tunnel is up for this profile,
 /// `Some(false)` while it is not up and nothing is to be asked, `None` once the
@@ -156,6 +164,8 @@ struct TrustEpisode {
     unanswered: usize,
     /// The last failure the user was warned of.
     warned: Option<String>,
+    /// Requests made at once since the last one left to the period.
+    at_once: u8,
 }
 
 impl TrustEpisode {
@@ -171,6 +181,7 @@ impl TrustEpisode {
     ) -> Next {
         let error = match outcome {
             Ok(outcome) => {
+                let at_once = self.at_once;
                 *self = Self::default();
                 match outcome {
                     TrustUpdateOutcome::UpToDate => {
@@ -190,6 +201,10 @@ impl TrustEpisode {
                                  appliqué(s) depuis la gateway"
                             ),
                         ));
+                        if at_once < AT_ONCE {
+                            self.at_once = at_once.saturating_add(1);
+                            return Next::Retry(Duration::ZERO);
+                        }
                     }
                 }
                 return Next::Period;
@@ -222,12 +237,20 @@ impl TrustEpisode {
                 ),
             ));
         }
-        if !unanswered && !moved {
-            return Next::Period;
+        let retry = if unanswered || moved {
+            let retry = schedule.retries.get(self.unanswered);
+            self.unanswered = self.unanswered.saturating_add(1);
+            retry
+        } else {
+            None
+        };
+        match retry {
+            Some(delay) => Next::Retry(*delay),
+            None => {
+                self.at_once = 0;
+                Next::Period
+            }
         }
-        let retry = schedule.retries.get(self.unanswered);
-        self.unanswered = self.unanswered.saturating_add(1);
-        retry.map_or(Next::Period, |delay| Next::Retry(*delay))
     }
 }
 
