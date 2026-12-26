@@ -3324,18 +3324,28 @@ appliquée, aux octets signés identiques, n'en tire aucun effet (§4.2).
 Le remplacement d'urgence d'une gateway (`emergency_replacement`) n'est offert
 par Astra qu'une fois publié, avant `activation_at`, et toujours seul : un poste
 qui n'a pas encore appliqué la révocation le refuse, et avec lui toute la
-transaction. La révocation part la première, le remplacement à la demande
-suivante, puis les deux alternent. Une réponse perdue coûte donc un
-remplacement refusé avant que la révocation revienne. Passé `activation_at`, le
-remplacement n'est plus offert et la révocation continue de l'être : l'opérateur
-choisit cette date assez loin. La publication est marquée par Astra, mais la
-gateway, qui a installé le remplacement et ne prépare plus rien, ne la confirme
-pas.
+transaction. La révocation part la première. Tant que l'état de base signé par
+le poste n'a pas changé, elle lui est resservie une fois, la réponse ayant pu se
+perdre ; vient ensuite le remplacement, puis les deux alternent. Un poste qui
+tenait déjà la révocation reçoit donc le remplacement une demande plus tard.
+Après deux réponses perdues de suite, le poste refuse le remplacement et la
+révocation attend sa demande suivante.
 
-**Limite connue :** après la révocation, la demande suivante d'Orion attend sa
-période ordinaire (six heures) ou une nouvelle connexion. Le remplacement
-n'atteint un poste par le tunnel que si celui-ci tient encore à cette demande,
-ce qui n'est pas vérifié de bout en bout.
+L'outil de l'opérateur fixe `activation_at` à sept jours. Passé cette date, le
+remplacement n'est plus offert ; la révocation continue de l'être. Le parcours
+de révocation ne publie pas le remplaçant : il faut lancer
+`astra gateway-identity publish`, qui signale une non-confirmation, la gateway
+ayant installé le remplacement et ne préparant plus rien. La publication est
+néanmoins enregistrée par Astra.
+
+**Limite connue :** la sortie d'urgence n'est pas prouvée de bout en bout. Après
+la révocation, Orion attend sa période ordinaire (six heures) avant de
+redemander, ne demande que sur un tunnel établi, et une nouvelle connexion
+négociée est refusée. Il manque : un essai avec `heliosd` et un tunnel réels
+jusqu'à la renégociation sous la nouvelle identité ; la publication du
+remplaçant dans le parcours ; une nouvelle demande d'Orion dès la révocation
+appliquée ; une voie pour un poste sans tunnel, le document hors ligne du §8.4
+n'ayant aucun appelant.
 
 **Limite connue :** une révocation signée sous l'ancre `CA-PQ` sortante, qu'un
 poste n'a pas reçue avant sa bascule vers la nouvelle ancre, ne lui est plus
