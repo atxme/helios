@@ -326,6 +326,9 @@ pub(crate) async fn run(
         let network = shared_network.read().await;
         service_binds(&network, dry_run)?
     };
+    // A test that reads the API must not reach the daemon of another run.
+    #[cfg(test)]
+    let api_bind = tests::api_bind_of_the_run(api_bind);
     info!("web interface on http://{api_bind}");
     info!("raw speedtest on {raw_speedtest_bind} (WireGuard TCP/UDP)");
 
@@ -984,6 +987,10 @@ mod tests {
         crate::with_network_config_test(&network_path, || network.save_for_development())
             .expect("network.toml");
 
+        // A port free now, so that two suites at once do not read each other.
+        let api = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+            .and_then(|listener| listener.local_addr())
+            .expect("a free port");
         let mut daemon = std::process::Command::new(std::env::current_exe().expect("tests"))
             .args([
                 "daemon::tests::a_start_leaves_out_only_the_marked_peers_the_registry_still_contradicts",
@@ -994,22 +1001,48 @@ mod tests {
             .env("HELIOS_NETWORK_CONFIG", &network_path)
             .env("HELIOS_CERTIFICATE_REGISTRY", &registry_path)
             .env("HELIOS_IDENTITY_DIR", directory.path())
+            .env(API_BIND_OF_THE_RUN, api.to_string())
             .spawn()
             .expect("daemon process");
         let deadline = std::time::Instant::now() + Duration::from_secs(30);
-        let served = loop {
-            if let Some(served) = served_peers() {
-                break Some(served);
+        let started = loop {
+            if let Some((_, body)) = served(api) {
+                break peer_names(&body);
             }
             if std::time::Instant::now() > deadline || daemon.try_wait().expect("poll").is_some() {
                 break None;
             }
             std::thread::sleep(Duration::from_millis(50));
         };
+        // While the file declares the peer left out, the API changes nothing.
+        let held = post_back(api);
+        // Its line taken out, the same request is taken: that peer was why.
+        network.peers.retain(|peer| peer.name != "refused");
+        crate::with_network_config_test(&network_path, || network.save_for_development())
+            .expect("network.toml");
+        let released = loop {
+            let answer = post_back(api);
+            if answer
+                .as_deref()
+                .is_some_and(|a| a.starts_with("HTTP/1.1 200"))
+                || std::time::Instant::now() > deadline
+            {
+                break answer;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
         daemon.kill().expect("stop the daemon");
         daemon.wait().expect("reap the daemon");
 
-        assert_eq!(served.expect("the API answers"), ["renewed", "restored"]);
+        assert_eq!(started.expect("the API answers"), ["renewed", "restored"]);
+        let held = held.expect("an answer");
+        assert!(held.starts_with("HTTP/1.1 409"), "{held}");
+        assert!(
+            held.contains("a change the gateway has not applied"),
+            "{held}"
+        );
+        let released = released.expect("an answer");
+        assert!(released.starts_with("HTTP/1.1 200"), "{released}");
         let registry = helios_provisioning::certificates::CertificateRegistry::read(&registry_path)
             .expect("readable registry")
             .expect("a registry");
@@ -1020,20 +1053,42 @@ mod tests {
         assert_eq!(marks, [true, false, false]);
     }
 
-    /// The peers the daemon of a `--dev` start says it runs.
-    fn served_peers() -> Option<Vec<String>> {
+    /// Where the API of a test daemon listens, in place of the fixed port.
+    const API_BIND_OF_THE_RUN: &str = "HELIOS_TEST_API_BIND";
+
+    pub(super) fn api_bind_of_the_run(default: std::net::SocketAddr) -> std::net::SocketAddr {
+        std::env::var(API_BIND_OF_THE_RUN)
+            .ok()
+            .and_then(|address| address.parse().ok())
+            .unwrap_or(default)
+    }
+
+    /// One request to the API of a test daemon: the whole answer.
+    fn exchange(api: std::net::SocketAddr, request: &str) -> Option<String> {
         use std::io::{Read as _, Write as _};
 
-        let mut stream = std::net::TcpStream::connect(API_BIND_LOOPBACK).ok()?;
-        stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
-        write!(
-            stream,
-            "GET /api/network HTTP/1.1\r\nHost: {API_BIND_LOOPBACK}\r\nConnection: close\r\n\r\n"
-        )
-        .ok()?;
+        let mut stream = std::net::TcpStream::connect(api).ok()?;
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .ok()?;
+        stream.write_all(request.as_bytes()).ok()?;
         let mut answer = String::new();
         stream.read_to_string(&mut answer).ok()?;
-        let body = answer.split_once("\r\n\r\n")?.1;
+        Some(answer)
+    }
+
+    /// The configuration the daemon says it runs, and its `ETag`.
+    fn served(api: std::net::SocketAddr) -> Option<(String, String)> {
+        let answer = exchange(
+            api,
+            &format!("GET /api/network HTTP/1.1\r\nHost: {api}\r\nConnection: close\r\n\r\n"),
+        )?;
+        let (head, body) = answer.split_once("\r\n\r\n")?;
+        let version = head.lines().find_map(|line| line.strip_prefix("etag: "))?;
+        Some((version.to_string(), body.to_string()))
+    }
+
+    fn peer_names(body: &str) -> Option<Vec<String>> {
         let value: serde_json::Value = serde_json::from_str(body).ok()?;
         value
             .get("peers")?
@@ -1041,6 +1096,20 @@ mod tests {
             .iter()
             .map(|peer| Some(peer.get("name")?.as_str()?.to_string()))
             .collect()
+    }
+
+    /// Posts back, unchanged, what the daemon serves.
+    fn post_back(api: std::net::SocketAddr) -> Option<String> {
+        let (version, body) = served(api)?;
+        exchange(
+            api,
+            &format!(
+                "POST /api/network HTTP/1.1\r\nHost: {api}\r\nConnection: close\r\n\
+                 Content-Type: application/json\r\nIf-Match: {version}\r\n\
+                 Content-Length: {}\r\n\r\n{body}",
+                body.len()
+            ),
+        )
     }
 
     /// Each finding left out changes what the API does: a sealed identity

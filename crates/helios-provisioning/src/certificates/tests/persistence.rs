@@ -67,6 +67,14 @@ fn the_refused_pins_mark_is_written_only_when_set() {
     assert!(file().contains("\"pins_refused\": true"));
     assert!(marked());
 
+    // The way out of a rollback that gives no access back: by hand, the
+    // daemon stopped, the field and the comma before it. What is left is,
+    // byte for byte, what a `heliosd` without the field wrote and reads.
+    let edited = file().replace(",\n      \"pins_refused\": true", "");
+    assert_eq!(edited, unmarked);
+    std::fs::write(&path, edited).expect("edited by hand");
+    assert!(!marked());
+
     registry
         .revoke(&client_key(2), 1, 1_100)
         .expect("a later write");
