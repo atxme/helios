@@ -57,10 +57,21 @@ pub(super) fn stand() -> i32 {
 /// settings and its guard routes.
 fn give_back(ifname: &str) -> i32 {
     const TRIES: u8 = 5;
+    const PAUSE: Duration = Duration::from_millis(200);
 
-    // The interface of the dead engine, not whichever takes its name later.
     let left = || routes::Kernel.link(ifname).map(|link| link.index);
-    let Ok(index) = left() else {
+    // The interface of the dead engine, not another that takes its name later.
+    // A new engine that connects within these few milliseconds would still
+    // adopt this one, and lose it.
+    let mut found = left();
+    for _ in 1..TRIES {
+        if found.is_ok() || !linux_link::exists(ifname) {
+            break;
+        }
+        std::thread::sleep(PAUSE);
+        found = left();
+    }
+    let Ok(index) = found else {
         sweep_guards(&routes::Kernel, None);
         return i32::from(linux_link::exists(ifname));
     };
@@ -76,7 +87,7 @@ fn give_back(ifname: &str) -> i32 {
         if left().ok() != Some(index) || linux_link::delete_index(index).is_ok() {
             break;
         }
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(PAUSE);
     }
     sweep_guards(&routes::Kernel, None);
     i32::from(left().ok() == Some(index))

@@ -573,6 +573,13 @@ impl WireGuardBackend {
         {
             return;
         }
+        if let Some(dead) = guard.take() {
+            dead.dismiss();
+            sink(ClientEvent::log(
+                "warn",
+                "le gardien de l'interface s'est arrêté : un autre le remplace",
+            ));
+        }
         *guard = adapter_guard::AdapterGuard::post()
             .inspect_err(|error| {
                 sink(ClientEvent::log(
