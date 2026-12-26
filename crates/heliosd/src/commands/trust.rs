@@ -108,10 +108,9 @@ pub(crate) fn install_gateway_transition(source: &Path) -> anyhow::Result<()> {
 }
 
 pub(crate) fn abort_gateway_transition(source: &Path) -> anyhow::Result<()> {
-    let now_unix = now_unix()?;
     let mut registry = gateway_rotation::open_registry_for_command()?;
     let abort = gateway_rotation::read_signed_document(source, "abort")?;
-    let aborted = gateway_rotation::abort_transition(&mut registry, abort, now_unix)?;
+    let aborted = gateway_rotation::abort_transition(&mut registry, abort)?;
 
     println!("epoch: {}", aborted.abort.gateway_identity_epoch);
     println!("aborted at: {}", aborted.abort.aborted_at);

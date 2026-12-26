@@ -57,7 +57,7 @@ de rotation de parc défini ci-dessous.
 | état d'un client admis | génération active et suivante, chacune associant exactement une empreinte TLS et une empreinte PQ |
 | fenêtre | `not_before < activation_at < not_after`, chevauchement limité à 30 jours |
 | anti-rollback | génération `u64` strictement séquentielle et persistée avant activation |
-| abandon | un staging gateway peut être annulé avant toute publication et avant `activation_at` par un objet signé ; son époque reste consommée et mémorisée |
+| abandon | un staging gateway peut être annulé avant toute publication par un objet signé ; Astra ne le reçoit qu'avant `activation_at`, la gateway l'applique aussi après (§6.3) ; son époque reste consommée et mémorisée |
 | staging client | lease signée de 24 heures au plus, puis purge atomique si Orion n'a pas committé le grant |
 | autorité d'une transition leaf | `CA-PQ` pour gateway, récupération et autorités ; émetteur Astra délégué pour renouvellement client ordinaire |
 | exploitation | coordinateur Astra co-implanté dans un conteneur séparé sur la gateway ; opérations ordinaires relayées de WireGuard vers un veth privé mTLS, HTTPS public réservé aux chemins sans tunnel et aux campagnes opérateur hors tunnel |
@@ -1514,7 +1514,7 @@ staged -> aborted
    la nouvelle, mais peut redémarrer temporairement sur l'ancienne.
 5. `promoted` : à `not_after`, la suivante devient active et l'ancienne est
    supprimée, même si le client ne l'a jamais observée.
-6. `aborted` : avant publication et `activation_at`, la tentative est annulée,
+6. `aborted` : avant publication, la tentative est annulée,
    le slot suivant est supprimé et synchronisé, l'ancienne identité reste seule
    active et un tombstone conserve l'époque consommée.
 7. `revoked` : état terminal de l'identité gateway quand la règle d'urgence de
@@ -1541,10 +1541,34 @@ L'avortement emploie un `GatewayTransitionAbort` contenant
 signature `CA-PQ` sous le domaine
 `helios-gateway-identity-transition-abort-v5`. Il est accepté uniquement dans
 `staged`, pour la transition exacte, tant qu'aucun marqueur `published` n'a été
-persisté, avec `aborted_at < activation_at` **et** une horloge locale lue sous
-verrou encore strictement antérieure à `activation_at`. Antidater l'objet ne
-permet donc pas d'annuler une transition distribuée ou un overlap. Le
-rejeu identique est idempotent ; toute autre valeur à la même époque est un
+persisté. Astra et Orion exigent en outre `aborted_at < activation_at` **et**
+une horloge locale encore strictement antérieure à `activation_at`.
+
+La gateway n'applique pas cette borne (décision du responsable, `DEC-26`).
+Elle accepte, avant comme après `activation_at` et `not_after`, l'avortement
+d'une transition qu'elle n'a jamais publiée, et de celle-là seule. La signature
+`CA-PQ`, l'objet nommé et l'époque sont vérifiés comme avant.
+« Jamais publiée » est un fait de son propre registre, jamais une affirmation
+de l'avortement ou de l'opérateur :
+
+- aucun marqueur `published` n'a été reçu d'Astra ;
+- la gateway n'a mis en file, pour aucun client, de transaction qui porte la
+  transition : la mettre en file pose `published`, même sans marqueur, car la
+  gateway est le seul chemin par lequel Astra la distribue ;
+- aucune transaction encore en file ne la porte.
+
+Elle ne met ensuite plus en file la dernière transition qu'elle a avortée : si
+Astra la tient pour publiée, la transaction entière est refusée et journalisée,
+et ce client ne reçoit plus de mise à jour de confiance tant qu'Astra l'y
+joint, soit jusqu'à `activation_at`, révocations comprises.
+
+Limites : la preuve ne couvre ni une transaction remise en entier avant cette
+règle, ou avant l'installation de la transition sur la gateway, ni un registre
+revenu à une copie antérieure. Un avortement qu'Astra n'a pas reçu avant
+`activation_at` ne s'y dépose plus : les postes n'en reçoivent pas le tombstone
+et refuseront la décision suivante de la gateway comme un saut.
+
+Le rejeu identique est idempotent ; toute autre valeur à la même époque est un
 conflit. La suppression du slot et la persistance du tombstone forment une
 seule écriture atomique.
 
@@ -1608,11 +1632,12 @@ transition avortée, c'est-à-dire ouverte quand la gateway annonce déjà cette
 décision parce qu'elle détient la transition.
 
 Consigne d'exploitation : appliquer l'avortement sur la gateway avant
-`activation_at`. Orion dépose le tombstone chez Astra, qui le sert aussitôt,
-puis l'applique sur la gateway. Avant le dépôt il relit la gateway et ne dépose
-rien si elle ne répond pas, ou si elle détient encore la transition et que son
-horloge est à moins d'une minute de `activation_at`, ou au-delà. Une gateway
-qui ne détient plus la transition ne bloque pas le dépôt.
+`activation_at`, sans attendre qu'elle soit bloquée. Orion dépose le tombstone
+chez Astra, qui le sert aussitôt, puis l'applique sur la gateway. Avant le
+dépôt il relit la gateway et ne dépose rien si elle ne répond pas, ou si elle
+détient encore la transition et que son horloge est à moins d'une minute de
+`activation_at`, ou au-delà. Une gateway qui ne détient plus la transition ne
+bloque pas le dépôt.
 
 Une réponse de dépôt peut se perdre alors qu'Astra détient le tombstone. Avant
 d'envoyer le dépôt, Orion écrit donc à côté de la décision enregistrée une
@@ -1632,8 +1657,9 @@ ne plus avoir le temps d'appliquer.
 Passé la campagne, un dépôt non confirmé ne se refait plus. Avec la marque,
 Orion garde la décision jusqu'à sa reprise, qui écrit à côté du coffre le
 tombstone signé, `gateway-transition-abort.json`, et dit qu'Astra a pu le
-recevoir : il reste à l'appliquer sur la gateway, avant `activation_at`, par
-`heliosd abort-gateway-transition`, démon arrêté, puis redémarrage.
+recevoir : il reste à l'appliquer sur la gateway, même après `activation_at`
+tant qu'elle n'a pas publié la transition, par `heliosd
+abort-gateway-transition`, démon arrêté, puis redémarrage.
 
 Le même renvoi des mêmes octets vaut pour un renouvellement, un remplaçant et
 une révocation de la gateway reçus sans réponse, tant que la campagne n'a pas
@@ -1645,12 +1671,13 @@ reprise lit la gateway, ou tente l'installation, pour savoir si elle s'est
 appliquée.
 
 Un avortement déposé et non appliqué reste à reprendre sur le poste de
-l'opérateur, avant `activation_at`. Un avortement appliqué à la main sur la
-gateway n'est plus déposable chez Astra après `activation_at` ni après
-l'expiration de sa campagne.
+l'opérateur ; la gateway le prend aussi après `activation_at`, si son démon
+répond. Un avortement appliqué à la main sur la gateway n'est plus déposable
+chez Astra après `activation_at` ni après l'expiration de sa campagne. L'outil
+de l'opérateur n'ouvre et ne dépose toujours rien passé cette date.
 
-Passé `activation_at` la gateway refuse l'avortement, et elle ne promeut jamais
-une transition non publiée. La transition reste préparée et l'identité en
+La gateway ne promeut jamais une transition non publiée. Tant qu'aucun
+avortement ne lui est appliqué, la transition reste préparée et l'identité en
 service reste la même. Un processus `heliosd` déjà lancé avec un port de
 négociation continue de la servir, signale dès `activation_at` qu'un
 redémarrage la refuserait, et échoue à chaque passe de maintenance à partir de
@@ -1658,8 +1685,16 @@ redémarrage la refuserait, et échoue à chaque passe de maintenance à partir 
 aucune nouvelle transition n'est acceptée tant que celle-ci est préparée. Un
 redémarrage de `heliosd` échoue : à partir de `activation_at` quand un port de
 négociation est déclaré, et à partir de `not_after` dans tous les cas. Quand
-les feuilles servies expirent, les postes ne se connectent plus. Aucune
-campagne ne couvre la révocation des seules leaves préparées.
+les feuilles servies expirent, les postes ne se connectent plus. La sortie est
+l'avortement, par `heliosd abort-gateway-transition` quand le démon ne démarre
+plus : il démarre ensuite sur l'identité d'avant. Aucune campagne ne couvre la
+révocation des seules leaves préparées.
+
+Aucun outil ne signe aujourd'hui un avortement après `activation_at` :
+`astra-operator` refuse de l'ouvrir et de le dater au-delà. Cette sortie ne
+vaut donc que pour un avortement signé avant et présent en fichier : l'outil ne
+l'écrit que lorsque la campagne a expiré sur un dépôt non confirmé ; démon
+arrêté, un avortement déposé et non appliqué n'en a pas.
 
 La révocation de l'identité en service (§10) retire la transition préparée,
 avant comme après `not_after`, mais elle n'arrive à la gateway que par le canal
@@ -4631,13 +4666,14 @@ qu'il sert.
   distinctes ; refus d'un discriminant supérieur à 1, d'un couple
   empreinte/`not_after` incomplet ou séparé et d'une empreinte de remplacement
   dont le discriminant ne correspond pas aux octets présents ;
-- avortement gateway accepté seulement avant publication et activation,
+- avortement gateway accepté seulement avant publication,
   tombstone persisté, époque consommée et transition suivante obligatoirement
   séquentielle ;
 - avortement refusé dans `published`, `overlap`, après promotion et pour une
   autre empreinte de transition ;
-- avortement antidaté mais reçu après `activation_at` refusé sous l'horloge
-  locale ;
+- avortement antidaté mais reçu après `activation_at` refusé par Astra sous
+  son horloge ; accepté par la gateway pour une transition jamais publiée,
+  refusé pour une publiée ;
 - rollback vers l'ancienne leaf autorisé seulement pendant le chevauchement ;
 - promotion définitive malgré un recul simulé de l'horloge ;
 - refus de tous les couples mixtes TLS/PQ entre générations clientes ;
