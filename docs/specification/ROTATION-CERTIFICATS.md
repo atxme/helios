@@ -3464,8 +3464,9 @@ gateway comme tout dépôt.
 aucun, ou dont les feuilles ou les échéances diffèrent, est servie avec la
 première, et le lot entier est refusé. Un poste neuf n'apprend alors pas la
 révocation. Un poste qui tenait la première, son remplaçant publié, ne le
-reçoit seul qu'après deux refus. Et tant qu'une première révocation non relayée
-n'est pas signée de nouveau, la gateway ne l'applique pas.
+reçoit seul qu'après deux refus. Et une première révocation non relayée n'est
+appliquée par la gateway que si le même dépôt est rejoué tant que sa campagne
+dure (« Reprendre »), ou si elle est signée de nouveau.
 
 Le remplacement d'urgence d'une gateway (`emergency_replacement`) n'est offert
 par Astra qu'une fois publié, avant `activation_at`, et toujours seul : un
