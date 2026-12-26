@@ -825,12 +825,16 @@ mod tests {
 
     #[cfg(unix)]
     fn executable_script(directory: &Path, name: &str, body: &str) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-
         let path = directory.join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("write script");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-            .expect("make script executable");
+        // A child writes the script: a write descriptor held here would be
+        // inherited by a concurrent fork and fail the exec with ETXTBSY.
+        let status = std::process::Command::new("/bin/sh")
+            .args(["-c", r#"printf '%s' "$2" > "$1" && chmod 755 "$1""#, "sh"])
+            .arg(&path)
+            .arg(format!("#!/bin/sh\n{body}\n"))
+            .status()
+            .expect("run the script writer");
+        assert!(status.success(), "write script: {status}");
         path
     }
 

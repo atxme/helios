@@ -472,6 +472,12 @@ pub(super) fn negotiation_identity_context(gateway_wg_public_key: &str) -> helio
     helios_tpm::Context::new().field("gateway_wg_public_key", gateway_wg_public_key.as_bytes())
 }
 
+/// The two sealed slots a served identity is opened from.
+pub(super) struct IdentityKeystores {
+    pub(super) active: std::path::PathBuf,
+    pub(super) candidate: std::path::PathBuf,
+}
+
 pub(super) fn load_served_identity(
     secret: Option<&SecretKey>,
     dry_run: bool,
@@ -479,14 +485,46 @@ pub(super) fn load_served_identity(
     gateway: Option<&aether::certificates::state::GatewayCertificateState>,
     now_unix: u64,
 ) -> Result<LoadedIdentity> {
+    let keystores = IdentityKeystores {
+        active: PRIVATE_KEYSTORE_PATH.into(),
+        candidate: next_private_keystore_path(),
+    };
+    load_served_identity_at(
+        secret,
+        dry_run,
+        gateway_wg_public_key,
+        gateway,
+        now_unix,
+        &keystores,
+    )
+}
+
+pub(super) fn load_served_identity_at(
+    secret: Option<&SecretKey>,
+    dry_run: bool,
+    gateway_wg_public_key: &str,
+    gateway: Option<&aether::certificates::state::GatewayCertificateState>,
+    now_unix: u64,
+    keystores: &IdentityKeystores,
+) -> Result<LoadedIdentity> {
     match served_identity_slot(gateway, now_unix)? {
-        ServedIdentitySlot::Active => {
-            load_active_identity(secret, dry_run, gateway_wg_public_key, gateway)
-        }
+        ServedIdentitySlot::Active => load_active_identity(
+            secret,
+            dry_run,
+            gateway_wg_public_key,
+            gateway,
+            &keystores.active,
+        ),
         ServedIdentitySlot::Candidate { epoch } => {
             let gateway = gateway.context("candidate selection requires a certificate registry")?;
-            let active = load_active_private_identity(secret, dry_run, gateway_wg_public_key)?;
-            let candidate = load_candidate_private_identity(
+            let active = load_active_private_identity_at(
+                secret,
+                dry_run,
+                gateway_wg_public_key,
+                &keystores.active,
+            )?;
+            let candidate = load_candidate_private_identity_at(
+                &keystores.candidate,
                 secret.context(
                     "TPM secret unavailable: the scheduled gateway identity stays sealed",
                 )?,
@@ -511,8 +549,9 @@ fn load_active_identity(
     dry_run: bool,
     gateway_wg_public_key: &str,
     gateway: Option<&aether::certificates::state::GatewayCertificateState>,
+    keystore: &Path,
 ) -> Result<LoadedIdentity> {
-    let stored = load_active_private_identity(secret, dry_run, gateway_wg_public_key)?;
+    let stored = load_active_private_identity_at(secret, dry_run, gateway_wg_public_key, keystore)?;
     let (tls_certificate, pq_certificate, verify_self_signed) = match gateway {
         Some(gateway) => {
             let (tls, pq) = certificates_of(gateway, ServedIdentitySlot::Active);
@@ -536,10 +575,22 @@ pub(super) fn load_active_private_identity(
     dry_run: bool,
     gateway_wg_public_key: &str,
 ) -> Result<StoredPrivateIdentity> {
+    load_active_private_identity_at(
+        secret,
+        dry_run,
+        gateway_wg_public_key,
+        Path::new(PRIVATE_KEYSTORE_PATH),
+    )
+}
+
+fn load_active_private_identity_at(
+    secret: Option<&SecretKey>,
+    dry_run: bool,
+    gateway_wg_public_key: &str,
+    keystore: &Path,
+) -> Result<StoredPrivateIdentity> {
     let encoded = match secret {
-        Some(secret) => {
-            return load_active_private_identity_with_secret(secret, gateway_wg_public_key)
-        }
+        Some(secret) => return unseal_active_identity(keystore, secret, gateway_wg_public_key),
         None if dry_run => {
             let path = std::env::var("HELIOS_KEY_NEGO_DEV_KEY_DER")
                 .context("HELIOS_KEY_NEGO_DEV_KEY_DER is required in dev mode")?;
@@ -555,12 +606,21 @@ pub(super) fn load_active_private_identity_with_secret(
     secret: &SecretKey,
     gateway_wg_public_key: &str,
 ) -> Result<StoredPrivateIdentity> {
-    let encoded = SealedKeystore::new(
-        PRIVATE_KEYSTORE_PATH,
-        helios_tpm::DOMAIN_KEY_NEGOTIATION_IDENTITY,
+    unseal_active_identity(
+        Path::new(PRIVATE_KEYSTORE_PATH),
+        secret,
+        gateway_wg_public_key,
     )
-    .load(secret, &negotiation_identity_context(gateway_wg_public_key))
-    .context("unsealing key-negotiation private key")?;
+}
+
+fn unseal_active_identity(
+    keystore: &Path,
+    secret: &SecretKey,
+    gateway_wg_public_key: &str,
+) -> Result<StoredPrivateIdentity> {
+    let encoded = SealedKeystore::new(keystore, helios_tpm::DOMAIN_KEY_NEGOTIATION_IDENTITY)
+        .load(secret, &negotiation_identity_context(gateway_wg_public_key))
+        .context("unsealing key-negotiation private key")?;
     serde_json::from_slice(&encoded).context("decoding the sealed key-negotiation identity")
 }
 
@@ -569,15 +629,26 @@ pub(super) fn load_candidate_private_identity(
     gateway_wg_public_key: &str,
     gateway_identity_epoch: u64,
 ) -> Result<StoredCandidateIdentity> {
-    let encoded = SealedKeystore::new(
-        next_private_keystore_path(),
-        helios_tpm::DOMAIN_KEY_NEGOTIATION_IDENTITY,
-    )
-    .load(
+    load_candidate_private_identity_at(
+        &next_private_keystore_path(),
         secret,
-        &candidate_identity_context(gateway_wg_public_key, gateway_identity_epoch),
+        gateway_wg_public_key,
+        gateway_identity_epoch,
     )
-    .context("unsealing the candidate gateway identity")?;
+}
+
+fn load_candidate_private_identity_at(
+    keystore: &Path,
+    secret: &SecretKey,
+    gateway_wg_public_key: &str,
+    gateway_identity_epoch: u64,
+) -> Result<StoredCandidateIdentity> {
+    let encoded = SealedKeystore::new(keystore, helios_tpm::DOMAIN_KEY_NEGOTIATION_IDENTITY)
+        .load(
+            secret,
+            &candidate_identity_context(gateway_wg_public_key, gateway_identity_epoch),
+        )
+        .context("unsealing the candidate gateway identity")?;
     serde_json::from_slice(&encoded).context("decoding the candidate gateway identity")
 }
 
