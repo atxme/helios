@@ -1557,9 +1557,10 @@ de l'avortement ou de l'opérateur :
   gateway est le seul chemin par lequel Astra la distribue ;
 - aucune transaction encore en file ne la porte.
 
-Elle ne met ensuite plus en file une transition qu'elle a avortée : si Astra la
-tient pour publiée, la transaction entière est refusée et journalisée, et ce
-client ne reçoit plus de mise à jour de confiance tant qu'Astra l'y joint.
+Elle ne met ensuite plus en file la dernière transition qu'elle a avortée : si
+Astra la tient pour publiée, la transaction entière est refusée et journalisée,
+et ce client ne reçoit plus de mise à jour de confiance tant qu'Astra l'y
+joint, soit jusqu'à `activation_at`, révocations comprises.
 
 Limites : la preuve ne couvre ni une transaction remise en entier avant cette
 règle, ou avant l'installation de la transition sur la gateway, ni un registre
@@ -1656,8 +1657,9 @@ ne plus avoir le temps d'appliquer.
 Passé la campagne, un dépôt non confirmé ne se refait plus. Avec la marque,
 Orion garde la décision jusqu'à sa reprise, qui écrit à côté du coffre le
 tombstone signé, `gateway-transition-abort.json`, et dit qu'Astra a pu le
-recevoir : il reste à l'appliquer sur la gateway, avant `activation_at`, par
-`heliosd abort-gateway-transition`, démon arrêté, puis redémarrage.
+recevoir : il reste à l'appliquer sur la gateway, même après `activation_at`
+tant qu'elle n'a pas publié la transition, par `heliosd
+abort-gateway-transition`, démon arrêté, puis redémarrage.
 
 Le même renvoi des mêmes octets vaut pour un renouvellement, un remplaçant et
 une révocation de la gateway reçus sans réponse, tant que la campagne n'a pas
@@ -1669,10 +1671,10 @@ reprise lit la gateway, ou tente l'installation, pour savoir si elle s'est
 appliquée.
 
 Un avortement déposé et non appliqué reste à reprendre sur le poste de
-l'opérateur ; la gateway le prend aussi après `activation_at`. Un avortement
-appliqué à la main sur la gateway n'est plus déposable chez Astra après
-`activation_at` ni après l'expiration de sa campagne. L'outil de l'opérateur
-n'ouvre et ne dépose toujours rien passé cette date.
+l'opérateur ; la gateway le prend aussi après `activation_at`, si son démon
+répond. Un avortement appliqué à la main sur la gateway n'est plus déposable
+chez Astra après `activation_at` ni après l'expiration de sa campagne. L'outil
+de l'opérateur n'ouvre et ne dépose toujours rien passé cette date.
 
 La gateway ne promeut jamais une transition non publiée. Tant qu'aucun
 avortement ne lui est appliqué, la transition reste préparée et l'identité en
@@ -1690,7 +1692,9 @@ révocation des seules leaves préparées.
 
 Aucun outil ne signe aujourd'hui un avortement après `activation_at` :
 `astra-operator` refuse de l'ouvrir et de le dater au-delà. Cette sortie ne
-vaut donc que pour un avortement signé avant.
+vaut donc que pour un avortement signé avant et présent en fichier : l'outil ne
+l'écrit que lorsque la campagne a expiré sur un dépôt non confirmé ; démon
+arrêté, un avortement déposé et non appliqué n'en a pas.
 
 La révocation de l'identité en service (§10) retire la transition préparée,
 avant comme après `not_after`, mais elle n'arrive à la gateway que par le canal
