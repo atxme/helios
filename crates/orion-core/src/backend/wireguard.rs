@@ -158,6 +158,18 @@ impl WireGuardBackend {
         })
     }
 
+    /// The interface went behind our back: nothing it held is known any more,
+    /// and the controller has yet to hear of it.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn forget_vanished_interface(&self) {
+        self.adapter_up.store(false, Ordering::SeqCst);
+        self.vanished.store(true, Ordering::SeqCst);
+        *self.peer_key() = None;
+        *self.pose_reference() = None;
+        *self.gateway_dns() = None;
+        self.forget_applied_dns();
+    }
+
     /// Were resolvers applied that no removal has taken off since?
     fn dns_may_remain(&self) -> bool {
         matches!(*self.dns_applied(), Some(DnsDecision::Apply { .. }))
@@ -177,6 +189,10 @@ impl WireGuardBackend {
     fn record_dns(&self, applied: Option<DnsDecision>) {
         if matches!(applied, Some(DnsDecision::Apply { .. })) {
             self.dns_left.store(false, Ordering::SeqCst);
+        }
+        if applied.is_none() {
+            // Refused: it removed nothing of what was applied before.
+            self.forget_applied_dns();
         }
         *self.dns_applied() = applied;
     }
@@ -1321,12 +1337,7 @@ impl VpnBackend for WireGuardBackend {
         // absence safely.
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         if path_is_gone(&self.presence_path()) {
-            self.adapter_up.store(false, Ordering::SeqCst);
-            self.vanished.store(true, Ordering::SeqCst);
-            *self.peer_key() = None;
-            *self.pose_reference() = None;
-            *self.gateway_dns() = None;
-            self.forget_applied_dns();
+            self.forget_vanished_interface();
             sink(ClientEvent::log(
                 "warn",
                 format!(
@@ -1443,10 +1454,19 @@ impl VpnBackend for WireGuardBackend {
         let Some(peer_key) = self.peer_key().clone() else {
             return Ok(None);
         };
-        let host = self
-            .api()?
-            .read_interface_data()
-            .map_err(|error| anyhow::anyhow!("reading the WireGuard interface: {error}"))?;
+        let read = self.api()?.read_interface_data();
+        let host = match read {
+            Ok(host) => host,
+            // Gone, routes and all: the answer is "no handshake", so that the
+            // poll says so and remounts. Any other failure says nothing about
+            // the tunnel and stays an error.
+            #[cfg(target_os = "linux")]
+            Err(_) if path_is_gone(&self.presence_path()) => {
+                self.forget_vanished_interface();
+                return Ok(None);
+            }
+            Err(error) => anyhow::bail!("reading the WireGuard interface: {error}"),
+        };
         // A peer absent from the interface has no handshake; WireGuard
         // reports the epoch as long as none has happened.
         Ok(host
@@ -1629,8 +1649,75 @@ mod tests {
         backend.record_dns(None);
         assert!(backend.dns_may_remain(), "a refused pose removes nothing");
 
-        backend.record_dns(Some(applied));
+        backend.record_dns(Some(applied.clone()));
         assert!(!backend.dns_left.load(Ordering::SeqCst));
+
+        backend.record_dns(None);
+        assert!(
+            backend.dns_may_remain(),
+            "nor the resolvers applied just before"
+        );
+    }
+
+    /// A real backend holding a peer on `ifname`, under a tunnel said `Up`.
+    #[cfg(target_os = "linux")]
+    async fn up_on(
+        ifname: &str,
+    ) -> (
+        std::sync::Arc<WireGuardBackend>,
+        crate::backend::VpnController,
+    ) {
+        let backend = std::sync::Arc::new(WireGuardBackend::with_ifname(ifname).expect("backend"));
+        backend.adapter_up.store(true, Ordering::SeqCst);
+        *backend.peer_key() =
+            Some(Key::try_from(profile().peer_public_key.as_str()).expect("a test key"));
+        let ctrl = crate::backend::VpnController::new(backend.clone());
+        *ctrl.state.write().unwrap() = TunnelState::Up;
+        (backend, ctrl)
+    }
+
+    /// An interface gone with no re-registration to find it out: the poll does.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_poll_finds_the_interface_gone() {
+        let (backend, ctrl) = up_on("orion-absent0").await;
+        let states: std::sync::Arc<std::sync::Mutex<Vec<TunnelState>>> = Default::default();
+        let lines: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+        let (recorded, said) = (states.clone(), lines.clone());
+        let sink: EventSink = std::sync::Arc::new(move |event| match event {
+            ClientEvent::StateChanged { state } => recorded.lock().unwrap().push(state),
+            ClientEvent::Log { message, .. } => said.lock().unwrap().push(message),
+            _ => {}
+        });
+
+        for _ in 0..3 {
+            ctrl.poll_handshake(sink.clone()).await;
+        }
+
+        assert_eq!(ctrl.state(), TunnelState::Connecting);
+        assert!(!backend.adapter_is_up());
+        let states = states.lock().unwrap();
+        assert!(
+            !states.is_empty() && !states.contains(&TunnelState::Up),
+            "{states:?}"
+        );
+        let lines = lines.lock().unwrap();
+        let exposed = lines
+            .iter()
+            .filter(|line| line.contains("n'est plus bloqué"));
+        assert_eq!(exposed.count(), 1, "{lines:?}");
+    }
+
+    /// A read that fails on an interface still there says nothing (D-53).
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn an_unreadable_interface_still_there_changes_nothing() {
+        let (backend, ctrl) = up_on("lo").await;
+
+        ctrl.poll_handshake(std::sync::Arc::new(|_| {})).await;
+
+        assert_eq!(ctrl.state(), TunnelState::Up);
+        assert!(backend.adapter_is_up());
     }
 
     /// The kernel refuses to delete the loopback link: a removal that fails

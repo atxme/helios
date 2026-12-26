@@ -467,6 +467,32 @@ async fn withdraw_orphaned_psk(
     }
 }
 
+/// The screen reads the adapter again on a state event only. An adapter gone
+/// takes its routes with it: said at once. Never `Up`, which nothing proves any
+/// more; the poll remounts from there.
+fn announce_vanished_adapter(
+    backend: &dyn VpnBackend,
+    state: &std::sync::RwLock<TunnelState>,
+    adapter_lost: &AtomicBool,
+    user_sink: &EventSink,
+) {
+    if !backend.take_vanished_adapter() {
+        return;
+    }
+    #[expect(
+        clippy::expect_used,
+        reason = "a poisoned state lock means a thread panicked while updating it; propagating that panic is intended"
+    )]
+    let mut guard = state.write().expect("tunnel state lock poisoned");
+    if *guard == TunnelState::Up {
+        *guard = TunnelState::Connecting;
+        adapter_lost.store(true, Ordering::SeqCst);
+    }
+    let current = *guard;
+    drop(guard);
+    user_sink(ClientEvent::state(current));
+}
+
 /// A connection ended without posing anything: the PSK of the receipt it gave
 /// up is now due for withdrawal. A candidate keeps its own deadline, the
 /// gateway may have committed it, unless a disconnection already asked for it
@@ -817,23 +843,7 @@ impl VpnController {
                 *guard = *s;
             }
             user_sink(ev);
-            // The screen reads the adapter again on a state event only. An
-            // adapter gone takes its routes with it: said at once. Never `Up`,
-            // which nothing proves any more; the poll remounts from there.
-            if backend.take_vanished_adapter() {
-                #[expect(
-                    clippy::expect_used,
-                    reason = "a poisoned state lock means a thread panicked while updating it; propagating that panic is intended"
-                )]
-                let mut guard = state.write().expect("tunnel state lock poisoned");
-                if *guard == TunnelState::Up {
-                    *guard = TunnelState::Connecting;
-                    adapter_lost.store(true, Ordering::SeqCst);
-                }
-                let current = *guard;
-                drop(guard);
-                user_sink(ClientEvent::state(current));
-            }
+            announce_vanished_adapter(backend.as_ref(), &state, &adapter_lost, &user_sink);
         })
     }
 
@@ -1160,6 +1170,14 @@ impl VpnController {
                 None
             }
         };
+        // The read itself may have found the adapter gone, with nothing else
+        // to say it through.
+        announce_vanished_adapter(
+            self.backend.as_ref(),
+            &self.state,
+            &self.adapter_lost,
+            &user_sink,
+        );
         // A stamp too far ahead of the clock counts as a stale one: see
         // `handshake_age`.
         let fresh = !link_lost
