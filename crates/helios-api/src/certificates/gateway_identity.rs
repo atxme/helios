@@ -144,6 +144,10 @@ pub trait GatewayIdentityHandler: Send + Sync {
         abort: Box<aether::certificates::gateway::GatewayTransitionAbort>,
     ) -> Result<GatewayDecisionView, GatewayActionRefusal>;
 
+    /// Stops negotiating under a revoked or retired identity, until the next
+    /// start (spec §10.2). Refused on any other.
+    async fn cut_negotiations(&self) -> Result<(), GatewayActionRefusal>;
+
     /// Selects the outgoing leaf for the rest of the overlap (spec §4.4).
     async fn install_rollback(
         &self,
@@ -303,6 +307,17 @@ pub async fn gateway_transition_abort(
     };
     match handler.abort_transition(Box::new(abort)).await {
         Ok(view) => (StatusCode::OK, Json(view)).into_response(),
+        Err(refusal) => refusal.into_response(),
+    }
+}
+
+/// `POST /api/certificates/gateway-negotiations/cut`, on the admin surface.
+pub async fn gateway_negotiations_cut(State(s): State<AppState>) -> Response {
+    let Some(handler) = s.gateway_identity.as_ref() else {
+        return gateway_identity_absent();
+    };
+    match handler.cut_negotiations().await {
+        Ok(()) => (StatusCode::OK, Json(serde_json::json!({ "cut": true }))).into_response(),
         Err(refusal) => refusal.into_response(),
     }
 }

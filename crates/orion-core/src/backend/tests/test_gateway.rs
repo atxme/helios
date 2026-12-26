@@ -22,7 +22,20 @@ use rcgen::{
 use std::net::IpAddr;
 use zeroize::Zeroizing;
 
+/// What the gateway poses on its own WireGuard side for a negotiation.
+pub(super) struct GatewaySlot<'a> {
+    pub(super) gateway_private_key: &'a str,
+    pub(super) client_public_key: &'a str,
+    pub(super) psk: Option<&'a str>,
+}
+
+pub(super) type PoseSlot = Arc<dyn Fn(GatewaySlot<'_>) + Send + Sync>;
+
 struct Handler {
+    gateway_wg_private_key: String,
+    /// How long the gateway waits for the proof.
+    confirmation_timeout: Duration,
+    pose: PoseSlot,
     gateway_wg_key: String,
     client_wg_key: String,
     client_fingerprint: String,
@@ -49,7 +62,7 @@ impl NegotiationHandler for Handler {
         _source: IpAddr,
         request: AuthenticatedKeyNegotiationRequest,
     ) -> Result<PreparedNegotiation, PublicError> {
-        let timeout = Duration::from_secs(30);
+        let timeout = self.confirmation_timeout;
         let material = prepare_key_material(
             &request.request,
             &self.gateway_wg_key,
@@ -57,6 +70,11 @@ impl NegotiationHandler for Handler {
             None,
             timeout,
         )?;
+        (self.pose)(GatewaySlot {
+            gateway_private_key: &self.gateway_wg_private_key,
+            client_public_key: &self.client_wg_key,
+            psk: material.psk.as_ref().map(aether::SecretString::expose),
+        });
         Ok(PreparedNegotiation {
             response: authenticate_response(
                 material.response,
@@ -143,6 +161,14 @@ fn pq_certificate(
 /// Serves a gateway until the test ends; returns the profile that reaches it
 /// and the identity it admits.
 pub(super) fn serve_a_gateway() -> (ClientProfile, Arc<dyn IdentityProvider>) {
+    serve_a_gateway_posing(Duration::from_secs(30), Arc::new(|_| {}))
+}
+
+/// The same gateway, `pose` receiving the slot of every negotiation.
+pub(super) fn serve_a_gateway_posing(
+    confirmation_timeout: Duration,
+    pose: PoseSlot,
+) -> (ClientProfile, Arc<dyn IdentityProvider>) {
     let mut ca_params = CertificateParams::new(Vec::<String>::new()).unwrap();
     ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     ca_params.key_usages = vec![
@@ -201,6 +227,9 @@ pub(super) fn serve_a_gateway() -> (ClientProfile, Arc<dyn IdentityProvider>) {
     tokio::spawn(serve(
         endpoint,
         Arc::new(Handler {
+            gateway_wg_private_key: gateway_wg.private_key.expose().to_string(),
+            confirmation_timeout,
+            pose,
             gateway_wg_key: gateway_wg.public_key.clone(),
             client_wg_key: client_wg.public_key.clone(),
             client_fingerprint: certificate_fingerprint_der(&client_certificate),

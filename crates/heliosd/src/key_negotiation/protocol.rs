@@ -57,6 +57,7 @@ impl NegotiationHandler for GatewayHandler {
             tracing::warn!(%transaction, peer = %peer_key, "key negotiation refused: malformed request");
             PublicError::Protocol
         })?;
+        self.refuse_if_cut(&request.transaction_id, &peer_key)?;
         // Checked before the peer table is even consulted: an authentic
         // request meant for another gateway must not reach a slot here. In a
         // shared infrastructure two gateways trust the same operator CA, so
@@ -259,12 +260,24 @@ impl NegotiationHandler for GatewayHandler {
                 .iter()
                 .find(|peer| peer.public_key == admitted_public_key)
             else {
+                tracing::warn!(
+                    %transaction,
+                    peer = %peer_key,
+                    "key negotiation refused: this peer left the configuration meanwhile"
+                );
                 return Err(PublicError::Rejected);
             };
             if !peer
                 .minimum_key_negotiation_mode
                 .is_some_and(|minimum| request.mode.satisfies(minimum))
             {
+                tracing::warn!(
+                    %transaction,
+                    peer = %peer_key,
+                    requested = ?request.mode,
+                    floor = ?peer.minimum_key_negotiation_mode,
+                    "key negotiation refused: this peer's floor rose above the mode meanwhile"
+                );
                 return Err(PublicError::Rejected);
             }
             // Removed or re-identified since this connection proved its
@@ -535,7 +548,13 @@ impl NegotiationHandler for GatewayHandler {
                     transaction.posed_at,
                 )
             });
-            let found = found.ok_or(PublicError::Rejected)?;
+            let Some(found) = found else {
+                tracing::warn!(
+                    transaction = %hex_prefix(&transaction_id),
+                    "confirmation refused: no transaction of this name is held"
+                );
+                return Err(PublicError::Rejected);
+            };
             let slot = state.slot(&found.1);
             let owned = slot.generation == found.5
                 && matches!(
@@ -562,9 +581,14 @@ impl NegotiationHandler for GatewayHandler {
             );
             return Err(PublicError::Rejected);
         }
-        confirmation
-            .verify(&client_pq_public_key)
-            .map_err(|_| PublicError::Rejected)?;
+        confirmation.verify(&client_pq_public_key).map_err(|_| {
+            tracing::warn!(
+                transaction = %hex_prefix(&transaction_id),
+                peer = %public_key,
+                "confirmation refused: its signature is not the client's"
+            );
+            PublicError::Rejected
+        })?;
 
         // The gateway's own proof, and the only one that involves the peer's
         // **WireGuard** private key.
@@ -606,7 +630,13 @@ impl NegotiationHandler for GatewayHandler {
         // A diagnostic count of the reads made before the proof or the deadline.
         let mut reads = 0u32;
         let (observed, handshake_proven) = loop {
-            let observed = self.observe_peer(&public_key).await?;
+            let observed = self.observe_peer(&public_key).await.inspect_err(|_| {
+                tracing::error!(
+                    transaction = %hex_prefix(&transaction_id),
+                    peer = %public_key,
+                    "confirmation failed: the data plane cannot be read for the handshake proof"
+                );
+            })?;
             reads = reads.saturating_add(1);
             let proven = match (before, observed.last_handshake) {
                 (_, None) => false,
@@ -687,15 +717,22 @@ impl NegotiationHandler for GatewayHandler {
         // generation, so the floor and the store are left as they were.
         let (client_certificate, certificate_sha256) = {
             let state = self.transactions.lock().await;
-            let transaction = state
-                .active
-                .get(&transaction_id)
-                .ok_or(PublicError::Rejected)?;
+            let transaction = state.active.get(&transaction_id).ok_or_else(|| {
+                tracing::warn!(
+                    transaction = %hex_prefix(&transaction_id),
+                    peer = %public_key,
+                    "confirmation refused: the transaction ended before the trust check"
+                );
+                PublicError::Rejected
+            })?;
             (
                 transaction.client_certificate.clone(),
                 transaction.certificate_sha256.clone(),
             )
         };
+        // A candidate posed just before the operator cut the negotiations is
+        // rolled back like the ones below.
+        self.refuse_if_cut(&transaction_id, &public_key)?;
         let now = unix_time_now().map_err(|error| {
             tracing::error!(
                 transaction = %hex_prefix(&transaction_id),
@@ -741,11 +778,24 @@ impl NegotiationHandler for GatewayHandler {
             // check above and this lock must not end in a signed commit.
             self.settle_admission(&mut state, &public_key).await?;
             if !state.active.contains_key(&transaction_id) {
-                return Err(PublicError::Internal);
+                tracing::warn!(
+                    transaction = %hex_prefix(&transaction_id),
+                    peer = %public_key,
+                    "confirmation refused: the transaction ended before the signature, this peer \
+                     removed or its slot taken back"
+                );
+                return Err(PublicError::Rejected);
             }
             let slot = state.slot(&public_key);
             if slot.generation != generation {
-                return Err(PublicError::Internal);
+                tracing::warn!(
+                    transaction = %hex_prefix(&transaction_id),
+                    peer = %public_key,
+                    reserved = generation,
+                    current = slot.generation,
+                    "confirmation refused: this peer's slot moved on before the signature"
+                );
+                return Err(PublicError::Rejected);
             }
             let Some(next_generation) = slot.generation.checked_add(1) else {
                 tracing::error!(
@@ -760,7 +810,15 @@ impl NegotiationHandler for GatewayHandler {
                 transaction_id,
                 self.gateway_pq_private_key.as_slice(),
             )
-            .map_err(|_| PublicError::Internal)?;
+            .map_err(|error| {
+                tracing::error!(
+                    transaction = %hex_prefix(&transaction_id),
+                    peer = %public_key,
+                    %error,
+                    "confirmation failed: the commit cannot be signed"
+                );
+                PublicError::Internal
+            })?;
             // Past this line the transaction is irreversible: its rollback
             // data is dropped rather than moved to a second map.
             let Some(transaction) = state.active.remove(&transaction_id) else {

@@ -360,15 +360,43 @@ fn an_abort_is_accepted_only_before_publication_and_before_activation() {
     let transition = transition(&ca, Some(gateway_leaf(&ca, &subject)));
     let abort = abort(&ca, &transition, 1_500);
 
-    assert!(abort.verify(&ca.public, &transition, false, 1_600).is_ok());
+    assert!(abort.verify(&ca.public, &transition, 1_600).is_ok());
+    assert!(abort
+        .verify_unpublished(&ca.public, &transition, false)
+        .is_ok());
     assert!(matches!(
-        abort.verify(&ca.public, &transition, true, 1_600),
+        abort.verify_unpublished(&ca.public, &transition, true),
         Err(CertificateError::AlreadyPublished)
     ));
 }
 
-/// Antedating the object is not enough: the clock is read under the lock
-/// that holds the staged slot, and it must also be before activation.
+/// Where the publication is recorded, its absence is enough: the abort is
+/// taken past `activation_at` and past `not_after`, signed as late as that.
+#[test]
+fn a_late_abort_is_accepted_only_where_no_publication_is_recorded() {
+    let ca = keys();
+    let subject = keys();
+    let transition = transition(&ca, Some(gateway_leaf(&ca, &subject)));
+    for aborted_at in [2_000, 9_000] {
+        let abort = abort(&ca, &transition, aborted_at);
+        assert!(abort
+            .verify_unpublished(&ca.public, &transition, false)
+            .is_ok());
+        assert!(matches!(
+            abort.verify_unpublished(&ca.public, &transition, true),
+            Err(CertificateError::AlreadyPublished)
+        ));
+        for clock in [1_600, aborted_at] {
+            assert!(matches!(
+                abort.verify(&ca.public, &transition, clock),
+                Err(CertificateError::IllegalStateTransition(_))
+            ));
+        }
+    }
+}
+
+/// Antedating the object is not enough on a client: the clock is read under the
+/// lock that holds the staged slot, and it must also be before activation.
 #[test]
 fn an_antedated_abort_arriving_after_activation_is_refused() {
     let ca = keys();
@@ -376,7 +404,7 @@ fn an_antedated_abort_arriving_after_activation_is_refused() {
     let transition = transition(&ca, Some(gateway_leaf(&ca, &subject)));
     let abort = abort(&ca, &transition, 1_500);
     assert!(matches!(
-        abort.verify(&ca.public, &transition, false, 2_001),
+        abort.verify(&ca.public, &transition, 2_001),
         Err(CertificateError::IllegalStateTransition(_))
     ));
 }
@@ -390,7 +418,7 @@ fn an_abort_naming_another_transition_is_refused() {
     abort.gateway_transition_fingerprint = Fingerprint::of(b"another transition");
     abort.ca_signature = sign_ml_dsa_87(&ca.private, &abort.signing_bytes()).unwrap();
     assert!(matches!(
-        abort.verify(&ca.public, &transition, false, 1_600),
+        abort.verify(&ca.public, &transition, 1_600),
         Err(CertificateError::FingerprintMismatch("gateway transition"))
     ));
 }

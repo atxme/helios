@@ -102,7 +102,7 @@ export function termsError(draft: TermsDraft): string | null {
 const FORCE_REPLACEMENT =
   'La révocation est appliquée ; le remplaçant ne sera jamais installé. La gateway ne servira plus et le domaine devra être reconstruit.'
 const FORCE_PUBLICATION =
-  'La transition reste installée sur la gateway, sans publication. heliosd ne redémarrera plus sur cette identité. Seule une révocation de la gateway sans remplaçant reste possible.'
+  'La transition reste installée sur la gateway, sans publication. heliosd ne redémarrera pas tant qu\'elle n\'est pas annulée, ou la gateway révoquée sans remplaçant.'
 
 type Mode = 'with' | 'without'
 
@@ -226,7 +226,7 @@ export function GatewayIdentityBlock({
   const decided = toSign || mode !== null
   const touches =
     mode === 'with' && !toSign
-      ? 'Deux séries de touches : le remplaçant, puis la révocation.'
+      ? 'Deux séries de touches : le remplaçant, puis la révocation. Le remplaçant est ensuite publié aux postes, sans retour possible.'
       : 'Une série de touches : la révocation.'
 
   const revoke = () => {

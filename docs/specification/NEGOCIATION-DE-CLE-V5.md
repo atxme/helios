@@ -559,11 +559,11 @@ La vérification du certificat contrôle :
 - la longueur et la forme des clés ML-DSA-87 ;
 - la signature de l'émetteur.
 
-**Non-conformité connue de l'implémentation (fiche D-65).** La règle ci-dessus
-reste exigée à la vérification. L'implémentation actuelle ne l'applique qu'à
-l'émission : elle accepte encore une leaf plus longue, ce qui est un écart au
-présent contrat et non une tolérance. Sa correction attend l'inventaire des
-durées du parc et la réémission des leafs concernées.
+**Durée maximale (fiche D-65).** La borne de 825 jours s'applique à l'émission
+et à chaque vérification, pour la gateway comme pour le client, même si
+l'autorité a signé le certificat. Une leaf plus longue est donc refusée dès la
+négociation suivante, et le poste ou la gateway qui la porte doit en recevoir
+une nouvelle par réenrôlement ou par remplacement de son identité.
 
 Pour le certificat client, la gateway fait ces contrôles à la requête, avec la
 révocation et les épingles et ancres en vigueur, puis les refait au commit :
@@ -849,8 +849,9 @@ Le permis global est acquis après validation de l'adresse et libéré au premie
 des événements suivants : fermeture, erreur, fin de transaction ou échéance
 absolue de 90 secondes. Aucun nouveau challenge, aucune nouvelle trame et aucun
 progrès partiel ne repoussent cette échéance. Après authentification TLS, une
-seconde limite porte sur l'empreinte admise et donc sur le pair, indépendamment
-des adresses qu'il utilise. Un rollback survenu une fois l'installation d'un
+seconde limite porte sur le pair que désigne l'empreinte admise, indépendamment
+des adresses qu'il utilise et du certificat présenté : pendant un
+renouvellement, ses deux certificats partagent le même budget. Un rollback survenu une fois l'installation d'un
 candidat tentée arme en outre dix secondes de repos pour ce pair, que la pose
 ait abouti, échoué ou été annulée, l'état du plan de données pouvant alors être
 inconnu : une identité de négociation volée mais privée de la clé WireGuard ne
@@ -1772,31 +1773,34 @@ Les priorités sont normatives :
    de sa ligne et les certificats qu'elles nomment, non les certificats
    renouvelés ; sans eux, `peer remove` puis `peer add` avec les certificats
    actuels.
-   Le refus survit au redémarrage (`DEC-26`). Quand une publication ajoute un
-   pair et le laisse hors pour ses épingles, sa fiche reçoit la marque
-   `pins_refused`, écrite avec le registre. Au démarrage, un pair marqué que
-   sa fiche contredit toujours n'est pas admis, et le journal le dit. La marque
-   est levée quand une publication ou un démarrage trouve des épingles que la
-   fiche accepte, ou une réadmission `peer add` en attente ; une admission
-   enregistrée remplace la fiche, donc la marque.
+   Le refus survit au redémarrage (`DEC-26`). La fiche porte pour cela une marque
+   durable, `pins_refused`, écrite avec le registre : posée au retrait du pair,
+   ou au démarrage suivant si le démon était arrêté, et quand une publication
+   laisse hors un pair ajouté pour ses épingles. Au démarrage, un pair marqué que
+   sa fiche contredit n'est pas admis, et le journal le nomme : la règle est la
+   même qu'à chaud. La marque est levée quand une publication ou un démarrage
+   admet le pair sous des épingles que la fiche accepte, ou par une réadmission
+   `peer add` en attente ; une admission enregistrée remplace la fiche, donc la
+   marque.
    Au démarrage, rien d'autre n'est comparé : un renouvellement n'écrit pas
-   les épingles, et les comparer couperait tout pair renouvelé. Restent donc
-   admis après un redémarrage : un pair gardé sous ses anciennes épingles (le
-   registre décide de ses certificats, comme avant), et un pair dont la marque
-   n'a pas pu être écrite (journalisé en erreur).
-   Limite : un pair retiré puis remis démon arrêté est admis sans marque. Le
-   refus après un retrait n'est alors pas tenu ; seuls les certificats de la
-   fiche sont acceptés.
+   les épingles, et les comparer couperait tout pair renouvelé. Reste donc
+   admis après un redémarrage un pair gardé sous ses anciennes épingles : le
+   registre décide de ses certificats, comme avant. Un fichier `network.toml`
+   absent ne marque personne.
+   Limites : un pair retiré puis remis pendant un même arrêt du démon n'est pas
+   marqué, et est admis ; seuls les certificats de la fiche sont alors acceptés.
+   Il en va de même d'un retrait publié par un démon qui ne sert pas la
+   négociation de clé. Si le registre ne peut pas être écrit, ou si la
+   synchronisation WireGuard échoue avant la marque, l'erreur est au journal, et
+   la marque est redemandée à la publication suivante et au démarrage suivant,
+   s'il a lieu sans le pair.
    Limite de retour arrière : `pins_refused` n'est écrit que posé, et un
    registre sans ce champ se lit comme non marqué. Une version de `heliosd`
    qui ne le connaît pas refuse un registre qui le porte : elle ne démarre
-   pas, pour toute la gateway, et ne le réécrit pas. Avant un retour arrière,
-   lever chaque marque (les fiches qui portent `pins_refused` dans
-   `certificates.json`). Sans rendre d'accès : retirer la ligne du pair de
-   `network.toml`, arrêter `heliosd`, ôter le champ de la fiche. Pour garder
-   le pair : remettre les épingles de la fiche (impossible si elle est
-   révoquée) ou le réadmettre par `peer add`, démon en marche. Retirer le pair
-   seul ne suffit pas.
+   pas, pour toute la gateway, et ne le réécrit pas. Tout pair retiré laisse une
+   marque. Avant un retour arrière, retirer de `network.toml` les pairs à ne pas
+   admettre, arrêter `heliosd`, puis ôter ce champ de chaque fiche qui le porte
+   dans `certificates.json`.
    Une préparation dont l'identité a été résolue avant la publication qui
    retire le pair, ou change son identité, ne réserve rien après elle.
    La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits
@@ -1807,6 +1811,13 @@ Les priorités sont normatives :
    chaque publication suivante, même après réadmission du pair, jusqu'à un
    succès. Ce nouvel essai est tenu en mémoire et ne survit pas à un
    redémarrage.
+   Un pair retiré du plan de données parce que le pare-feu refuse la
+   publication qui lui ajoute une épingle garde son entrée. Son retrait, sa
+   réadmission ou une épingle modifiée, demandés ensuite, la purgent, même si
+   le pare-feu refuse encore. Une épingle refusée puis omise ne revient pas :
+   elle n'a jamais été en vigueur. Cette mise à l'écart est aussi tenue en mémoire :
+   après un redémarrage, l'entrée d'un tel pair retiré entre-temps reste dans
+   la table, scellée, et n'est donnée à aucune autre admission.
    Chaque entrée porte l'empreinte de l'identité d'admission pour laquelle son
    PSK a été enregistré. Au démarrage, une entrée d'une autre admission que
    celle en cours n'est jamais donnée au pair : retrait puis réadmission,
@@ -2207,12 +2218,15 @@ comportement décidé par le responsable (`DEC-26`).
 L'API publie dans l'ordre où elle écrit, et le veilleur lit et publie sous le
 même verrou. Il n'attend un détenteur qu'une période : passé ce délai, il lit
 sans le verrou. Il ne publie pas un fichier remplacé depuis qu'il l'a lu, et le
-relit au passage suivant ; seul un retrait écrit et publié entre ce dernier
-contrôle et l'envoi peut encore être suivi du fichier ancien, que le passage
-suivant corrige.
+relit au passage suivant.
 
 Limites connues :
 
+- quand un autre programme garde le verrou au-delà de cette période, un retrait
+  écrit et publié entre le dernier contrôle du veilleur et son envoi peut être
+  suivi du fichier ancien : le pair retiré revient, sans son PSK, jusqu'au
+  passage suivant, deux secondes plus tard, ou quatre si le verrou est toujours
+  tenu ;
 - une configuration écrite que la gateway n'a pas pu appliquer fait refuser
   les modifications suivantes par l'API, non les retraits : corriger le
   fichier, ou le réécrire à l'identique (`touch`) si la cause a disparu ;
@@ -2322,10 +2336,11 @@ précédent côté gateway. Les handshakes WireGuard échouent alors. Pendant le
 essais, l'adaptateur reste monté et WireGuard rejette les paquets qui lui
 arrivent. Ils lui arrivent tant que ses routes sont posées.
 
-Sous Linux, une pose sur l'adaptateur monté qui porte déjà la clé privée, la
-MTU, les adresses et les préfixes du profil ne remplace que le pair : les routes
-ne bougent pas. Sinon Orion repose les adresses, ce qui retire les routes IPv4
-(les routes IPv6 survivent à ce vidage, constaté). Il pose d'abord, à côté de
+Une pose sur l'adaptateur monté qui porte déjà la clé privée, les adresses et les
+préfixes du profil ne remplace que le pair, et règle la MTU seule si celle du lien
+a changé : les routes ne bougent pas. Sinon Orion repose les adresses, ce qui
+retire les routes. Sous Linux, seules les routes IPv4 partent (les routes IPv6
+survivent à ce vidage, constaté), et Orion pose d'abord, à côté de
 chaque route du tunnel et dans la même table, une route `unreachable` de dernier
 rang, retirée quand la route du tunnel est revenue ou que le profil ne demande
 plus ce préfixe. Entre les deux, et après une pose qui échoue, le trafic de ces
@@ -2373,8 +2388,8 @@ Essayé sur le pilote noyau, dans un espace de noms réseau, pour le trafic IPv4
 en tunnel complet et partagé. IPv6, la mort du processus (simulée par l'abandon
 du backend) et l'échec du pilote en cours de configuration (simulé après elle)
 ne sont établis que par lecture ou simulation. Windows et macOS n'ont pas de
-route de garde : cette continuité n'y est ni assurée par ce mécanisme ni
-vérifiée.
+route de garde : quand les adresses doivent y être reposées, le trafic du profil
+peut sortir un court instant par l'interface physique.
 
 Orion tente trois négociations complètes, avec onze secondes entre les
 tentatives : le repos de dix secondes armé après un rollback

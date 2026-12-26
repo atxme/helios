@@ -86,6 +86,8 @@ pub(crate) struct TestPki {
     pub(crate) server: TlsIdentity,
     pub(crate) client: TlsIdentity,
     pub(crate) client_fingerprint: String,
+    /// The certificate that renews `client`, admitted for the same peer.
+    pub(crate) client_successor: TlsIdentity,
     pub(crate) client_pq_certificate: PqCertificate,
     pub(crate) client_pq_private_key: Vec<u8>,
     pub(crate) gateway_pq_certificate: PqCertificate,
@@ -164,6 +166,8 @@ pub(crate) fn test_pki() -> TestPki {
     );
     let (client_cert, client_key) =
         leaf("orion", ExtendedKeyUsagePurpose::ClientAuth, &ca, &ca_key);
+    let (successor_cert, successor_key) =
+        leaf("orion", ExtendedKeyUsagePurpose::ClientAuth, &ca, &ca_key);
     let (client_pq_certificate, client_pq_private_key) =
         pq_identity("orion", PqCertificateRole::Client, CLIENT_WG_KEY);
     let (gateway_pq_certificate, gateway_pq_private_key) =
@@ -178,6 +182,10 @@ pub(crate) fn test_pki() -> TestPki {
         client: TlsIdentity {
             certificate_chain: vec![client_cert, ca.der().to_vec()],
             private_key: client_key,
+        },
+        client_successor: TlsIdentity {
+            certificate_chain: vec![successor_cert, ca.der().to_vec()],
+            private_key: successor_key,
         },
         client_pq_certificate,
         client_pq_private_key,
@@ -220,6 +228,7 @@ pub(super) fn independent_client_identity(name: &str) -> (Vec<u8>, TlsIdentity) 
 }
 pub(crate) struct Handler {
     pub(super) expected_fingerprint: String,
+    pub(super) successor_fingerprint: String,
     pub(super) reject_prepare: AtomicBool,
     pub(crate) confirmed: AtomicBool,
     pub(super) rolled_back: AtomicBool,
@@ -274,6 +283,9 @@ impl Handler {
     fn with_permits(pki: &TestPki, rollback_permits: usize, confirm_permits: usize) -> Self {
         Self {
             expected_fingerprint: pki.client_fingerprint.clone(),
+            successor_fingerprint: certificate_fingerprint_der(
+                &pki.client_successor.certificate_chain[0],
+            ),
             reject_prepare: AtomicBool::new(false),
             confirmed: AtomicBool::new(false),
             rolled_back: AtomicBool::new(false),
@@ -381,7 +393,9 @@ impl NegotiationHandler for Handler {
         source: std::net::IpAddr,
     ) -> Option<String> {
         self.sources.lock().unwrap().push(source);
-        (certificate_sha256 == self.expected_fingerprint).then(|| CLIENT_WG_KEY.to_string())
+        (certificate_sha256 == self.expected_fingerprint
+            || certificate_sha256 == self.successor_fingerprint)
+            .then(|| CLIENT_WG_KEY.to_string())
     }
 
     async fn rollback(

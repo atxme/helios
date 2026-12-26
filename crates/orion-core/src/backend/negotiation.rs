@@ -699,7 +699,11 @@ async fn hold_traffic(
     let held = under_unshared_key(data_plane)?;
     replace_peer(progress, None, backend.hold_traffic(&held, sink))
         .await
-        .context("holding the profile's traffic before the negotiation")
+        .context("holding the profile's traffic before the negotiation")?;
+    // The screen reads the adapter again on a state event only: without one, it
+    // would say the machine exposed until the negotiation ends.
+    sink(ClientEvent::state(TunnelState::Connecting));
+    Ok(())
 }
 
 /// Installs the negotiated slot and commits it, or reports why it could not.

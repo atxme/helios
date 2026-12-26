@@ -57,7 +57,7 @@ describe('gatewayRow', () => {
     expect(row.actions).toContain('abort')
   })
 
-  it('no_abort_button_once_published_or_activated', () => {
+  it('no_abort_button_once_published_and_one_past_the_activation_until_then', () => {
     const published = gatewayRow(
       withGateway(
         { gateway_transition_pending: true, gateway_transition_published: true, gateway_activation_at: NOW + 7 * DAY },
@@ -74,7 +74,7 @@ describe('gatewayRow', () => {
       ),
       NOW,
     )
-    expect(activated.actions).not.toContain('abort')
+    expect(activated.actions).toContain('abort')
   })
 
   it('published_before_activation_reads_the_switch_and_offers_revoke_only', () => {
@@ -255,7 +255,7 @@ describe('gatewayRow', () => {
     expect(row.forceKind).toBe('replacement')
   })
 
-  it('publication_refused_switches_from_abort_to_force_at_activation', () => {
+  it('publication_refused_offers_the_abort_and_the_force_from_the_activation', () => {
     const activation = NOW + 7 * DAY
     const refused = withGateway(
       { gateway_transition_pending: true, gateway_activation_at: activation },
@@ -263,9 +263,7 @@ describe('gatewayRow', () => {
     )
     const before = gatewayRow(refused, NOW)
     expect(before.state).toBe('Installée, publication à faire')
-    expect(before.detail).toBe(
-      `La publication est refusée : annuler la transition avant le ${formatDateTime(activation)}.`,
-    )
+    expect(before.detail).toBe('La publication est refusée : annuler la transition.')
     expect(before.actions).toEqual(['abort', 'resume'])
     expect(before.forceKind).toBeNull()
 
@@ -275,8 +273,8 @@ describe('gatewayRow', () => {
     )
     const after = gatewayRow(atActivation, NOW)
     expect(after.state).toBe('Installée, publication à faire')
-    expect(after.detail).toBeNull()
-    expect(after.actions).toEqual(['force_discard', 'resume'])
+    expect(after.detail).toBe('La publication est refusée : annuler la transition.')
+    expect(after.actions).toEqual(['abort', 'resume', 'force_discard'])
     expect(after.forceKind).toBe('publication')
   })
 
@@ -348,14 +346,13 @@ describe('gatewayRow', () => {
     expect(row.replacementReason).toBeNull()
   })
 
-  it('forced_discard_unblocks_a_revoke_without_replacement_after_activation', () => {
-    // No record any more, the transition is staged and its activation reached: the revocation clears it.
+  it('a_transition_never_published_offers_the_abort_then_the_revocation_after_activation', () => {
     const row = gatewayRow(
       withGateway({ gateway_transition_pending: true, gateway_activation_at: NOW - DAY }),
       NOW,
     )
     expect(row.state).toBe('Installée, publication à faire')
-    expect(row.actions).toEqual(['revoke'])
+    expect(row.actions).toEqual(['abort', 'revoke'])
     expect(row.replacementReason).toBe(
       "Une transition est en cours : le remplaçant n'est possible qu'après sa fin.",
     )

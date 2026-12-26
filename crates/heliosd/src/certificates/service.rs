@@ -98,6 +98,8 @@ pub struct CertificateService {
     /// TPM-derived unlock material retained only so step 9 can atomically
     /// replace the sealed active gateway identity at `not_after`.
     pub(super) gateway_identity_secret: Option<helios_tpm::SecretKey>,
+    /// The operator's order to stop negotiating, which the handler obeys.
+    pub(super) negotiation_cut: crate::key_negotiation::NegotiationCut,
     /// The authority's transaction producer, when this gateway has one.
     ///
     /// `None` on a gateway deployed without Astra, and that is a supported
@@ -118,6 +120,7 @@ impl CertificateService {
             registry,
             signer,
             gateway_identity_secret: None,
+            negotiation_cut: crate::key_negotiation::NegotiationCut::default(),
             authority: None,
             authority_checks: Mutex::default(),
             last_revocation: Mutex::default(),
@@ -126,6 +129,12 @@ impl CertificateService {
 
     pub fn with_gateway_identity_secret(mut self, secret: Option<helios_tpm::SecretKey>) -> Self {
         self.gateway_identity_secret = secret;
+        self
+    }
+
+    /// The same service, able to stop the negotiations of the running handler.
+    pub fn with_negotiation_cut(mut self, cut: crate::key_negotiation::NegotiationCut) -> Self {
+        self.negotiation_cut = cut;
         self
     }
 
@@ -375,7 +384,9 @@ impl CertificateService {
         if hit {
             tracing::error!(
                 revocation_epoch = revocation.revocation_epoch,
-                "gateway certificate identity revoked: no client will negotiate with it again"
+                "gateway certificate identity revoked: a workstation that receives the \
+                 revocation refuses it, but this process still negotiates under it until it is \
+                 restarted or its negotiations are cut"
             );
         } else {
             tracing::warn!(

@@ -1008,7 +1008,7 @@ fn pending_view_names_the_replacement_and_the_refused_publication() {
         view.replacement_fingerprint.as_deref(),
         Some(expected.as_str())
     );
-    assert!(!view.publication_refused, "a revocation has no publication");
+    assert!(!view.publication_refused, "nothing refused the publication");
 
     // A decision whose publication Astra refused for good.
     let scenario = Scenario::new(false);

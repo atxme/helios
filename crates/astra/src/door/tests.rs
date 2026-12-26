@@ -2533,6 +2533,12 @@ fn an_issuer_campaign_for_a_passed_epoch_is_refused() {
 /// The gateway transition of `epoch`, stored as an approved campaign leaves
 /// it: accepted, not yet published.
 fn stored_gateway_transition(epoch: u64) -> crate::registry::StoredTransition {
+    stored_gateway_transition_from(epoch, NOW)
+}
+
+/// The same, prepared at `start`: a route that reads the machine's clock
+/// publishes nothing past its window.
+fn stored_gateway_transition_from(epoch: u64, start: u64) -> crate::registry::StoredTransition {
     use aether::certificates::gateway::GatewayIdentityTransition;
     let (ca_private, _) = generate_ml_dsa_87_keypair().expect("CA-PQ keypair");
     let transition = GatewayIdentityTransition {
@@ -2547,8 +2553,12 @@ fn stored_gateway_transition(epoch: u64) -> crate::registry::StoredTransition {
         next_gateway_tls_certificate: None,
         active_gateway_certificate_fingerprint: Fingerprint::of(b"gateway pq in service"),
         next_gateway_certificate: Some(served_leaf()),
-        window: aether::certificates::window::TransitionWindow::new(NOW, NOW + 100, NOW + 200)
-            .expect("window"),
+        window: aether::certificates::window::TransitionWindow::new(
+            start,
+            start + 100,
+            start + 200,
+        )
+        .expect("window"),
         reason: aether::certificates::authority::RotationReason::Scheduled,
         ca_signature: aether::certificates::encoding::MlDsa87Signature::placeholder(),
     }

@@ -582,6 +582,41 @@ async fn a_leaf_naming_another_peer_is_refused() {
     assert!(matches!(refusal, TrustUpdateRefusal::Rejected));
 }
 
+/// A PQ leaf issued for more than 825 days is not recorded: every negotiation
+/// would refuse it (spec §3.4, ECA-04).
+#[tokio::test]
+async fn a_leaf_longer_than_825_days_is_refused() {
+    let (service, _directory) = service(state());
+    let peer_key = key(2);
+    let material = aether::certificates::test_x509::client_material("workstation");
+    let longest = 100 + aether::key_negotiation::MAX_PQ_CERTIFICATE_LIFETIME_SECS;
+    // No issuer signs it: the leaf is lengthened after its issuance.
+    let mut leaf = client_leaf(&peer_key, longest);
+    leaf.not_after_unix = longest + 1;
+
+    let refusal = service
+        .admit_peer(
+            "workstation",
+            &peer_key.to_base64(),
+            material.leaf.clone(),
+            Box::new(leaf),
+        )
+        .await
+        .expect_err("a leaf longer than 825 days must be refused");
+    assert!(matches!(refusal, TrustUpdateRefusal::Rejected));
+    assert!(service.registry.lock().await.peer(&peer_key).is_none());
+
+    service
+        .admit_peer(
+            "workstation",
+            &peer_key.to_base64(),
+            material.leaf,
+            Box::new(client_leaf(&peer_key, longest)),
+        )
+        .await
+        .expect("825 days exactly");
+}
+
 /// `heliosd peer add` runs in another process and may not write the
 /// registry — the daemon holds it in memory, and a second writer would be
 /// overwritten at the next persist. So the console queues, and the daemon
@@ -1620,6 +1655,38 @@ async fn gateway_revocation_rejects_a_bad_signature_without_consuming_its_epoch(
     let registry = service.registry.lock().await;
     assert!(!registry.state().gateway.revoked);
     assert_eq!(registry.state().gateway.revocation_epoch, 0);
+}
+
+/// The channel's own key authorizes nothing: what comes through it is refused
+/// unless the authority signed it, for a peer as for the gateway.
+#[tokio::test]
+async fn the_private_channel_refuses_what_the_authority_did_not_sign() {
+    use ::astra_channel::AstraChannelHandler as _;
+
+    let mut registry_state = state();
+    registry_state.peers.insert(key(2).to_base64(), peer());
+    let (_, ca_public) = generate_ml_dsa_87_keypair().expect("CA keypair");
+    registry_state.gateway.current_ca_public_key = ca_public;
+    let (other_private, _) = generate_ml_dsa_87_keypair().expect("other keypair");
+    let gateway_fingerprint = aether::certificates::gateway::pq_certificate_fingerprint(
+        &registry_state.gateway.active_gateway_certificate,
+    )
+    .expect("active PQ fingerprint");
+    let forged = [
+        client_revocation(&registry_state, &other_private, 1),
+        gateway_revocation(&registry_state, &other_private, 1, gateway_fingerprint),
+    ];
+    let (service, _directory) = service(registry_state);
+
+    for revocation in forged {
+        assert!(matches!(
+            service.revoke(Box::new(revocation)).await,
+            Err(TrustUpdateRefusal::Rejected)
+        ));
+    }
+    let registry = service.registry.lock().await;
+    assert!(!registry.peer(&key(2)).expect("peer").state.revoked);
+    assert!(!registry.state().gateway.revoked);
 }
 
 /// The console draws the same rungs the protocol decides on.

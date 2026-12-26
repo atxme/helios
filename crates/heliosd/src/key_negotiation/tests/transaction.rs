@@ -1904,7 +1904,7 @@ async fn an_unreadable_clock_at_the_commit_is_an_internal_failure() {
 
 /// Peer A at the `static_psk` floor, its `ml_kem` candidate posed and proven:
 /// the confirmation left to send is the commit that raises the floor.
-async fn a_commit_that_raises_the_floor(
+pub(super) async fn a_commit_that_raises_the_floor(
     transaction_id: [u8; 16],
 ) -> (
     GatewayHandler,

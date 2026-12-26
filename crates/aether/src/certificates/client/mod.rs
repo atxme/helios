@@ -134,7 +134,10 @@ pub fn verify_client_leaf_against_recorded(
     {
         return Err(CertificateError::UnauthorizedIssuer);
     }
-    if certificate.not_before_unix > now_unix || now_unix > certificate.not_after_unix {
+    if certificate.not_before_unix > now_unix
+        || now_unix > certificate.not_after_unix
+        || certificate.exceeds_maximum_lifetime()
+    {
         return Err(CertificateError::OutsideValidityPeriod);
     }
     Ok(())

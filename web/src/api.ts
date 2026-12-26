@@ -246,6 +246,9 @@ export const installGatewayTransition = (transition: unknown) =>
 export const abortGatewayTransition = (abort: unknown) =>
   gatewayAction<GatewayDecisionView>('/api/certificates/gateway-transition/abort', abort)
 
+export const cutGatewayNegotiations = () =>
+  gatewayAction<{ cut: boolean }>('/api/certificates/gateway-negotiations/cut', {})
+
 export const installCaTransition = (transition: unknown) =>
   gatewayAction<AnchorDecisionView>('/api/certificates/ca-transition', transition)
 

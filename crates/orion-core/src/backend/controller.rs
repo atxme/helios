@@ -625,8 +625,8 @@ async fn withdraw_orphaned_psk(
 
 /// The screen reads the adapter again on a state event only. An adapter gone
 /// takes its routes with it: said at once. Never `Up`, which nothing proves any
-/// more; the poll remounts from there, and from `Failed` when a receipt is
-/// held.
+/// more; the poll remounts from there, and from `Failed` too while a receipt is
+/// kept.
 fn announce_vanished_adapter(
     backend: &dyn VpnBackend,
     state: &std::sync::RwLock<TunnelState>,
@@ -767,8 +767,9 @@ pub struct VpnController {
     /// already condemned. Inferring the state from freshness alone left the
     /// UI showing a healthy connection the client knew was over.
     pub(super) link_lost: Arc<AtomicBool>,
-    /// An `Up` tunnel lost its adapter and has no new one yet. A connection or
-    /// a disconnection asked by the user forgets it.
+    /// An `Up` tunnel, or a failed one that is still repaired, lost its adapter
+    /// and has no new one yet. A connection or a disconnection asked by the user
+    /// forgets it, and so does a failed tunnel that holds no receipt.
     pub(super) adapter_lost: Arc<AtomicBool>,
     /// Name of the profile the current tunnel was mounted for.
     ///

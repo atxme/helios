@@ -293,6 +293,8 @@ pub enum RegistryError {
          {MAX_STORED_REVOCATIONS}; no live decision is evicted to make room"
     )]
     RevocationStoreFull { held: usize },
+    #[error("this gateway transition expired before it was published")]
+    GatewayTransitionExpired,
     #[error("the transition this campaign produced is refused: {0}")]
     Transition(#[from] aether::certificates::CertificateError),
 }

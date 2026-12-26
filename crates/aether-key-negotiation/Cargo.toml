@@ -1,6 +1,6 @@
 [package]
 name = "aether-key-negotiation"
-version = "2.6.0"
+version = "2.6.1"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
@@ -41,6 +41,7 @@ libc = "0.2"
 
 [dev-dependencies]
 rcgen.workspace = true
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

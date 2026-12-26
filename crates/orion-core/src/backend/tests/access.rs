@@ -139,6 +139,25 @@ async fn the_traffic_is_held_from_the_first_attempt_to_the_last() {
 
     assert_eq!(identities.seen(), [true, true, true]);
     assert_eq!(backend.held().len(), 1, "mounted once for the connection");
+    let connecting: Vec<bool> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|(event, up)| {
+            matches!(
+                event,
+                ClientEvent::StateChanged {
+                    state: TunnelState::Connecting
+                }
+            )
+            .then_some(*up)
+        })
+        .collect();
+    assert_eq!(
+        connecting,
+        [false, true],
+        "the screen hears of the adapter as soon as it holds the traffic"
+    );
     let (up_when_shown, message) = failure(&seen);
     assert!(!up_when_shown);
     assert!(message.contains("key negotiation failed"), "{message}");

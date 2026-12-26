@@ -42,7 +42,7 @@ struct Gateway {
     running: Arc<RwLock<NetworkConfig>>,
     epochs: AdmissionEpochs,
     wireguard: RecordingWireguard,
-    unpurged: std::collections::HashSet<String>,
+    debts: SealedPskDebts,
 }
 
 impl Gateway {
@@ -56,7 +56,7 @@ impl Gateway {
             running: Arc::new(RwLock::new(network)),
             epochs: AdmissionEpochs::default(),
             wireguard: RecordingWireguard::default(),
-            unpurged: Default::default(),
+            debts: Default::default(),
         }
     }
 
@@ -74,6 +74,15 @@ impl Gateway {
 
     /// Persists and applies a publication; returns the error events.
     async fn publish(&mut self, network: NetworkConfig) -> Vec<String> {
+        self.publish_through(network, &DryRunBackend).await
+    }
+
+    /// As `publish`, under the firewall `firewall`.
+    async fn publish_through(
+        &mut self,
+        network: NetworkConfig,
+        firewall: &dyn FirewallBackend,
+    ) -> Vec<String> {
         network.save_redacted().expect("network.toml");
         let (events, mut received) = broadcast::channel(32);
         let (internal_tx, _internal_rx) = mpsc::channel(1);
@@ -89,7 +98,7 @@ impl Gateway {
             &self.wireguard,
             &Arc::new(RwLock::new(TunnelState::Connecting)),
             &events,
-            &DryRunBackend,
+            firewall,
             &mut policy,
             &internal_tx,
             &shared_policy,
@@ -99,7 +108,7 @@ impl Gateway {
             &ConsoleFeeds::default(),
             &self.epochs,
             None,
-            &mut self.unpurged,
+            &mut self.debts,
         ))
         .await
         .expect("publication");
@@ -322,13 +331,14 @@ async fn a_modified_pin_purges_the_sealed_psk() {
 }
 
 /// Added pins and other settings keep the operator's static PSK: purging it
-/// would destroy it without return.
+/// would destroy it without return. So do added pins in a publication the
+/// firewall refuses, which takes the peer off until the next one.
 #[tokio::test]
 async fn a_change_that_modifies_no_pin_keeps_the_sealed_psk() {
     if run_isolated("a_change_that_modifies_no_pin_keeps_the_sealed_psk") {
         return;
     }
-    for added_pins in [false, true] {
+    for (added_pins, refused) in [(false, false), (true, false), (true, true)] {
         let mut gateway = Gateway::new(configured_network());
         let mut network = gateway.copy().await;
         if added_pins {
@@ -337,10 +347,168 @@ async fn a_change_that_modifies_no_pin_keeps_the_sealed_psk() {
             network.peers[0].name = "renamed".into();
         }
 
-        gateway.publish(network).await;
+        if refused {
+            gateway.publish_through(network, &RefusingFirewall).await;
+            assert!(gateway.running.read().await.peers.is_empty());
+        } else {
+            gateway.publish(network).await;
+        }
 
-        assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "{added_pins}");
+        assert_eq!(
+            sealed_psk().as_deref(),
+            Some(OLD_PSK),
+            "{added_pins} {refused}"
+        );
     }
+}
+
+/// A modified pin in a publication the firewall refuses still purges: the
+/// peer is removed, and readmitted under other certificates.
+#[tokio::test]
+async fn a_modified_pin_the_firewall_refuses_purges_the_sealed_psk() {
+    if run_isolated("a_modified_pin_the_firewall_refuses_purges_the_sealed_psk") {
+        return;
+    }
+    let mut gateway = Gateway::new(pinned());
+    let mut network = gateway.copy().await;
+    network.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+
+    gateway.publish_through(network, &RefusingFirewall).await;
+
+    assert!(gateway.running.read().await.peers.is_empty());
+    assert_eq!(sealed_psk(), None);
+}
+
+/// The peer a refused firewall took off for added pins is in no running
+/// configuration any more: its entry still follows what the operator asks next.
+#[tokio::test]
+async fn a_peer_set_aside_for_added_pins_is_purged_once_removed_or_repinned() {
+    if run_isolated("a_peer_set_aside_for_added_pins_is_purged_once_removed_or_repinned") {
+        return;
+    }
+    for next in ["same", "refused again", "repinned", "removed"] {
+        let mut gateway = Gateway::new(configured_network());
+        let mut asked = gateway.copy().await;
+        asked.peers[0] = pinned().peers[0].duplicate();
+        gateway
+            .publish_through(asked.duplicate(), &RefusingFirewall)
+            .await;
+        assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "{next}");
+
+        match next {
+            "same" => {
+                gateway.publish(asked.duplicate()).await;
+                assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "{next}");
+                // In service again: a removal is seen as any other.
+                asked.peers.clear();
+            }
+            "refused again" => {
+                gateway
+                    .publish_through(asked.duplicate(), &RefusingFirewall)
+                    .await;
+                assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "{next}");
+                asked.peers.clear();
+            }
+            "repinned" => {
+                asked.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+            }
+            _ => asked.peers.clear(),
+        }
+        gateway.publish(asked).await;
+
+        assert_eq!(sealed_psk(), None, "{next}");
+    }
+}
+
+/// Neither waits for a firewall that still refuses.
+#[tokio::test]
+async fn a_peer_set_aside_is_purged_although_the_firewall_still_refuses() {
+    if run_isolated("a_peer_set_aside_is_purged_although_the_firewall_still_refuses") {
+        return;
+    }
+    for removed in [false, true] {
+        let mut gateway = Gateway::new(configured_network());
+        let mut asked = gateway.copy().await;
+        asked.peers[0] = pinned().peers[0].duplicate();
+        gateway
+            .publish_through(asked.duplicate(), &RefusingFirewall)
+            .await;
+        assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK));
+        if removed {
+            asked.peers.clear();
+        } else {
+            asked.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+        }
+
+        gateway.publish_through(asked, &RefusingFirewall).await;
+
+        assert_eq!(sealed_psk(), None, "removed: {removed}");
+    }
+}
+
+/// A file may omit the admission identifier and the pins: the ones in use are
+/// then kept, for a peer set aside as for any other.
+#[tokio::test]
+async fn a_peer_set_aside_keeps_its_psk_when_its_file_omits_its_admission() {
+    const ADMISSION: &str = "0123456789abcdef0123456789abcdef";
+    if run_isolated("a_peer_set_aside_keeps_its_psk_when_its_file_omits_its_admission") {
+        return;
+    }
+    let mut network = configured_network();
+    network.peers[0].admission_id = Some(ADMISSION.into());
+    let mut gateway = Gateway::new(network);
+    let mut asked = gateway.copy().await;
+    asked.peers[0].admission_id = None;
+    let without_pins = asked.duplicate();
+    asked.peers[0] = pinned().peers[0].duplicate();
+    gateway
+        .publish_through(asked.duplicate(), &RefusingFirewall)
+        .await;
+    assert!(gateway.running.read().await.peers.is_empty());
+
+    gateway.publish_through(asked, &RefusingFirewall).await;
+    assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "the same file");
+
+    gateway.publish(without_pins).await;
+    assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "without the pins");
+    let running = gateway.running.read().await;
+    assert_eq!(running.peers[0].admission_id.as_deref(), Some(ADMISSION));
+    // Refused, then taken out of the file: never in force.
+    assert_eq!(running.peers[0].key_negotiation_certificate_sha256, None);
+    assert_eq!(running.peers[0].key_negotiation_pq_certificate_sha256, None);
+}
+
+/// The refused pins may be moved to another peer: only one of the two holds
+/// them (spec §3.3).
+#[tokio::test]
+async fn refused_pins_moved_to_another_peer_do_not_come_back() {
+    const OTHER_KEY: &str = "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=";
+    if run_isolated("refused_pins_moved_to_another_peer_do_not_come_back") {
+        return;
+    }
+    let mut gateway = Gateway::new(configured_network());
+    let without_pins = gateway.copy().await;
+    let mut asked = without_pins.duplicate();
+    asked.peers[0] = pinned().peers[0].duplicate();
+    gateway.publish_through(asked, &RefusingFirewall).await;
+    let mut moved = without_pins.duplicate();
+    let mut other = pinned().peers[0].duplicate();
+    other.name = "other".into();
+    other.public_key = OTHER_KEY.into();
+    other.address = "100.64.1.3/32".into();
+    moved.peers.push(other);
+
+    gateway.publish(moved).await;
+
+    let running = gateway.running.read().await;
+    let holders: Vec<_> = running
+        .peers
+        .iter()
+        .filter(|peer| peer.key_negotiation_certificate_sha256.is_some())
+        .map(|peer| peer.public_key.as_str())
+        .collect();
+    assert_eq!(running.peers.len(), 2);
+    assert_eq!(holders, [OTHER_KEY]);
 }
 
 /// The removal stands when the table cannot be written, the failure is
@@ -382,7 +550,10 @@ async fn a_failed_purge_is_reported_and_retried_after_the_readmission() {
     let mut next = gateway.copy().await;
     next.peers[0].name = "renamed".into();
     assert!(gateway.publish(next).await.is_empty());
-    assert!(gateway.unpurged.is_empty(), "a success settles the retry");
+    assert!(
+        gateway.debts.unpurged.is_empty(),
+        "a success settles the retry"
+    );
 
     assert_eq!(sealed_psk(), None);
     assert_eq!(psk_after_restart(), None);

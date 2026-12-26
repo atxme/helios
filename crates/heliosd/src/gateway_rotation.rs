@@ -712,34 +712,35 @@ pub(crate) fn abort_transition(
     abort: GatewayTransitionAbort,
 ) -> Result<AbortedTransition> {
     let staged_path = staged_transition_path();
+    let staged = read_staged_transition(&staged_path);
     // The same abort sent again, its answer lost: the document it was verified
-    // against left with it.
+    // against may have left with it.
     let taken = registry
         .state()
         .gateway
         .last_aborted_transition
         .as_ref()
         .is_some_and(|tombstone| tombstone.abort_fingerprint.matches(&abort.fingerprint()));
-    if taken && read_staged_transition(&staged_path)?.is_none() {
-        return Ok(AbortedTransition {
-            abort,
-            already_present: true,
-        });
-    }
-    let transition: GatewayIdentityTransition = read_document(&staged_path, "transition")
-        .with_context(|| {
-            format!(
-                "no staged transition document at {}: an abort is verified against the exact \
-                 document it cancels",
-                staged_path.display()
-            )
-        })?;
+    let outcome = if taken && matches!(staged, Ok(None)) {
+        InstallOutcome::AlreadyPresent
+    } else {
+        let transition = staged
+            .and_then(|staged| staged.with_context(|| format!("reading {}", staged_path.display())))
+            .with_context(|| {
+                format!(
+                    "no staged transition document at {}: an abort is verified against the \
+                     exact document it cancels",
+                    staged_path.display()
+                )
+            })?;
+        registry
+            .abort_gateway_transition(&abort, &transition)
+            .context("cancelling the staged transition in the certificate registry")?
+    };
 
-    let outcome = registry
-        .abort_gateway_transition(&abort, &transition)
-        .context("cancelling the staged transition in the certificate registry")?;
-
-    if matches!(outcome, InstallOutcome::Installed) {
+    if matches!(outcome, InstallOutcome::Installed)
+        || abort_left_unfinished(registry, &abort, &staged_path)?
+    {
         // After the registry, never before: the slot is destroyed for a
         // cancellation that has been accepted, and a candidate destroyed ahead
         // of a refusal would be destroyed for nothing — the ceremony that
@@ -753,6 +754,35 @@ pub(crate) fn abort_transition(
         abort,
         already_present: matches!(outcome, InstallOutcome::AlreadyPresent),
     })
+}
+
+/// Whether an abort already in the registry was cut before it destroyed what
+/// it cancels. A request for another epoch is a preparation made since, and
+/// the candidate is then its own.
+fn abort_left_unfinished(
+    registry: &CertificateRegistry,
+    abort: &GatewayTransitionAbort,
+    staged_path: &std::path::Path,
+) -> Result<bool> {
+    if registry
+        .state()
+        .gateway
+        .next_gateway_identity_epoch
+        .is_some()
+    {
+        return Ok(false);
+    }
+    let request: Option<GatewayCertificateRequest> =
+        read_optional_document(&pending_request_path(), "pending gateway request")?;
+    if let Some(request) = request {
+        return Ok(request.gateway_identity_epoch == abort.gateway_identity_epoch);
+    }
+    match read_staged_transition(staged_path)? {
+        Some(transition) => Ok(transition
+            .fingerprint()?
+            .matches(&abort.gateway_transition_fingerprint)),
+        None => Ok(false),
+    }
 }
 
 fn read_document<T: serde::de::DeserializeOwned>(path: &std::path::Path, what: &str) -> Result<T> {

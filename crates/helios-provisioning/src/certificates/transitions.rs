@@ -72,6 +72,14 @@ impl CertificateRegistry {
             .gateway
             .install_transition(transition, &ledger, now_unix)?;
         if matches!(outcome, InstallOutcome::Installed) {
+            // Queued before this gateway held it: it may leave from now on, and
+            // an emptied queue would no longer show it. An emergency
+            // replacement is in service at once and leaves nothing staged.
+            if state.gateway.next_gateway_identity_epoch.is_some()
+                && is_queued(&state, &transition.fingerprint()?)
+            {
+                state.gateway.mark_published()?;
+            }
             self.persist(state)?;
         }
         Ok(outcome)
@@ -195,19 +203,10 @@ impl CertificateRegistry {
         transition: &GatewayIdentityTransition,
     ) -> Result<InstallOutcome, RegistryError> {
         let mut state = self.state.clone();
-        let waiting = state.peers.values().any(|peer| {
-            peer.distribution.as_ref().is_some_and(|distribution| {
-                carried_transitions(&distribution.chunks).any(|carried| {
-                    carried.fingerprint().is_ok_and(|fingerprint| {
-                        fingerprint.matches(&abort.gateway_transition_fingerprint)
-                    })
-                })
-            })
-        });
-        if waiting {
+        if is_queued(&state, &abort.gateway_transition_fingerprint) {
             return Err(CertificateError::AlreadyPublished.into());
         }
-        let outcome = state.gateway.apply_gateway_abort(abort, transition)?;
+        let outcome = state.gateway.apply_unpublished_abort(abort, transition)?;
         if matches!(outcome, InstallOutcome::Installed) {
             self.persist(state)?;
         }
@@ -238,6 +237,19 @@ impl CertificateRegistry {
         self.persist(state)?;
         Ok(hit)
     }
+}
+
+/// Whether a transaction still queued for a client carries this transition.
+fn is_queued(state: &super::RegistryState, transition: &Fingerprint) -> bool {
+    state.peers.values().any(|peer| {
+        peer.distribution.as_ref().is_some_and(|distribution| {
+            carried_transitions(&distribution.chunks).any(|carried| {
+                carried
+                    .fingerprint()
+                    .is_ok_and(|fingerprint| fingerprint.matches(transition))
+            })
+        })
+    })
 }
 
 /// The gateway transitions a queued transaction hands its client.

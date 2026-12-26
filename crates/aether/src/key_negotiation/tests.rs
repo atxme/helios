@@ -1643,7 +1643,8 @@ impl LenientSigner {
         certificate.role = role;
         certificate.subject = SERVER_NAME.into();
         certificate.ml_dsa_87_public_key = STANDARD.encode(&self.subject_public);
-        certificate.not_after_unix = u64::MAX;
+        certificate.not_before_unix = test_now() - 60;
+        certificate.not_after_unix = test_now() + 86_400;
         certificate.ml_dsa_87_signature = authentication::sign_ml_dsa_87(
             &self.ca_private,
             PQ_CERTIFICATE_DOMAIN,
@@ -1669,7 +1670,7 @@ fn a_certificate_with_a_non_canonical_key_is_refused() {
             PqCertificateRole::Client,
             None,
             CLIENT_WG_KEY,
-            100,
+            test_now(),
         )
         .unwrap();
 
@@ -1681,7 +1682,7 @@ fn a_certificate_with_a_non_canonical_key_is_refused() {
                 PqCertificateRole::Client,
                 None,
                 &key,
-                100,
+                test_now(),
             ),
             Err(KeyNegotiationError::InvalidPqCertificate),
             "verification accepted {key:?}"
@@ -1822,7 +1823,7 @@ fn a_release_with_a_non_canonical_key_is_refused() {
     let authenticated =
         authenticate_release(release, certificate, signer.subject_private.as_slice()).unwrap();
     authenticated
-        .verify_against(&[&signer.ca_public], &[&fingerprint], 100)
+        .verify_against(&[&signer.ca_public], &[&fingerprint], test_now())
         .unwrap();
 
     let mut spaced_client = authenticated.clone();
@@ -1831,7 +1832,7 @@ fn a_release_with_a_non_canonical_key_is_refused() {
     spaced_gateway.release.gateway_wg_public_key = format!(" {GATEWAY_WG_KEY}");
     for refused in [spaced_client, spaced_gateway] {
         assert_eq!(
-            refused.verify_against(&[], &[&fingerprint], 100),
+            refused.verify_against(&[], &[&fingerprint], test_now()),
             Err(KeyNegotiationError::InvalidWireGuardKey),
             "accepted {:?}",
             refused.release
@@ -1856,6 +1857,40 @@ fn an_uppercase_gateway_fingerprint_is_refused_before_signing() {
         authentication::pq_request_signing_bytes(&request, &certificate),
         Err(KeyNegotiationError::InvalidCertificateFingerprint)
     );
+}
+
+/// Spec §3.4: a longer certificate is refused even when its authority signed
+/// it, for either role and whatever the instant.
+#[cfg(feature = "key-negotiation-signing")]
+#[test]
+fn verification_refuses_a_signed_certificate_lasting_more_than_825_days() {
+    const LIMIT: u64 = 825 * 86_400;
+    let (ca_private, ca_public) = generate_ml_dsa_87_keypair().unwrap();
+    let (_, subject_public) = generate_ml_dsa_87_keypair().unwrap();
+    for role in [PqCertificateRole::Client, PqCertificateRole::Gateway] {
+        // Signed without the check issuance makes.
+        let signed = |lifetime: u64| {
+            let mut certificate = vector_certificate(CLIENT_WG_KEY);
+            certificate.role = role;
+            certificate.ml_dsa_87_public_key = STANDARD.encode(&subject_public);
+            certificate.not_before_unix = 1_700_000_000;
+            certificate.not_after_unix = 1_700_000_000 + lifetime;
+            let bytes = authentication::pq_certificate_signing_bytes(&certificate).unwrap();
+            certificate.ml_dsa_87_signature =
+                authentication::sign_ml_dsa_87(&ca_private, PQ_CERTIFICATE_DOMAIN, &bytes).unwrap();
+            certificate
+        };
+        for now in [1_700_000_000, 1_700_000_000 + LIMIT] {
+            let verified =
+                |lifetime| signed(lifetime).verify(&ca_public, role, None, CLIENT_WG_KEY, now);
+            assert_eq!(verified(LIMIT), Ok(()), "{role:?}");
+            assert_eq!(
+                verified(LIMIT + 1),
+                Err(KeyNegotiationError::PqCertificateLifetimeExceeded),
+                "{role:?}"
+            );
+        }
+    }
 }
 
 /// Spec §3.4: no PQ certificate lasts more than 825 days, for either role.
