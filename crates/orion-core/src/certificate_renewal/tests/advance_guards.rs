@@ -281,7 +281,7 @@ async fn a_verified_grant_persists_candidate_before_commit_and_commits_state_aft
     let server = ordered_commit_peer(
         listener,
         json_response("200 OK", &view),
-        json_response("200 OK", &serde_json::json!({})),
+        json_response("204 No Content", &serde_json::json!({})),
         events.clone(),
     )
     .await;
@@ -385,7 +385,7 @@ async fn an_open_renewal_verifies_its_grant_against_what_the_file_holds_now() {
     let server = ordered_commit_peer(
         listener,
         json_response("200 OK", &view),
-        json_response("200 OK", &serde_json::json!({})),
+        json_response("204 No Content", &serde_json::json!({})),
         Arc::default(),
     )
     .await;

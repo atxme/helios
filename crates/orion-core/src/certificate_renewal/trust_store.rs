@@ -19,7 +19,7 @@ use aether::key_negotiation::PqCertificate;
 
 use crate::certificates::{TrustState, TrustStore};
 use crate::config::TrustMaterial;
-use crate::identity_store::ClientIdentityBundle;
+use crate::identity_store::{ClientIdentityBundle, ProtectedIdentityStore};
 use crate::KeyNegotiationSettings;
 
 use super::RenewalError;
@@ -58,6 +58,40 @@ pub(super) fn identity_trust_store_path(
         "trust-{}-{key_fingerprint}.json",
         trust_domain_id.to_hex()
     ))
+}
+
+/// The profile's own store, only if a commit is kept beside it: a replay opens
+/// no other profile's store and seeds none.
+pub(crate) fn open_store_with_kept_commit(
+    settings: &KeyNegotiationSettings,
+) -> Result<Option<TrustStore>, RenewalError> {
+    let identity = settings.identity.trim();
+    let Some(trust) = settings.trust.as_ref() else {
+        return Ok(None);
+    };
+    if identity.is_empty() {
+        return Ok(None);
+    }
+    let config = crate::config::ClientConfig::path()
+        .map_err(|error| RenewalError::Identity(error.to_string()))?;
+    let directory = config.parent().unwrap_or_else(|| Path::new("."));
+    if !crate::commit_outbox::any_kept(directory) {
+        return Ok(None);
+    }
+    let identities = ProtectedIdentityStore::for_current_user()
+        .map_err(|error| RenewalError::Identity(error.to_string()))?;
+    // `begin` reports an unreadable identity itself.
+    let Ok(bundle) = identities.load(identity) else {
+        return Ok(None);
+    };
+    let trust_domain_id = trust
+        .trust_domain()
+        .map_err(|error| RenewalError::Identity(error.to_string()))?;
+    let path = identity_trust_store_path(directory, &trust_domain_id, &client_key_of(&bundle)?);
+    if !crate::commit_outbox::beside(&path).exists() {
+        return Ok(None);
+    }
+    open_identity_store(directory, settings, &bundle).map(Some)
 }
 
 /// Opens the identity-scoped store and imports the legacy machine-wide store

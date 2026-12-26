@@ -138,6 +138,9 @@ pub struct EngineService {
     /// with the connection so reconnecting cannot leave stale tasks racing a
     /// newer profile.
     certificate_renewal_task: Arc<StdMutex<Option<tokio::task::JoinHandle<()>>>>,
+    /// Sends again, from the start of the session, the recovery commits an
+    /// earlier process kept (§7.5). Cancelled when the engine is torn down.
+    recovery_replay_task: StdMutex<Option<tokio::task::JoinHandle<()>>>,
     /// The read of the gateway's DNS proposal, started once per connection.
     /// Cancelled with the connection, like the renewal timer above.
     gateway_dns_task: Arc<StdMutex<Option<tokio::task::JoinHandle<()>>>>,
@@ -451,6 +454,7 @@ impl EngineService {
             last_certificate_error: Arc::new(Mutex::new(std::collections::HashMap::new())),
             renewals: Arc::new(Mutex::new(std::collections::HashMap::new())),
             certificate_renewal_task: Arc::new(StdMutex::new(None)),
+            recovery_replay_task: StdMutex::new(None),
             gateway_dns_task: Arc::new(StdMutex::new(None)),
             gateway_trust_task: Arc::new(StdMutex::new(None)),
             trust_generation: Arc::new(AtomicU64::new(0)),
@@ -843,9 +847,11 @@ impl Engine for EngineService {
             .session_events
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(events.clone());
+        self.start_recovery_replay();
     }
 
     async fn teardown(&self) {
+        self.stop_recovery_replay();
         self.session_events
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

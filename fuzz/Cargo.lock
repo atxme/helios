@@ -15,7 +15,7 @@ dependencies = [
 
 [[package]]
 name = "aether"
-version = "5.8.0"
+version = "5.8.1"
 dependencies = [
  "aws-lc-rs",
  "aws-lc-sys",
@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "astra"
-version = "1.11.0"
+version = "1.11.5"
 dependencies = [
  "aether",
  "aether-vault",
@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "astra-operator"
-version = "3.7.0"
+version = "3.7.1"
 dependencies = [
  "aether",
  "aether-fido",
@@ -986,7 +986,7 @@ dependencies = [
 
 [[package]]
 name = "helios-provisioning"
-version = "1.11.13"
+version = "1.11.14"
 dependencies = [
  "aether",
  "base64 0.23.1",
@@ -1613,7 +1613,7 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "orion-core"
-version = "4.6.0"
+version = "4.6.5"
 dependencies = [
  "aether",
  "aether-fido",
@@ -1645,7 +1645,7 @@ dependencies = [
 
 [[package]]
 name = "orion-engine"
-version = "1.16.7"
+version = "1.16.10"
 dependencies = [
  "aether",
  "async-trait",

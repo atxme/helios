@@ -623,6 +623,32 @@ async fn withdraw_orphaned_psk(
     }
 }
 
+/// The screen reads the adapter again on a state event only. An adapter gone
+/// takes its routes with it: said at once. Never `Up`, which nothing proves any
+/// more; the poll remounts from there.
+fn announce_vanished_adapter(
+    backend: &dyn VpnBackend,
+    state: &std::sync::RwLock<TunnelState>,
+    adapter_lost: &AtomicBool,
+    user_sink: &EventSink,
+) {
+    if !backend.take_vanished_adapter() {
+        return;
+    }
+    #[expect(
+        clippy::expect_used,
+        reason = "a poisoned state lock means a thread panicked while updating it; propagating that panic is intended"
+    )]
+    let mut guard = state.write().expect("tunnel state lock poisoned");
+    if *guard == TunnelState::Up {
+        *guard = TunnelState::Connecting;
+        adapter_lost.store(true, Ordering::SeqCst);
+    }
+    let current = *guard;
+    drop(guard);
+    user_sink(ClientEvent::state(current));
+}
+
 /// A connection ended without posing anything: the PSK of the receipt it gave
 /// up is now due for withdrawal. A candidate keeps its own deadline, the
 /// gateway may have committed it, unless a disconnection already asked for it
@@ -648,6 +674,8 @@ async fn give_up_orphaned_psk(
 enum RepairCause {
     /// The handshake of a tunnel that was up has aged.
     StaleHandshake,
+    /// The interface of a tunnel that was up is gone, its routes with it.
+    LostAdapter,
     /// A negotiation left a PSK the gateway has not confirmed (§11.5).
     UnverifiedCommit,
 }
@@ -658,6 +686,10 @@ impl RepairCause {
             Self::StaleHandshake => {
                 "le PSK négocié a disparu côté gateway — redémarrage ou récupération du slot. \
                  Cause : handshake vieilli, pas échec de négociation."
+            }
+            Self::LostAdapter => {
+                "l'interface WireGuard a disparu : remontage. Le trafic du profil est de nouveau \
+                 bloqué dès qu'elle est remise en place."
             }
             Self::UnverifiedCommit => {
                 "le PSK du pilote a un commit non vérifié : la gateway a pu l'annuler. Cause : \
@@ -732,6 +764,9 @@ pub struct VpnController {
     /// already condemned. Inferring the state from freshness alone left the
     /// UI showing a healthy connection the client knew was over.
     pub(super) link_lost: Arc<AtomicBool>,
+    /// An `Up` tunnel lost its adapter and has no new one yet. A connection or
+    /// a disconnection asked by the user forgets it.
+    adapter_lost: Arc<AtomicBool>,
     /// Name of the profile the current tunnel was mounted for.
     ///
     /// Separate from `installed`, which only exists once a negotiation has
@@ -886,6 +921,7 @@ impl VpnController {
             to_release: Arc::new(Mutex::new(Vec::new())),
             orphaned: OrphanSlot::default(),
             link_lost: Arc::new(AtomicBool::new(false)),
+            adapter_lost: Arc::default(),
             mounted_profile: Arc::new(Mutex::new(None)),
             stale_renegotiations: Arc::new(AtomicU32::new(0)),
             repair_pause: std::sync::Mutex::new(None),
@@ -956,8 +992,10 @@ impl VpnController {
     /// Builds a sink that synchronizes internal state **before** relaying
     /// the event to `user_sink`. Guarantees that `state()` always reflects
     /// the last transition seen by the UI.
-    fn wrap_sink(&self, user_sink: EventSink) -> EventSink {
+    pub(super) fn wrap_sink(&self, user_sink: EventSink) -> EventSink {
         let state = Arc::clone(&self.state);
+        let backend = Arc::clone(&self.backend);
+        let adapter_lost = Arc::clone(&self.adapter_lost);
         Arc::new(move |ev: ClientEvent| {
             if let ClientEvent::StateChanged { state: s } = &ev {
                 #[expect(
@@ -968,6 +1006,7 @@ impl VpnController {
                 *guard = *s;
             }
             user_sink(ev);
+            announce_vanished_adapter(backend.as_ref(), &state, &adapter_lost, &user_sink);
         })
     }
 
@@ -984,6 +1023,7 @@ impl VpnController {
     /// module.
     pub async fn connect(&self, profile: ClientProfile, user_sink: EventSink) {
         let mut task = self.task.lock().await;
+        self.adapter_lost.store(false, Ordering::SeqCst);
         self.connect_locked(&mut task, profile, ConnectionCause::Asked, user_sink)
             .await;
     }
@@ -1195,6 +1235,7 @@ impl VpnController {
         let teardown = self.teardown();
         teardown.give_up_receipt().await;
         self.link_lost.store(false, Ordering::SeqCst);
+        self.adapter_lost.store(false, Ordering::SeqCst);
         let sink = self.wrap_sink(user_sink);
         if let Err(error) = teardown.remove_adapter(&sink).await {
             // The profile still names a mounted adapter. Keep that ownership
@@ -1281,6 +1322,14 @@ impl VpnController {
                 None
             }
         };
+        // The read itself may have found the adapter gone, with nothing else
+        // to say it through.
+        announce_vanished_adapter(
+            self.backend.as_ref(),
+            &self.state,
+            &self.adapter_lost,
+            &user_sink,
+        );
         // A stamp too far ahead of the clock counts as a stale one: see
         // `handshake_age`.
         let fresh = !link_lost
@@ -1303,6 +1352,13 @@ impl VpnController {
             // candidate completes before its commit.
             self.stale_renegotiations.store(0, Ordering::SeqCst);
         }
+        // Mounted again for a tunnel: what follows is that tunnel's own story.
+        // During the negotiation, or once it has failed, the adapter only holds
+        // the traffic, and the tunnel has yet to come back.
+        if self.backend.adapter_is_up() && !negotiating && current != TunnelState::Failed {
+            self.adapter_lost.store(false, Ordering::SeqCst);
+        }
+        let lost = self.adapter_lost.load(Ordering::SeqCst);
         let raw_sink = Arc::clone(&user_sink);
         let sink = self.wrap_sink(user_sink);
 
@@ -1316,8 +1372,12 @@ impl VpnController {
             && spent <= STALE_RENEGOTIATIONS_ALLOWED
             && self.repair_is_due(spent, &sink)
         {
-            self.renegotiate(RepairCause::UnverifiedCommit, &mut task, &sink, raw_sink)
-                .await;
+            let cause = if lost {
+                RepairCause::LostAdapter
+            } else {
+                RepairCause::UnverifiedCommit
+            };
+            self.renegotiate(cause, &mut task, &sink, raw_sink).await;
             return;
         }
 
@@ -1342,23 +1402,48 @@ impl VpnController {
             // A renewal drops the handshake while it poses its PSK: §12.5 waits
             // for its outcome. Every negotiation is bounded by its own
             // timeouts, and a restore by `RESTORE_PROOF_WINDOW`.
-            (TunnelState::Up, false) if !negotiating => {
+            (TunnelState::Up | TunnelState::Connecting, false)
+                if !negotiating && (current == TunnelState::Up || lost) =>
+            {
+                let adapter = if self.backend.adapter_is_up() {
+                    "L'adaptateur reste monté et bloque les paquets."
+                } else {
+                    "L'adaptateur n'est plus monté : le trafic n'est plus bloqué et sort hors \
+                     du tunnel."
+                };
                 sink(ClientEvent::log(
                     "warn",
                     format!(
                         "aucun handshake WireGuard de moins de {} s : le tunnel ne transporte plus \
-                         de trafic. L'adaptateur reste monté et bloque les paquets.",
+                         de trafic. {adapter}",
                         HANDSHAKE_STALE_AFTER.as_secs()
                     ),
                 ));
-                if self
-                    .renegotiate(RepairCause::StaleHandshake, &mut task, &sink, raw_sink)
-                    .await
-                {
+                let cause = if lost {
+                    RepairCause::LostAdapter
+                } else {
+                    RepairCause::StaleHandshake
+                };
+                if self.renegotiate(cause, &mut task, &sink, raw_sink).await {
                     // `connect` has already announced its own transition.
                     return;
                 }
+                // No receipt: nothing can remount, now or at a later poll.
+                self.adapter_lost.store(false, Ordering::SeqCst);
                 sink(ClientEvent::state(TunnelState::Connecting));
+            }
+            // The remount failed: the traffic is held at best, and still
+            // leaves in clear when even that was refused. Tried again within
+            // the budget and the spacing of §12.5.
+            (TunnelState::Failed, _)
+                if lost
+                    && !negotiating
+                    && !link_lost
+                    && spent <= STALE_RENEGOTIATIONS_ALLOWED
+                    && self.repair_is_due(spent, &sink) =>
+            {
+                self.renegotiate(RepairCause::LostAdapter, &mut task, &sink, raw_sink)
+                    .await;
             }
             _ => {}
         }
@@ -1461,12 +1546,18 @@ impl VpnController {
             .fetch_add(1, Ordering::SeqCst)
             .saturating_add(1);
         if attempt > STALE_RENEGOTIATIONS_ALLOWED {
+            let exposed = if self.backend.adapter_is_up() {
+                ""
+            } else {
+                " L'adaptateur n'est plus monté : le trafic sort hors du tunnel."
+            };
             sink(ClientEvent::log(
                 "error",
                 format!(
                     "{STALE_RENEGOTIATIONS_ALLOWED} renégociations n'ont pas rétabli le \
                      tunnel : la gateway est durablement injoignable ou refuse la clé. Plus \
-                     aucun essai automatique. Se reconnecter quand elle répond de nouveau."
+                     aucun essai automatique. Se reconnecter quand elle répond de nouveau.\
+                     {exposed}"
                 ),
             ));
             sink(ClientEvent::state(TunnelState::Failed));

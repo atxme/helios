@@ -737,9 +737,13 @@ mod tests {
         let docker_dir = scratch.path().join("bin");
         fs::create_dir_all(&docker_dir).expect("fake bin");
         let docker = docker_dir.join("docker");
-        fs::write(
-            &docker,
-            r##"#!/bin/sh
+        // A child writes the script: a write descriptor held here would be
+        // inherited by a concurrent fork and fail the exec with ETXTBSY.
+        let written = Command::new("/bin/sh")
+            .args(["-c", r#"printf '%s' "$2" > "$1" && chmod 755 "$1""#, "sh"])
+            .arg(&docker)
+            .arg(
+                r##"#!/bin/sh
 set -eu
 if [ "$1" = info ] || [ "$1" = build ]; then exit 0; fi
 if [ "$1" = image ]; then exit 0; fi
@@ -756,10 +760,10 @@ cp "$src/heliosd" "$src/helios-installer" "$src/helios" "$src/network.toml.examp
 cp "$src/systemd/heliosd.service" "$out/rebuilt/systemd/"
 if [ "${HELIOS_VERIFY_DIFFERENT:-}" = 1 ]; then printf changed > "$out/rebuilt/heliosd"; fi
 "##,
-        )
-        .expect("fake docker script");
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&docker, fs::Permissions::from_mode(0o755)).expect("chmod");
+            )
+            .status()
+            .expect("run the script writer");
+        assert!(written.success(), "fake docker script: {written}");
         for different in [false, true] {
             let mut command = Command::new(std::env::current_exe().expect("test executable"));
             command

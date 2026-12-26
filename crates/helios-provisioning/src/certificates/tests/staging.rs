@@ -936,3 +936,113 @@ fn a_commit_refuses_the_outgoing_leaf_once_it_is_retired() {
     ));
     assert!(commit_during_rotation(outgoing, OUTGOING_UNTIL, |_, _| {}).is_err());
 }
+
+/// A registry that took a commit and promoted the generation it named, with
+/// the two documents the client holds.
+fn promoted_commit() -> (
+    Fixture,
+    ClientCertificateStageCommit,
+    ClientCertificateRotationGrant,
+) {
+    let mut fixture = fixture();
+    let candidate = keys();
+    let candidate_leaf = leaf(
+        &fixture.ca,
+        &candidate,
+        PqCertificateRole::Client,
+        &client_key(2),
+        3,
+    );
+    let authorization = authorization(&fixture, &candidate_leaf, 5, 5_000);
+    let receipt = fixture
+        .registry
+        .stage(&client_key(2), &authorization, 1_100)
+        .expect("staging")
+        .sign(&fixture.gateway_leaf_key.private)
+        .expect("sign receipt");
+    let grant = grant_for(&fixture, &authorization, receipt);
+    let commit = commit_for(
+        &authorization,
+        &grant,
+        &fixture.active_client.private,
+        &candidate.private,
+        1_200,
+    );
+    fixture
+        .registry
+        .commit(&client_key(2), &commit, &grant, 1_300)
+        .expect("commit");
+    let promoted = fixture
+        .registry
+        .promote_due(authorization.window.not_after)
+        .expect("promotion");
+    assert_eq!(promoted, [client_key(2).to_base64()]);
+    (fixture, commit, grant)
+}
+
+/// ROTATION §7.3: the commit taken is confirmed after its promotion too, and
+/// nothing is written.
+#[test]
+fn a_commit_replayed_after_its_promotion_is_confirmed_without_a_write() {
+    let (mut fixture, commit, grant) = promoted_commit();
+    let path = fixture._directory.path().join("certificates.json");
+    let written = std::fs::read(&path).expect("registry");
+    let state = fixture.registry.state().clone();
+
+    assert_eq!(
+        fixture
+            .registry
+            .commit(&client_key(2), &commit, &grant, 1_000_000)
+            .expect("replay"),
+        InstallOutcome::AlreadyPresent
+    );
+
+    assert_eq!(fixture.registry.state(), &state);
+    assert_eq!(std::fs::read(&path).expect("registry"), written);
+}
+
+/// The confirmation covers the generation that commit made active, and nothing
+/// else.
+#[test]
+fn a_promoted_commit_confirms_nothing_but_itself() {
+    for case in [
+        "another stage",
+        "another document",
+        "another peer",
+        "a later generation",
+        "another TLS leaf",
+        "another PQ leaf",
+        "revoked",
+    ] {
+        let (mut fixture, mut commit, grant) = promoted_commit();
+        let mut caller = client_key(2);
+        let mut state = fixture.registry.state().clone();
+        let record = state
+            .peers
+            .get_mut(&client_key(2).to_base64())
+            .expect("peer");
+        match case {
+            "another stage" => commit.stage_id = Id16::new([8; 16]).expect("id"),
+            "another document" => commit.committed_at += 1,
+            "another peer" => caller = client_key(9),
+            "a later generation" => record.state.active.generation += 1,
+            "another TLS leaf" => {
+                record.state.active.tls_certificate_fingerprint = Fingerprint::of(b"other");
+            }
+            "another PQ leaf" => {
+                record.state.active.pq_certificate_fingerprint = Fingerprint::of(b"other");
+            }
+            _ => record.state.revoke(1),
+        }
+        let path = fixture._directory.path().join("certificates.json");
+        fixture.registry = CertificateRegistry::new(path, state);
+
+        assert!(
+            fixture
+                .registry
+                .commit(&caller, &commit, &grant, 1_000_000)
+                .is_err(),
+            "{case}"
+        );
+    }
+}

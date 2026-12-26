@@ -76,7 +76,9 @@ mod trust_poll;
 #[cfg(not(target_os = "windows"))]
 mod lifecycle {
     mod approval;
+    mod recovery;
     mod refresh;
+    mod restart;
 
     use super::super::*;
 

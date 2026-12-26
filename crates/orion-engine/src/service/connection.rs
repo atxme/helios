@@ -14,7 +14,9 @@ use orion_core::{
 };
 use tokio::sync::Mutex;
 
-use super::certificates::{spawn_automatic_certificate_renewal, spawn_gateway_trust};
+use super::certificates::{
+    spawn_automatic_certificate_renewal, spawn_gateway_trust, ReplaySchedule,
+};
 use super::EngineService;
 use crate::events::EventQueue;
 
@@ -216,6 +218,8 @@ impl EngineService {
                                     negotiated_profile.clone(),
                                     settings.clone(),
                                     url.clone(),
+                                    Arc::clone(&renewal_sessions),
+                                    ReplaySchedule::default(),
                                     events.sink(),
                                 );
                                 *trust = Some(requests);

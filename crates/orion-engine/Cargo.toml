@@ -1,6 +1,6 @@
 [package]
 name = "orion-engine"
-version = "1.16.7"
+version = "1.16.10"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
@@ -29,6 +29,10 @@ tracing.workspace = true
 headless = ["orion-core/headless"]
 
 [dev-dependencies]
+# Sealed identity fixtures of the recovery tests.
+base64.workspace = true
+# Test sealing of the identities the restart tests seal.
+orion-core = { path = "../orion-core", features = ["headless"] }
 # `tokio::time::pause` for the hello timeout test.
 tokio = { workspace = true, features = ["test-util"] }
 

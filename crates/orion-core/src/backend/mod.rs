@@ -224,6 +224,12 @@ pub trait VpnBackend: Send + Sync {
     /// Is the adapter currently mounted? Used to check the invariant.
     fn adapter_is_up(&self) -> bool;
 
+    /// Did a re-registration just find the adapter gone, routes and all?
+    /// Answered once per discovery, before the event that reports it.
+    fn take_vanished_adapter(&self) -> bool {
+        false
+    }
+
     /// The MTU the tunnel was last configured with, or `None` when it is
     /// unknown. The renewal path depends on it: a tunnel too narrow for a
     /// QUIC datagram cannot carry the renewal (see `renewal::renewal_path`).

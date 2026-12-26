@@ -3016,11 +3016,19 @@ journal annonce le dernier essai ; son échec est suivi d'un message qui invite
 Une réparation ne s'exécute jamais en même temps qu'une connexion ou une
 déconnexion demandée par l'utilisateur : le geste l'emporte et l'annule.
 
+Un tunnel `up` dont l'interface disparaît est remonté par la même renégociation,
+qui remet d'abord l'adaptateur et bloque le trafic. Un échec est réessayé, avec un
+reçu vérifié ou échu, sous le même budget et le même espacement ; si l'adaptateur
+lui-même est refusé, l'écran dit le poste exposé. Une connexion ou une déconnexion
+demandée par l'utilisateur met fin à ces essais. La disparition n'est
+découverte que sous Linux : sous Windows elle ne l'est pas, et l'écran peut
+continuer d'afficher « Protégé » alors que le trafic sort hors du tunnel.
+
 Restent à la main, par une reconnexion : une erreur après que le budget est
-épuisé ; un échec qui n'a rien posé avec un reçu vérifié, si son handshake ne
-revient pas ; une erreur sans reçu, dont la première connexion ; un reçu échu ;
-un lien de session perdu. Aucun de ces cas ne déclenche de reconnexion
-automatique depuis l'erreur.
+épuisé ; une erreur sans reçu, dont la première connexion ; un lien de session
+perdu ; et, hors d'une interface disparue, un reçu échu ou un échec qui n'a
+rien posé avec un reçu vérifié, si son handshake ne revient pas. Aucun de ces
+cas ne déclenche de reconnexion automatique depuis l'erreur.
 
 ## 13. Déroulement nominal
 

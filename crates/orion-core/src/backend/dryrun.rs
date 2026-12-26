@@ -46,6 +46,12 @@ pub struct DryRunBackend {
     rekeyed: std::sync::Mutex<Vec<Option<SecretString>>>,
     /// `true` = every `rekey_peer` fails (rollback tests).
     fail_rekey: AtomicBool,
+    /// Re-registrations left before the adapter is found gone (tests only).
+    #[cfg(test)]
+    vanish_after: std::sync::Mutex<Option<u32>>,
+    /// Set by the discovery, taken by the controller (tests only).
+    #[cfg(test)]
+    vanished: AtomicBool,
     /// `true` = `rekey_peer` poses the peer, then fails as a routing step that
     /// follows the pose does (tests only).
     #[cfg(test)]
@@ -114,6 +120,10 @@ impl Default for DryRunBackend {
             hold_handshakes: AtomicBool::new(false),
             rekeyed: std::sync::Mutex::new(Vec::new()),
             fail_rekey: AtomicBool::new(false),
+            #[cfg(test)]
+            vanish_after: std::sync::Mutex::new(None),
+            #[cfg(test)]
+            vanished: AtomicBool::new(false),
             #[cfg(test)]
             fail_routing: AtomicBool::new(false),
             #[cfg(test)]
@@ -302,6 +312,32 @@ impl DryRunBackend {
             .iter()
             .map(|psk| psk.as_ref().map(SecretString::duplicate))
             .collect()
+    }
+
+    /// The adapter is found gone at the re-registration that follows
+    /// `successes` accepted ones, as the real backend finds it.
+    #[cfg(test)]
+    pub(crate) fn vanish_after_rekeys(&self, successes: u32) {
+        *self.vanish_after.lock().expect("test lock") = Some(successes);
+    }
+
+    #[cfg(test)]
+    fn found_gone(&self) -> bool {
+        let mut left = self.vanish_after.lock().expect("test lock");
+        match left.as_mut() {
+            Some(0) => {
+                *left = None;
+                self.adapter_up.store(false, Ordering::SeqCst);
+                self.vanished.store(true, Ordering::SeqCst);
+                *self.handshake_slot() = None;
+                true
+            }
+            Some(successes) => {
+                *successes -= 1;
+                false
+            }
+            None => false,
+        }
     }
 
     /// Makes every following `rekey_peer` fail (rollback tests).
@@ -591,6 +627,11 @@ impl VpnBackend for DryRunBackend {
         if !self.adapter_up.load(Ordering::SeqCst) {
             anyhow::bail!("[dry-run] aucun adaptateur monté : aucun pair à réinscrire");
         }
+        #[cfg(test)]
+        if self.found_gone() {
+            sink(ClientEvent::log("warn", "[dry-run] l'interface a disparu"));
+            anyhow::bail!("[dry-run] interface disparue");
+        }
         if self.fail_rekey.load(Ordering::SeqCst) {
             anyhow::bail!("[dry-run] réinscription du pair refusée");
         }
@@ -674,6 +715,11 @@ impl VpnBackend for DryRunBackend {
             }
         }
         Ok(read)
+    }
+
+    #[cfg(test)]
+    fn take_vanished_adapter(&self) -> bool {
+        self.vanished.swap(false, Ordering::SeqCst)
     }
 
     fn adapter_is_up(&self) -> bool {
