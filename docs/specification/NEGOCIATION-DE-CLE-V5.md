@@ -2356,7 +2356,10 @@ modifiée.
 
 Sous Linux, une famille dont les préfixes couvrent ensemble tout l'espace,
 `0.0.0.0/1` et `128.0.0.0/1` par exemple, est routée comme sa route par défaut :
-sans cela les paquets chiffrés repartiraient dans le tunnel. Le choix des
+sans cela les paquets chiffrés repartiraient dans le tunnel. Les autres préfixes
+de cette famille ne sont alors plus routés un à un : une route locale plus
+précise l'emporte sur le tunnel, même pour un préfixe que le profil liste. Le
+choix des
 résolveurs, lui, ne voit toujours qu'un préfixe `/0`.
 
 Essayé sur le pilote noyau, dans un espace de noms réseau, pour le trafic IPv4,
@@ -2567,11 +2570,10 @@ négociation n'est en cours. Le `release` d'une déconnexion, dans un tunnel qui
 ne transporte plus rien, reste borné à deux secondes.
 
 Sous Linux en tunnel complet, cette renégociation sort du tunnel : la socket
-de négociation porte la marque de la socket WireGuard. Le nom de la gateway, lui,
-ne peut plus être résolu à travers un tunnel mort : Orion reprend les dernières
-adresses connues de ce nom, sans interroger de résolveur hors du tunnel tant que
-l'adaptateur capte le trafic (essayé sur la boucle d'Orion, avec un nom devenu
-irrésoluble).
+de négociation porte la marque de la socket WireGuard. Le nom de la gateway est
+demandé au résolveur du système : quand la demande échoue, à travers un tunnel
+mort par exemple, Orion reprend les dernières adresses qu'il connaît à ce nom.
+Orion ne choisit aucun résolveur ; celui du système peut sortir hors du tunnel.
 
 Une déconnexion VPN explicite en mode `ml_kem` déclenche un `release` sur l'API
 interne **avant** la zéroïsation de sa copie locale du PSK, puis le démontage de
@@ -2603,9 +2605,11 @@ capté, reconnexion ou réparation du même profil aux mêmes préfixes, rien n'
 posé avant la négociation : l'ancien PSK reste sur le pilote jusqu'à la pose du
 nouveau.
 
-Au changement de profil, cette retenue remplace les routes : un préfixe que seul
-l'ancien profil demandait est rendu dès cet instant et sort par la table
-ordinaire du poste, avant même que la nouvelle connexion ait réussi.
+Au changement de profil, cette retenue remplace les routes. Sous Linux, un
+préfixe IPv4 que seul l'ancien profil demandait est rendu dès cet instant et
+sort par la table ordinaire du poste, avant même que la nouvelle connexion ait
+réussi ; les routes IPv6 de l'ancien profil, elles, survivent au vidage des
+adresses et restent captées par l'interface.
 
 Le nom de la gateway est résolu **avant** la retenue, ainsi que celui de
 l'endpoint WireGuard s'il désigne un autre hôte : un nom irrésoluble est ainsi

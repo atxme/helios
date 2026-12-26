@@ -3427,12 +3427,15 @@ néanmoins enregistrée par Astra.
 Orion redemande aussitôt après un lot appliqué (§8.1.1) : la révocation reçue,
 il demande le remplacement dans la foulée, puis une dernière fois sans rien
 recevoir de neuf, et s'arrête. Cela vaut si le remplacement est publié à ce
-moment. Sinon il faut attendre la période ; le poste tenant alors déjà la
-révocation, Astra la lui sert encore deux fois, à une période d'écart, avant le
-remplacement à la troisième demande. Une réponse perdue coûte cinq minutes si
-c'est la révocation ; si c'est le remplacement, la reprise ne reçoit rien de
-neuf et il arrive à la troisième demande comptée depuis elle, environ douze
-heures plus tard. Un Astra d'une version antérieure qui joint les deux objets
+moment. Sinon, tant que son magasin dit la gateway révoquée et pas remplacée et
+que le tunnel est `up`, il redemande au plus toutes les cinq minutes. Après la
+publication, Astra lui sert encore la révocation deux fois avant le remplaçant,
+à la troisième demande : une publication tardive est rattrapée en une quinzaine
+de minutes. Une réponse perdue coûte cinq minutes si c'est la révocation ; si
+c'est le remplaçant, la reprise ne reçoit rien de neuf et il revient à la
+troisième demande comptée depuis elle, soit une quinzaine de minutes aussi. Ces
+durées sont déduites du code d'Astra et de la boucle d'Orion, non rejouées
+ensemble. Un Astra d'une version antérieure qui joint les deux objets
 obtient le même refus qu'auparavant, sans nouvelle demande immédiate.
 
 **Limite connue :** la sortie d'urgence n'est pas prouvée de bout en bout. La
