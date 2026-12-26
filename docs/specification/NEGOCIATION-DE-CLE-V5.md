@@ -2616,9 +2616,20 @@ retrait refusé pour silence ne compte pas. Un retrait refusé reste redemandé,
 même si le compteur repart de zéro. Un slot `preparing` est jugé sur le PSK
 committé qu'il conserve.
 
+S'il n'en conserve aucun, un candidat `ml_kem` dont la pose a été entreprise et
+dont la restauration est refusée est jugé à sa place, aux mêmes seuils et par
+la même coupure : il peut porter du trafic avant tout commit. Son âge se compte
+depuis la pose, son volume depuis le premier relevé qui suit le refus. Le
+retrait dû est ici la restauration : elle est tenue pour refusée dès 24 heures
+ou 100 Gio. Un candidat `static_psk`, une pose non entreprise et une
+préparation en cours sans restauration refusée ne sont pas jugés.
+
 La coupure cesse quand le retrait est accepté, au commit d'un nouveau PSK ou au
 retrait du pair. Un candidat non committé et un rollback qui restaure l'ancien
-la conservent, comme une horloge reculée ou un compteur reparti de zéro.
+la conservent, comme une horloge reculée ou un compteur reparti de zéro. Pour
+un candidat jugé, elle cesse quand la restauration est acceptée ou au retrait
+du pair ; son propre commit ne la lève pas : le PSK committé garde l'âge, le
+volume compté et la coupure.
 `GET /api/status` porte alors `psk_blocked: true` et `post_quantum: false` pour
 ce pair, seulement une fois les règles acceptées par le pare-feu.
 
@@ -2630,8 +2641,6 @@ Limites. Le plafond est tenu par `heliosd`, non par le noyau :
 - si le pare-feu refuse aussi les règles, la gateway journalise une erreur, le
   signale à la console, ne déclare pas le pair bloqué et réessaie ; aucun autre
   pair n'est coupé ;
-- seul le PSK committé est jugé : le candidat d'une première négociation dont
-  la restauration est refusée n'a aucun plafond ;
 - un compteur qui repart de zéro avant 120 Gio fait repartir le volume compté,
   sauf retrait déjà refusé, alors redemandé ;
 - si les compteurs ne se lisent pas sans qu'aucun retrait dû ait été refusé, le
