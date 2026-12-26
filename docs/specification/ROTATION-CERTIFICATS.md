@@ -1542,12 +1542,33 @@ signature `CA-PQ` sous le domaine
 `helios-gateway-identity-transition-abort-v5`. Il est accepté uniquement dans
 `staged`, pour la transition exacte, tant qu'aucun marqueur `published` n'a été
 persisté. La gateway et Astra l'acceptent donc même après `activation_at` et
-`not_after`. Seul le marqueur d'Astra prouve qu'aucun client n'a reçu la
-transition : Astra le pose avant de relayer la publication, et la gateway ne le
-tient que si ce relais lui parvient. Un client ne sait pas si elle a été publiée : il
-exige `aborted_at < activation_at` **et** une horloge locale lue sous verrou
-encore strictement antérieure à `activation_at`. Antidater l'objet ne permet
-donc pas d'annuler une transition distribuée ou un overlap. Le rejeu identique est idempotent ; toute autre valeur à la même époque est un
+`not_after` (décision du responsable, `DEC-26`). La signature `CA-PQ`, l'objet
+nommé et l'époque sont vérifiés dans tous les cas. « Jamais publiée » est un
+fait du registre de chacune, jamais une affirmation de l'avortement ou de
+l'opérateur. Astra pose son marqueur avant de relayer la publication. Pour la
+gateway :
+
+- aucun marqueur `published` n'a été reçu d'Astra ;
+- elle n'a mis en file, pour aucun client, de transaction qui porte la
+  transition : la mettre en file pose `published`, même sans marqueur, car la
+  gateway est le seul chemin par lequel Astra la distribue ;
+- aucune transaction encore en file ne la porte.
+
+Elle ne met ensuite plus en file la dernière transition qu'elle a avortée : si
+Astra la tient pour publiée, la transaction entière est refusée et journalisée,
+et ce client ne reçoit plus de mise à jour de confiance tant qu'Astra l'y
+joint, soit jusqu'à `activation_at`, révocations comprises.
+
+Limites : la preuve ne couvre ni une transaction remise en entier avant cette
+règle, ou avant l'installation de la transition sur la gateway, ni un registre
+revenu à une copie antérieure.
+
+Un client ne sait pas si la transition a été publiée : il exige
+`aborted_at < activation_at` **et** une horloge locale lue sous verrou encore
+strictement antérieure à `activation_at`. Antidater l'objet ne permet donc pas
+d'annuler une transition distribuée ou un overlap.
+
+Le rejeu identique est idempotent ; toute autre valeur à la même époque est un
 conflit. La suppression du slot et la persistance du tombstone forment une
 seule écriture atomique.
 
@@ -1642,8 +1663,8 @@ peut plus redémarrer : `heliosd abort-gateway-transition` l'y applique, sous la
 réserve ci-dessus. Limite : une fois l'avortement appliqué à la main, la gateway
 n'a plus de transition à annuler et Orion ne peut plus le déposer. Si Astra ne
 l'avait pas reçu, elle ne le servira jamais, et un poste resté à l'époque
-précédente refuse la transition suivante comme un saut. Sans marque, ou avec une marque illisible ou d'un autre
-avortement, la décision est jetée.
+précédente refuse la transition suivante comme un saut. Sans marque, ou avec une
+marque illisible ou d'un autre avortement, la décision est jetée.
 
 Le même renvoi des mêmes octets vaut pour un renouvellement, un remplaçant et
 une révocation de la gateway reçus sans réponse, tant que la campagne n'a pas
@@ -1654,21 +1675,24 @@ a pu le recevoir. Une révocation dont le remplaçant est déposé est gardée :
 reprise lit la gateway, ou tente l'installation, pour savoir si elle s'est
 appliquée.
 
-Tant qu'une transition non publiée reste préparée, la gateway ne la promeut
-jamais et l'identité en service reste la même. Un processus `heliosd` déjà lancé
-avec un port de négociation continue de la servir, signale dès `activation_at`
-qu'un redémarrage la refuserait, et échoue à chaque passe de maintenance à
-partir de `not_after` à la promouvoir. Aucune nouvelle demande d'identité
-gateway ni aucune nouvelle transition n'est acceptée. Un redémarrage de
-`heliosd` échoue : à partir de `activation_at` quand un port de négociation est
-déclaré, et à partir de `not_after` dans tous les cas. Quand les feuilles
-servies expirent, les postes ne se connectent plus. Aucune campagne ne couvre la
-révocation des seules leaves préparées.
+La gateway ne promeut jamais une transition non publiée. Tant qu'aucun
+avortement ne lui est appliqué, la transition reste préparée et l'identité en
+service reste la même. Un processus `heliosd` déjà lancé avec un port de
+négociation continue de la servir, signale dès `activation_at` qu'un
+redémarrage la refuserait, et échoue à chaque passe de maintenance à partir de
+`not_after` à la promouvoir. Aucune nouvelle demande d'identité gateway ni
+aucune nouvelle transition n'est acceptée tant que celle-ci est préparée. Un
+redémarrage de `heliosd` échoue : à partir de `activation_at` quand un port de
+négociation est déclaré, et à partir de `not_after` dans tous les cas. Quand
+les feuilles servies expirent, les postes ne se connectent plus. Aucune
+campagne ne couvre la révocation des seules leaves préparées.
 
 La sortie est l'avortement tardif, à signer et appliquer **avant** de redémarrer
 `heliosd` : l'outil opérateur lit la transition par le tunnel, que seul
 `heliosd` monte. L'avortement signé n'est exporté pour une gateway arrêtée que
-dans le cas ci-dessus, un dépôt tenté sans réponse. Limite : Astra oublie une
+dans le cas ci-dessus, un dépôt tenté sans réponse ; appliqué alors par
+`heliosd abort-gateway-transition`, il fait redémarrer la gateway sur l'identité
+d'avant. Limite : Astra oublie une
 transition après `not_after`, au premier dépôt qui suit ; elle ne prend alors
 plus son avortement.
 
@@ -4666,6 +4690,8 @@ qu'il sert.
   autre empreinte de transition ;
 - avortement antidaté mais reçu après `activation_at` refusé par un client qui
   détient la transition, sous l'horloge locale ;
+- transition mise en file par la gateway tenue pour publiée, et transition
+  avortée jamais remise en file ;
 - rollback vers l'ancienne leaf autorisé seulement pendant le chevauchement ;
 - promotion définitive malgré un recul simulé de l'horloge ;
 - refus de tous les couples mixtes TLS/PQ entre générations clientes ;

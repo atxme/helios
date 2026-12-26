@@ -712,6 +712,20 @@ pub(crate) fn abort_transition(
     abort: GatewayTransitionAbort,
 ) -> Result<AbortedTransition> {
     let staged_path = staged_transition_path();
+    // The same abort sent again, its answer lost: the document it was verified
+    // against left with it.
+    let taken = registry
+        .state()
+        .gateway
+        .last_aborted_transition
+        .as_ref()
+        .is_some_and(|tombstone| tombstone.abort_fingerprint.matches(&abort.fingerprint()));
+    if taken && read_staged_transition(&staged_path)?.is_none() {
+        return Ok(AbortedTransition {
+            abort,
+            already_present: true,
+        });
+    }
     let transition: GatewayIdentityTransition = read_document(&staged_path, "transition")
         .with_context(|| {
             format!(

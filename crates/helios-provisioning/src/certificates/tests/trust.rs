@@ -652,34 +652,205 @@ fn an_abort_is_refused_once_the_transition_has_been_published() {
     );
 }
 
-/// Past `activation_at`, or past `not_after`, a transition that never left can
-/// still be cancelled: otherwise this gateway would not start again (ECA-55).
+/// §6.3, decided by the maintainer (DEC-26): a transition the gateway never
+/// published is still aborted after `activation_at`, and after `not_after`.
+/// No client holds it, and the gateway would otherwise stay stuck on it.
 #[test]
-fn an_unpublished_transition_is_still_aborted_after_its_activation() {
-    for (aborted_at, now) in [(window().activation_at, 2_400), (window().not_after, 9_000)] {
+fn a_late_abort_of_a_never_published_transition_is_accepted() {
+    for (case, aborted_at) in [
+        ("signed before activation", 1_600),
+        ("signed after activation", 2_400),
+        ("signed after not_after", 3_500),
+    ] {
         let mut fixture = fixture();
-        let next = keys();
-        let transition = gateway_transition(&fixture, &next, 2, window());
+        let transition = gateway_transition(&fixture, &keys(), 2, window());
         fixture
             .registry
             .install_gateway_transition(&transition, 1_500)
             .expect("install");
         let abort = gateway_abort(&fixture, &transition, aborted_at);
 
-        fixture
+        let outcome = fixture
             .registry
             .abort_gateway_transition(&abort, &transition)
-            .expect("nobody was given this transition");
+            .expect(case);
 
+        assert_eq!(outcome, InstallOutcome::Installed, "{case}");
         let gateway = &fixture.registry.state().gateway;
-        assert_eq!(gateway.next_gateway_identity_epoch, None);
-        assert_eq!(gateway.activation_at, None);
-        assert_eq!(gateway.gateway_decision_epoch, 2, "the epoch stays spent");
-        assert!(!fixture
+        assert_eq!(gateway.next_gateway_identity_epoch, None, "{case}");
+        assert!(gateway.next_gateway_certificate.is_none(), "{case}");
+        assert!(gateway.activation_at.is_none(), "{case}");
+        assert_eq!(gateway.gateway_decision_epoch, 2, "{case}");
+        assert_eq!(gateway.active_gateway_identity_epoch, 1, "{case}");
+        let file = std::fs::read(fixture.registry.file()).expect("registry");
+
+        let replay = fixture
             .registry
-            .promote_gateway_if_due(now)
-            .expect("nothing is due any more"));
+            .abort_gateway_transition(&abort, &transition)
+            .expect("replay");
+        assert_eq!(replay, InstallOutcome::AlreadyPresent, "{case}");
+        assert_eq!(
+            std::fs::read(fixture.registry.file()).expect("registry"),
+            file
+        );
+        assert!(!fixture.registry.promote_gateway_if_due(3_600).expect("due"));
+        assert!(
+            fixture
+                .registry
+                .install_gateway_transition(&transition, 1_500)
+                .is_err(),
+            "the epoch stays consumed"
+        );
     }
+}
+
+/// Past publication nothing changed: before or after activation.
+#[test]
+fn a_late_abort_of_a_published_transition_is_refused() {
+    let mut fixture = fixture();
+    let transition = gateway_transition(&fixture, &keys(), 2, window());
+    fixture
+        .registry
+        .install_gateway_transition(&transition, 1_500)
+        .expect("install");
+    fixture
+        .registry
+        .publish_gateway_transition(2, &transition.fingerprint().expect("fingerprint"))
+        .expect("published");
+
+    for aborted_at in [1_600, 2_400, 3_500] {
+        let abort = gateway_abort(&fixture, &transition, aborted_at);
+        assert!(matches!(
+            fixture
+                .registry
+                .abort_gateway_transition(&abort, &transition),
+            Err(RegistryError::Certificate(
+                CertificateError::AlreadyPublished
+            ))
+        ));
+        assert_eq!(
+            fixture.registry.state().gateway.next_gateway_identity_epoch,
+            Some(2)
+        );
+    }
+}
+
+/// Late or not, the anchor signs the abort.
+#[test]
+fn a_late_abort_under_another_authority_is_refused() {
+    let mut fixture = fixture();
+    let transition = gateway_transition(&fixture, &keys(), 2, window());
+    fixture
+        .registry
+        .install_gateway_transition(&transition, 1_500)
+        .expect("install");
+    let abort = gateway_abort(&fixture, &transition, 2_400)
+        .sign(&keys().private)
+        .expect("signed by a stranger");
+
+    assert!(fixture
+        .registry
+        .abort_gateway_transition(&abort, &transition)
+        .is_err());
+    assert_eq!(
+        fixture.registry.state().gateway.next_gateway_identity_epoch,
+        Some(2)
+    );
+}
+
+/// The publication relay may be lost. A transaction carrying the staged
+/// transition that the gateway itself queues for a client is its own proof
+/// that the transition left: published, and no longer abortable.
+#[test]
+fn a_transition_queued_for_a_client_counts_as_published() {
+    let mut fixture = fixture();
+    let transition = gateway_transition(&fixture, &keys(), 2, window());
+    fixture
+        .registry
+        .install_gateway_transition(&transition, 1_500)
+        .expect("install");
+    let (manifest, chunks) = carrying(&transition);
+
+    fixture
+        .registry
+        .stage_distribution(&client_key(2), manifest, chunks, 1_600)
+        .expect("queued");
+
+    let reloaded = CertificateRegistry::load(fixture.registry.file())
+        .expect("load")
+        .expect("registry");
+    assert!(reloaded.state().gateway.published);
+    let abort = gateway_abort(&fixture, &transition, 1_600);
+    assert!(fixture
+        .registry
+        .abort_gateway_transition(&abort, &transition)
+        .is_err());
+}
+
+/// A transaction queued before the gateway held the transition, or by a
+/// version that did not record it, is still read when an abort arrives.
+#[test]
+fn a_transition_already_waiting_in_a_queue_is_not_aborted() {
+    let mut fixture = fixture();
+    let transition = gateway_transition(&fixture, &keys(), 2, window());
+    let (manifest, chunks) = carrying(&transition);
+    fixture
+        .registry
+        .stage_distribution(&client_key(2), manifest, chunks, 1_400)
+        .expect("queued before the installation");
+    fixture
+        .registry
+        .install_gateway_transition(&transition, 1_500)
+        .expect("install");
+    assert!(!fixture.registry.state().gateway.published);
+    let abort = gateway_abort(&fixture, &transition, 2_400);
+
+    assert!(matches!(
+        fixture
+            .registry
+            .abort_gateway_transition(&abort, &transition),
+        Err(RegistryError::Certificate(
+            CertificateError::AlreadyPublished
+        ))
+    ));
+}
+
+/// The authority may still hold as published what the gateway aborted: the
+/// gateway hands it to no client.
+#[test]
+fn an_aborted_transition_is_not_queued_for_a_client() {
+    let mut fixture = fixture();
+    let transition = gateway_transition(&fixture, &keys(), 2, window());
+    fixture
+        .registry
+        .install_gateway_transition(&transition, 1_500)
+        .expect("install");
+    let abort = gateway_abort(&fixture, &transition, 2_400);
+    fixture
+        .registry
+        .abort_gateway_transition(&abort, &transition)
+        .expect("late abort");
+    let (manifest, chunks) = carrying(&transition);
+
+    assert!(fixture
+        .registry
+        .stage_distribution(&client_key(2), manifest, chunks, 2_500)
+        .is_err());
+    assert!(fixture.registry.state().peers[&client_key(2).to_base64()]
+        .distribution
+        .is_none());
+}
+
+fn carrying(
+    transition: &GatewayIdentityTransition,
+) -> (TrustUpdateTransactionManifest, Vec<TrustUpdateChunk>) {
+    let (manifest, mut chunks) = distribution(&client_key(2), 1, 10_000);
+    chunks[0].objects.push(
+        aether::certificates::transport::TrustUpdateObject::GatewayIdentityTransition(Box::new(
+            transition.clone(),
+        )),
+    );
+    (manifest, chunks)
 }
 
 /// D-117: the registry is indexed by the base64 form of a key. A declaration
