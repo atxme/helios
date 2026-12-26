@@ -1253,7 +1253,23 @@ fn assess_capture(
             }
             (Ok(routed), Observed::KernelRoutes) => {
                 let expected = linux_expected_routes(requested.allowed_ips);
-                missing.extend(missing_allowed_ips(&expected, routed));
+                for gap in missing_allowed_ips(&expected, routed) {
+                    if missing_allowed_ips(std::slice::from_ref(&gap), requested.allowed_ips)
+                        .is_empty()
+                    {
+                        missing.insert(gap);
+                    } else {
+                        // A default route no profile wrote stands for the
+                        // whole family: what was written is what is lost.
+                        missing.extend(
+                            missing_allowed_ips(requested.allowed_ips, &[])
+                                .into_iter()
+                                .filter(|written| {
+                                    written.address.is_ipv4() == gap.address.is_ipv4()
+                                }),
+                        );
+                    }
+                }
             }
             (Err(reason), _) => unread.push(format!("{} : {reason}", observation.source)),
         }
@@ -3045,6 +3061,25 @@ mod tests {
         assert_eq!(
             named(expected),
             ["10.8.0.0/16", "192.168.50.0/24", "fd00::/8"]
+        );
+    }
+
+    /// The default route Linux poses for two halves is in no profile: its
+    /// absence names the prefixes that were written.
+    #[test]
+    fn two_halves_without_their_default_route_are_the_gap() {
+        let written = "10.8.0.0/16, ::/1, 8000::/1";
+        let check = assess(
+            &prefixes(written),
+            &[
+                read("configuration du pilote", written),
+                read_routes("10.8.0.0/16"),
+            ],
+        );
+        assert!(
+            matches!(&check, CaptureCheck::Incomplete { missing, .. }
+                if missing == &["::/1".to_string(), "8000::/1".to_string()]),
+            "{check:?}"
         );
     }
 
