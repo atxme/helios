@@ -20,6 +20,7 @@ fn revocation_at_max_keeps_a_terminal_slot_and_clears_reservation() {
         address: "100.64.1.2".into(),
         previous_psk: Some(aether::SecretString::new("discard-on-revocation")),
         install_attempted: true,
+        candidate: None,
     };
     state.active.insert(
         [7; 16],
