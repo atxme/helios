@@ -3321,6 +3321,22 @@ offerte à tous les postes. Astra n'offre pas une révocation dont le
 vérifier. Un poste qui reçoit de nouveau une révocation qu'il a déjà
 appliquée, aux octets signés identiques, n'en tire aucun effet (§4.2).
 
+Le remplacement d'urgence d'une gateway (`emergency_replacement`) n'est offert
+par Astra qu'une fois publié, avant `activation_at`, et toujours seul : un poste
+qui n'a pas encore appliqué la révocation le refuse, et avec lui toute la
+transaction. La révocation part la première, le remplacement à la demande
+suivante, puis les deux alternent. Une réponse perdue coûte donc un
+remplacement refusé avant que la révocation revienne. Passé `activation_at`, le
+remplacement n'est plus offert et la révocation continue de l'être : l'opérateur
+choisit cette date assez loin. La publication est marquée par Astra, mais la
+gateway, qui a installé le remplacement et ne prépare plus rien, ne la confirme
+pas.
+
+**Limite connue :** après la révocation, la demande suivante d'Orion attend sa
+période ordinaire (six heures) ou une nouvelle connexion. Le remplacement
+n'atteint un poste par le tunnel que si celui-ci tient encore à cette demande,
+ce qui n'est pas vérifié de bout en bout.
+
 **Limite connue :** une révocation signée sous l'ancre `CA-PQ` sortante, qu'un
 poste n'a pas reçue avant sa bascule vers la nouvelle ancre, ne lui est plus
 jamais distribuée par Astra.
