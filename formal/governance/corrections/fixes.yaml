@@ -3943,7 +3943,7 @@ fixes:
 - id: D-125
   source: corrections/reviews/B62-relecture-responsable.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -3970,6 +3970,21 @@ fixes:
   - §11.2
   adr: []
   batch: B62
+  branch: fix/formal-D-125
+  commits:
+  - 00b0ceb2
+  - 0996ad0a
+  - fea47549
+  - da30635b
+  - b83d3fd3
+  - 7370d60d
+  - db5157ce
+  tests:
+  - 'heliosd, helios-api, helios-provisioning : suites du lot (voir la relecture)'
+  - 'régression complète : main c831e1e0 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.16 / Orion 7.11.11'
+  merged_in: c831e1e0
+  reexamen: 'Un retrait est appliqué même si le pare-feu refuse la publication ; coupure du pair pendant un changement d’identité acceptée par le responsable (27 a). Relecture : corrections/reviews/B62-vague-40.md.'
 - id: D-126
   source: corrections/reviews/B62-relecture-responsable.md
   nature: écart
@@ -4007,7 +4022,7 @@ fixes:
 - id: D-127
   source: corrections/reviews/B62-relecture-responsable.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -4034,6 +4049,28 @@ fixes:
   - §11.1
   adr: []
   batch: B62
+  branch: fix/formal-D-125
+  commits:
+  - 361b9410
+  - 8a7c71a1
+  - 45d038b8
+  - f31e5558
+  - 239d75ed
+  - e14dea36
+  - fd1e80da
+  - 3c1b7d67
+  - 852bf722
+  - 32ba4cc0
+  - 4c6413a9
+  - e087525c
+  - a409bc63
+  - 3f115c33
+  tests:
+  - 'heliosd, helios-api, helios-provisioning : suites du lot (voir la relecture)'
+  - 'régression complète : main c831e1e0 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.16 / Orion 7.11.11'
+  merged_in: c831e1e0
+  reexamen: 'Refus d’un pair contredit par le registre, maintenu après redémarrage par une marque persistée (27 b, c). Limites : retour arrière, pair remis démon arrêté (D-194). Relecture : corrections/reviews/B62-vague-40.md.'
 - id: D-128
   source: corrections/reviews/B62-relecture-responsable.md
   nature: écart
@@ -4131,7 +4168,7 @@ fixes:
 - id: D-131
   source: corrections/reviews/B62-classement-7.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -4147,6 +4184,16 @@ fixes:
   - §11.2
   adr: []
   batch: B62
+  branch: fix/formal-D-125
+  commits:
+  - 989e3646
+  - a193be8c
+  tests:
+  - 'heliosd, helios-api, helios-provisioning : suites du lot (voir la relecture)'
+  - 'régression complète : main c831e1e0 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.16 / Orion 7.11.11'
+  merged_in: c831e1e0
+  reexamen: 'Une demande construite avant un changement d’uplink est refusée. Relecture : corrections/reviews/B62-vague-40.md.'
 - id: D-132
   source: corrections/reviews/B62-vague-10.md
   nature: écart
@@ -5845,7 +5892,7 @@ fixes:
 - id: D-186
   source: corrections/reviews/B62-classement-19.md
   nature: écart
-  status: classe
+  status: fusionne
   proposition: >-
     Scindée de D-182. Après `peer remove`, l’ancienne fiche de certificats du pair reste au
     registre de la gateway : c’est voulu (la branche de D-125 l’écrit et D-127 s’en sert),
@@ -5862,6 +5909,17 @@ fixes:
     question 27).
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-19.md
+  branch: fix/formal-D-125
+  commits:
+  - db5157ce
+  - 3f115c33
+  - 9fa36cd8
+  tests:
+  - 'heliosd, helios-api, helios-provisioning : suites du lot (voir la relecture)'
+  - 'régression complète : main c831e1e0 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.16 / Orion 7.11.11'
+  merged_in: c831e1e0
+  reexamen: 'Limite écrite au contrat. Relecture : corrections/reviews/B62-vague-40.md.'
 - id: D-187
   source: corrections/reviews/B62-vague-33.md
   nature: écart
@@ -6004,5 +6062,18 @@ fixes:
     essayée. Gravité proposée : faible.
   clauses:
   - ROTATION §6.3
+  adr: []
+  batch: B62
+- id: D-194
+  source: corrections/reviews/B62-vague-40.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par lecture. Un pair retiré de `network.toml` puis remis avec son ancienne ligne
+    pendant que `heliosd` est arrêté est admis au démarrage sans marque : la réponse 27 (b)
+    du responsable n’est pas tenue dans ce cas. Il faut pouvoir écrire `network.toml`, et
+    seuls les certificats de la fiche sont acceptés. Gravité proposée : faible.
+  clauses:
+  - NEGOCIATION §11.1
   adr: []
   batch: B62
