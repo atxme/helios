@@ -6,7 +6,7 @@
 use std::sync::{Arc, Mutex as StdMutex};
 
 use super::super::*;
-use super::{fixtures::*, wiring::in_child};
+use super::{fixtures::*, transaction::a_commit_that_raises_the_floor, wiring::in_child};
 
 fn psk() -> String {
     base64::engine::general_purpose::STANDARD.encode([7u8; 32])
@@ -143,6 +143,135 @@ async fn a_change_during_the_preparation_is_refused_and_named() {
         preparing.await.expect("the preparation ends");
         names_the_peer(&journal.line(cause));
     }
+}
+
+/// V5 §5.3, on the confirmation: every refusal says its cause.
+#[tokio::test]
+async fn each_refused_confirmation_names_its_cause() {
+    if !in_child("key_negotiation::tests::journal::each_refused_confirmation_names_its_cause") {
+        return;
+    }
+    let journal = Journal::default();
+    let _capture = journal.capture();
+
+    // A transaction this gateway does not hold names no peer.
+    let (handler, confirmation) = a_commit_that_raises_the_floor([47; 16]).await;
+    handler.transactions.lock().await.active.clear();
+    let refusal = handler.confirm(confirmation).await;
+    assert!(matches!(refusal, Err(PublicError::Rejected)));
+    let line = journal.line("no transaction of this name is held");
+    assert!(line.contains("transaction=2f2f"), "{line}");
+
+    let (handler, _) = a_commit_that_raises_the_floor([48; 16]).await;
+    let stranger = pq_fixture();
+    let forged = authenticate_confirmation(TEST_CHALLENGE, [48; 16], &stranger.client_private_key)
+        .expect("signed by another key");
+    let refusal = handler.confirm(forged).await;
+    assert!(matches!(refusal, Err(PublicError::Rejected)));
+    names_the_peer(&journal.line("its signature is not the client's"));
+
+    let previous = psk();
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous, ProtectionMode::MlKem);
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([50; 16], &fixture),
+        )
+        .await
+        .expect("prepared");
+    plane.fail_observations().await;
+    let confirmation =
+        authenticate_confirmation(TEST_CHALLENGE, [50; 16], &fixture.client_private_key)
+            .expect("confirmation");
+    let refusal = handler.confirm(confirmation).await;
+    assert!(matches!(refusal, Err(PublicError::Internal)));
+    names_the_peer(&journal.line("the data plane cannot be read"));
+}
+
+/// A peer removed while the commit waits to raise its floor.
+#[tokio::test]
+async fn a_floor_raised_for_a_removed_peer_is_refused_and_named() {
+    if !in_child(
+        "key_negotiation::tests::journal::a_floor_raised_for_a_removed_peer_is_refused_and_named",
+    ) {
+        return;
+    }
+    let directory = tempfile::tempdir().expect("directory");
+    std::env::set_var(
+        "HELIOS_NETWORK_CONFIG",
+        directory.path().join("network.toml"),
+    );
+    let journal = Journal::default();
+    let _capture = journal.capture();
+    let fixture = pq_fixture();
+    let (handler, _plane) = gateway_with(&fixture, &psk(), ProtectionMode::StaticPsk);
+    let file = handler
+        .floor_lock(CLIENT_KEY, ProtectionMode::MlKem)
+        .await
+        .expect("the lock of the file");
+    let pins = AdmissionPins::of(&handler.network.read().await.peers[0]);
+    handler.network.write().await.peers.clear();
+
+    let refusal = handler
+        .raise_security_floor(file, CLIENT_KEY, ProtectionMode::MlKem, &pins)
+        .await;
+
+    assert!(matches!(refusal, Err(PublicError::Rejected)));
+    names_the_peer(&journal.line("before its floor could be raised"));
+}
+
+/// V5 §11.2: a peer removed between the last trust check and the signature is
+/// refused as such, not answered `internal`.
+#[tokio::test]
+async fn a_peer_removed_at_the_signature_is_refused_and_named() {
+    if !in_child(
+        "key_negotiation::tests::journal::a_peer_removed_at_the_signature_is_refused_and_named",
+    ) {
+        return;
+    }
+    let directory = tempfile::tempdir().expect("directory");
+    std::env::set_var(
+        "HELIOS_NETWORK_CONFIG",
+        directory.path().join("network.toml"),
+    );
+    let journal = Journal::default();
+    let _capture = journal.capture();
+    let (handler, confirmation) = a_commit_that_raises_the_floor([49; 16]).await;
+    let handler = Arc::new(handler);
+    let read = handler.network.read().await;
+    read.duplicate()
+        .save_for_development()
+        .expect("seed the file");
+
+    // Raising the floor is the only step that writes the configuration: held
+    // for reading here, it stops the confirmation between the two checks.
+    let confirming = tokio::spawn({
+        let handler = Arc::clone(&handler);
+        async move { handler.confirm(confirmation).await }
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while handler.network.try_read().is_ok() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the confirmation waits to raise the floor");
+    // Queued behind it, and ahead of the read of the last check.
+    let removing = tokio::spawn({
+        let handler = Arc::clone(&handler);
+        async move { handler.network.write().await.peers.clear() }
+    });
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+    }
+    drop(read);
+    removing.await.expect("removed");
+
+    let refusal = confirming.await.expect("the confirmation ends");
+    assert!(matches!(refusal, Err(PublicError::Rejected)), "{refusal:?}");
+    names_the_peer(&journal.line("the transaction ended before the signature"));
 }
 
 /// V5 §11.5: the line of a commit says whose floor it is, and at which mode.

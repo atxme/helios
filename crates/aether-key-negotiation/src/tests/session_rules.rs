@@ -321,6 +321,49 @@ async fn an_identity_roaming_across_addresses_keeps_one_budget() {
     task.abort();
 }
 
+/// Spec §4.5: the budget is the peer's. During a renewal both its certificates
+/// are admitted, and the second one does not double it.
+#[tokio::test]
+async fn the_two_certificates_of_a_renewal_share_one_budget() {
+    let pki = test_pki();
+    let (_handler, task, shipped, server) = bench(&pki);
+    let from = |host: u32, identity| {
+        client_endpoint(
+            format!("127.0.0.{host}:0").parse().expect("an address"),
+            identity,
+            pki.ca_der.clone(),
+        )
+        .expect("a client endpoint")
+    };
+
+    let mut clients = Vec::new();
+    for host in 1..=MAX_NEGOTIATIONS_PER_IDENTITY {
+        let client = from(host, &pki.client);
+        request_challenge(&client, server, "localhost", GATEWAY_WG_KEY)
+            .await
+            .unwrap_or_else(|error| panic!("negotiation {host}: {error}"));
+        clients.push(client);
+    }
+
+    let renewed = from(MAX_NEGOTIATIONS_PER_IDENTITY + 1, &pki.client_successor);
+    let connection = connect(&renewed, server)
+        .await
+        .expect("mTLS comes before the budget");
+    let closed = tokio::time::timeout(PATIENCE, connection.closed())
+        .await
+        .expect("a closure");
+    assert!(
+        matches!(&closed, ConnectionError::ApplicationClosed(close) if &close.reason[..] == b"rate"),
+        "{closed:?}"
+    );
+
+    clients.extend([renewed, shipped]);
+    for client in clients {
+        client.close(0u32.into(), b"test complete");
+    }
+    task.abort();
+}
+
 /// Admits a connection only when the test says so: until then it holds its
 /// place without spending the identity's budget.
 struct Waiting(tokio::sync::Semaphore);

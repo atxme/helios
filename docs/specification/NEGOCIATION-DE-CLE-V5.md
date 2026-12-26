@@ -849,8 +849,9 @@ Le permis global est acquis après validation de l'adresse et libéré au premie
 des événements suivants : fermeture, erreur, fin de transaction ou échéance
 absolue de 90 secondes. Aucun nouveau challenge, aucune nouvelle trame et aucun
 progrès partiel ne repoussent cette échéance. Après authentification TLS, une
-seconde limite porte sur l'empreinte admise et donc sur le pair, indépendamment
-des adresses qu'il utilise. Un rollback survenu une fois l'installation d'un
+seconde limite porte sur le pair que désigne l'empreinte admise, indépendamment
+des adresses qu'il utilise et du certificat présenté : pendant un
+renouvellement, ses deux certificats partagent le même budget. Un rollback survenu une fois l'installation d'un
 candidat tentée arme en outre dix secondes de repos pour ce pair, que la pose
 ait abouti, échoué ou été annulée, l'état du plan de données pouvant alors être
 inconnu : une identité de négociation volée mais privée de la clé WireGuard ne

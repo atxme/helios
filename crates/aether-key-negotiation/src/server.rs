@@ -301,6 +301,7 @@ pub(crate) async fn serve_with_source_limit(
         let permit = match Arc::clone(&capacity).try_acquire_owned() {
             Ok(permit) => permit,
             Err(_) => {
+                tracing::warn!(%source, "key-negotiation refused: every place is taken");
                 incoming.refuse();
                 continue;
             }
@@ -388,11 +389,12 @@ async fn handle_connection(
             "client certificate is not admitted for any peer".into(),
         ));
     };
-    // Now that mTLS has named an *admitted* peer, charge it. A per-address
-    // budget does not bound a single admitted identity that roams.
+    // Now that mTLS has named an *admitted* peer, charge it, and not its
+    // certificate: a renewal admits two of them. A per-address budget does not
+    // bound a single peer that roams.
     let within_budget = per_identity
         .lock()
-        .map(|mut limiter| limiter.admit(fingerprint.clone(), Instant::now()))
+        .map(|mut limiter| limiter.admit(admitted_peer.clone(), Instant::now()))
         // A poisoned lock must not open the port wide: refuse instead.
         .unwrap_or(false);
     if !within_budget {

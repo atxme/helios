@@ -1773,7 +1773,14 @@ impl GatewayHandler {
             Some(registry) => Some(registry.lock().await),
             None => None,
         };
-        let Some(previous) = elevate_security_floor(&mut network, public_key, mode)? else {
+        let raised = elevate_security_floor(&mut network, public_key, mode).inspect_err(|_| {
+            tracing::warn!(
+                peer = %public_key,
+                "confirmation refused: this peer left the configuration, or no longer negotiates, \
+                 before its floor could be raised"
+            );
+        })?;
+        let Some(previous) = raised else {
             return Ok(());
         };
 
