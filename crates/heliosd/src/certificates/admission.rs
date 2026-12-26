@@ -113,7 +113,9 @@ pub(super) fn leaves_window(
     // accepting.
     let not_before = facts.not_before.max(pq_certificate.not_before_unix);
     let not_after = facts.not_after.min(pq_certificate.not_after_unix);
-    if not_after <= not_before {
+    // Every negotiation would refuse a longer leaf (spec §3.4): it is not
+    // recorded, and `peer add` does not announce an admission it is not.
+    if not_after <= not_before || pq_certificate.exceeds_maximum_lifetime() {
         return Err(TrustUpdateRefusal::Rejected);
     }
     Ok((not_before, not_after))
@@ -138,8 +140,8 @@ pub fn check_queued_leaves(
     leaves_window(&key, &tls, &pq).map_err(|_| {
         anyhow::anyhow!(
             "the registry cannot record these certificates for this peer: the PQ certificate \
-             names another WireGuard key, the TLS certificate cannot be read, or the two are \
-             never valid at the same time"
+             names another WireGuard key, the TLS certificate cannot be read, the two are \
+             never valid at the same time, or the PQ certificate lasts more than 825 days"
         )
     })?;
     let fingerprints = [

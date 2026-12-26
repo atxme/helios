@@ -121,7 +121,7 @@ impl PqCertificate {
     }
 
     /// Does it last more than [`MAX_PQ_CERTIFICATE_LIFETIME_SECS`] (spec §3.4)?
-    pub(crate) fn exceeds_maximum_lifetime(&self) -> bool {
+    pub fn exceeds_maximum_lifetime(&self) -> bool {
         // An end that cannot be represented lies beyond every `not_after_unix`.
         self.not_before_unix
             .checked_add(MAX_PQ_CERTIFICATE_LIFETIME_SECS)

@@ -582,6 +582,41 @@ async fn a_leaf_naming_another_peer_is_refused() {
     assert!(matches!(refusal, TrustUpdateRefusal::Rejected));
 }
 
+/// A PQ leaf issued for more than 825 days is not recorded: every negotiation
+/// would refuse it (spec §3.4, ECA-04).
+#[tokio::test]
+async fn a_leaf_longer_than_825_days_is_refused() {
+    let (service, _directory) = service(state());
+    let peer_key = key(2);
+    let material = aether::certificates::test_x509::client_material("workstation");
+    let longest = 100 + aether::key_negotiation::MAX_PQ_CERTIFICATE_LIFETIME_SECS;
+    // No issuer signs it: the leaf is lengthened after its issuance.
+    let mut leaf = client_leaf(&peer_key, longest);
+    leaf.not_after_unix = longest + 1;
+
+    let refusal = service
+        .admit_peer(
+            "workstation",
+            &peer_key.to_base64(),
+            material.leaf.clone(),
+            Box::new(leaf),
+        )
+        .await
+        .expect_err("a leaf longer than 825 days must be refused");
+    assert!(matches!(refusal, TrustUpdateRefusal::Rejected));
+    assert!(service.registry.lock().await.peer(&peer_key).is_none());
+
+    service
+        .admit_peer(
+            "workstation",
+            &peer_key.to_base64(),
+            material.leaf,
+            Box::new(client_leaf(&peer_key, longest)),
+        )
+        .await
+        .expect("825 days exactly");
+}
+
 /// `heliosd peer add` runs in another process and may not write the
 /// registry — the daemon holds it in memory, and a second writer would be
 /// overwritten at the next persist. So the console queues, and the daemon
