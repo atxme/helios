@@ -29,11 +29,12 @@ use aether::certificates::authority::{CaTransition, ClientTlsCaTransition};
 use aether::certificates::encoding::{
     DerCertificate, Fingerprint, Id16, MlDsa87Signature, TrustDomainId, WireGuardKey,
 };
+use aether::certificates::status::CampaignScope;
 use aether::certificates::transport::{
     ClientRenewalOperationState, ClientRenewalOperationView, ClientRenewalSignerRequest,
     OperatorAuthorityStatus, OperatorChainStep, OperatorGatewayPublish, OperatorGatewayPublished,
     OperatorOpenAction, OperatorOpenRequest, OperatorOpened, OperatorVaultCopied,
-    OperatorVaultCopy,
+    OperatorVaultCopy, SigningOperationState, SigningOperationView,
 };
 use aether::certificates::window::TransitionWindow;
 use astra_operator::rotation_journal::RotationKind;
@@ -326,6 +327,60 @@ fn an_operation_without_a_token_is_refused_before_the_key_is_touched() {
         refusal.to_string().contains("cinq minutes"),
         "expected the capability window to be named, got: {refusal}"
     );
+}
+
+/// After a deposit whose answer was lost the operation is approved: the campaign
+/// read refuses it, and the replay read still hands over its deposit token, for
+/// the approved campaign only.
+#[test]
+fn an_approved_operation_is_read_again_only_to_replay_its_result() {
+    let operation_id = operation();
+    let campaign = Fingerprint::of(b"approved campaign");
+    let approved = serde_json::to_string(&SigningOperationView {
+        operation_id,
+        state: SigningOperationState::Approved,
+        scope: CampaignScope::GatewayIdentity,
+        target_count: 1,
+        required_credentials: 1,
+        campaign_fingerprint: campaign,
+        created_at: 1_700_000_000,
+        expires_at: 1_700_000_300,
+        signer_request_token: Some("read-token".into()),
+        vault_token: None,
+        signer_result_token: Some("result-token".into()),
+    })
+    .unwrap();
+    let read = |answer: &str| Stub::serving(vec![(200, answer.to_string())]);
+
+    let refusal = Tunnel::new(&read(&approved).base)
+        .expect("tunnel")
+        .fetch_campaign(&operation_id)
+        .expect_err("an approved campaign is not read for a gesture");
+    assert!(
+        format!("{refusal:#}").contains("déjà approuvée"),
+        "{refusal:#}"
+    );
+
+    let stub = read(&approved);
+    let tunnel = Tunnel::new(&stub.base).expect("tunnel");
+    let token = tunnel
+        .replay_token(&operation_id, &campaign)
+        .expect("replay");
+    assert_eq!(token, "result-token");
+    assert!(stub.next().path.ends_with(&format!(
+        "/api/certificates/operator/operations/{}",
+        operation_id.to_hex()
+    )));
+
+    for (asked, wanted) in [
+        (operation_id, Fingerprint::of(b"another campaign")),
+        (Id16::new([5; 16]).expect("id"), campaign),
+    ] {
+        Tunnel::new(&read(&approved).base)
+            .expect("tunnel")
+            .replay_token(&asked, &wanted)
+            .expect_err("another decision");
+    }
 }
 
 /// The assertion goes to the submission route, under the **result** token, and

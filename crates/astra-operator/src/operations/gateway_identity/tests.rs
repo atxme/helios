@@ -238,6 +238,10 @@ pub struct Remote<'a> {
     pub gateway_unreachable: Cell<bool>,
     /// Astra cannot be asked for the campaign: nothing can be submitted.
     pub fetch_fails: Cell<bool>,
+    /// Astra takes the next deposit and its answer never arrives.
+    pub lose_answer: Cell<bool>,
+    /// Astra holds a deposit: as the real tunnel, the campaign is not read again.
+    pub received: Cell<bool>,
 }
 
 impl<'a> Remote<'a> {
@@ -273,6 +277,8 @@ impl<'a> Remote<'a> {
             rolled: RefCell::default(),
             gateway_unreachable: Cell::new(false),
             fetch_fails: Cell::new(false),
+            lose_answer: Cell::new(false),
+            received: Cell::new(false),
         }
     }
 
@@ -323,7 +329,21 @@ impl GatewayIdentityRemote for Remote<'_> {
         if self.fetch_fails.get() {
             return Err(admin_refusal(500, None));
         }
+        if self.received.get() {
+            anyhow::bail!("cette campagne est déjà approuvée");
+        }
         Ok(self.domain.request(self.campaign.clone()))
+    }
+
+    fn replay_token(
+        &self,
+        operation_id: &Id16,
+        campaign_fingerprint: &Fingerprint,
+    ) -> Result<String> {
+        self.note("replay_token");
+        assert_eq!(*operation_id, operation());
+        assert_eq!(*campaign_fingerprint, self.campaign.fingerprint());
+        Ok("jeton-de-depot".into())
     }
 
     fn submit_campaign(
@@ -336,8 +356,15 @@ impl GatewayIdentityRemote for Remote<'_> {
         assert_eq!(*operation_id, operation());
         assert_eq!(result_token, "jeton-de-depot");
         self.submitted.borrow_mut().push(result.clone());
+        if self.lose_answer.replace(false) {
+            self.received.set(true);
+            return Err(admin_refusal(500, None));
+        }
         match self.submit_replies.borrow_mut().pop_front() {
-            None => Ok(SigningOperationState::Approved),
+            None => {
+                self.received.set(true);
+                Ok(SigningOperationState::Approved)
+            }
             Some(Ok(state)) => Ok(state),
             Some(Err(status)) => Err(admin_refusal(status, Some("motif de la gateway".into()))),
         }
@@ -1997,7 +2024,7 @@ fn mark_of(domain: &Domain) -> std::path::PathBuf {
 
 /// A cancellation whose first deposit was sent and never answered, as recorded.
 fn lost_abort(remote: &Remote<'_>, domain: &Domain) -> SignedGatewayDecision {
-    remote.submit_replies.borrow_mut().push_back(Err(500));
+    remote.lose_answer.set(true);
     let decision = signed_abort_of(remote, domain);
     carry_abort(remote, &domain.path, decision, NOW).expect_err("the answer was lost");
     pending(&domain.path, NOW)
@@ -2034,6 +2061,67 @@ fn an_abort_already_sent_is_carried_to_the_gateway_in_the_last_minute() {
     assert_eq!(submitted[0], submitted[1]);
     assert_eq!(remote.count("abort"), 1);
     assert!(!record_on_disk(domain) && !mark_of(domain).exists());
+}
+
+/// The ordinary resume, far from the activation: the campaign is approved and
+/// no longer read, so the replay goes through the operation's deposit token.
+#[test]
+fn an_abort_whose_answer_was_lost_is_replayed_without_the_campaign() {
+    let scenario = Scenario::new(false);
+    let transition = staged(&scenario);
+    let domain = &scenario.domain;
+    let remote = remote_with(&scenario, &transition, Some(NOW), false);
+    let waiting = lost_abort(&remote, domain);
+
+    carry_abort(&remote, &domain.path, waiting, NOW).expect("carried");
+
+    // Once to open the cancellation, once for the first deposit: not again.
+    assert_eq!(remote.count("fetch_campaign"), 2);
+    assert_eq!(remote.count("replay_token"), 1);
+    let submitted = remote.submitted.borrow();
+    assert_eq!(submitted[0], submitted[1]);
+    assert_eq!(remote.count("abort"), 1);
+}
+
+/// Past its campaign an abort cannot be deposited again, and Astra may hold it:
+/// the operator is told so and left the document to apply by hand.
+#[test]
+fn an_expired_abort_already_sent_is_handed_to_the_operator() {
+    let scenario = Scenario::new(false);
+    let transition = staged(&scenario);
+    let domain = &scenario.domain;
+    let remote = remote_with(&scenario, &transition, Some(NOW), false);
+    let waiting = lost_abort(&remote, domain);
+    let expired = waiting.expires_at;
+    let kept = pending(&domain.path, expired)
+        .expect("read")
+        .expect("a sent abort is not dropped in silence");
+
+    let error = carry_abort(&remote, &domain.path, kept, expired).expect_err("expired");
+
+    let said = error.to_string();
+    for part in [
+        "Astra a pu la recevoir",
+        "à la main",
+        "activation_at",
+        "gateway-transition-abort.json",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    let document = domain
+        .path
+        .parent()
+        .expect("parent")
+        .join("gateway-transition-abort.json");
+    let exported: GatewayTransitionAbort =
+        serde_json::from_slice(&std::fs::read(document).expect("document")).expect("abort");
+    assert_eq!(
+        exported.gateway_transition_fingerprint,
+        transition.fingerprint().expect("fingerprint")
+    );
+    assert!(!record_on_disk(domain) && !mark_of(domain).exists());
+    assert_eq!(remote.count("submit_campaign"), 1);
+    assert!(!remote.called("abort"));
 }
 
 /// Past the activation neither side takes a cancellation it does not hold, and

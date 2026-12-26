@@ -233,6 +233,10 @@ impl GatewayIdentityRemote for Remote<'_> {
         Ok(self.domain.request(campaign))
     }
 
+    fn replay_token(&self, _operation_id: &Id16, _campaign: &Fingerprint) -> Result<String> {
+        unreachable!("only the cancellation of a transition replays a deposit")
+    }
+
     fn submit_campaign(
         &self,
         operation_id: &Id16,

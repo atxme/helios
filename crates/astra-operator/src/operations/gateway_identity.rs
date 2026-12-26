@@ -24,9 +24,9 @@
 //! before anything leaves. [`carry`] then records each step in that file: `installed`
 //! once the gateway holds the transition, `published` once Astra relays it, and the
 //! file is removed after that. A resume that finds `installed` set publishes without
-//! asking for a key, and a deposit whose answer was lost is replayed with the same
-//! bytes. For a cancellation, the attempt is also marked beside the record before it is
-//! sent, so that a resume can tell it may already be at Astra ([`carry_abort`]).
+//! asking for a key, and a deposit Astra never took is sent again with the same bytes.
+//! For a cancellation, the attempt is also marked beside the record before it is sent, so
+//! that a resume can replay one Astra already approved ([`carry_abort`]).
 
 use std::path::Path;
 
@@ -80,6 +80,9 @@ const PENDING_FILE: &str = "pending-gateway-decision.json";
 /// Kept out of the record, which refuses a field it does not know.
 const ATTEMPT_FILE: &str = "pending-gateway-decision.deposit-attempted";
 
+/// The signed cancellation left to apply by hand, beside the vault.
+const ABORT_FILE: &str = "gateway-transition-abort.json";
+
 /// The window of the campaign, as the door opens it (spec §7.6).
 pub(super) const CAMPAIGN_WINDOW_SECS: u64 = 300;
 
@@ -98,6 +101,12 @@ pub const MAX_GATEWAY_TERM_DAYS: u64 = 3_650;
 pub trait GatewayIdentityRemote {
     fn open_campaign(&self, request: &OperatorOpenRequest) -> Result<OperatorOpened>;
     fn fetch_campaign(&self, operation_id: &Id16) -> Result<CampaignRequest>;
+    /// The token that sends an already approved result again ([`Tunnel::replay_token`]).
+    fn replay_token(
+        &self,
+        operation_id: &Id16,
+        campaign_fingerprint: &Fingerprint,
+    ) -> Result<String>;
     fn submit_campaign(
         &self,
         operation_id: &Id16,
@@ -132,6 +141,14 @@ impl GatewayIdentityRemote for Tunnel {
 
     fn fetch_campaign(&self, operation_id: &Id16) -> Result<CampaignRequest> {
         Tunnel::fetch_campaign(self, operation_id)
+    }
+
+    fn replay_token(
+        &self,
+        operation_id: &Id16,
+        campaign_fingerprint: &Fingerprint,
+    ) -> Result<String> {
+        Tunnel::replay_token(self, operation_id, campaign_fingerprint)
     }
 
     fn submit_campaign(
@@ -1105,8 +1122,7 @@ const ABORT_DEPOSIT_MARGIN_SECS: u64 = 60;
 /// Reads the gateway again before the cancellation leaves for Astra, which serves it to the
 /// clients as soon as it holds it: while the gateway holds the transition, its activation
 /// must still be at least `margin_secs` ahead. A gateway that no longer holds it has applied
-/// the cancellation, or has nothing to apply it to: the deposit goes on, so that it can
-/// always be replayed.
+/// the cancellation, or has nothing to apply it to: the deposit goes on.
 fn assert_abort_can_be_applied(
     remote: &dyn GatewayIdentityRemote,
     abort: &GatewayTransitionAbort,
@@ -1137,7 +1153,10 @@ fn assert_abort_can_be_applied(
 ///
 /// The attempt to deposit is itself recorded before the request leaves: its answer may be
 /// lost while Astra holds the cancellation and serves it. A resume of that same cancellation
-/// then keeps only the bound the gateway applies, its activation, without the margin.
+/// then sends the same bytes under [`Tunnel::replay_token`], the campaign being approved and
+/// no longer read, and keeps only the bound the gateway applies, its activation, without the
+/// margin. Past the campaign nothing more can be deposited: the signed document is written
+/// beside the vault for the operator to apply by hand.
 pub fn carry_abort(
     remote: &dyn GatewayIdentityRemote,
     vault_path: &Path,
@@ -1149,23 +1168,34 @@ pub fn carry_abort(
     }
     let abort = abort_of(&decision)?.clone();
     if !decision.deposited {
+        let attempt = abort.fingerprint().to_hex();
+        let sent = deposit_was_attempted(vault_path, &attempt);
         if now >= decision.expires_at {
+            if sent {
+                export_abort(vault_path, &abort).map_err(internal)?;
+                clear(vault_path).map_err(internal)?;
+                return Err(GatewayRefusal::Guidance(format!(
+                    "la campagne a expiré avant que le dépôt soit confirmé : l'annulation n'est \
+                     plus déposable. Astra a pu la recevoir : l'appliquer à la main sur la \
+                     gateway avant `activation_at`, par `heliosd abort-gateway-transition` sur \
+                     le document `{ABORT_FILE}` écrit à côté du coffre."
+                )));
+            }
             clear(vault_path).map_err(internal)?;
             return Err(GatewayRefusal::Guidance(
                 "la campagne a expiré avant le dépôt : l'annulation est jetée. Reprendre la préparation."
                     .into(),
             ));
         }
-        let attempt = abort.fingerprint().to_hex();
-        let margin_secs = if deposit_was_attempted(vault_path, &attempt) {
-            0
-        } else {
-            ABORT_DEPOSIT_MARGIN_SECS
-        };
+        let margin_secs = if sent { 0 } else { ABORT_DEPOSIT_MARGIN_SECS };
         assert_abort_can_be_applied(remote, &abort, margin_secs, now)?;
-        deposit_marked(remote, &decision, || {
-            record_deposit_attempt(vault_path, &attempt).map_err(internal)
-        })?;
+        if sent {
+            replay(remote, &decision)?;
+        } else {
+            deposit_marked(remote, &decision, || {
+                record_deposit_attempt(vault_path, &attempt).map_err(internal)
+            })?;
+        }
         decision.deposited = true;
         save(&record_path(vault_path), &decision).map_err(internal)?;
     }
@@ -1397,8 +1427,9 @@ fn abort_of(decision: &SignedGatewayDecision) -> Result<&GatewayTransitionAbort,
     }
 }
 
-/// Sends the decision to Astra. A lost answer is replayed with the same bytes and no key:
-/// the campaign is asked again for a fresh token, and Astra takes the identical result.
+/// Sends the decision to Astra, under the token its still unapproved campaign delivers. A
+/// deposit Astra accepted whose answer was lost is not sent again by this path, the campaign
+/// being approved by then: only the cancellation has one ([`replay`]).
 pub(super) fn deposit(
     remote: &dyn GatewayIdentityRemote,
     decision: &SignedGatewayDecision,
@@ -1427,6 +1458,21 @@ fn deposit_marked(
     )
 }
 
+/// Sends the recorded bytes again, with no key: Astra takes exactly what it accepted, or
+/// takes them for the first time, and refuses any other.
+fn replay(
+    remote: &dyn GatewayIdentityRemote,
+    decision: &SignedGatewayDecision,
+) -> Result<(), GatewayRefusal> {
+    let token = remote
+        .replay_token(
+            &decision.operation_id,
+            &decision.result.approval.campaign_fingerprint,
+        )
+        .map_err(unreachable_or_internal)?;
+    submit(remote, &decision.operation_id, &token, &decision.result)
+}
+
 /// The deposit of any signed result of a campaign: a renewal, a cancellation, or a revocation.
 pub(super) fn deposit_result(
     remote: &dyn GatewayIdentityRemote,
@@ -1453,7 +1499,16 @@ fn submit_marked(
         ));
     }
     mark()?;
-    match remote.submit_campaign(operation_id, &request.result_token, result) {
+    submit(remote, operation_id, &request.result_token, result)
+}
+
+fn submit(
+    remote: &dyn GatewayIdentityRemote,
+    operation_id: &Id16,
+    result_token: &str,
+    result: &AstraSignerResult,
+) -> Result<(), GatewayRefusal> {
+    match remote.submit_campaign(operation_id, result_token, result) {
         Ok(SigningOperationState::Approved) => Ok(()),
         Ok(SigningOperationState::AwaitingOperator) => Err(GatewayRefusal::Guidance(
             "Astra n'a pas enregistré ce dépôt.".into(),
@@ -1478,7 +1533,9 @@ pub fn pending(vault_path: &Path, now: u64) -> Result<Option<SignedGatewayDecisi
             path.display()
         )
     })?;
-    if now >= signed.expires_at && !signed.deposited {
+    // A cancellation that may be at Astra is kept: its resume says so and hands over the
+    // document, which a silent discard would take with it.
+    if now >= signed.expires_at && !signed.deposited && !was_sent(vault_path, &signed) {
         clear(vault_path)?;
         return Ok(None);
     }
@@ -1634,6 +1691,20 @@ fn record_path(vault_path: &Path) -> std::path::PathBuf {
         .parent()
         .unwrap_or_else(|| Path::new("."))
         .join(PENDING_FILE)
+}
+
+fn was_sent(vault_path: &Path, decision: &SignedGatewayDecision) -> bool {
+    decision.kind == GatewayDecisionKind::Abort
+        && abort_of(decision)
+            .is_ok_and(|abort| deposit_was_attempted(vault_path, &abort.fingerprint().to_hex()))
+}
+
+/// Writes the signed cancellation as `heliosd abort-gateway-transition` reads it.
+fn export_abort(vault_path: &Path, abort: &GatewayTransitionAbort) -> Result<()> {
+    let path = record_path(vault_path).with_file_name(ABORT_FILE);
+    let bytes = serde_json::to_vec_pretty(abort).context("sérialisation de l'annulation")?;
+    aether::private_file::write_private_atomic(&path, &bytes)
+        .with_context(|| format!("écriture de {}", path.display()))
 }
 
 fn attempt_path(vault_path: &Path) -> std::path::PathBuf {
