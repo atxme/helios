@@ -5463,7 +5463,7 @@ fixes:
 - id: D-174
   source: corrections/reviews/B62-vague-27.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: contrat
   decided_by: Fable
   rationale: >-
@@ -5481,10 +5481,20 @@ fixes:
   - ROTATION §7.3
   adr: []
   batch: B62
+  branch: fix/formal-D-175
+  commits:
+  - 8f385b20
+  - 594f3e48
+  tests:
+  - 'contrat seul ; sortie essayée en processus par le relecteur (même clé refusée par Astra, clé neuve admise)'
+  - 'régression complète : main bd94c140 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.7 / Orion 7.11.5'
+  merged_in: bd94c140
+  reexamen: 'La limite et sa seule sortie sont écrites au §7.3. Question 28, facultative, toujours ouverte. Relecture : corrections/reviews/B62-vague-31.md.'
 - id: D-175
   source: corrections/reviews/B62-vague-27.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5501,10 +5511,21 @@ fixes:
   - ROTATION §7.3
   adr: []
   batch: B62
+  branch: fix/formal-D-175
+  commits:
+  - 8f57f7a5
+  - 0fcd43c1
+  - 03ec6094
+  tests:
+  - 'orion-engine : lifecycle::restart (rejeu périodique, blocage gardé) ; orion-core : commit_outbox (état relu)'
+  - 'régression complète : main bd94c140 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.7 / Orion 7.11.5'
+  merged_in: bd94c140
+  reexamen: 'Un commit sans réponse est renvoyé périodiquement ; le blocage est gardé. Reste : D-183. Relecture : corrections/reviews/B62-vague-31.md.'
 - id: D-176
   source: corrections/reviews/B62-vague-27.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5519,10 +5540,19 @@ fixes:
   - ROTATION §7.5
   adr: []
   batch: B62
+  branch: fix/formal-D-175
+  commits:
+  - cbb199c1
+  tests:
+  - 'astra : Registry et aléa indisponible en erreur interne'
+  - 'régression complète : main bd94c140 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.7 / Orion 7.11.5'
+  merged_in: bd94c140
+  reexamen: 'Une panne locale n’est plus rendue en refus. Relecture : corrections/reviews/B62-vague-31.md.'
 - id: D-177
   source: corrections/reviews/B62-vague-28.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: contrat
   decided_by: Fable
   rationale: >-
@@ -5542,6 +5572,17 @@ fixes:
   - ROTATION §4.2
   adr: []
   batch: B62
+  branch: fix/formal-D-175
+  commits:
+  - 594f3e48
+  - abbd009d
+  - 8f2e3657
+  tests:
+  - 'contrat seul ; essais existants de heliosd (promotion du non publié refusée)'
+  - 'régression complète : main bd94c140 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.7 / Orion 7.11.5'
+  merged_in: bd94c140
+  reexamen: 'La phrase fausse du §6.3 est corrigée. Le comportement n’est pas changé : question 30 au responsable. Reste : D-182. Relecture : corrections/reviews/B62-vague-31.md.'
 - id: D-178
   source: corrections/reviews/B62-vague-28.md
   nature: écart
@@ -5619,5 +5660,33 @@ fixes:
     disparition à tort (au pire un événement d’état en trop). Gravité proposée : faible.
   clauses:
   - NEGOCIATION §12.5
+  adr: []
+  batch: B62
+- id: D-182
+  source: corrections/reviews/B62-vague-31.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par lecture. Après `peer remove`, l’ancienne fiche de certificats du pair reste au
+    registre de la gateway (`certificates.json` n’est pas touché) ; effet sur les campagnes de
+    flotte non vérifié. Par ailleurs, après un redémarrage raté de `heliosd` dans l’état
+    bloqué de D-177, aucune révocation ne peut plus atteindre la gateway : il n’existe pas de
+    commande locale.
+  clauses:
+  - ROTATION §6.3
+  - ROTATION §7.3
+  adr: []
+  batch: B62
+- id: D-183
+  source: corrections/reviews/B62-vague-31.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Restes de D-175, côté Orion. Le renvoi périodique d’une session encore en mémoire n’est
+    pas essayé (seul le fichier après redémarrage l’est) ; après un `403`, la demande suivante
+    attend la connexion suivante ou l’utilisateur ; un tunnel qui tombe plus souvent que
+    toutes les 30 s n’envoie jamais par cette boucle. Gravité proposée : faible.
+  clauses:
+  - ROTATION §7.3
   adr: []
   batch: B62
