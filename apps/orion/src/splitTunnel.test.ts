@@ -219,6 +219,9 @@ describe('a family covered without a zero prefix', () => {
     expect(capturesAllIpv4('128.0.0.0/1, 0.0.0.0/2, 64.0.0.0/2')).toBe(true)
     expect(capturesAllIpv4('0.0.0.0/1, 128.0.0.0/2')).toBe(false)
     expect(capturesAllIpv4('1.2.3.4/1, 200.0.0.1/1')).toBe(true)
+    // A hole below the highest address.
+    expect(capturesAllIpv4('128.0.0.0/1')).toBe(false)
+    expect(capturesAllIpv4('0.0.0.0/2, 128.0.0.0/1')).toBe(false)
   })
 
   it('counts for each family apart', () => {
@@ -226,5 +229,7 @@ describe('a family covered without a zero prefix', () => {
     expect(leavesIpv6Uncaptured('0.0.0.0/1, 128.0.0.0/1, ::/1, 8000::/1')).toBe(false)
     expect(leavesIpv6Uncaptured('0.0.0.0/1, 128.0.0.0/1, ::/1, c000::/2, 8000::/2')).toBe(false)
     expect(leavesIpv6Uncaptured('0.0.0.0/1, 128.0.0.0/1, ::/1, 8000::/2')).toBe(true)
+    // The dotted tail the core's parser accepts.
+    expect(leavesIpv6Uncaptured('0.0.0.0/0, ::0.0.0.0/1, 8000::/1')).toBe(false)
   })
 })

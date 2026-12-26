@@ -282,6 +282,18 @@ function coversAll(ranges: [bigint, bigint][], width: number): boolean {
   return false
 }
 
+/**
+ * An IPv6 text ending in a dotted quad (`::0.0.0.0`), which the core's parser
+ * accepts, rewritten as two hexadecimal groups.
+ */
+function hexTail(host: string): string {
+  const colon = host.lastIndexOf(':')
+  const tail = host.slice(colon + 1)
+  if (!isIpv4(tail)) return host
+  const [a, b, c, d] = tail.split('.').map(Number)
+  return `${host.slice(0, colon + 1)}${(a * 256 + b).toString(16)}:${(c * 256 + d).toString(16)}`
+}
+
 /** Which families a list captures whole. */
 function coveredFamilies(value: string): { ipv4: boolean; ipv6: boolean } {
   const ipv4: [bigint, bigint][] = []
@@ -305,7 +317,7 @@ function coveredFamilies(value: string): { ipv4: boolean; ipv6: boolean } {
       if (length <= 32) ipv4.push(range(join(host.split('.').map(Number), 8), 32))
     } else if (isIpv6(host) && length <= 128) {
       // A `/0` covers everything whatever the address is written as.
-      const groups = length === 0 ? [] : ipv6Groups(host)
+      const groups = length === 0 ? [] : ipv6Groups(hexTail(host))
       if (groups) ipv6.push(range(join(groups, 16), 128))
     }
   }

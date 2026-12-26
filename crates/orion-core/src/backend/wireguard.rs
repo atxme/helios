@@ -2822,6 +2822,9 @@ mod tests {
                 "0.0.0.0/1, 128.0.0.0/2, 192.0.0.0/3",
             ),
             ("0.0.0.0/1, ::/1", "0.0.0.0/1, ::/1"),
+            // A hole below the highest address: left as written too.
+            ("128.0.0.0/1", "128.0.0.0/1"),
+            ("0.0.0.0/2, 128.0.0.0/1", "0.0.0.0/2, 128.0.0.0/1"),
         ] {
             assert_eq!(
                 linux_routed_prefixes(&prefixes(written)),

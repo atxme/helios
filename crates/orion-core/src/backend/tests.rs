@@ -2357,3 +2357,20 @@ mod renewal_window;
 mod test_gateway;
 mod unproven_receipt;
 mod vanished_adapter;
+
+/// D-197: a family captured as two halves makes its first handshake due, like
+/// one written `/0`, even without a keep-alive.
+#[test]
+fn halves_without_a_keepalive_still_owe_a_first_handshake() {
+    let silent = |allowed_ips: &str| ClientProfile {
+        allowed_ips: allowed_ips.into(),
+        persistent_keepalive: 0,
+        ..profile()
+    };
+    assert!(controller::handshakes_by_itself(&silent(
+        "0.0.0.0/1, 128.0.0.0/1"
+    )));
+    assert!(!controller::handshakes_by_itself(&silent(
+        "0.0.0.0/1, 128.0.0.0/2"
+    )));
+}
