@@ -1043,7 +1043,7 @@ fn pending_view_names_the_replacement_and_the_refused_publication() {
     // A decision whose publication Astra refused for good.
     let scenario = Scenario::new(false);
     let remote = RenewalRemote::new(&scenario);
-    remote.publish_replies.borrow_mut().push_back(Err(409));
+    remote.publish_replies.borrow_mut().push_back(Err(403));
     let ran = drive(
         &scenario.domain,
         &remote,
