@@ -818,6 +818,16 @@ bibliothèque du pilote Windows l'exige.
 | mort du moteur | l'adaptateur disparaît avec lui, l'accès est rétabli |
 | mort de l'interface | le moteur retire l'adaptateur et s'arrête |
 
+**Poser la clé sans ouvrir de trou (ECA-59).** Reconfigurer une interface retire un
+instant ses adresses, donc ses routes. Orion ne remplace donc que le pair quand
+l'interface porte déjà les mêmes adresses, les mêmes préfixes, la même MTU et le même
+pair : c'est le cas à la pose de la vraie clé et au renouvellement.
+
+**Limite connue.** L'interface est encore reconfigurée, avec ce court passage en clair,
+quand l'un de ces réglages change alors qu'elle est montée : changement de profil sans
+déconnexion, MTU du lien modifiée et, sous Windows, gateway jointe à une autre adresse
+que celle prévue.
+
 | Profil | Ce que voit l'utilisateur pendant une connexion qui échoue |
 | --- | --- |
 | tunnel partiel | Internet marche tout du long ; seules les adresses du réseau distant sont bloquées pendant les essais |

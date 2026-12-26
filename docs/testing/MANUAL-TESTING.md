@@ -2097,6 +2097,13 @@ détection.
 
 ### Trafic pendant et après une connexion qui échoue (VM Windows)
 
+**Automatisé.** Les étapes 1 à 6 sont jouées par les essais `real_driver` d'`orion-core`,
+avec le vrai pilote : la CI `orion-windows` les lance sous Windows avec de vraies
+connexions vers Internet, et `scripts/orion-driver-trial.sh` sous Linux, dans des espaces
+réseau isolés. L'étape 4 y remplace l'attente du handshake périmé par une reprise lancée
+directement. Restent la capture de paquets et l'étape 7 ; ce qui suit ne sert qu'à
+rejouer un cas à la main.
+
 **[cible]** Règles de l'ADR-001 §3 bis, essai VTP-SYS-12. Prérequis : un profil Helios en
 tunnel complet, un second en tunnel partiel, Wireshark sur l'interface physique, et une
 gateway dont on peut bloquer le port de négociation (UDP 51821) puis le port WireGuard
