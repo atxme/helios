@@ -5826,7 +5826,13 @@ fixes:
 - id: D-187
   source: corrections/reviews/B62-vague-33.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité faible. L’état `Failed` est bien émis ; il manque le remontage : poser la perte aussi depuis `Failed` quand un reçu est gardé, sous le budget du §12.5, jamais `Up` sans commit vérifié. Événement d’état entre l’interface et `Up` : affichage seul, ne jamais dire « protégé » plus tôt. « Poste exposé » moteur illisible : voulu et essayé, ne rien changer.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-20.md
   proposition: >-
     Restes de D-180 et D-181, par lecture, gravité proposée faible. Une disparition de
     l’interface découverte alors que l’état est déjà `Failed` n’est pas remontée ; aucun
@@ -5841,7 +5847,13 @@ fixes:
 - id: D-188
   source: corrections/reviews/B62-vague-34.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité moyenne. Côté Orion plutôt qu’Astra : révoqué sans remplaçant et tunnel monté, redemander toutes les cinq minutes avec gigue jusqu’au remplaçant ; sans format ni changement d’Astra, sous la limite de trois consultations par minute. L’essai joint avec la vraie boucle n’est pas montable sans l’exposer ni ajouter `astra` aux dépendances d’essai de `heliosd`.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-20.md
   proposition: >-
     Restes de D-184 et D-179. Quand la réponse portant le remplaçant d’une identité de
     gateway révoquée se perd, ou quand le remplaçant est publié après que le poste a reçu la
@@ -5856,7 +5868,13 @@ fixes:
 - id: D-189
   source: corrections/reviews/B62-vague-35.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Gravité haute. Le COMPORTEMENT attend la question 32 au responsable. Sans l’attendre, textes seulement : les journaux `identity.rs:349` et `certificates/service.rs:393` et l’alerte `gateway_restart_due` doivent dire que ce processus négocie encore sous l’identité retirée jusqu’au redémarrage (garder le préfixe lu par la console). À écrire dans l’alerte et la procédure, et joint à la question 32 : sans remplaçant installé, avec un port de négociation déclaré, `heliosd` ne démarre plus du tout (`daemon.rs:381`), pour aucun pair, et systemd le relance en boucle. « Couper maintenant » existe : redémarrer le service.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-20.md
   proposition: >-
     Par essai (vrai `start()` de `heliosd`, écouteur QUIC, client Orion réel jusqu’au
     commit ; essais durables de `6e596c87`). Quand l’identité en service de la gateway est

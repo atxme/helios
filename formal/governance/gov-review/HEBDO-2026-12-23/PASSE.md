@@ -389,6 +389,12 @@ Question qui la remplace :
     l’opérateur une option explicite « couper maintenant » quand la clé est
     réellement compromise. Le refus d’office redevient préférable si
     l’import hors ligne de la question 31 (b) existe.
+    À savoir pour décider (par lecture, classement 20) : « couper
+    maintenant » existe déjà, c’est redémarrer le service ; remplaçant
+    installé, tous les tunnels tombent une fois et les postes sans
+    remplaçant sont à réenrôler ; SANS remplaçant installé et avec un port
+    de négociation déclaré, `heliosd` ne démarre plus du tout
+    (`daemon.rs:381`), pour aucun pair, même classique.
 
 ## 4. Non exécuté
 
