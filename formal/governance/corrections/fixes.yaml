@@ -6238,3 +6238,24 @@ fixes:
   - NEGOCIATION §11.4
   adr: []
   batch: B62
+- id: D-198
+  source: corrections/reviews/B62-vague-44.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Par lecture de `main` `46f21d6f`, rien d’exécuté. Restes des corrections du responsable
+    pour D-185 et D-189 : (1) aucune annonce d’irréversibilité ni confirmation de la
+    publication du remplaçant dans Orion, ni exigence côté Rust ; (2) remplaçant installé non
+    publié : Orion (`gatewayRows.ts:77,117`) et la console (`CertificateDomainPanel.tsx:485`)
+    disent de redémarrer `heliosd`, alors que la publication passe par le tunnel ; (3) le
+    délai de 24 heures n’est dit par aucun journal, écran ni alerte, et rien ne se passe à
+    l’échéance ; (4) le journal de révocation ne dit pas de ne pas redémarrer avant
+    l’installation du remplaçant ; (5) un refus de publier est tenu pour définitif pour tout
+    statut hors 429/500/503, 403 d’un opérateur non admis compris ; (6) un `network.toml`
+    tronqué mais présent marque `pins_refused` tout le parc. Gravité proposée : moyenne.
+    Corrections disponibles sur `fix/formal-D-189` (`b186cc1d`, `b6decb2b`), à reporter.
+    Non lancée : attendre que le responsable dise qui la prend.
+  clauses:
+  - ROTATION §10.2
+  adr: []
+  batch: B62
