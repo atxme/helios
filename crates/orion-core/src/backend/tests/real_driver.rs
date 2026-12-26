@@ -387,3 +387,53 @@ async fn a_classic_profile_nobody_answers_gives_the_access_back() {
 
     assert_eq!(outside, trial.captured_then_given_back());
 }
+
+/// A machine without IPv6 never carries `::/0`: that gap must not have the
+/// whole interface configured again, in clear for a moment, at the pose of the
+/// key.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "moves the default route of this machine: see the module"]
+async fn a_machine_without_ipv6_lets_nothing_out_either() {
+    std::fs::write("/proc/sys/net/ipv6/conf/default/disable_ipv6", "1").expect("no IPv6");
+    let (profile, identities) = serve_a_gateway_posing(Duration::from_secs(5), Arc::new(|_| {}));
+    let profile = full_tunnel(profile);
+    let trial = Trial::begin(&profile);
+
+    let (outside, _) = trial.fails_and_gives_back(profile, identities).await;
+
+    assert_eq!(outside, trial.captured_then_given_back());
+}
+
+/// The machine moves to a narrower link: the mounted interface follows, and
+/// nothing leaves in clear meanwhile.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "moves the default route of this machine: see the module"]
+async fn a_narrower_link_narrows_the_tunnel_without_a_gap() {
+    let mtu_of = |link: &str| format!("/sys/class/net/{link}/mtu");
+    let (profile, _) = serve_a_gateway_posing(Duration::from_secs(5), Arc::new(|_| {}));
+    let mut profile = silent(full_tunnel(profile));
+    profile.profile_type = Some(crate::config::ProfileKind::Classic);
+    profile.key_negotiation = None;
+    let trial = Trial::begin(&profile);
+    let (sink, _) = dated_sink();
+    trial.backend.up(&profile, &sink).await.expect("mounted");
+    assert_eq!(trial.backend.tunnel_mtu(), Some(1420));
+    let watch = Watch::start();
+
+    std::fs::write(mtu_of("phy"), "1300").expect("a narrower link");
+    trial
+        .backend
+        .up(&profile, &sink)
+        .await
+        .expect("posed again");
+
+    // The profile captures IPv6, which the system drops below 1280.
+    let carried = std::fs::read_to_string(mtu_of("orion0")).expect("mounted");
+    assert_eq!(carried.trim(), "1280");
+    assert_eq!(trial.backend.tunnel_mtu(), Some(1220), "what really passes");
+    let (outside, ..) = watch.stop();
+    assert_eq!(outside, [trial.vip]);
+    trial.backend.down(&sink).await.expect("removed");
+}

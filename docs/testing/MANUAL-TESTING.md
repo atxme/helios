@@ -2100,10 +2100,11 @@ détection.
 **Automatisé.** Les étapes 1 à 6 sont jouées par les essais `real_driver` d'`orion-core`,
 avec le vrai pilote : la CI `orion-windows` les lance sous Windows avec de vraies
 connexions vers Internet, et `scripts/orion-driver-trial.sh` sous Linux, dans des espaces
-réseau isolés, à lancer soi-même : aucune CI ne le joue. L'étape 4 y remplace l'attente du
-handshake périmé par une reprise lancée directement. Ces essais relèvent toutes les 2 ms
-l'adresse source choisie en IPv4 : un trou plus court, et l'IPv6, leur échappent. Restent
-la capture de paquets et l'étape 7 ; ce qui suit ne sert qu'à rejouer un cas à la main.
+réseau isolés, à lancer soi-même : aucune CI ne le joue. Sous Linux s'ajoutent un poste
+sans IPv6 et un lien dont la MTU baisse. L'étape 4 remplace l'attente du handshake périmé
+par une reprise lancée directement. Ces essais relèvent toutes les 2 ms l'adresse source
+choisie en IPv4 : un trou plus court, et l'IPv6, leur échappent. Restent la capture de
+paquets et l'étape 7 ; ce qui suit ne sert qu'à rejouer un cas à la main.
 
 **[cible]** Règles de l'ADR-001 §3 bis, essai VTP-SYS-12. Prérequis : un profil Helios en
 tunnel complet, un second en tunnel partiel, Wireshark sur l'interface physique, et une

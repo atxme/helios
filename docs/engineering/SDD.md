@@ -820,13 +820,17 @@ bibliothèque du pilote Windows l'exige.
 
 **Poser la clé sans ouvrir de trou (ECA-59).** Reconfigurer une interface retire un
 instant ses adresses, donc ses routes. Orion ne remplace donc que le pair quand
-l'interface porte déjà les mêmes adresses, les mêmes préfixes et le même pair, relecture
-faite : c'est le cas à la pose de la vraie clé et au renouvellement. Une MTU de lien qui
-change ne compte pas : l'interface garde la sienne jusqu'à la déconnexion.
+l'interface porte déjà les mêmes adresses, les mêmes préfixes et le même pair : c'est le cas
+à la pose de la vraie clé et au renouvellement. Avant de s'y fier, il relit les routes de
+l'adaptateur et, sous Windows, ses adresses ; sous Linux, la route par défaut IPv4, posée
+dans une table à part, n'est pas relue. Ce que la dernière configuration n'a pas pu poser,
+par exemple l'IPv6 sur un poste qui n'en a pas, ne provoque pas de nouvelle
+configuration. Une MTU de lien qui change est réglée seule ; elle ne descend pas sous
+1280 octets si le profil capte de l'IPv6, que le système retirerait en dessous.
 
 **Écart ouvert (ECA-61).** L'interface est encore reconfigurée, avec ce court passage en clair,
 quand l'un de ces réglages change alors qu'elle est montée, soit à un changement de profil
-sans déconnexion, quand une adresse ou une route lui manque, et sous Windows quand
+sans déconnexion, quand une adresse ou une route a disparu depuis, et sous Windows quand
 l'adresse d'une gateway qui écoute sur le port 53 change.
 
 | Profil | Ce que voit l'utilisateur pendant une connexion qui échoue |
