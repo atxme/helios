@@ -474,16 +474,19 @@ async fn another_profile_on_a_mounted_adapter_replaces_the_former_one() {
     let trial = Trial::begin(&profile);
     let before = source_towards(OUTSIDE_V6);
     let carrying = |v4: &str, v6: &str, allowed_ips: &str| ClientProfile {
-        address: Some(format!("{v4}/32")),
+        address: Some(v4.into()),
         address_v6: Some(format!("{v6}/128")),
         allowed_ips: allowed_ips.into(),
         ..profile.duplicate()
     };
     let (sink, _) = dated_sink();
     let everything = "0.0.0.0/0, ::/0";
-    let first = carrying("100.64.0.2", "fd64::2", everything);
-    let second = carrying("100.64.0.9", "fd64::9", everything);
-    let partial = carrying("100.64.0.9", "fd64::9", "100.64.0.0/10, fd64::/64");
+    let first = carrying("100.64.0.2/32", "fd64::2", everything);
+    let second = carrying("100.64.0.9/32", "fd64::9", everything);
+    let partial = carrying("100.64.0.9/32", "fd64::9", "100.64.0.0/10, fd64::/64");
+    // Its network is the one the partial tunnel captures: the system routes it
+    // for this address, and drops that route with it.
+    let networked = carrying("100.64.0.2/10", "fd64::2", everything);
 
     trial.backend.up(&first, &sink).await.expect("mounted");
     settles(
@@ -493,6 +496,8 @@ async fn another_profile_on_a_mounted_adapter_replaces_the_former_one() {
     )
     .await;
 
+    // Every one of these profiles captures the inside.
+    let watch = Watch::start();
     trial.backend.up(&second, &sink).await.expect("changed");
     settles(
         "another address",
@@ -501,17 +506,24 @@ async fn another_profile_on_a_mounted_adapter_replaces_the_former_one() {
     )
     .await;
 
-    trial.backend.up(&partial, &sink).await.expect("narrowed");
-    settles(
-        "a partial tunnel",
-        [OUTSIDE, INSIDE, OUTSIDE_V6],
-        [
-            Some(trial.physical),
-            Some("100.64.0.9".parse().expect("an address")),
-            before,
-        ],
-    )
-    .await;
+    for (from, wide) in [("another address", None), ("a network", Some(&networked))] {
+        if let Some(wide) = wide {
+            trial.backend.up(wide, &sink).await.expect("widened");
+        }
+        trial.backend.up(&partial, &sink).await.expect("narrowed");
+        settles(
+            &format!("a partial tunnel after {from}"),
+            [OUTSIDE, INSIDE, OUTSIDE_V6],
+            [
+                Some(trial.physical),
+                Some("100.64.0.9".parse().expect("an address")),
+                before,
+            ],
+        )
+        .await;
+    }
+    let (_, inside, _) = watch.stop();
+    assert!(!inside.contains(&trial.physical), "{inside:?}");
     if on_the_internet() {
         assert!(reaches_the_internet(), "a partial tunnel cuts nothing else");
     }

@@ -1142,6 +1142,28 @@ fn keeping(prefixes: &[IpAddrMask]) -> impl Fn(IpAddr, u8) -> bool {
     move |network, length| kept.contains(&canonical_prefix(&IpAddrMask::new(network, length)))
 }
 
+/// The routes of `routed` that no prefix of `wanted` asks for. A family of which
+/// a wanted prefix has no route keeps them all: blocked rather than in clear.
+#[cfg(any(target_os = "linux", windows))]
+fn former_routes(routed: &[(IpAddr, u8)], wanted: &[IpAddrMask]) -> Vec<(IpAddr, u8)> {
+    let carried: Vec<_> = routed
+        .iter()
+        .map(|(network, length)| IpAddrMask::new(*network, *length))
+        .collect();
+    let lacking = missing_allowed_ips(wanted, &carried);
+    let keeps = keeping(wanted);
+    routed
+        .iter()
+        .filter(|(network, length)| {
+            !keeps(*network, *length)
+                && !lacking
+                    .iter()
+                    .any(|gap| gap.address.is_ipv4() == network.is_ipv4())
+        })
+        .copied()
+        .collect()
+}
+
 /// A prefix with its host bits cleared.
 ///
 /// `10.1.2.3/8` and `10.0.0.0/8` capture the same traffic, and a driver may
@@ -1712,12 +1734,14 @@ impl WireGuardBackend {
     /// `defguard` only adds, and the kernel drops the rest with the addresses.
     #[cfg(target_os = "linux")]
     fn remove_former_profile(&self, requested: &RequestedCapture<'_>) -> Result<(), String> {
-        let keeps = keeping(&linux_routed_prefixes(requested.allowed_ips));
+        let wanted = linux_routed_prefixes(requested.allowed_ips);
         self.routing
             .link(&self.ifname)
             .and_then(|link| {
                 let mut routes = self.routing.through(link.index)?;
-                routes.retain(|route| !keeps(route.destination, route.prefix));
+                let routed: Vec<_> = routes.iter().map(|r| (r.destination, r.prefix)).collect();
+                let former = former_routes(&routed, &wanted);
+                routes.retain(|route| former.contains(&(route.destination, route.prefix)));
                 self.routing.unroute(link.index, &routes)
             })
             .map_err(|e| e.to_string())
@@ -1729,9 +1753,18 @@ impl WireGuardBackend {
 
         let index = windows_impl::interface_index(&self.ifname)
             .ok_or_else(|| format!("adaptateur {} introuvable", self.ifname))?;
-        let addresses: Vec<IpAddr> = requested.addresses.iter().map(|a| a.address).collect();
-        windows_impl::keep_only(index, &addresses, keeping(requested.allowed_ips))
-            .map_err(|e| format!("{e:#}"))
+        let addresses: Vec<_> = requested
+            .addresses
+            .iter()
+            .map(|a| (a.address, a.cidr))
+            .collect();
+        windows_impl::keep_only(
+            index,
+            &addresses,
+            keeping(requested.allowed_ips),
+            |routed| former_routes(routed, requested.allowed_ips),
+        )
+        .map_err(|e| format!("{e:#}"))
     }
 
     #[cfg(not(any(target_os = "linux", windows)))]
@@ -2224,6 +2257,25 @@ mod tests {
             assert!(crate::backend::NothingPosed::marks(&error), "{error:#}");
         }
         assert!(!backend.adapter_is_up());
+    }
+
+    #[cfg(any(target_os = "linux", windows))]
+    #[test]
+    fn former_routes_go_unless_their_family_lacks_one() {
+        let prefix = |text: &str| text.parse::<IpAddrMask>().expect("a prefix");
+        let route = |text: &str| (prefix(text).address, prefix(text).cidr);
+        let routed = ["0.0.0.0/0", "10.0.0.0/24", "::/0", "fd64::/64"].map(route);
+
+        // Written with host bits, a prefix is still the one routed.
+        let wanted = [prefix("10.0.0.7/24"), prefix("fd64::/64")];
+        assert_eq!(
+            former_routes(&routed, &wanted),
+            ["0.0.0.0/0", "::/0"].map(route)
+        );
+        // `fd65::/64` was refused: IPv6 stays blocked, IPv4 is given back.
+        let wanted = [prefix("10.0.0.0/24"), prefix("fd65::/64")];
+        assert_eq!(former_routes(&routed, &wanted), [route("0.0.0.0/0")]);
+        assert_eq!(former_routes(&routed, &[]), routed);
     }
 
     #[test]

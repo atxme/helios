@@ -215,10 +215,11 @@ détaillée en §3 bis.
 >
 > **Risques acceptés.** Le trafic repart en clair après l'échec affiché d'une connexion,
 > qu'un attaquant peut provoquer en bloquant le port UDP ; sous Windows, environ deux
-> secondes avant l'affichage, le temps du retrait (accepté le 26 décembre 2026). Il repart aussi en clair, sans
-> affichage, après un plantage, qu'un programme du même compte peut provoquer en arrêtant
-> l'interface. Sous Linux, tout compte du poste qui peut lancer Orion peut aussi faire retirer
-> l'interface. Un poste sans réseau à cause d'Orion est jugé pire.
+> secondes avant l'affichage, le temps du retrait (accepté le 26 décembre 2026). Il repart
+> aussi en clair, sans affichage, après un plantage, qu'un programme du même compte peut
+> provoquer en arrêtant l'interface. Sous Linux, tout compte du poste qui peut lancer
+> Orion peut aussi faire retirer l'interface. Un poste sans réseau à cause d'Orion est
+> jugé pire.
 >
 > **Sous Linux**, l'interface appartient au noyau et survit au moteur : un second
 > processus, le gardien, la retire quand le moteur meurt, avec les routes de garde. S'il n'a

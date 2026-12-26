@@ -177,6 +177,23 @@ fn pin_to_off_tunnel_interface(
     Ok(())
 }
 
+/// The two halves of a prefix, `None` for a single address.
+#[cfg(any(all(windows, feature = "wireguard"), test))]
+fn halves((network, length): (IpAddr, u8)) -> Option<[(IpAddr, u8); 2]> {
+    let longer = length.checked_add(1)?;
+    let upper = match network {
+        IpAddr::V4(v4) => {
+            let bit = 32u8.checked_sub(longer)?;
+            IpAddr::from((u32::from(v4) | 1u32.checked_shl(bit.into())?).to_be_bytes())
+        }
+        IpAddr::V6(v6) => {
+            let bit = 128u8.checked_sub(longer)?;
+            IpAddr::from((u128::from(v6) | 1u128.checked_shl(bit.into())?).to_be_bytes())
+        }
+    };
+    Some([(network, longer), (upper, longer)])
+}
+
 /// Windows routing-table access.
 ///
 /// Crate-visible because the WireGuard backend reads back the routes its
@@ -189,12 +206,13 @@ pub(crate) mod windows_impl {
     use anyhow::{anyhow, Result};
     #[cfg(feature = "wireguard")]
     use windows_sys::Win32::{
-        Foundation::ERROR_NOT_FOUND,
+        Foundation::{ERROR_NOT_FOUND, ERROR_OBJECT_ALREADY_EXISTS},
         NetworkManagement::IpHelper::{
-            DeleteIpForwardEntry2, DeleteUnicastIpAddressEntry, GetUnicastIpAddressTable,
+            CreateIpForwardEntry2, DeleteIpForwardEntry2, DeleteUnicastIpAddressEntry,
+            GetUnicastIpAddressTable, InitializeIpForwardEntry, SetUnicastIpAddressEntry,
             MIB_IPFORWARD_ROW2, MIB_UNICASTIPADDRESS_ROW, MIB_UNICASTIPADDRESS_TABLE,
         },
-        Networking::WinSock::{AF_UNSPEC, MIB_IPPROTO_NETMGMT},
+        Networking::WinSock::{AF_UNSPEC, MIB_IPPROTO_NETMGMT, SOCKADDR_IN, SOCKADDR_IN6},
     };
     use windows_sys::Win32::{
         NetworkManagement::IpHelper::{
@@ -308,40 +326,125 @@ pub(crate) mod windows_impl {
             .collect())
     }
 
-    /// Takes off interface `index` the addresses and the routes a program added
-    /// and that are not to be kept. `defguard_wireguard_rs` only ever adds
-    /// (ECA-65). What Windows added on its own stays: it follows the addresses.
+    /// Adds a route through interface `index`. One already there stays.
+    #[cfg(feature = "wireguard")]
+    fn add_route(index: u32, (network, length): (IpAddr, u8)) -> Result<()> {
+        /// The metric `wireguard-nt` gives the routes of the tunnel.
+        const METRIC: u32 = 5;
+
+        let mut row = MIB_IPFORWARD_ROW2::default();
+        // SAFETY: `row` is a valid, exclusively borrowed out-parameter.
+        unsafe { InitializeIpForwardEntry(&mut row) };
+        row.InterfaceIndex = index;
+        row.Metric = METRIC;
+        row.DestinationPrefix.PrefixLength = length;
+        match network {
+            IpAddr::V4(v4) => {
+                let mut address = SOCKADDR_IN {
+                    sin_family: AF_INET,
+                    ..Default::default()
+                };
+                address.sin_addr.S_un.S_addr = u32::from_ne_bytes(v4.octets());
+                row.DestinationPrefix.Prefix.Ipv4 = address;
+                row.NextHop.si_family = AF_INET;
+            }
+            IpAddr::V6(v6) => {
+                let mut address = SOCKADDR_IN6 {
+                    sin6_family: AF_INET6,
+                    ..Default::default()
+                };
+                address.sin6_addr.u.Byte = v6.octets();
+                row.DestinationPrefix.Prefix.Ipv6 = address;
+                row.NextHop.si_family = AF_INET6;
+            }
+        }
+        // SAFETY: `row` is initialised, and borrowed for the call.
+        match unsafe { CreateIpForwardEntry2(&row) } {
+            0 | ERROR_OBJECT_ALREADY_EXISTS => Ok(()),
+            status => Err(anyhow!("CreateIpForwardEntry2 failed with status {status}")),
+        }
+    }
+
+    /// Leaves on interface `index` only these addresses, with their lengths, and
+    /// takes off the routes `former` names among those a program added.
+    /// `defguard_wireguard_rs` only ever adds (ECA-65). What Windows added on its
+    /// own stays: it follows the addresses.
     #[cfg(feature = "wireguard")]
     pub fn keep_only(
         index: u32,
-        addresses: &[IpAddr],
+        addresses: &[(IpAddr, u8)],
         keeps: impl Fn(IpAddr, u8) -> bool,
+        former: impl Fn(&[(IpAddr, u8)]) -> Vec<(IpAddr, u8)>,
     ) -> Result<()> {
-        let checked = |call: &str, status: u32| match status {
-            0 | ERROR_NOT_FOUND => Ok(()),
-            _ => Err(anyhow!("{call} failed with status {status}")),
+        // Every row is tried: one that stays is no reason to keep the others.
+        let mut first_failure = None;
+        let mut checked = |call: &str, status: u32| {
+            if !matches!(status, 0 | ERROR_NOT_FOUND) {
+                first_failure.get_or_insert_with(|| anyhow!("{call} failed with status {status}"));
+            }
         };
+
+        let mut going = Vec::new();
         for row in addresses_on(index)? {
             // SAFETY: a socket address the OS filled in.
             let Some(address) = (unsafe { address_of(&row.Address) }) else {
                 continue;
             };
-            let own = matches!(address, IpAddr::V6(v6) if v6.is_unicast_link_local());
-            if !own && !addresses.contains(&address) {
-                // SAFETY: `row` is a whole row the OS filled in, borrowed for the call.
-                let status = unsafe { DeleteUnicastIpAddressEntry(&row) };
-                checked("DeleteUnicastIpAddressEntry", status)?;
+            if matches!(address, IpAddr::V6(v6) if v6.is_unicast_link_local()) {
+                continue;
+            }
+            let length = addresses
+                .iter()
+                .find_map(|(wanted, length)| (*wanted == address).then_some(*length));
+            if length != Some(row.OnLinkPrefixLength) {
+                going.push((row, length));
             }
         }
-        for row in routes_on(index)? {
-            let added = row.Protocol == MIB_IPPROTO_NETMGMT;
-            if added && prefix_of(&row).is_some_and(|(network, length)| !keeps(network, length)) {
+        if !going.is_empty() {
+            // A route Windows added for one of them may be the only one of a
+            // wanted prefix: the profile's own was refused as a duplicate. It
+            // goes with the address, so its two halves hold the prefix until the
+            // profile's own route is there.
+            let borrowed: Vec<_> = routes_on(index)?
+                .iter()
+                .filter(|row| row.Protocol != MIB_IPPROTO_NETMGMT)
+                .filter_map(prefix_of)
+                .filter(|(network, length)| keeps(*network, *length))
+                .collect();
+            for half in borrowed.iter().filter_map(|prefix| super::halves(*prefix)) {
+                for route in half {
+                    add_route(index, route)?;
+                }
+            }
+            for (mut row, length) in going {
+                if let Some(length) = length {
+                    row.OnLinkPrefixLength = length;
+                    // SAFETY: `row` is a whole row the OS filled in, borrowed for the call.
+                    let status = unsafe { SetUnicastIpAddressEntry(&row) };
+                    checked("SetUnicastIpAddressEntry", status);
+                } else {
+                    // SAFETY: as above.
+                    let status = unsafe { DeleteUnicastIpAddressEntry(&row) };
+                    checked("DeleteUnicastIpAddressEntry", status);
+                }
+            }
+            for route in borrowed {
+                add_route(index, route)?;
+            }
+        }
+
+        let routes = routes_on(index)?;
+        let former = former(&routes.iter().filter_map(prefix_of).collect::<Vec<_>>());
+        for row in routes {
+            if row.Protocol == MIB_IPPROTO_NETMGMT
+                && prefix_of(&row).is_some_and(|prefix| former.contains(&prefix))
+            {
                 // SAFETY: `row` is a whole row the OS filled in, borrowed for the call.
                 let status = unsafe { DeleteIpForwardEntry2(&row) };
-                checked("DeleteIpForwardEntry2", status)?;
+                checked("DeleteIpForwardEntry2", status);
             }
         }
-        Ok(())
+        first_failure.map_or(Ok(()), Err)
     }
 
     /// The IP address a socket address carries, or `None` for another family.
@@ -527,7 +630,33 @@ pub(crate) mod windows_impl {
 
 #[cfg(test)]
 mod tests {
-    use super::matches_prefix;
+    use super::{halves, matches_prefix};
+
+    #[test]
+    fn the_halves_of_a_prefix_cover_it_exactly() {
+        let split = |network: &str, length| {
+            halves((network.parse().unwrap(), length))
+                .map(|halves| halves.map(|(network, length)| format!("{network}/{length}")))
+        };
+        let expected = |a: &str, b: &str| Some([a.to_owned(), b.to_owned()]);
+        assert_eq!(split("0.0.0.0", 0), expected("0.0.0.0/1", "128.0.0.0/1"));
+        assert_eq!(
+            split("10.0.0.0", 24),
+            expected("10.0.0.0/25", "10.0.0.128/25")
+        );
+        assert_eq!(
+            split("10.0.0.2", 31),
+            expected("10.0.0.2/32", "10.0.0.3/32")
+        );
+        assert_eq!(split("10.0.0.2", 32), None);
+        assert_eq!(split("::", 0), expected("::/1", "8000::/1"));
+        assert_eq!(
+            split("fd64::", 64),
+            expected("fd64::/65", "fd64::8000:0:0:0/65")
+        );
+        assert_eq!(split("fd64::2", 128), None);
+        assert_eq!(split("10.0.0.0", 255), None);
+    }
     #[cfg(windows)]
     use super::negotiation_socket;
     #[cfg(windows)]
