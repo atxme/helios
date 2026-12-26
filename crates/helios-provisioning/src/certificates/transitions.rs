@@ -8,8 +8,9 @@
 use super::{
     CaTransition, CertificateError, CertificateRegistry, CertificateServiceRollbackAuthorization,
     Fingerprint, GatewayIdentityTransition, GatewayServiceRollback, GatewayTransitionAbort,
-    InstallLimit, InstallOutcome, RegistryError,
+    InstallLimit, InstallOutcome, RegistryError, TrustUpdateChunk,
 };
+use aether::certificates::transport::TrustUpdateObject;
 
 impl CertificateRegistry {
     /// Stages a rotation of the domain anchor `CA-PQ` (spec §9.1).
@@ -180,19 +181,33 @@ impl CertificateRegistry {
     /// Cancels a staged, unpublished gateway transition (spec §6.3).
     ///
     /// The abort names the exact document it cancels, and the state machine
-    /// refuses it once `published` is set or once the local clock has reached
-    /// `activation_at` — backdating the object does not reopen a window the
-    /// clients may already have acted on. The epoch stays consumed: the slot
-    /// disappears, the tombstone takes its place, and the next attempt starts
-    /// one decision higher.
+    /// refuses it once `published` is set. A transition never published is
+    /// cancelled at any date, `activation_at` passed or not: no client holds
+    /// it. The epoch stays consumed: the slot disappears, the tombstone takes
+    /// its place, and the next attempt starts one decision higher.
+    ///
+    /// «Never published» is this registry's own record: the authority's marker
+    /// ([`Self::publish_gateway_transition`]), a transaction carrying the
+    /// transition that this gateway queued, or one still waiting here.
     pub fn abort_gateway_transition(
         &mut self,
         abort: &GatewayTransitionAbort,
         transition: &GatewayIdentityTransition,
-        now_unix: u64,
     ) -> Result<InstallOutcome, RegistryError> {
         let mut state = self.state.clone();
-        let outcome = state.gateway.apply_abort(abort, transition, now_unix)?;
+        let waiting = state.peers.values().any(|peer| {
+            peer.distribution.as_ref().is_some_and(|distribution| {
+                carried_transitions(&distribution.chunks).any(|carried| {
+                    carried.fingerprint().is_ok_and(|fingerprint| {
+                        fingerprint.matches(&abort.gateway_transition_fingerprint)
+                    })
+                })
+            })
+        });
+        if waiting {
+            return Err(CertificateError::AlreadyPublished.into());
+        }
+        let outcome = state.gateway.apply_gateway_abort(abort, transition)?;
         if matches!(outcome, InstallOutcome::Installed) {
             self.persist(state)?;
         }
@@ -223,4 +238,17 @@ impl CertificateRegistry {
         self.persist(state)?;
         Ok(hit)
     }
+}
+
+/// The gateway transitions a queued transaction hands its client.
+pub(super) fn carried_transitions(
+    chunks: &[TrustUpdateChunk],
+) -> impl Iterator<Item = &GatewayIdentityTransition> {
+    chunks
+        .iter()
+        .flat_map(|chunk| &chunk.objects)
+        .filter_map(|object| match object {
+            TrustUpdateObject::GatewayIdentityTransition(transition) => Some(&**transition),
+            _ => None,
+        })
 }

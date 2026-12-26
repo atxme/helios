@@ -287,9 +287,9 @@ enum Command {
     },
     /// Cancels a staged, unpublished transition (§6.3).
     ///
-    /// Accepted only while the transition is staged, has distributed no byte
-    /// and `activation_at` is still ahead — on the local clock as well as in
-    /// the document, so backdating the abort reopens nothing. The candidate
+    /// Accepted only while the transition is staged and has distributed no
+    /// byte, before or after `activation_at`: past it, this is how a gateway
+    /// stuck on a transition it never published starts again. The candidate
     /// identity is destroyed and the epoch stays consumed: a fleet must never
     /// have to choose between two decisions numbered the same.
     ///

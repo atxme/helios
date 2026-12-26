@@ -79,10 +79,9 @@ impl helios_api::certificates::GatewayIdentityHandler for CertificateService {
         &self,
         abort: Box<aether::certificates::gateway::GatewayTransitionAbort>,
     ) -> Result<helios_api::certificates::GatewayDecisionView, GatewayActionRefusal> {
-        let now = now_unix();
         let mut registry = self.registry.lock().await;
-        let aborted = crate::gateway_rotation::abort_transition(&mut registry, *abort, now)
-            .map_err(|error| {
+        let aborted =
+            crate::gateway_rotation::abort_transition(&mut registry, *abort).map_err(|error| {
                 tracing::warn!(%error, "gateway transition abort refused");
                 GatewayActionRefusal::new(format!("{error:#}"))
             })?;
