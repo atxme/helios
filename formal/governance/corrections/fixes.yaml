@@ -5607,7 +5607,7 @@ fixes:
 - id: D-179
   source: corrections/reviews/B62-vague-28.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5623,6 +5623,19 @@ fixes:
   - ROTATION §10
   adr: []
   batch: B62
+  branch: fix/formal-D-179
+  commits:
+  - eb41a61d
+  - 8b1fcb72
+  - 13cdd9e8
+  - 4bd7e87b
+  - bc43dabd
+  tests:
+  - 'astra : registry/tests/transitions/abort_follow/emergency.rs ; an_expired_transition_does_not_hold_a_revocation_back'
+  - 'régression complète : main d5829591 (32 étapes, code de retour 0)'
+  version: 'Helios 6.11.8 / Orion 7.11.5'
+  merged_in: d5829591
+  reexamen: 'Astra sert la révocation puis le remplaçant seul ; la sortie d’urgence du §10 n’est PAS prouvée de bout en bout. Restes : D-184, D-185. Relecture : corrections/reviews/B62-vague-32.md.'
 - id: D-180
   source: corrections/reviews/B62-vague-29.md
   nature: écart
@@ -5688,5 +5701,36 @@ fixes:
     toutes les 30 s n’envoie jamais par cette boucle. Gravité proposée : faible.
   clauses:
   - ROTATION §7.3
+  adr: []
+  batch: B62
+- id: D-184
+  source: corrections/reviews/B62-vague-32.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-179, côté Orion. Après avoir appliqué un lot de confiance, Orion attend sa
+    période ordinaire (six heures) avant de redemander ; le remplaçant d’une identité de
+    gateway révoquée arrive donc au mieux six heures après la révocation, sur un tunnel qui
+    ne se renégociera plus. Une redemande immédiate après un lot appliqué fermerait
+    l’essentiel de cet intervalle. Gravité proposée : haute (sortie d’urgence du §10).
+  clauses:
+  - ROTATION §10.2
+  adr: []
+  batch: B62
+- id: D-185
+  source: corrections/reviews/B62-vague-32.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Restes de D-179, côté opérateur et Astra. Le parcours de révocation de l’opérateur ne
+    publie pas le remplaçant ; `astra gateway-identity publish` le marque mais son relais
+    vers la gateway échoue (« no staged transition matches », essai par la route et sonde ;
+    commande non exécutée) ; la date du remplaçant est fixée à sept jours, non réglable ;
+    aucune voie pour un poste sans tunnel (le document hors ligne du §8.4 n’a pas
+    d’appelant) ; aucun essai de bout en bout avec `heliosd` et un tunnel réels. Gravité
+    proposée : haute ; toucher au parcours de l’opérateur peut demander le responsable.
+  clauses:
+  - ROTATION §10.2
+  - ROTATION §8.4
   adr: []
   batch: B62
