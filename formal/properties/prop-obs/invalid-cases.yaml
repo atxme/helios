@@ -1,0 +1,77 @@
+# One invalid case per rule of check_obs.py and per distinct branch. Patches apply to prop-obs.yaml (path segments separated by "/",
+# list items chosen by id or index); md_replace applies to PROP-OBS.md; senders replaces the transmissions of the other registries;
+# shared: true runs the rules of check_props.py on the patched registry (their own cases are in prop-fra/invalid-cases.yaml).
+cases:
+- {id: OBI-01, expect: O-01, message: "conventions.honnete differs", patch: [{set: conventions/honnete/meaning, value: "autre sens"}]}
+- {id: OBI-02, expect: O-01, message: "conventions.stages differs", patch: [{del: conventions/stages/peer}]}
+- {id: OBI-03, expect: O-02, message: "OBS-01-P01: observer missing", patch: [{del: properties/OBS-01-P01/observation}]}
+- {id: OBI-04, expect: O-02, message: "OBS-02-P01: observer missing or not declared", patch: [{set: properties/OBS-02-P01/observation/observer, value: ADMIN}]}
+- {id: OBI-05, expect: O-02, message: "is not one of observer WAN", patch: [{set: properties/OBS-01-P02/observation/observer, value: WAN}]}
+- {id: OBI-06, expect: O-02, message: "OBS-01-P04: an equivalence says what is compared", patch: [{set: properties/OBS-01-P04/observation/compared, value: []}]}
+- {id: OBI-07, expect: O-02, message: "OBS-01-P05: an equivalence says what is compared and excludes time", patch: [{set: properties/OBS-01-P05/observation/excluded, value: [latence]}]}
+- {id: OBI-08, expect: O-02, message: "an equivalence uses no clock", patch: [{set: properties/OBS-02-P04/formal/statement, value: "∀ q,q',y,y',z,z',i,j. twin_releases(q,q') ∧ ReleaseResponded(y,z;q)@i ∧ ReleaseResponded(y',z';q')@j ⇒ τ(i) = τ(j)"}]}
+- {id: OBI-09, expect: O-02, message: "OBS-01-P07: an equivalence pairs two runs", patch: [{set: conventions/definitions/twin_psk/twin, value: false}]}
+- {id: OBI-10, expect: O-03, message: "level code, its natures give modele", patch: [{set: properties/OBS-03-P03/level, value: code}]}
+- {id: OBI-11, expect: O-03, message: "level modele, its natures give code", patch: [{set: properties/OBS-04-P03/level, value: modele}]}
+- {id: OBI-12, expect: O-03, message: "level code, its natures give mesure", patch: [{set: properties/OBS-05-P03/level, value: code}]}
+- {id: OBI-13, expect: O-03, message: "OBS-04-P04: Cible stands alone", patch: [{append: properties/OBS-04-P04/obligation/natures, value: Audit}]}
+- {id: OBI-14, expect: O-03, message: "OBS-05-P06: Cible stands alone and is carried by EXP only", patch: [{append: properties/OBS-05-P06/carriers, value: RUST-06}]}
+- {id: OBI-15, expect: O-03, message: "OBS-04-P01: a measurement task carries only Cible", patch: [{append: properties/OBS-04-P01/carriers, value: EXP-07}]}
+- {id: OBI-16, expect: O-03, message: "OBS-01-P08: measure goes with Cible", patch: [{del: properties/OBS-01-P08/measure}]}
+- {id: OBI-17, expect: O-03, message: "OBS-01-P01: measure goes with Cible", patch: [{set: properties/OBS-01-P01/measure, value: {task: EXP-10}}]}
+- {id: OBI-18, expect: O-03, message: "a measurement gives its carrier task", patch: [{set: properties/OBS-01-P08/measure/task, value: EXP-11}]}
+- {id: OBI-19, expect: O-03, message: "a measurement gives its carrier task", patch: [{set: properties/OBS-01-P08/measure/quantity, value: " "}]}
+- {id: OBI-20, expect: O-03, message: "a measurement gives its carrier task", patch: [{set: properties/OBS-01-P08/measure/threshold, value: ""}]}
+- {id: OBI-21, expect: O-03, message: "a measurement gives its carrier task", patch: [{set: properties/OBS-01-P08/measure/state, value: "temps constant"}]}
+- {id: OBI-22, expect: O-04, message: "B-01: quote not found", patch: [{set: bounds/B-01/quote, value: "128 connexions au plus"}]}
+- {id: OBI-23, expect: O-04, message: "B-01: quote not found", patch: [{set: bounds/B-01/quote, value: ""}]}
+- {id: OBI-24, expect: O-04, message: "B-03: value 64 is not the one written", patch: [{set: bounds/B-03/value, value: 64}]}
+- {id: OBI-25, expect: O-04, message: "B-02: value 3 is not the one written", patch: [{set: bounds/B-02/as_written, value: "3"}, {set: bounds/B-02/value, value: 3}]}
+- {id: OBI-26, expect: O-04, message: "B-11: value 32 is not the one written", patch: [{set: bounds/B-11/value, value: 32}]}
+- {id: OBI-27, expect: O-04, message: "B-05: no card holds this bound", patch: [{set: bounds/B-05/held_by, value: []}]}
+- {id: OBI-28, expect: O-04, message: "OBS-03-P99 is not a card of level", patch: [{append: bounds/B-05/held_by, value: OBS-03-P99}]}
+- {id: OBI-29, expect: O-04, message: "OBS-03-P09 is not a card of level", patch: [{append: bounds/B-01/held_by, value: OBS-03-P09}]}
+- {id: OBI-30, expect: O-04, message: "the statement of OBS-03-P04 does not contain 32", patch: [{set: properties/OBS-03-P04/formal/statement, value: "∀ s,i. NegotiationPermitAcquired(s)@i ⇒ held_source(s) ≤ 320"}]}
+- {id: OBI-31, expect: O-04, message: "B-06: measured_by names a card", patch: [{set: bounds/B-06/measured_by, value: [OBS-04-P01]}]}
+- {id: OBI-32, expect: O-04, message: "B-07: say which card measures it", patch: [{del: bounds/B-07/measured_by}]}
+- {id: OBI-33, expect: O-04, message: "B-04: the lists of the bound and of OBS-03-P06 differ", patch: [{del: properties/OBS-03-P06/bounds}]}
+- {id: OBI-34, expect: O-05, message: "OBS-03-E01: held_global is", patch: [{set: properties/OBS-03-E01/formal/trace_facts/functions/held_global/s3, value: 1}]}
+- {id: OBI-35, expect: O-05, message: "OBS-03-E01: held_source is", patch: [{set: properties/OBS-03-E01/formal/trace_facts/functions/held_source/s3, value: 2}]}
+- {id: OBI-36, expect: O-05, message: "OBS-03-E01: rank_source is", patch: [{del: properties/OBS-03-E01/formal/trace_facts/functions/rank_source}]}
+- {id: OBI-37, expect: O-05, message: "PT-OBS-11: rank_identity is", patch: [{set: "profile_traces/PT-OBS-11/trace_facts/functions/rank_identity/s2|60", value: 1}]}
+- {id: OBI-38, expect: O-05, message: "OBS-03-E01: held_global is", patch: [{del: properties/OBS-03-E01/formal/trace/6}]}
+- {id: OBI-39, expect: O-05, message: "CT-OBS-18: held_global is", patch: [{set: counter_traces/CT-OBS-18/trace_facts, value: {functions: {held_global: {s1: 1}}}}]}
+- {id: OBI-40, expect: O-05, message: "OBS-02-E01: held_global is", patch: [{set: properties/OBS-02-E01/formal/trace_facts/functions/held_global, value: {s1: 1}}]}
+- {id: OBI-41, expect: O-06, message: "item of prop-fra not answered", senders: {prop-fra: [{to: PROP-OBS, item: "OBS-04 : élément nouveau"}]}}
+- {id: OBI-42, expect: O-06, message: "item of prop-ide not answered", patch: [{del: received/RX-02}]}
+- {id: OBI-43, expect: O-06, message: "RX-01: an answer", patch: [{set: received/RX-01/properties, value: []}]}
+- {id: OBI-44, expect: O-06, message: "RX-01: an answer", patch: [{set: received/RX-01/properties, value: [OBS-01-P99]}]}
+- {id: OBI-45, expect: O-06, message: "RX-02: an answer", patch: [{set: received/RX-02/status, value: "refusée"}]}
+- {id: OBI-46, expect: O-06, message: "RX-02: an answer", patch: [{set: received/RX-02/answer, value: ""}]}
+- {id: OBI-47, expect: O-07, message: "F-01: contract quote not found", patch: [{set: findings/F-01/quote, value: "Le motif est toujours effacé"}]}
+- {id: OBI-48, expect: O-07, message: "F-02: no code anchor", patch: [{set: findings/F-02/anchors, value: []}]}
+- {id: OBI-49, expect: O-07, message: "F-03: anchor", patch: [{set: findings/F-03/anchors/0/line, value: 1}]}
+- {id: OBI-50, expect: O-07, message: "OBS-01-E01 is not an elementary property", patch: [{set: findings/F-04/property, value: OBS-01-E01}]}
+- {id: OBI-51, expect: O-07, message: "CT-OBS-01 is not a counter-trace of OBS-03-P08", patch: [{set: findings/F-06/counter_trace, value: CT-OBS-01}]}
+- {id: OBI-52, expect: O-08, message: "OBS-05-P01: a claimed profile", patch: [{del: properties/OBS-05-P01/claim}]}
+- {id: OBI-53, expect: O-08, message: "OBS-05-P04: a claimed profile", patch: [{set: properties/OBS-05-P04/claim/profile, value: ADV-NOBODY}]}
+- {id: OBI-54, expect: O-08, message: "OBS-05-P06: a claimed profile", patch: [{set: properties/OBS-05-P06/claim/profile, value: ADV-PEER}]}
+- {id: OBI-55, expect: O-08, message: "OBS-05-P02: a claimed profile", patch: [{set: properties/OBS-05-P02/claim/reason, value: ""}]}
+- {id: OBI-56, expect: O-09, message: "CT-OBS-10: OBS-02-P99 is not an elementary card with events", patch: [{set: counter_traces/CT-OBS-10/card, value: OBS-02-P99}]}
+- {id: OBI-57, expect: O-09, message: "CT-OBS-10: OBS-04-P01 is not an elementary card with events", patch: [{set: counter_traces/CT-OBS-10/card, value: OBS-04-P01}]}
+- {id: OBI-58, expect: O-09, message: "wrong number of arguments for ReleaseResponded", patch: [{set: counter_traces/CT-OBS-10/trace, value: ["ReleaseResponded(404,noop)"]}]}
+- {id: OBI-59, expect: O-09, message: "OBS-04-P06 cannot be evaluated", patch: [{del: counter_traces/CT-OBS-26/trace_facts/functions/largest_datagram}]}
+- {id: OBI-60, expect: O-09, message: "CT-OBS-18: OBS-03-P03 is true", patch: [{set: counter_traces/CT-OBS-18/trace/0/repeat, value: 128}]}
+- {id: OBI-61, expect: O-09, message: "CT-OBS-12: the antecedent of OBS-02-P03 does not fire", patch: [{del: counter_traces/CT-OBS-12/trace_facts}]}
+- {id: OBI-62, expect: O-09, message: "OBS-02-P02: no counter-trace", patch: [{del: counter_traces/CT-OBS-11}]}
+- {id: OBI-63, expect: O-09, message: "CT-OBS-20: OBS-03-P05 is true", patch: [{set: counter_traces/CT-OBS-20/trace/0/lines/1, value: "NegotiationPermitAcquired(s#) tau=#0"}]}
+- {id: OBI-64, expect: O-10, message: "sealed_key is used and has no definition", patch: [{del: conventions/definitions/sealed_key}]}
+- {id: OBI-65, expect: O-10, message: "ghost is defined and never used", patch: [{set: conventions/definitions/ghost, value: {arity: 1, meaning: "rien"}}]}
+- {id: OBI-66, expect: O-10, message: "vip_key: a meaning and the arity", patch: [{set: conventions/definitions/vip_key/arity, value: 2}]}
+- {id: OBI-67, expect: O-10, message: "vip_key: a meaning and the arity", patch: [{set: conventions/definitions/vip_key/meaning, value: ""}]}
+- {id: OBI-68, expect: O-10, message: "CT-OBS-13: twin_releases is symmetric", patch: [{set: counter_traces/CT-OBS-13/trace_facts/predicates/twin_releases, value: [[q1, q2]]}]}
+- {id: OBI-69, expect: O-11, message: "OBS-04-P01: clause not found word for word", patch: [{set: properties/OBS-04-P01/normative_spec/clause, value: "La longueur est vérifiée après allocation"}]}
+- {id: OBI-70, expect: O-12, message: "block bornes differs", md_replace: ["| B-01 | gateway |", "| B-01 | source |"]}
+- {id: OBI-71, expect: O-12, message: "block constats differs", md_replace: ["<!-- BEGIN:constats -->", ""]}
+- {id: OBI-72, expect: X-24, message: "OBS-02-P04 is false on this trace", shared: true, patch: [{set: properties/OBS-02-E01/formal/trace/5, value: "ReleaseResponded(205,noop;q2)"}]}
+- {id: OBI-73, expect: X-26, message: "conventions.exempt: OBS-04-P04", shared: true, patch: [{set: conventions/exempt/OBS-04-P04, value: "mesure"}]}
