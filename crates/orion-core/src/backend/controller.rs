@@ -625,7 +625,8 @@ async fn withdraw_orphaned_psk(
 
 /// The screen reads the adapter again on a state event only. An adapter gone
 /// takes its routes with it: said at once. Never `Up`, which nothing proves any
-/// more; the poll remounts from there.
+/// more; the poll remounts from there, and from `Failed` when a receipt is
+/// held.
 fn announce_vanished_adapter(
     backend: &dyn VpnBackend,
     state: &std::sync::RwLock<TunnelState>,
@@ -642,6 +643,8 @@ fn announce_vanished_adapter(
     let mut guard = state.write().expect("tunnel state lock poisoned");
     if *guard == TunnelState::Up {
         *guard = TunnelState::Connecting;
+        adapter_lost.store(true, Ordering::SeqCst);
+    } else if *guard == TunnelState::Failed {
         adapter_lost.store(true, Ordering::SeqCst);
     }
     let current = *guard;
@@ -766,7 +769,7 @@ pub struct VpnController {
     pub(super) link_lost: Arc<AtomicBool>,
     /// An `Up` tunnel lost its adapter and has no new one yet. A connection or
     /// a disconnection asked by the user forgets it.
-    adapter_lost: Arc<AtomicBool>,
+    pub(super) adapter_lost: Arc<AtomicBool>,
     /// Name of the profile the current tunnel was mounted for.
     ///
     /// Separate from `installed`, which only exists once a negotiation has
@@ -1356,6 +1359,10 @@ impl VpnController {
         // During the negotiation, or once it has failed, the adapter only holds
         // the traffic, and the tunnel has yet to come back.
         if self.backend.adapter_is_up() && !negotiating && current != TunnelState::Failed {
+            self.adapter_lost.store(false, Ordering::SeqCst);
+        }
+        // Without a receipt nothing can remount: no retry to count or announce.
+        if current == TunnelState::Failed && !negotiating && self.installed.lock().await.is_none() {
             self.adapter_lost.store(false, Ordering::SeqCst);
         }
         let lost = self.adapter_lost.load(Ordering::SeqCst);

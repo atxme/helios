@@ -1500,6 +1500,9 @@ impl WireGuardBackend {
         for event in capture_events(&capture) {
             sink(event);
         }
+        // Said again now that the interface exists and blocks: the screen reads
+        // the adapter on a state event only.
+        sink(ClientEvent::state(TunnelState::Connecting));
 
         // We do NOT signal `Up` here: WireGuard is connectionless, state is
         // inferred from a recent handshake. It's `VpnController::poll_handshake`

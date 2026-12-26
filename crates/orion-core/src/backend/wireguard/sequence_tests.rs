@@ -269,3 +269,40 @@ async fn a_pose_keeps_every_captured_prefix_routed_or_guarded() {
     assert!(fake.model().guards.is_empty(), "nothing stays blocked");
     assert_eq!(fake.model().uncovered, Vec::<&str>::new());
 }
+
+/// D-187: once the interface is configured and already blocks, the state is
+/// announced again for the screen to read it. Never `Up` from the driver.
+#[tokio::test]
+async fn a_mount_is_announced_once_the_interface_blocks() {
+    let fake = Fake::default();
+    let backend =
+        WireGuardBackend::with_driver("orion9", Box::new(fake.clone()), Box::new(fake.clone()));
+    let seen: Arc<Mutex<Vec<(aether::TunnelState, bool)>>> = Arc::default();
+    let (record, driver) = (Arc::clone(&seen), fake.clone());
+    let sink: EventSink = Arc::new(move |event| {
+        if let ClientEvent::StateChanged { state } = event {
+            let routed = !driver.model().routed.is_empty();
+            record.lock().expect("record").push((state, routed));
+        }
+    });
+    let profile = ClientProfile {
+        name: "bench".into(),
+        endpoint: "203.0.113.10:51820".into(),
+        private_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+        peer_public_key: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into(),
+        address: Some("100.64.7.9/32".into()),
+        allowed_ips: "198.51.100.0/24".into(),
+        ..ClientProfile::default()
+    };
+    let held = super::super::slot_renewal::under_unshared_key(&profile).expect("a key");
+
+    backend.hold_traffic(&held, &sink).await.expect("mounted");
+
+    assert_eq!(
+        *seen.lock().expect("record"),
+        vec![
+            (aether::TunnelState::Connecting, false),
+            (aether::TunnelState::Connecting, true),
+        ]
+    );
+}
