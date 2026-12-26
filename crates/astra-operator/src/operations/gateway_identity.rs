@@ -24,9 +24,10 @@
 //! before anything leaves. [`carry`] then records each step in that file: `installed`
 //! once the gateway holds the transition, `published` once Astra relays it, and the
 //! file is removed after that. A resume that finds `installed` set publishes without
-//! asking for a key, and a deposit Astra never took is sent again with the same bytes.
-//! For a cancellation, the attempt is also marked beside the record before it is sent, so
-//! that a resume can replay one Astra already approved ([`carry_abort`]).
+//! asking for a key, and a deposit whose answer was lost is sent again with the same bytes,
+//! as long as the campaign's window lasts. For a cancellation, the attempt is also marked
+//! beside the record before it is sent: it lifts the margin kept before the activation
+//! ([`carry_abort`]).
 
 use std::path::Path;
 
@@ -61,7 +62,7 @@ use crate::operations::keys::{approve_one, KeyStep, ValidatedKeys};
 use crate::operations::recovery::random_id;
 use crate::operations::revocation::{utc_label, RevocationRefusal};
 use crate::operations::rotation::ensure_same_vault;
-use crate::origin::CampaignRequest;
+use crate::origin::{AlreadyApproved, CampaignRequest};
 use crate::signing::{
     self, CampaignApprovalSession, DomainIdentity, GatewayAbortDecision, GatewayTransitionDecision,
     ServiceRollbackDecision,
@@ -840,7 +841,7 @@ pub fn carry(
         if now >= decision.expires_at {
             clear(vault_path).map_err(internal)?;
             return Err(GatewayRefusal::Guidance(
-                "la campagne a expiré avant le dépôt : la décision est jetée. Reprendre la préparation."
+                "la campagne a expiré sans dépôt confirmé : la décision est jetée. Astra a pu la recevoir. Reprendre la préparation."
                     .into(),
             ));
         }
@@ -1176,14 +1177,15 @@ pub fn carry_abort(
                 clear(vault_path).map_err(internal)?;
                 return Err(GatewayRefusal::Guidance(format!(
                     "la campagne a expiré avant que le dépôt soit confirmé : l'annulation n'est \
-                     plus déposable. Astra a pu la recevoir : l'appliquer à la main sur la \
-                     gateway avant `activation_at`, par `heliosd abort-gateway-transition` sur \
-                     le document `{ABORT_FILE}` écrit à côté du coffre."
+                     plus déposable. Astra a pu la recevoir : l'appliquer à la main avant \
+                     `activation_at`. Sur la gateway, arrêter `heliosd`, lancer \
+                     `heliosd abort-gateway-transition <document>` avec `{ABORT_FILE}`, écrit \
+                     à côté du coffre, puis redémarrer (les tunnels tombent)."
                 )));
             }
             clear(vault_path).map_err(internal)?;
             return Err(GatewayRefusal::Guidance(
-                "la campagne a expiré avant le dépôt : l'annulation est jetée. Reprendre la préparation."
+                "la campagne a expiré sans dépôt confirmé : l'annulation est jetée. Reprendre la préparation."
                     .into(),
             ));
         }
@@ -1427,9 +1429,8 @@ fn abort_of(decision: &SignedGatewayDecision) -> Result<&GatewayTransitionAbort,
     }
 }
 
-/// Sends the decision to Astra, under the token its still unapproved campaign delivers. A
-/// deposit Astra accepted whose answer was lost is not sent again by this path, the campaign
-/// being approved by then: only the cancellation has one ([`replay`]).
+/// Sends the decision to Astra. A lost answer is sent again with the same bytes and no key,
+/// as long as the campaign's window lasts ([`deposit_result`]).
 pub(super) fn deposit(
     remote: &dyn GatewayIdentityRemote,
     decision: &SignedGatewayDecision,
@@ -1464,16 +1465,12 @@ fn replay(
     remote: &dyn GatewayIdentityRemote,
     decision: &SignedGatewayDecision,
 ) -> Result<(), GatewayRefusal> {
-    let token = remote
-        .replay_token(
-            &decision.operation_id,
-            &decision.result.approval.campaign_fingerprint,
-        )
-        .map_err(unreachable_or_internal)?;
+    let token = replay_token(remote, &decision.operation_id, &decision.result)?;
     submit(remote, &decision.operation_id, &token, &decision.result)
 }
 
 /// The deposit of any signed result of a campaign: a renewal, a cancellation, or a revocation.
+/// The token is the campaign's, or [`Tunnel::replay_token`]'s once Astra has approved it.
 pub(super) fn deposit_result(
     remote: &dyn GatewayIdentityRemote,
     operation_id: &Id16,
@@ -1490,16 +1487,32 @@ fn submit_marked(
     result: &AstraSignerResult,
     mark: impl FnOnce() -> Result<(), GatewayRefusal>,
 ) -> Result<(), GatewayRefusal> {
-    let request = remote
-        .fetch_campaign(operation_id)
-        .map_err(unreachable_or_internal)?;
-    if request.campaign.campaign_id != *campaign_id {
-        return Err(GatewayRefusal::Guidance(
-            "la campagne relue n'est pas celle de la décision enregistrée.".into(),
-        ));
-    }
+    let token = match remote.fetch_campaign(operation_id) {
+        Ok(request) if request.campaign.campaign_id != *campaign_id => {
+            return Err(GatewayRefusal::Guidance(
+                "la campagne relue n'est pas celle de la décision enregistrée.".into(),
+            ));
+        }
+        Ok(request) => request.result_token,
+        // Astra took a deposit of this campaign and its answer was lost: the recorded
+        // bytes are sent again, and Astra says whether they are the ones it holds.
+        Err(error) if error.downcast_ref::<AlreadyApproved>().is_some() => {
+            replay_token(remote, operation_id, result)?
+        }
+        Err(error) => return Err(unreachable_or_internal(error)),
+    };
     mark()?;
-    submit(remote, operation_id, &request.result_token, result)
+    submit(remote, operation_id, &token, result)
+}
+
+fn replay_token(
+    remote: &dyn GatewayIdentityRemote,
+    operation_id: &Id16,
+    result: &AstraSignerResult,
+) -> Result<String, GatewayRefusal> {
+    remote
+        .replay_token(operation_id, &result.approval.campaign_fingerprint)
+        .map_err(unreachable_or_internal)
 }
 
 fn submit(

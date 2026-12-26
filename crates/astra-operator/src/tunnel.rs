@@ -423,8 +423,9 @@ impl Tunnel {
     ///
     /// [`Self::fetch_campaign`] refuses an approved operation, which is right before a
     /// gesture and wrong after a deposit whose answer was lost. Astra mints the token
-    /// whatever the state, and then takes the bytes it accepted and no others: nothing
-    /// new can be approved through it. The campaign must be the approved one.
+    /// whatever the state. The callers send only the recorded bytes under it, and once
+    /// Astra has approved a result it takes those bytes and no others. The campaign
+    /// must be the approved one.
     pub fn replay_token(
         &self,
         operation_id: &Id16,

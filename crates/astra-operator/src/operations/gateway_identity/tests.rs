@@ -242,6 +242,8 @@ pub struct Remote<'a> {
     pub lose_answer: Cell<bool>,
     /// Astra holds a deposit: as the real tunnel, the campaign is not read again.
     pub received: Cell<bool>,
+    /// The result it holds: the only bytes it takes again.
+    pub held: RefCell<Option<AstraSignerResult>>,
 }
 
 impl<'a> Remote<'a> {
@@ -279,6 +281,7 @@ impl<'a> Remote<'a> {
             fetch_fails: Cell::new(false),
             lose_answer: Cell::new(false),
             received: Cell::new(false),
+            held: RefCell::default(),
         }
     }
 
@@ -332,7 +335,7 @@ impl GatewayIdentityRemote for Remote<'_> {
             return Err(admin_refusal(500, None));
         }
         if self.received.get() {
-            anyhow::bail!("cette campagne est déjà approuvée");
+            return Err(crate::origin::AlreadyApproved.into());
         }
         Ok(self.domain.request(self.campaign.clone()))
     }
@@ -358,13 +361,18 @@ impl GatewayIdentityRemote for Remote<'_> {
         assert_eq!(*operation_id, operation());
         assert_eq!(result_token, "jeton-de-depot");
         self.submitted.borrow_mut().push(result.clone());
+        if self.received.get() && self.held.borrow().as_ref() != Some(result) {
+            return Err(admin_refusal(409, Some("conflit".into())));
+        }
         if self.lose_answer.replace(false) {
             self.received.set(true);
+            *self.held.borrow_mut() = Some(result.clone());
             return Err(admin_refusal(500, None));
         }
         match self.submit_replies.borrow_mut().pop_front() {
             None => {
                 self.received.set(true);
+                *self.held.borrow_mut() = Some(result.clone());
                 Ok(SigningOperationState::Approved)
             }
             Some(Ok(state)) => Ok(state),
@@ -827,6 +835,73 @@ fn a_lost_deposit_answer_replays_the_same_bytes() {
     assert_eq!(submitted[0], submitted[1], "the same bytes are sent");
     assert_eq!(domain.touches(), touches, "the replay touches no key");
     assert!(!record_on_disk(domain));
+}
+
+/// A renewal Astra took and never answered: the campaign is approved and no
+/// longer read, and the recorded bytes are sent again.
+#[test]
+fn a_renewal_astra_already_holds_is_replayed_and_installed() {
+    let scenario = Scenario::new(false);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    remote.lose_answer.set(true);
+    let decision = signed_decision(&remote, domain, options());
+    carry(&remote, &domain.path, decision, NOW).expect_err("the answer was lost");
+    let waiting = pending(&domain.path, NOW)
+        .expect("read")
+        .expect("the decision stays recorded");
+
+    carry(&remote, &domain.path, waiting, NOW).expect("replayed");
+
+    let submitted = remote.submitted.borrow();
+    assert_eq!(submitted.len(), 2);
+    assert_eq!(submitted[0], submitted[1], "the same bytes are sent");
+    assert_eq!(remote.count("replay_token"), 1);
+    assert_eq!(remote.count("install"), 1);
+    assert!(!record_on_disk(domain));
+}
+
+#[test]
+fn other_bytes_under_an_approved_renewal_are_refused() {
+    let scenario = Scenario::new(false);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    remote.lose_answer.set(true);
+    let decision = signed_decision(&remote, domain, options());
+    carry(&remote, &domain.path, decision, NOW).expect_err("the answer was lost");
+    let mut altered = pending(&domain.path, NOW)
+        .expect("read")
+        .expect("the decision stays recorded");
+    altered.result.approval.approved_at += 1;
+
+    let error = carry(&remote, &domain.path, altered, NOW).expect_err("a conflict");
+
+    assert!(
+        matches!(error, GatewayRefusal::GatewayRefused(_)),
+        "{error}"
+    );
+    assert!(!remote.called("install"));
+    assert!(record_on_disk(domain));
+}
+
+/// Past the campaign the record goes, but Astra may hold the decision: the
+/// sentence must not say it was never deposited.
+#[test]
+fn an_expired_renewal_does_not_claim_astra_never_got_it() {
+    let scenario = Scenario::new(false);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    remote.lose_answer.set(true);
+    let decision = signed_decision(&remote, domain, options());
+    let expired = decision.expires_at;
+    carry(&remote, &domain.path, decision.clone(), NOW).expect_err("the answer was lost");
+
+    let said = carry(&remote, &domain.path, decision, expired)
+        .expect_err("expired")
+        .to_string();
+
+    assert!(said.contains("Astra a pu la recevoir"), "{said}");
+    assert!(!said.contains("avant le dépôt"), "{said}");
 }
 
 #[test]
