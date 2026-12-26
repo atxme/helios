@@ -235,7 +235,7 @@ describe('gatewayRow', () => {
     expect(row.actions[0]).toBe('resume')
   })
 
-  it('a_replacement_never_to_be_published_leaves_the_restart_notice', () => {
+  it('a_replacement_never_to_be_published_asks_for_the_restart_at_once', () => {
     const row = gatewayRow(
       withGateway(
         { gateway_restart_due: REVOKED_LEAF },
@@ -243,9 +243,9 @@ describe('gatewayRow', () => {
       ),
       NOW,
     )
-    expect(row.state).toBe('Révocation appliquée, reprise à faire')
+    expect(row.state).toBe('Remplaçant installé, publication refusée')
     expect(row.restart).toBe(
-      'Une fois le remplaçant publié aux postes, redémarrer heliosd dans les 24 heures qui suivent la révocation.',
+      'Le remplaçant ne sera pas publié : redémarrer heliosd dans les 24 heures qui suivent la révocation, puis réenrôler les postes.',
     )
   })
 

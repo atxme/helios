@@ -381,8 +381,15 @@ impl CertificateService {
                 tracing::warn!(%error, "gateway revocation could not be applied");
                 classify(error)
             })?;
-        // A staged leaf is revoked without touching the one in service.
-        if hit && !registry.state().gateway.revoked {
+        let gateway = &registry.state().gateway;
+        if hit && !gateway.revoked && crate::key_negotiation::served_identity_withdrawn(gateway) {
+            // Started during the overlap: the revoked successor is what it serves.
+            tracing::error!(
+                revocation_epoch = revocation.revocation_epoch,
+                "staged gateway identity revoked, and this process serves it: restart heliosd to \
+                 serve the active identity again"
+            );
+        } else if hit && !gateway.revoked {
             tracing::warn!(
                 revocation_epoch = revocation.revocation_epoch,
                 "staged gateway identity revoked: its transition is cancelled, and the identity \
@@ -390,18 +397,24 @@ impl CertificateService {
             );
         } else if hit {
             crate::key_negotiation::note_gateway_revoked(now_unix());
+            let next = if gateway.awaited_replacement.is_some() {
+                "do not restart before the replacement is installed and published, then restart \
+                 within 24 hours"
+            } else {
+                "no replacement is named: do not restart, the trust domain has to be rebuilt"
+            };
             tracing::error!(
                 revocation_epoch = revocation.revocation_epoch,
+                next,
                 "gateway certificate identity revoked: a workstation that receives the \
                  revocation refuses it, but this process still negotiates under it until it is \
-                 restarted or its negotiations are cut. Do not restart before the replacement is \
-                 installed and published, then restart within 24 hours"
+                 restarted or its negotiations are cut"
             );
         } else {
             tracing::warn!(
                 revocation_epoch = revocation.revocation_epoch,
                 "gateway revocation recorded for a leaf this gateway does not hold; its counter \
-                 is consumed and the leaf can no longer arrive through a transition"
+                 is consumed"
             );
         }
         Ok(())

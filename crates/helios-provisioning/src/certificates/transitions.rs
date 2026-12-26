@@ -218,8 +218,10 @@ impl CertificateRegistry {
     /// Returns whether a leaf this gateway actually holds was named. A
     /// revocation that names none is **not** an error: an offline document may
     /// carry decisions about leaves this state never saw, and its counter is
-    /// consumed all the same — which is what stops the named leaf from
-    /// arriving later through a transition.
+    /// consumed all the same.
+    ///
+    /// The named leaves are not recorded in the ledger: a later transition the
+    /// authority signs over one of them still installs (ECA-64).
     pub fn revoke_gateway(
         &mut self,
         revoked_tls_fingerprint: Option<&Fingerprint>,

@@ -265,7 +265,7 @@ async fn a_revoked_identity_is_said_with_its_order_and_its_delay() {
         .expect("revoked");
 
     let said = journal.taken();
-    assert!(said.contains("Do not restart before"), "{said}");
+    assert!(said.contains("do not restart before"), "{said}");
     assert!(said.contains("within 24 hours"), "{said}");
     let reason = daemon.published(now).await.expect("a published reason");
     assert!(reason.starts_with("a restart would refuse"), "{reason}");
@@ -287,6 +287,53 @@ async fn a_revoked_identity_is_said_with_its_order_and_its_delay() {
     }
     daemon.service.maintain(now).await.expect("sweep");
     assert!(journal.taken().contains("First publish the replacement"));
+}
+
+/// Only the successor is revoked, and this process already serves it: a restart
+/// serves the active identity again, with nothing to publish first.
+#[tokio::test]
+async fn a_revoked_successor_already_served_asks_for_a_plain_restart() {
+    if !in_child(
+        "key_negotiation::tests::wiring::a_revoked_successor_already_served_asks_for_a_plain_restart",
+    ) {
+        return;
+    }
+    let journal = Journal::default();
+    let writer = journal.clone();
+    let _capture = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish(),
+    );
+    let now = unix_time_now().expect("clock");
+    let daemon = daemon(now, Some(ServedIdentitySlot::Candidate { epoch: 2 })).await;
+    let state = daemon.registry.lock().await.state().clone();
+    let successor = state
+        .gateway
+        .next_gateway_tls_certificate
+        .as_ref()
+        .expect("a successor")
+        .fingerprint();
+    let mut revocation = crate::certificates::tests::gateway_revocation(
+        &state,
+        &daemon.ca_private,
+        state.gateway.revocation_epoch + 1,
+        successor,
+    );
+    revocation.revoked_tls_not_after = revocation.revoked_pq_not_after.take();
+    revocation.revoked_tls_fingerprint = revocation.revoked_pq_fingerprint.take();
+    let revocation = revocation.sign(&daemon.ca_private).expect("signed");
+
+    astra_channel::AstraChannelHandler::revoke(&daemon.service, Box::new(revocation))
+        .await
+        .expect("revoked");
+
+    let said = journal.taken();
+    assert!(said.contains("and this process serves it"), "{said}");
+    let reason = daemon.published(now).await.expect("a published reason");
+    assert!(reason.contains("the registry has retired"), "{reason}");
+    assert!(!reason.contains("ublish the"), "{reason}");
 }
 
 /// From `not_after` the sweep promotes before it compares: a start would do the

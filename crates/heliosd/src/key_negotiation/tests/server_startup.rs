@@ -283,6 +283,8 @@ fn a_revoked_leaf_asks_for_the_publication_then_a_restart_in_time() {
     let replaced = promoted(staged.clone());
     let mut revoked = staged.clone();
     revoked.revoked = true;
+    let mut awaiting = revoked.clone();
+    awaiting.awaited_replacement = Some(Fingerprint::of(b"the replacement"));
     let served = ServedLeaves::of_slot(&staged, ServedIdentitySlot::Active).expect("leaves");
     let since = RETIRE_ACTIVE_AT;
     // The consoles read these first words.
@@ -293,7 +295,7 @@ fn a_revoked_leaf_asks_for_the_publication_then_a_restart_in_time() {
             "First publish the replacement",
         ),
         (
-            &revoked,
+            &awaiting,
             "a restart would refuse",
             "Install then publish the replacement",
         ),
@@ -309,6 +311,15 @@ fn a_revoked_leaf_asks_for_the_publication_then_a_restart_in_time() {
             assert_eq!(reason.ends_with("OVERDUE"), overdue, "{reason}");
         }
     }
+    // Nothing to install, publish or wait for: only the domain can be rebuilt.
+    let reason = restart_reason(&served, &revoked, Some(since), since + 86_400).expect("a notice");
+    assert!(reason.starts_with("a restart would refuse"), "{reason}");
+    assert!(
+        reason.contains("do not restart, the trust domain"),
+        "{reason}"
+    );
+    assert!(!reason.contains("ublish the"), "{reason}");
+    assert!(!reason.contains("OVERDUE"), "{reason}");
 }
 
 /// What a start records is what the comparison derives from the registry for

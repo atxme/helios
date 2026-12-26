@@ -417,7 +417,13 @@ pub(super) fn restart_reason(
                 "a restart would refuse to serve this identity: it is revoked and no \
                      replacement is installed. Until then this process still negotiates under it, \
                      unless the negotiations are cut. {}",
-                revoked_steps(revoked_since, now_unix, "Install then publish")
+                if gateway.awaited_replacement.is_some() {
+                    revoked_steps(revoked_since, now_unix, "Install then publish")
+                } else {
+                    "The revocation names no replacement: do not restart, the trust domain has \
+                     to be rebuilt"
+                        .to_string()
+                }
             ))
         }
         Err(error) => {

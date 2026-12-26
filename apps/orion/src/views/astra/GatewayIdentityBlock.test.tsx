@@ -267,6 +267,35 @@ describe('GatewayIdentityBlock', () => {
     expect(onCeremony).not.toHaveBeenCalled()
   })
 
+  it('discarding_a_replacement_never_published_says_what_is_left_to_do', () => {
+    renderBlock(
+      withDomain({}, {
+        gatewayPending: pending({
+          kind: 'revocation',
+          decision_kind: null,
+          installed: true,
+          revocation_applied: true,
+          publication_refused: true,
+        }),
+      }),
+    )
+    fireEvent.click(block().getByRole('button', { name: 'Jeter la décision en attente' }))
+    expect(screen.getByText(/redémarrer heliosd dans les 24 heures .* puis réenrôler les postes/)).toBeTruthy()
+  })
+
+  it('a_confirmation_does_not_survive_its_closed_panel', () => {
+    renderBlock(withDomain())
+    const box = () =>
+      screen.getByRole('checkbox', { name: 'Je confirme la publication du remplaçant' }) as HTMLInputElement
+    fireEvent.click(block().getByRole('button', { name: 'Révoquer la gateway' }))
+    fireEvent.click(block().getByRole('button', { name: 'Compromis' }))
+    fireEvent.click(box())
+    expect(box().checked).toBe(true)
+    fireEvent.click(block().getAllByRole('button', { name: 'Révoquer la gateway' })[0])
+    fireEvent.click(block().getByRole('button', { name: 'Révoquer la gateway' }))
+    expect(box().checked).toBe(false)
+  })
+
   it('discard_shows_the_sentence_the_rust_side_refuses_with', async () => {
     api.beginGatewayCeremony.mockRejectedValue('Une cérémonie est ouverte : la terminer d’abord.')
     renderBlock(withDomain({}, { gatewayPending: pending() }))

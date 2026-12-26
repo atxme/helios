@@ -1,4 +1,4 @@
-import type { RotationsOverview } from '../../types'
+import type { GatewayPendingView, RotationsOverview } from '../../types'
 import {
   EXPIRING_SOON_SECS,
   OVERLAP_PQ,
@@ -56,6 +56,8 @@ export const RESTART_OVERDUE_SENTENCE =
   'Délai de 24 heures dépassé : redémarrer heliosd dès que le remplaçant est publié aux postes.'
 export const PUBLISH_BEFORE_RESTART_SENTENCE =
   'Ne pas redémarrer heliosd : publier d’abord le remplaçant.'
+export const NEVER_PUBLISHED_SENTENCE =
+  'Le remplaçant ne sera pas publié : redémarrer heliosd dans les 24 heures qui suivent la révocation, puis réenrôler les postes.'
 /** How heliosd names a revoked leaf whose replacement is installed, then the end of its delay. */
 const REVOKED_LEAF = 'this process is serving a revoked gateway leaf'
 const OVERDUE = 'OVERDUE'
@@ -71,6 +73,16 @@ const REPLACEMENT_NOT_HERE = "Le remplaçant nommé par la révocation n'est pas
 
 /** What a revoked gateway with no replacement to come says: it is a dead end. */
 const REVOKED_FOR_GOOD = 'La gateway ne sert plus. Le domaine doit être reconstruit.'
+
+/** The replacement is in service on the gateway, and Astra will never offer it to a workstation. */
+export function replacementNeverPublished(waiting: GatewayPendingView | null): boolean {
+  return (
+    waiting?.kind === 'revocation' &&
+    waiting.revocation_applied &&
+    waiting.installed &&
+    waiting.publication_refused
+  )
+}
 
 function restartSentence(motif: string): string {
   if (motif.startsWith(RESTART_REFUSED)) return RESTART_REFUSED_SENTENCE
@@ -119,17 +131,22 @@ export function gatewayRow(o: RotationsOverview, local: number): GatewayRow {
   if (waiting?.kind === 'revocation') {
     const toSign = waiting.revocation_to_sign
     // The record ends with the publication: until then a restart would serve a leaf that no
-    // workstation expects. A publication refused for good will never come.
-    const unpublished = waiting.revocation_applied && waiting.installed && !waiting.publication_refused
+    // workstation expects. A publication refused for good will never come: nothing to wait for.
+    const neverPublished = replacementNeverPublished(waiting)
+    const unpublished = waiting.revocation_applied && waiting.installed && !neverPublished
     let state = 'Révocation à reprendre'
     if (toSign) state = 'Révocation à signer'
     else if (unpublished) state = 'Remplaçant installé, à publier'
+    else if (neverPublished) state = 'Remplaçant installé, publication refusée'
     else if (waiting.revocation_applied) state = 'Révocation appliquée, reprise à faire'
+    let step = restart
+    if (restart && unpublished) step = PUBLISH_BEFORE_RESTART_SENTENCE
+    else if (restart && neverPublished) step = NEVER_PUBLISHED_SENTENCE
     return {
       state,
       due: true,
       actions: toSign ? ['revoke', 'discard'] : ['resume', 'discard'],
-      restart: unpublished && restart ? PUBLISH_BEFORE_RESTART_SENTENCE : restart,
+      restart: step,
       restartMotif,
       renewReason: null,
       detail: toSign ? REVOCATION_TO_SIGN : null,

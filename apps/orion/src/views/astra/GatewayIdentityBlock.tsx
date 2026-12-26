@@ -20,7 +20,7 @@ import type {
 } from '../../types'
 import { MotifChoice } from './RotationSteps'
 import { PrerequisiteLine } from './PrerequisiteLine'
-import { GATEWAY_LABELS, gatewayRow } from './gatewayRows'
+import { GATEWAY_LABELS, NEVER_PUBLISHED_SENTENCE, gatewayRow, replacementNeverPublished } from './gatewayRows'
 import type { GatewayAction } from './gatewayRows'
 import { allGreen, prerequisites } from './rotationRows'
 
@@ -172,6 +172,8 @@ export function GatewayIdentityBlock({
     setError(null)
     setInvalid(null)
     setForceConfirmed(false)
+    setWithoutConfirmed(false)
+    setPublicationConfirmed(false)
     setSelected((current) => (current === action ? null : action))
   }
 
@@ -478,6 +480,9 @@ export function GatewayIdentityBlock({
         <Typography sx={{ mb: 1, fontSize: 12 }}>
           La décision signée sera perdue. L'époque reste consommée.
         </Typography>
+        {replacementNeverPublished(waiting) && (
+          <Typography sx={{ mb: 1, fontSize: 12 }}>{NEVER_PUBLISHED_SENTENCE}</Typography>
+        )}
         <Button
           size="small"
           variant="contained"
