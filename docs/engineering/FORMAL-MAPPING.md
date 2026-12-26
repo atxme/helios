@@ -256,7 +256,8 @@ D-162 (macOS, hors périmètre). D-152 est corrigée par la campagne (Orion 7.11
 Corrigés le 26 décembre 2026, à part : D-187 (remontage aussi depuis `Failed`) et D-188 (avec
 D-185) ; D-186 est écrite dans ROTATION §7.3. D-170 est couvert : Orion redemande déjà
 dans le même tour, et la limite de l'abandon signé sous l'ancienne `CA-PQ` est écrite au
-§6.3. D-178 l'est par D-182 : l'abandon tardif est accepté.
+§6.3. D-178 est corrigée par la campagne (Helios 6.11.14) ; sa borne horaire est levée
+par D-182 : l'abandon reste possible tant qu'Astra n'a pas publié la transition.
 
 **À transmettre à la campagne** :
 
