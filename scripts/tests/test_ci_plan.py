@@ -1,6 +1,11 @@
 """Checks that CI selection covers dependents without rebuilding unrelated apps."""
 
+from contextlib import chdir
 import importlib.util
+import os
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -120,6 +125,124 @@ class SelectionTests(unittest.TestCase):
         self.metadata["packages"][0]["name"] = "aether; false"
         with self.assertRaisesRegex(ValueError, "Unsupported Cargo package name"):
             self.select("Cargo.lock")
+
+    def test_selective_modes_include_asset_consumers_only_for_impact(self):
+        for path, app, packages in [
+            ("web/src/theme.ts", "web", ["helios-api", "heliosd"]),
+            ("apps/orion/src/index.css", "apps/orion", ["orion"]),
+        ]:
+            with self.subTest(path=path):
+                fast, mode, _ = ci_plan.select(self.metadata, [path], "fast")
+                self.assertEqual(mode, "fast")
+                self.assertEqual(ci_plan.local_targets(fast), ([], [app]))
+                impacted, mode, _ = ci_plan.select(self.metadata, [path], "impacted")
+                self.assertEqual(mode, "impacted")
+                self.assertEqual(ci_plan.local_targets(impacted), (packages, [app]))
+                if app == "apps/orion":
+                    self.assertIn("-p orion-core", impacted["windows"])
+                    report = ci_plan.explain(self.metadata, impacted, mode, "", [path])
+                    self.assertIn("Windows", report["packages"]["orion-core"]["reason"])
+
+    def test_direct_and_transitive_rust_with_build_dependency_and_assets(self):
+        path = "crates/orion-core/src/speedtest/tests.rs"
+        self.metadata["packages"][1]["dependencies"].append({
+            "path": "/repo/crates/orion-core", "kind": "build", "optional": True,
+        })
+        fast, _, _ = ci_plan.select(self.metadata, [path], "fast")
+        self.assertEqual(ci_plan.local_targets(fast), (["orion-core"], []))
+        impacted, _, _ = ci_plan.select(self.metadata, [path], "impacted")
+        packages, apps = ci_plan.local_targets(impacted)
+        self.assertEqual(set(packages), {"helios", "helios-api", "heliosd", "orion", "orion-core"})
+        self.assertEqual(apps, ["web", "apps/orion"])
+
+    def test_uncertainty_or_one_sensitive_input_overrides_fast(self):
+        for path in [
+            "crates/aether/src/secrets.rs", "crates/orion-engine/src/view/tests.rs",
+            "web/src/format.ts", "apps/orion/src/api.ts", "crates/removed/src/lib.rs", "web/build.rs",
+            "crates/orion-core/Cargo.toml", "Cargo.lock", "apps/orion/package-lock.json",
+            "fuzz/Cargo.lock", "config/network.toml", "deploy/systemd/unit",
+            ".github/workflows/release.yml", "scripts/deploy-app.ps1",
+            "apps/orion/src-tauri/tauri.conf.json", "unknown", "web/src/format.ts\nX",
+        ]:
+            with self.subTest(path=path):
+                selected, mode, _ = ci_plan.select(self.metadata, ["web/src/theme.ts", path], "fast")
+                self.assertEqual(mode, "full")
+                self.assertEqual(selected, self.select(full=True))
+        self.assertEqual(ci_plan.select(self.metadata, [], "impacted", "no base")[1], "full")
+        self.metadata["packages"][3]["manifest_path"] = "/repo/moved/Cargo.toml"
+        path = "crates/orion-core/src/speedtest/tests.rs"
+        self.assertEqual(ci_plan.select(self.metadata, [path], "fast")[1], "full")
+        self.metadata["packages"].pop(1)
+        self.assertEqual(ci_plan.select(self.metadata, ["web/src/theme.ts"], "impacted")[1], "full")
+
+    def test_explanation_distinguishes_excluded_and_extended(self):
+        for mode in ("fast", "impacted", "full", "extended"):
+            selected, actual, reason = ci_plan.select(self.metadata, ["README.md"], mode)
+            report = ci_plan.explain(self.metadata, selected, actual, reason, ["README.md"])
+            self.assertEqual(report["packages"]["helios"]["local"], mode in ("full", "extended"))
+            self.assertEqual(report["local"]["coverage"] == "selected", mode == "extended")
+
+    def test_git_union_keeps_both_rename_paths_staging_and_untracked(self):
+        def git(*args):
+            subprocess.run(["git", *args], check=True, capture_output=True)
+
+        with tempfile.TemporaryDirectory() as repo, chdir(repo):
+            git("init", "-q")
+            Path("old").write_text("a")
+            Path("staged").write_text("a")
+            git("add", ".")
+            git("-c", "commit.gpgsign=false", "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "base")
+            git("mv", "old", "new")
+            git("-c", "commit.gpgsign=false", "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "move")
+            Path("staged").write_text("b")
+            git("add", "staged")
+            Path("staged").write_text("a")
+            Path("new").unlink()
+            Path("space and\nnewline").touch()
+            self.assertEqual(ci_plan.changed_paths("HEAD~1", False), ["new", "old"])
+            self.assertEqual(ci_plan.changed_paths("HEAD~1", True),
+                             ["new", "old", "space and\nnewline", "staged"])
+            self.assertEqual(ci_plan.changed_paths("HEAD", True),
+                             ["new", "space and\nnewline", "staged"])
+
+
+class ExecutionTests(unittest.TestCase):
+    def test_shell_commands_and_failure_propagation(self):
+        with tempfile.TemporaryDirectory() as repo:
+            scripts = Path(repo) / "scripts"
+            scripts.mkdir()
+            shutil.copyfile(SCRIPT.with_name("check.sh"), scripts / "check.sh")
+            for tool in ("npm", "cargo", "python3", "wsl-cargo"):
+                file = scripts / tool
+                file.write_text('#!/bin/bash\necho "${0##*/} $*" >>calls\n'
+                                'if [[ $1 == "$FAIL" ]]; then exit 17; fi\n')
+                file.chmod(0o755)
+            calls = Path(repo) / "calls"
+
+            def run(*args, fail=""):
+                calls.write_text("")
+                env = dict(os.environ, PATH=f"{scripts}:{os.environ['PATH']}", FAIL=fail)
+                result = subprocess.run(["bash", "scripts/check.sh", *args], cwd=repo,
+                                        capture_output=True, env=env)
+                self.assertEqual(result.returncode, 17 if fail else 0, result.stderr)
+                return calls.read_text()
+
+            full = run()
+            self.assertEqual(full.count("npm ci"), 2)
+            self.assertEqual(full.count("wsl-cargo clippy --workspace"), 2)
+            self.assertIn("wsl-cargo test --workspace --all-features", full)
+            self.assertIn("wsl-cargo test -p aether --lib", full)
+            self.assertIn("wsl-cargo test -p heliosd", full)
+            docs = run("--selected", "--")
+            self.assertIn("engineering_docs.py", docs)
+            self.assertNotIn("cargo", docs)
+            self.assertNotIn("npm", docs)
+            web = run("--selected", "web", "--", "-p", "helios-api", "-p", "heliosd")
+            self.assertEqual(web.count("npm ci"), 1)
+            self.assertIn("wsl-cargo test -p helios-api -p heliosd --all-features", web)
+            self.assertIn("wsl-cargo test -p heliosd", web)
+            self.assertNotIn("aether", web)
+            self.assertNotIn("wsl-cargo test", run("--selected", "--", "-p", "orion-core", fail="clippy"))
 
 
 if __name__ == "__main__":
