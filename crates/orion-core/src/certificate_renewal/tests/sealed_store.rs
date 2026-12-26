@@ -521,3 +521,95 @@ async fn the_gateway_trust_is_read_through_the_sealed_identity() {
     );
     child_ran(TEST);
 }
+
+/// Every change of a sealed record reads it, then writes it back: one that
+/// landed in between would be undone, and a retired private key would return.
+#[test]
+fn a_retirement_cannot_land_inside_a_selection() {
+    if !in_child("a_retirement_cannot_land_inside_a_selection") {
+        return;
+    }
+    let identities = ProtectedIdentityStore::for_current_user().expect("identity store");
+    let domain = domain();
+    let outgoing = bundle(&domain);
+    let mut incoming = outgoing.duplicate();
+    incoming.pq_private_key = STANDARD.encode([9u8; 64]).into();
+    identities.store(&outgoing).expect("outgoing identity");
+    identities
+        .promote_with_previous(SUBJECT, &incoming, NOW, NOW + 100)
+        .expect("promotion");
+
+    let (done, finished) = std::sync::mpsc::channel();
+    let mut retirement = None;
+    identities
+        .select_previous(SUBJECT, NOW, |_, _| {
+            let identities = identities.clone();
+            retirement = Some(std::thread::spawn(move || {
+                let retired = identities.retire_previous(SUBJECT, NOW + 100);
+                // The receiver is gone once the selection stopped waiting.
+                let _ = done.send(());
+                retired
+            }));
+            // Long enough for a retirement that nothing holds back.
+            let _ = finished.recv_timeout(Duration::from_millis(500));
+            Ok(())
+        })
+        .expect("selection");
+    let retired = retirement
+        .expect("started inside the selection")
+        .join()
+        .expect("retirement thread")
+        .expect("retirement");
+    assert!(retired);
+
+    let snapshot = identities.snapshot_at(SUBJECT, NOW).expect("snapshot");
+    assert_eq!(
+        snapshot.previous.expect("retired window").phase,
+        PreviousIdentityPhase::Expired,
+        "the retired identity is back"
+    );
+    child_ran("a_retirement_cannot_land_inside_a_selection");
+}
+
+/// Another holder of the trust file committed a candidate, already due, since
+/// this copy was read: the sealed keys move with the state that names them.
+#[test]
+fn a_promotion_decides_what_is_due_on_the_file_not_on_its_copy() {
+    if !in_child("a_promotion_decides_what_is_due_on_the_file_not_on_its_copy") {
+        return;
+    }
+    let identities = ProtectedIdentityStore::for_current_user().expect("identity store");
+    let directory = tempfile::tempdir().expect("trust directory");
+    let domain = domain();
+    let mut state = store(directory.path(), &domain).state().clone();
+    let path = directory.path().join("trust.json");
+    let mut stale = TrustStore::new(path.clone(), state.clone());
+    let outgoing = bundle(&domain);
+    identities.store(&outgoing).expect("outgoing identity");
+    let mut incoming = outgoing.duplicate();
+    incoming.identity = candidate_identity_of(SUBJECT);
+    incoming.pq_private_key = STANDARD.encode([9u8; 64]).into();
+    identities.store(&incoming).expect("candidate identity");
+
+    let mut next = state.certificates.active.clone();
+    next.generation += 1;
+    state.certificates.next = Some(next);
+    state.certificates.activation_at = Some(NOW + 3_600);
+    state.certificates.retire_active_at = Some(NOW + 7_200);
+    TrustStore::new(path, state)
+        .create()
+        .expect("committed file");
+
+    assert!(
+        crate::certificate_renewal::promote_due(&mut stale, &identities, SUBJECT, NOW + 3_600)
+            .expect("promotion")
+    );
+    let served = identities
+        .load_at(SUBJECT, NOW + 3_600)
+        .expect("served identity");
+    assert!(
+        served.pq_private_key.expose() == incoming.pq_private_key.expose(),
+        "the state was promoted without its keys"
+    );
+    child_ran("a_promotion_decides_what_is_due_on_the_file_not_on_its_copy");
+}

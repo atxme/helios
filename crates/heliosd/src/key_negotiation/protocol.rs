@@ -316,6 +316,7 @@ impl NegotiationHandler for GatewayHandler {
                 address: address.clone(),
                 previous_psk: previous_psk.as_ref().map(SecretString::duplicate),
                 install_attempted: false,
+                candidate: None,
             };
             (slot.generation, address, previous_psk, baseline_static_psk)
         };
@@ -450,6 +451,7 @@ impl NegotiationHandler for GatewayHandler {
                 &admitted_public_key,
                 &address,
                 generation,
+                mode,
                 material.psk,
                 learned_static_psk,
                 transaction_record,
@@ -766,6 +768,16 @@ impl NegotiationHandler for GatewayHandler {
             };
             state.peers.remove(&transaction.public_key);
             let slot = state.slot(&transaction.public_key);
+            // A candidate already judged against the ceiling keeps its volume
+            // and its block through its own commit: it is the same PSK.
+            let judged = match &slot.state {
+                SlotState::Preparing {
+                    candidate: Some(candidate),
+                    ..
+                } => Some((candidate.bytes_baseline, candidate.ceiling)),
+                _ => None,
+            };
+            let (judged_baseline, ceiling) = judged.unwrap_or_default();
             // Two committed states, because the two modes leave two different
             // things in the slot. `ml_kem` leaves a fresh secret this
             // transaction owns, expires and may release. `static_psk` leaves
@@ -781,8 +793,8 @@ impl NegotiationHandler for GatewayHandler {
                     installed_at: transaction.posed_at,
                     installed_boot: transaction.posed_boot,
                     installed_wall: transaction.posed_wall,
-                    bytes_baseline: observed.transfer_bytes,
-                    ceiling: Default::default(),
+                    bytes_baseline: judged_baseline.or(observed.transfer_bytes),
+                    ceiling,
                     handshake_seen: HandshakeSighting {
                         value: observed.last_handshake,
                         at: std::time::Instant::now(),

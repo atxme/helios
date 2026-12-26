@@ -100,6 +100,10 @@ pub(super) enum SlotState {
         /// transaction record yet and the slot is the only state guaranteed
         /// to survive the task that began the write.
         install_attempted: bool,
+        /// An `ml_kem` candidate as it was posed, dated when its installation
+        /// was begun. It is judged against the ceiling only while its restore
+        /// is refused and no committed PSK is in service (§12.3).
+        candidate: Option<Box<InstalledPsk>>,
     },
     /// The peer left admission (spec §11.1, priority 1).
     ///
@@ -131,6 +135,7 @@ impl SlotState {
                 address,
                 previous_psk,
                 install_attempted,
+                candidate,
             } => Self::Preparing {
                 transaction_id: *transaction_id,
                 server_challenge: *server_challenge,
@@ -138,6 +143,7 @@ impl SlotState {
                 address: address.clone(),
                 previous_psk: previous_psk.as_ref().map(SecretString::duplicate),
                 install_attempted: *install_attempted,
+                candidate: candidate.clone(),
             },
             Self::Revoked => Self::Revoked,
         }
@@ -232,19 +238,30 @@ impl InstalledPsk {
 }
 
 impl SlotState {
-    /// The committed PSK this slot keeps in service, a renewal in flight
-    /// included.
-    fn in_service(&mut self) -> Option<&mut InstalledPsk> {
+    /// The PSK the ceiling judges: the committed one this slot keeps in
+    /// service, a renewal in flight included, or else the `ml_kem` candidate
+    /// whose restore is `owed`, which carries traffic just the same.
+    fn under_ceiling(&mut self, owed: Option<&RestoreOwed>) -> Option<&mut InstalledPsk> {
         match self {
             Self::Committed(installed) => Some(installed),
-            Self::Preparing { previous, .. } => match &mut **previous {
+            Self::Preparing {
+                transaction_id,
+                previous,
+                candidate,
+                ..
+            } => match &mut **previous {
                 Self::Committed(installed) => Some(installed),
-                _ => None,
+                _ => candidate
+                    .as_deref_mut()
+                    .filter(|_| owed.is_some_and(|(owner, _)| owner == transaction_id)),
             },
             Self::ConfiguredStatic | Self::Empty | Self::Revoked => None,
         }
     }
 }
+
+/// The transaction and challenge a refused restore is asked again under.
+pub(super) type RestoreOwed = ([u8; 16], [u8; SERVER_CHALLENGE_LEN]);
 
 /// A handshake value and the monotonic instant it was first read.
 ///
@@ -989,6 +1006,7 @@ impl GatewayHandler {
                     address,
                     previous_psk,
                     install_attempted,
+                    ..
                 } if *owner == transaction_id && *reserved_by == server_challenge => (
                     (**previous).duplicate(),
                     address.clone(),
@@ -1120,7 +1138,7 @@ impl GatewayHandler {
     /// pose, so it cannot exist without that reference.
     #[expect(
         clippy::too_many_arguments,
-        reason = "the seven inputs are each used at a different step of the one serialized operation described above; a struct would hide which step reads which"
+        reason = "the eight inputs are each used at a different step of the one serialized operation described above; a struct would hide which step reads which"
     )]
     pub(super) async fn install_candidate(
         &self,
@@ -1128,6 +1146,7 @@ impl GatewayHandler {
         public_key: &str,
         address: &str,
         generation: u64,
+        mode: ProtectionMode,
         psk: Option<SecretString>,
         learned_static_psk: Option<SecretString>,
         record: impl FnOnce(Option<std::time::SystemTime>) -> Transaction,
@@ -1154,12 +1173,31 @@ impl GatewayHandler {
             return Err(PublicError::Rejected);
         }
         let SlotState::Preparing {
-            install_attempted, ..
+            install_attempted,
+            candidate,
+            ..
         } = &mut slot.state
         else {
             return Err(PublicError::Internal);
         };
         *install_attempted = true;
+        *candidate = (mode == ProtectionMode::MlKem).then(|| {
+            Box::new(InstalledPsk {
+                transaction_id,
+                public_key: public_key.to_string(),
+                address: address.to_string(),
+                installed_at: std::time::Instant::now(),
+                installed_boot: Clocks::read().boot,
+                installed_wall: std::time::SystemTime::now(),
+                // Counted from the first reading after a refused restore.
+                bytes_baseline: None,
+                ceiling: Ceiling::default(),
+                handshake_seen: HandshakeSighting {
+                    value: None,
+                    at: std::time::Instant::now(),
+                },
+            })
+        });
         let admission_epoch = slot.admission_epoch;
 
         // Keep the state lock across the backend write. `release`, rollback,
@@ -1398,11 +1436,12 @@ impl GatewayHandler {
             slots
                 .iter_mut()
                 .filter_map(|(public_key, slot)| {
-                    let installed = slot.state.in_service()?;
+                    let owed = restores_owed.get(public_key);
+                    let installed = slot.state.under_ceiling(owed)?;
                     // A refused restore of an expired PSK is a refused
                     // withdrawal: nothing else can ask for one.
-                    installed.ceiling.withdrawal_refused |= restores_owed.contains_key(public_key)
-                        && installed.age(now) >= MAX_PSK_LIFETIME;
+                    installed.ceiling.withdrawal_refused |=
+                        owed.is_some() && installed.age(now) >= MAX_PSK_LIFETIME;
                     installed
                         .ceiling
                         .withdrawal_refused
@@ -1428,11 +1467,15 @@ impl GatewayHandler {
             .collect();
         let mut state = self.transactions.lock().await;
         let now = Clocks::read();
-        state
-            .slots
+        let TransactionState {
+            slots,
+            restores_owed,
+            ..
+        } = &mut *state;
+        slots
             .iter_mut()
             .filter_map(|(public_key, slot)| {
-                let installed = slot.state.in_service()?;
+                let installed = slot.state.under_ceiling(restores_owed.get(public_key))?;
                 let (total, blind) = match live.get(public_key) {
                     Some(Some(total)) => {
                         installed.ceiling.failed_reads = 0;
@@ -1447,9 +1490,14 @@ impl GatewayHandler {
                     }
                     None => (snapshot.get(public_key).copied(), false),
                 };
-                installed
-                    .hold_ceiling(total, blind, now)
-                    .then(|| public_key.clone())
+                let cut = installed.hold_ceiling(total, blind, now);
+                // A `preparing` slot has no reclamation check: while its
+                // restore is refused, the volume falls due here.
+                if restores_owed.contains_key(public_key) {
+                    let due = total.and_then(|total| installed.charge_transfer(total));
+                    installed.ceiling.withdrawal_refused |= due.is_some();
+                }
+                cut.then(|| public_key.clone())
             })
             .collect()
     }

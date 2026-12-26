@@ -36,14 +36,18 @@ async fn committed(id: u8) -> (GatewayHandler, TestDataPlane, PqFixture) {
     (handler, plane, fixture)
 }
 
-/// Ages the committed PSK on the wall clock, the only one a test can move.
+/// Ages the judged PSK on the wall clock, the only one a test can move.
 async fn posed_ago(handler: &GatewayHandler, age: Duration) {
     let mut transactions = handler.transactions.lock().await;
     let installed = match &mut transactions.slot(CLIENT_KEY).state {
         SlotState::Committed(installed) => installed,
-        SlotState::Preparing { previous, .. } => match &mut **previous {
+        SlotState::Preparing {
+            previous,
+            candidate,
+            ..
+        } => match &mut **previous {
             SlotState::Committed(installed) => installed,
-            _ => panic!("nothing committed under the preparation"),
+            _ => candidate.as_deref_mut().expect("a dated candidate"),
         },
         _ => panic!("nothing committed"),
     };
@@ -371,4 +375,200 @@ async fn a_stale_snapshot_and_one_failed_read_cut_nobody() {
     assert!(pass(&handler, 0).await.is_empty());
     plane.fail_observations().await;
     assert!(handler.past_ceiling(&[status(125 * GIB)]).await.is_empty());
+}
+
+/// A first negotiation whose candidate was posed and whose restore the data
+/// plane refused: nothing is in service but that candidate.
+async fn refused_first_negotiation(id: u8) -> (GatewayHandler, TestDataPlane, PqFixture) {
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(
+        &fixture,
+        &base64::engine::general_purpose::STANDARD.encode([7u8; 32]),
+        ProtectionMode::MlKem,
+    );
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([id; 16], &fixture),
+        )
+        .await
+        .expect("candidate posed");
+    plane.start_failing().await;
+    handler
+        .rollback([id; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
+    plane.report_transfer(10 * GIB).await;
+    (handler, plane, fixture)
+}
+
+#[tokio::test]
+async fn the_byte_ceiling_blocks_a_first_candidate_whose_restore_is_refused() {
+    let (handler, plane, _) = refused_first_negotiation(90).await;
+    assert!(pass(&handler, 10 * GIB).await.is_empty(), "first reading");
+    plane.report_transfer(129 * GIB).await;
+    assert!(pass(&handler, 129 * GIB).await.is_empty(), "below 120 GiB");
+    plane.report_transfer(130 * GIB).await;
+    assert_eq!(pass(&handler, 130 * GIB).await, blocked());
+}
+
+#[tokio::test]
+async fn the_age_ceiling_blocks_a_first_candidate_whose_restore_is_refused() {
+    let (handler, _plane, _) = refused_first_negotiation(91).await;
+    posed_ago(&handler, Duration::from_secs(25 * HOUR - 60)).await;
+    assert!(pass(&handler, 10 * GIB).await.is_empty(), "below 25 h");
+    posed_ago(&handler, Duration::from_secs(25 * HOUR)).await;
+    assert_eq!(pass(&handler, 10 * GIB).await, blocked());
+}
+
+#[tokio::test]
+async fn an_accepted_restore_lifts_the_block_of_a_first_candidate() {
+    let (handler, plane, _) = refused_first_negotiation(92).await;
+    posed_ago(&handler, Duration::from_secs(26 * HOUR)).await;
+    assert_eq!(pass(&handler, 10 * GIB).await, blocked());
+    plane.stop_failing().await;
+    assert!(pass(&handler, 10 * GIB).await.is_empty());
+}
+
+#[tokio::test]
+async fn removing_the_peer_lifts_the_block_of_a_first_candidate() {
+    let (handler, _plane, _) = refused_first_negotiation(93).await;
+    posed_ago(&handler, Duration::from_secs(26 * HOUR)).await;
+    assert_eq!(pass(&handler, 10 * GIB).await, blocked());
+    handler
+        .network
+        .write()
+        .await
+        .peers
+        .retain(|peer| peer.public_key != CLIENT_KEY);
+    handler.revoke_unadmitted().await;
+    assert!(handler.past_ceiling(&[status(10 * GIB)]).await.is_empty());
+}
+
+/// The commit is of the very PSK that was cut: its volume is still counted
+/// from before, and only its withdrawal lifts the block.
+#[tokio::test]
+async fn committing_a_blocked_first_candidate_does_not_lift_the_block() {
+    let (handler, plane, fixture) = refused_first_negotiation(94).await;
+    assert!(pass(&handler, 10 * GIB).await.is_empty(), "first reading");
+    plane.report_transfer(130 * GIB).await;
+    assert_eq!(pass(&handler, 130 * GIB).await, blocked());
+    plane.handshake_happens().await;
+    handler
+        .confirm(
+            authenticate_confirmation(TEST_CHALLENGE, [94; 16], &fixture.client_private_key)
+                .expect("confirmation"),
+        )
+        .await
+        .expect("candidate committed by its owner");
+    assert_eq!(
+        handler
+            .past_ceiling(&[status(130 * GIB)])
+            .await
+            .into_iter()
+            .collect::<Vec<_>>(),
+        blocked()
+    );
+    plane.stop_failing().await;
+    assert!(pass(&handler, 130 * GIB).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_first_candidate_due_for_volume_is_blocked_on_unreadable_counters() {
+    let (handler, plane, _) = refused_first_negotiation(95).await;
+    assert!(pass(&handler, 10 * GIB).await.is_empty(), "first reading");
+    plane.report_transfer(110 * GIB).await;
+    assert!(
+        pass(&handler, 110 * GIB).await.is_empty(),
+        "due, below 120 GiB"
+    );
+    plane.fail_observations().await;
+    assert!(
+        pass(&handler, 110 * GIB).await.is_empty(),
+        "one failed read"
+    );
+    assert_eq!(pass(&handler, 110 * GIB).await, blocked());
+}
+
+#[tokio::test]
+async fn a_static_candidate_is_never_cut() {
+    let fixture = pq_fixture();
+    let previous = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let (handler, plane) = gateway_with(&fixture, &previous, ProtectionMode::StaticPsk);
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request_in_mode(
+                [97; 16],
+                &fixture,
+                ProtectionMode::StaticPsk,
+                Some(&previous),
+            ),
+        )
+        .await
+        .expect("candidate posed");
+    plane.start_failing().await;
+    handler
+        .rollback([97; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
+    plane.report_transfer(10 * GIB).await;
+    assert!(pass(&handler, 10 * GIB).await.is_empty());
+    plane.report_transfer(200 * GIB).await;
+    assert!(pass(&handler, 200 * GIB).await.is_empty());
+    let mut transactions = handler.transactions.lock().await;
+    assert!(matches!(
+        &transactions.slot(CLIENT_KEY).state,
+        SlotState::Preparing {
+            candidate: None,
+            install_attempted: true,
+            ..
+        }
+    ));
+}
+
+/// A preparation still awaiting its confirmation owes no restore.
+#[tokio::test]
+async fn an_unfinished_preparation_is_not_judged() {
+    let fixture = pq_fixture();
+    let (handler, _plane) = gateway_with(
+        &fixture,
+        &base64::engine::general_purpose::STANDARD.encode([7u8; 32]),
+        ProtectionMode::MlKem,
+    );
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([98; 16], &fixture),
+        )
+        .await
+        .expect("candidate posed");
+    posed_ago(&handler, Duration::from_secs(26 * HOUR)).await;
+    assert!(pass(&handler, 10 * GIB).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_renewal_not_restored_and_due_for_volume_is_blocked_on_unreadable_counters() {
+    let (handler, plane, fixture) = committed(99).await;
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([100; 16], &fixture),
+        )
+        .await
+        .expect("renewal prepared");
+    plane.start_failing().await;
+    handler
+        .rollback([100; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
+    plane.report_transfer(115 * GIB).await;
+    assert!(pass(&handler, 115 * GIB).await.is_empty(), "below 120 GiB");
+    plane.fail_observations().await;
+    assert!(
+        pass(&handler, 115 * GIB).await.is_empty(),
+        "one failed read"
+    );
+    assert_eq!(pass(&handler, 115 * GIB).await, blocked());
 }
