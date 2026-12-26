@@ -27,6 +27,9 @@ class CargoLockTests(unittest.TestCase):
         self.lock.parent.mkdir()
         self.log = base / "cargo.log"
         shutil.copytree(SCRIPTS, self.root / "scripts", ignore=shutil.ignore_patterns("*tests"))
+        # Another build may leave too little memory: not what is tried here.
+        with (self.root / "scripts" / "cargo-budget.sh").open("a") as budget:
+            budget.write("\nhelios_budget_limit_cargo_jobs() { :; }\n")
         self.script("check.sh", "#!/bin/sh\nexec scripts/wsl-cargo from-check\n")
         fake_bin = base / "bin"
         fake_bin.mkdir()
@@ -67,6 +70,26 @@ class CargoLockTests(unittest.TestCase):
         calls = self.run_script("regression.sh", CARGO_STATUS="0")
         self.assertEqual(calls[:2], ["held from-check", "held +nightly --version"])
         self.assertEqual([call for call in calls if not call.startswith("held ")], [])
+
+    def test_what_outlives_a_script_does_not_keep_the_lock(self):
+        for name in ("campaign.sh", "lab.sh"):
+            with self.subTest(name):
+                daemon = [
+                    line for line in (SCRIPTS / name).read_text().splitlines()
+                    if line.endswith("&") and "heliosd" in line
+                ]
+                self.assertEqual(len(daemon), 1)
+                self.assertTrue(daemon[0].endswith(" 9>&- &"), daemon[0])
+        self.script("outlived.sh", """set -euo pipefail
+source scripts/cargo-budget.sh
+helios_budget_enter "$PWD"
+helios_budget_lock
+sleep 5 9>&- &
+flock -n "$CARGO_TARGET_DIR/.helios-build.lock" true && echo free >> "$CARGO_LOG" || echo held >> "$CARGO_LOG"
+""")
+        self.assertEqual(self.run_script("outlived.sh"), ["held"])
+        free = subprocess.run(["flock", "-n", str(self.lock), "true"], check=False)
+        self.assertEqual(free.returncode, 0)
 
     def test_a_script_waits_for_the_one_that_compiles(self):
         with subprocess.Popen(["flock", str(self.lock), "cat"], stdin=subprocess.PIPE) as other:

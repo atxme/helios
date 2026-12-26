@@ -198,7 +198,8 @@ helios_budget_enter() {
 # Reserves the single cache until this shell ends, so that no other build
 # replaces what it compiled or compiles with other settings meanwhile. What this
 # shell starts shares the reservation and never waits for it. A process meant to
-# outlive the shell must not inherit it: start it with `9>&-`.
+# outlive the shell must not inherit it: start it with `9>&-`, and never let it
+# compile, as it would still believe the cache reserved.
 #
 # Usage: helios_budget_lock (after helios_budget_enter)
 helios_budget_lock() {

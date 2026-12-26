@@ -83,9 +83,14 @@ Conserver le cache de compilation existant. WSL attribue au plus quatre
 jobs avec 3 Gio de réserve et 2,5 Gio par job. Avertissement à 60 Gio,
 refus à 65 Gio sur le cumul des cibles. Ne pas ouvrir de deuxième cible,
 nettoyer ou relever le plafond automatiquement. Le verrou de wsl-cargo
-couvre une invocation. `regression.sh`, `campaign.sh`, `netns-bench.sh` et
-`lab.sh` le tiennent jusqu'à leur fin : une autre compilation attend et le
-dit. Un `cargo` lancé directement ne le prend pas : passer par wsl-cargo.
+couvre une invocation. `regression.sh` en mode FULL, `campaign.sh`,
+`netns-bench.sh` et `lab.sh` le tiennent jusqu'à leur fin : une autre
+compilation attend. Un `cargo` lancé directement ne le prend pas : passer
+par wsl-cargo. Les scripts de déploiement et d'installation (`deploy.sh`,
+`deploy-app.sh`, `setup-dev.sh`, `target-bootstrap.sh`,
+`key-negotiation-setup.sh`) ne le prennent pas non plus : ne pas les
+lancer pendant une campagne. `clean-wsl-targets` supprime le verrou avec
+le cache : vérifier d'abord que rien ne compile.
 La vérification initiale du budget précède le verrou. Les profils
 LLVM ont un verrou distinct. Hors de ces scripts, les binaires utilisés
 après compilation peuvent être remplacés : réserver les campagnes qui les
