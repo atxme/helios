@@ -4029,6 +4029,7 @@ name = "orion-engine"
 version = "1.16.11"
 dependencies = [
  "aether",
+ "anyhow",
  "async-trait",
  "base64 0.23.1",
  "orion-core",
