@@ -251,6 +251,9 @@ impl Drop for RestorePrevious {
                         )),
                     }
                     drop(fate);
+                    if !backend.adapter_is_up() {
+                        return;
+                    }
                     // The peer was just re-registered: any handshake is new.
                     wait_for_new_handshake(&backend, HandshakeReading::Never, RESTORE_PROOF_WINDOW)
                         .await;
