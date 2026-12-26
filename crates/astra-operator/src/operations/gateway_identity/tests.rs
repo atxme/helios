@@ -309,6 +309,8 @@ impl GatewayIdentityRemote for Remote<'_> {
         if let Some(status) = self.open_refusal.get() {
             return Err(admin_refusal(status, None));
         }
+        // A new campaign is a new operation: nothing has been deposited on it.
+        self.received.set(false);
         Ok(OperatorOpened {
             operation_id: operation(),
             campaign_id: self.campaign.campaign_id,
