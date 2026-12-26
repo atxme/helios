@@ -1,0 +1,386 @@
+//! The rules of ADR-001 §3 bis on the real WireGuard driver (VTP-SYS-12): what
+//! this machine sends, and where, before, during and after a connection.
+//!
+//! Every test mounts `orion0` and moves the default route of the machine it runs
+//! on: ignored unless asked for, one at a time, on a machine of its own. See
+//! `scripts/orion-driver-trial.sh` (Linux, isolated network namespaces) and the
+//! `orion-windows` CI job.
+
+use std::net::{IpAddr, SocketAddr, TcpStream, UdpSocket};
+use std::time::Instant;
+
+use defguard_wireguard_rs::{
+    key::Key, peer::Peer, InterfaceConfiguration, Kernel, WGApi, WireguardInterfaceApi as _,
+};
+
+use super::*;
+use crate::backend::wireguard::WireGuardBackend;
+use test_gateway::{serve_a_gateway_posing, GatewaySlot, PoseSlot};
+
+/// Never answers: TEST-NET-3.
+const SILENT: &str = "203.0.113.10";
+/// Outside any partial tunnel: TEST-NET-2, nothing is sent to it.
+const OUTSIDE: &str = "198.51.100.7:443";
+/// In the network behind the gateway.
+const INSIDE: &str = "100.64.7.9:443";
+/// Set where the machine reaches the Internet: real connections are then tried.
+const INTERNET: &str = "ORION_TRIAL_INTERNET";
+const PUBLIC_SERVICE: &str = "1.1.1.1:443";
+const GATEWAY_WG_PORT: u16 = 51820;
+const ANOTHER_KEY: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+
+/// The address this machine would send from towards `remote`, `None` without a
+/// route.
+fn source_towards(remote: &str) -> Option<IpAddr> {
+    let remote: SocketAddr = remote.parse().expect("an address");
+    let socket = UdpSocket::bind("0.0.0.0:0").expect("a socket");
+    socket.connect(remote).ok()?;
+    Some(socket.local_addr().expect("a bound socket").ip())
+}
+
+fn reaches_the_internet() -> bool {
+    let service = PUBLIC_SERVICE.parse().expect("an address");
+    TcpStream::connect_timeout(&service, Duration::from_millis(1_500)).is_ok()
+}
+
+fn on_the_internet() -> bool {
+    std::env::var_os(INTERNET).is_some()
+}
+
+/// The successive sources used towards one destination.
+type Path = Vec<IpAddr>;
+
+/// Watches where the traffic leaves, without a pause, until it is stopped.
+struct Watch {
+    stop: Arc<AtomicBool>,
+    routes: std::thread::JoinHandle<(Path, Path)>,
+    /// When each connection to the Internet that succeeded began and ended.
+    reached: Option<std::thread::JoinHandle<Vec<(Instant, Instant)>>>,
+}
+
+impl Watch {
+    fn start() -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = Arc::clone(&stop);
+        let routes = std::thread::spawn(move || {
+            let (mut outside, mut inside) = (Path::new(), Path::new());
+            let note = |path: &mut Path, remote: &str| {
+                if let Some(source) = source_towards(remote) {
+                    if path.last() != Some(&source) {
+                        path.push(source);
+                    }
+                }
+            };
+            while !stopped.load(Ordering::SeqCst) {
+                note(&mut outside, OUTSIDE);
+                note(&mut inside, INSIDE);
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            (outside, inside)
+        });
+        let stopped = Arc::clone(&stop);
+        let reached = on_the_internet().then(|| {
+            std::thread::spawn(move || {
+                let mut reached = Vec::new();
+                while !stopped.load(Ordering::SeqCst) {
+                    let began = Instant::now();
+                    if reaches_the_internet() {
+                        reached.push((began, Instant::now()));
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                reached
+            })
+        });
+        Self {
+            stop,
+            routes,
+            reached,
+        }
+    }
+
+    /// The paths taken outside and inside, and the connections that got through.
+    fn stop(self) -> (Path, Path, Vec<(Instant, Instant)>) {
+        self.stop.store(true, Ordering::SeqCst);
+        let (outside, inside) = self.routes.join().expect("the watch");
+        let reached = self.reached.map(|watch| watch.join().expect("the watch"));
+        (outside, inside, reached.unwrap_or_default())
+    }
+}
+
+/// Every event with its instant.
+type Dated = Arc<std::sync::Mutex<Vec<(Instant, ClientEvent)>>>;
+
+fn dated_sink() -> (EventSink, Dated) {
+    let events = Dated::default();
+    let recorder = Arc::clone(&events);
+    (
+        Arc::new(move |event: ClientEvent| {
+            println!("{event:?}");
+            recorder.lock().unwrap().push((Instant::now(), event));
+        }),
+        events,
+    )
+}
+
+/// When the profile's traffic was first held.
+fn held_at(events: &Dated) -> Instant {
+    dated(
+        events,
+        |event| matches!(event, ClientEvent::Log { message, .. } if message.starts_with("trafic du profil retenu")),
+    )
+}
+
+fn failed_at(events: &Dated) -> Instant {
+    dated(events, |event| {
+        matches!(
+            event,
+            ClientEvent::StateChanged {
+                state: TunnelState::Failed
+            }
+        )
+    })
+}
+
+fn dated(events: &Dated, wanted: impl Fn(&ClientEvent) -> bool) -> Instant {
+    events
+        .lock()
+        .unwrap()
+        .iter()
+        .find_map(|(at, event)| wanted(event).then_some(*at))
+        .expect("the event was announced")
+}
+
+async fn ended(ctrl: &VpnController) {
+    let task = ctrl.task.lock().await.take();
+    if let Some(task) = task {
+        task.await.unwrap();
+    }
+}
+
+struct Trial {
+    backend: Arc<WireGuardBackend>,
+    physical: IpAddr,
+    vip: IpAddr,
+}
+
+impl Trial {
+    fn begin(profile: &ClientProfile) -> Self {
+        let physical = source_towards(OUTSIDE).expect("this machine has a default route");
+        if on_the_internet() {
+            assert!(reaches_the_internet(), "the Internet, before");
+        }
+        let vip = profile.address.as_deref().expect("an address");
+        Self {
+            backend: Arc::new(WireGuardBackend::new().expect("the WireGuard API")),
+            physical,
+            vip: vip.trim_end_matches("/32").parse().expect("an address"),
+        }
+    }
+
+    /// Connects, and expects a failure that leaves the machine as it was.
+    /// Returns the paths the traffic took meanwhile, outside and inside.
+    async fn fails_and_gives_back(
+        &self,
+        profile: ClientProfile,
+        identities: Arc<dyn crate::key_negotiation::IdentityProvider>,
+    ) -> (Path, Path) {
+        let full = profile.allowed_ips.contains("0.0.0.0/0");
+        let negotiates = profile.negotiates();
+        let ctrl =
+            VpnController::new(self.backend.clone()).with_key_negotiation_identities(identities);
+        let (sink, events) = dated_sink();
+        let watch = Watch::start();
+
+        ctrl.connect(profile, sink).await;
+        ended(&ctrl).await;
+
+        assert_eq!(ctrl.state(), TunnelState::Failed);
+        assert!(!self.backend.adapter_is_up(), "removed without a gesture");
+        assert_eq!(source_towards(OUTSIDE), Some(self.physical), "given back");
+        let (outside, inside, reached) = watch.stop();
+        if on_the_internet() {
+            assert!(reaches_the_internet(), "the Internet is back");
+            if negotiates {
+                let (held, failed) = (held_at(&events), failed_at(&events));
+                let during = reached
+                    .iter()
+                    .filter(|(began, end)| *began > held && *end < failed)
+                    .count();
+                if full {
+                    assert_eq!(during, 0, "nothing left in clear while connecting");
+                } else {
+                    assert!(during > 0, "a partial tunnel cuts nothing else");
+                }
+            }
+        }
+        (outside, inside)
+    }
+
+    /// Out, in, out: once captured, not a single instant outside the tunnel
+    /// before the end.
+    fn captured_then_given_back(&self) -> Path {
+        vec![self.physical, self.vip, self.physical]
+    }
+}
+
+fn full_tunnel(profile: ClientProfile) -> ClientProfile {
+    ClientProfile {
+        allowed_ips: "0.0.0.0/0, ::/0".into(),
+        persistent_keepalive: 5,
+        ..profile
+    }
+}
+
+/// The same profile, its negotiation port answering nothing.
+fn silent(mut profile: ClientProfile) -> ClientProfile {
+    profile.endpoint = format!("{SILENT}:{GATEWAY_WG_PORT}");
+    profile.key_negotiation.as_mut().unwrap().endpoint = format!("{SILENT}:51821");
+    profile
+}
+
+fn gateway_interface(private_key: &str, peers: Vec<Peer>) -> InterfaceConfiguration {
+    InterfaceConfiguration {
+        name: "trialgw0".into(),
+        prvkey: private_key.into(),
+        addresses: vec!["100.64.0.1/32".parse().expect("an address")],
+        port: GATEWAY_WG_PORT,
+        peers,
+        mtu: None,
+        fwmark: None,
+    }
+}
+
+/// The WireGuard side of the test gateway: an interface that answers on the
+/// loopback under the key it negotiated.
+fn answering(gateway: &Arc<std::sync::Mutex<Option<WGApi<Kernel>>>>) -> PoseSlot {
+    let gateway = Arc::clone(gateway);
+    Arc::new(move |slot: GatewaySlot<'_>| {
+        let mut peer = Peer::new(Key::try_from(slot.client_public_key).expect("a key"));
+        peer.preshared_key = slot.psk.map(|psk| Key::try_from(psk).expect("a key"));
+        peer.set_allowed_ips(vec!["100.64.0.2/32".parse().expect("a prefix")]);
+        let mut held = gateway.lock().unwrap();
+        let api = held.get_or_insert_with(|| {
+            let mut api = WGApi::<Kernel>::new("trialgw0").expect("the WireGuard API");
+            api.create_interface().expect("the gateway's interface");
+            api
+        });
+        api.configure_interface(&gateway_interface(slot.gateway_private_key, vec![peer]))
+            .expect("the gateway's slot");
+    })
+}
+
+/// Step 1: the negotiation port is blocked, full tunnel.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "moves the default route of this machine: see the module"]
+async fn a_blocked_negotiation_port_holds_everything_then_gives_it_back() {
+    let (profile, identities) = serve_a_gateway_posing(Duration::from_secs(5), Arc::new(|_| {}));
+    let profile = silent(full_tunnel(profile));
+    let trial = Trial::begin(&profile);
+
+    let (outside, inside) = trial.fails_and_gives_back(profile, identities).await;
+
+    assert_eq!(outside, trial.captured_then_given_back());
+    assert_eq!(inside, trial.captured_then_given_back());
+}
+
+/// Step 2: the negotiation succeeds and the WireGuard port is blocked, so the
+/// failure comes after the key was posed.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "moves the default route of this machine: see the module"]
+async fn a_blocked_wireguard_port_holds_everything_then_gives_it_back() {
+    let (profile, identities) = serve_a_gateway_posing(Duration::from_secs(5), Arc::new(|_| {}));
+    let profile = full_tunnel(profile);
+    let trial = Trial::begin(&profile);
+
+    let (outside, _) = trial.fails_and_gives_back(profile, identities).await;
+
+    assert_eq!(outside, trial.captured_then_given_back());
+}
+
+/// Steps 3 and 4: a connection that succeeds lets nothing out between the
+/// request and `up`, the pose of the real key included, nor does the renewal
+/// that registers the peer again; once lost, its repair
+/// fails and keeps the traffic blocked until the user disconnects.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "moves the default route of this machine: see the module"]
+async fn a_connection_lets_nothing_out_and_a_lost_tunnel_keeps_blocking() {
+    let gateway = Arc::new(std::sync::Mutex::new(None));
+    let (profile, identities) =
+        serve_a_gateway_posing(Duration::from_secs(15), answering(&gateway));
+    let profile = full_tunnel(profile);
+    let trial = Trial::begin(&profile);
+    let ctrl =
+        VpnController::new(trial.backend.clone()).with_key_negotiation_identities(identities);
+    let (sink, events) = dated_sink();
+    let watch = Watch::start();
+
+    ctrl.connect(profile.duplicate(), Arc::clone(&sink)).await;
+    ended(&ctrl).await;
+    assert_eq!(ctrl.state(), TunnelState::Up);
+    assert!(trial.backend.last_handshake().await.unwrap().is_some());
+
+    let carried = ctrl
+        .installed
+        .lock()
+        .await
+        .as_ref()
+        .expect("a receipt")
+        .data_plane
+        .duplicate();
+    trial
+        .backend
+        .rekey_peer(&carried, &sink)
+        .await
+        .expect("a renewal registers the peer again");
+
+    let lost = gateway.lock().unwrap().take().expect("it answered");
+    lost.configure_interface(&gateway_interface(ANOTHER_KEY, Vec::new()))
+        .expect("the gateway knows nobody any more");
+    ctrl.repair(silent(profile), Arc::clone(&sink)).await;
+    ended(&ctrl).await;
+    assert_eq!(ctrl.state(), TunnelState::Failed);
+    assert!(trial.backend.adapter_is_up(), "it still blocks");
+    let (outside, _, reached) = watch.stop();
+    assert_eq!(outside, [trial.physical, trial.vip]);
+    let held = held_at(&events);
+    assert!(reached.iter().all(|(began, _)| *began < held));
+
+    ctrl.disconnect(sink).await.expect("removed");
+    assert_eq!(source_towards(OUTSIDE), Some(trial.physical), "given back");
+    if on_the_internet() {
+        assert!(reaches_the_internet(), "the Internet is back");
+    }
+}
+
+/// Step 5: a partial tunnel holds the remote network only.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "moves the default route of this machine: see the module"]
+async fn a_partial_tunnel_blocks_the_remote_network_only() {
+    let (profile, identities) = serve_a_gateway_posing(Duration::from_secs(5), Arc::new(|_| {}));
+    let profile = ClientProfile {
+        allowed_ips: "100.64.0.0/10".into(),
+        ..silent(full_tunnel(profile))
+    };
+    let trial = Trial::begin(&profile);
+
+    let (outside, inside) = trial.fails_and_gives_back(profile, identities).await;
+
+    assert_eq!(outside, [trial.physical]);
+    assert_eq!(inside, trial.captured_then_given_back());
+}
+
+/// Step 6: an ordinary WireGuard profile whose port is blocked.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "moves the default route of this machine: see the module"]
+async fn a_classic_profile_nobody_answers_gives_the_access_back() {
+    let (profile, identities) = serve_a_gateway_posing(Duration::from_secs(5), Arc::new(|_| {}));
+    let mut profile = silent(full_tunnel(profile));
+    profile.profile_type = Some(crate::config::ProfileKind::Classic);
+    profile.key_negotiation = None;
+    let trial = Trial::begin(&profile);
+
+    let (outside, _) = trial.fails_and_gives_back(profile, identities).await;
+
+    assert_eq!(outside, trial.captured_then_given_back());
+}

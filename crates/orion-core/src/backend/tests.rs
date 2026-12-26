@@ -2353,6 +2353,8 @@ mod future_handshake;
 mod lifecycle;
 mod orphaned_psk;
 mod promotion;
+#[cfg(all(feature = "wireguard", any(target_os = "linux", windows)))]
+mod real_driver;
 mod renewal_window;
 mod test_gateway;
 mod unproven_receipt;

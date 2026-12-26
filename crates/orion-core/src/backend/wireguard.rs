@@ -130,9 +130,47 @@ pub struct WireGuardBackend {
     /// The MTU the last `up` passed to the interface, `None` when the link's
     /// MTU could not be read. Kept for the renewal path choice.
     tunnel_mtu: Mutex<Option<u32>>,
+    /// What the interface was last configured with, forgotten as soon as it is
+    /// configured again, removed or found gone.
+    mounted: Mutex<Option<Mounted>>,
     /// The handshake reference of the last pose, until it is taken or `down`
     /// forgets it (see `take_pose_reference`).
     pose_reference: Mutex<Option<HandshakeReading>>,
+}
+
+/// Everything a configured interface carries besides its peer's secret.
+///
+/// Configuring an interface again removes its addresses, and with them its
+/// routes (and restarts the adapter on Windows): for that long, the traffic it
+/// captures leaves in clear. A pose that changes nothing here replaces the peer
+/// only (ADR-001 §3 bis, rule 1).
+#[derive(PartialEq)]
+struct Mounted {
+    interface_key: Key,
+    addresses: Vec<IpAddrMask>,
+    mtu: Option<u32>,
+    peer_key: Key,
+    allowed_ips: Vec<IpAddrMask>,
+    /// Windows names it to its DNS leak protection when the interface is
+    /// configured, and only then.
+    #[cfg(windows)]
+    endpoint: Option<std::net::SocketAddr>,
+}
+
+impl Mounted {
+    fn of(config: &InterfaceConfiguration, peer: &Peer) -> anyhow::Result<Self> {
+        Ok(Self {
+            interface_key: Key::try_from(config.prvkey.as_str())
+                .map_err(|_| private_key_refusal(&config.prvkey))?
+                .public_key(),
+            addresses: config.addresses.clone(),
+            mtu: config.mtu,
+            peer_key: peer.public_key.clone(),
+            allowed_ips: peer.allowed_ips.clone(),
+            #[cfg(windows)]
+            endpoint: peer.endpoint,
+        })
+    }
 }
 
 impl WireGuardBackend {
@@ -154,6 +192,7 @@ impl WireGuardBackend {
             dns_applied: Mutex::new(None),
             dns_left: AtomicBool::new(false),
             tunnel_mtu: Mutex::new(None),
+            mounted: Mutex::new(None),
             pose_reference: Mutex::new(None),
         })
     }
@@ -164,6 +203,7 @@ impl WireGuardBackend {
     fn forget_vanished_interface(&self) {
         self.adapter_up.store(false, Ordering::SeqCst);
         self.vanished.store(true, Ordering::SeqCst);
+        *self.mounted() = None;
         *self.peer_key() = None;
         *self.pose_reference() = None;
         *self.gateway_dns() = None;
@@ -221,6 +261,14 @@ impl WireGuardBackend {
             .api
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner))
+    }
+
+    /// Same reasoning for what the interface carries: forgotten before every
+    /// change of it, so a panic leaves `None`.
+    fn mounted(&self) -> std::sync::MutexGuard<'_, Option<Mounted>> {
+        self.mounted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Same reasoning for the peer key: an `Option<Key>`, nothing to corrupt.
@@ -1201,6 +1249,31 @@ enum PoseKind {
 }
 
 impl WireGuardBackend {
+    /// Removes the peer and adds it again, the interface untouched.
+    ///
+    /// Updating the PSK in place would keep the current session, and no
+    /// handshake would come to prove the new PSK (spec §12.3). Removing the peer
+    /// drops its session keys; re-adding it makes the keep-alive start a
+    /// handshake at once. The adapter stays mounted throughout, its routes too:
+    /// what they capture meanwhile is dropped.
+    ///
+    /// `api`: held across the Windows call too, the driver configuration is
+    /// written by one caller at a time.
+    fn replace_peer(&self, api: &WgApiImpl, peer: &Peer) -> anyhow::Result<()> {
+        #[cfg(windows)]
+        {
+            let _ = api;
+            replace_peer_on_adapter(&self.ifname, peer)
+        }
+        #[cfg(not(windows))]
+        {
+            api.remove_peer(&peer.public_key)
+                .map_err(|e| anyhow::anyhow!("retrait du pair : {e}"))?;
+            api.configure_peer(peer)
+                .map_err(|e| anyhow::anyhow!("réinscription du pair : {e}"))
+        }
+    }
+
     /// [`VpnBackend::up`] and [`VpnBackend::hold_traffic`]: the same mount.
     fn mount(
         &self,
@@ -1221,8 +1294,17 @@ impl WireGuardBackend {
         // 3. Configuration. On failure we propagate the error WITHOUT
         //    unmounting: an interface that's mounted but misconfigured leaks
         //    nothing, an absent interface would (ADR-001 §3 bis).
-        api.configure_interface(&config)
-            .map_err(|e| anyhow::anyhow!("configuration de l'interface : {e}"))?;
+        //
+        //    Only the peer when the interface already carries the rest: see
+        //    [`Mounted`].
+        let wanted = Mounted::of(&config, &peer)?;
+        let carried = self.mounted().take();
+        if carried.as_ref() == Some(&wanted) {
+            self.replace_peer(&api, &peer)?;
+        } else {
+            api.configure_interface(&config)
+                .map_err(|e| anyhow::anyhow!("configuration de l'interface : {e}"))?;
+        }
         // Kept once the interface really carries it: a failed configuration
         // must not leave a renewal path chosen from an MTU never applied.
         *self
@@ -1237,6 +1319,7 @@ impl WireGuardBackend {
         *self.pose_reference() = Some(HandshakeReading::Never);
         api.configure_peer_routing(&routing_peers(&config.peers))
             .map_err(|e| anyhow::anyhow!("routage du pair : {e}"))?;
+        *self.mounted() = Some(wanted);
         // `defguard` chose the mark while it routed a default route: the
         // negotiation socket needs the same one to leave the tunnel.
         #[cfg(target_os = "linux")]
@@ -1335,6 +1418,7 @@ impl VpnBackend for WireGuardBackend {
         // the next connection poses them again, and the error says so.
         if result.is_ok() {
             self.adapter_up.store(false, Ordering::SeqCst);
+            *self.mounted() = None;
             *self.peer_key() = None;
             #[cfg(target_os = "linux")]
             crate::net_pin::set_off_tunnel_mark(None);
@@ -1392,22 +1476,10 @@ impl VpnBackend for WireGuardBackend {
             reason = "`mut` is required on Windows only (`remove_interface` takes `&mut self` there)"
         )]
         let mut api = self.api()?;
-        // Updating the PSK in place would keep the current session, and no
-        // handshake would come to prove the new PSK (spec §12.3). Removing
-        // the peer drops its session keys; re-adding it makes the keep-alive
-        // start a handshake at once. The adapter stays mounted throughout.
-        //
-        // The `defguard` lock is held across the Windows call too: the
-        // driver configuration is written by one caller at a time.
-        #[cfg(windows)]
-        replace_peer_on_adapter(&self.ifname, &peer)?;
-        #[cfg(not(windows))]
-        {
-            api.remove_peer(&peer.public_key)
-                .map_err(|e| anyhow::anyhow!("retrait du pair : {e}"))?;
-            api.configure_peer(&peer)
-                .map_err(|e| anyhow::anyhow!("réinscription du pair : {e}"))?;
-        }
+        self.mounted().take_if(|carried| {
+            carried.peer_key != peer.public_key || carried.allowed_ips != peer.allowed_ips
+        });
+        self.replace_peer(&api, &peer)?;
         // The peer is new on every platform: removed and added on Linux and
         // userspace, replaced on Windows (`REPLACE_PEERS`, wireguard-nt
         // `adapter.rs` l. 231). A new peer has no handshake, so `Never` holds.
