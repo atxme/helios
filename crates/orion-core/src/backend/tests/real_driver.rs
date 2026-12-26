@@ -7,6 +7,7 @@
 //! `orion-windows` CI job.
 
 use std::net::{IpAddr, SocketAddr, TcpStream, UdpSocket};
+use std::sync::LazyLock;
 use std::time::Instant;
 
 use defguard_wireguard_rs::{
@@ -47,6 +48,13 @@ fn on_the_internet() -> bool {
     std::env::var_os(INTERNET).is_some()
 }
 
+/// Prints one line of the trial with its instant: events, changes of path and
+/// connections that got through are then read together.
+fn say(what: &str) {
+    static BEGAN: LazyLock<Instant> = LazyLock::new(Instant::now);
+    println!("+{} ms {what}", BEGAN.elapsed().as_millis());
+}
+
 /// The successive sources used towards one destination.
 type Path = Vec<IpAddr>;
 
@@ -67,6 +75,7 @@ impl Watch {
             let note = |path: &mut Path, remote: &str| {
                 if let Some(source) = source_towards(remote) {
                     if path.last() != Some(&source) {
+                        say(&format!("{remote} from {source}"));
                         path.push(source);
                     }
                 }
@@ -85,6 +94,10 @@ impl Watch {
                 while !stopped.load(Ordering::SeqCst) {
                     let began = Instant::now();
                     if reaches_the_internet() {
+                        say(&format!(
+                            "Internet, asked {} ms ago",
+                            began.elapsed().as_millis()
+                        ));
                         reached.push((began, Instant::now()));
                     }
                     std::thread::sleep(Duration::from_millis(100));
@@ -116,7 +129,7 @@ fn dated_sink() -> (EventSink, Dated) {
     let recorder = Arc::clone(&events);
     (
         Arc::new(move |event: ClientEvent| {
-            println!("{event:?}");
+            say(&format!("{event:?}"));
             recorder.lock().unwrap().push((Instant::now(), event));
         }),
         events,
@@ -403,7 +416,7 @@ async fn a_mounted_adapter_configured_again_lets_nothing_out() {
         ..profile.duplicate()
     };
     let trial = Trial::begin(&profile);
-    let (sink, _) = dated_sink();
+    let (sink, events) = dated_sink();
     trial.backend.up(&profile, &sink).await.expect("mounted");
     // The system may take a moment to use the routes of a new adapter.
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -429,7 +442,15 @@ async fn a_mounted_adapter_configured_again_lets_nothing_out() {
         );
     }
     assert!(reached.is_empty(), "nothing left in clear");
+    // What the backend remembers is no proof that the adapter took it.
     assert_eq!(trial.backend.tunnel_mtu(), mtu);
+    assert!(
+        !events.lock().unwrap().iter().any(|(_, event)| matches!(
+            event,
+            ClientEvent::Log { message, .. } if message.starts_with("MTU du tunnel non adaptée")
+        )),
+        "the adapter took each MTU"
+    );
     trial.backend.down(&sink).await.expect("removed");
     assert_eq!(source_towards(OUTSIDE), Some(trial.physical), "given back");
 }

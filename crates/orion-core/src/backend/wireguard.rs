@@ -154,8 +154,8 @@ pub struct WireGuardBackend {
 /// Everything a configured interface carries besides its peer's secret.
 ///
 /// On Linux, configuring an interface again removes its addresses, and with
-/// them its routes: only the guards then keep the traffic in. A pose that changes nothing here replaces the peer
-/// only (ADR-001 §3 bis, rule 1).
+/// them its routes: only the guards then keep the traffic in. A pose that
+/// changes nothing here replaces the peer only (ADR-001 §3 bis, rule 1).
 ///
 /// Recorded once the capture was read back, with what it lacked then: a gap
 /// that appears since is worth a configuration, one that a configuration left
@@ -167,7 +167,8 @@ struct Mounted {
     /// Set on its own when only the link's changes (see [`Mounted::carries`]).
     mtu: Option<u32>,
     /// The last change of the MTU failed, maybe after one IP family took it:
-    /// `mtu` is then the lower of the two, and the next pose sets it again.
+    /// `mtu` is then the lower of the wanted one and the one known before, if
+    /// any, and the next pose sets it again.
     mtu_unsure: bool,
     peer_key: Key,
     allowed_ips: Vec<IpAddrMask>,
@@ -1672,9 +1673,9 @@ impl WireGuardBackend {
         //    On Linux that configuration takes the addresses off, and the
         //    routes with them: only the peer changes when the interface
         //    already carries the rest, as [`Mounted`] remembers it, or as the
-        //    kernel says it on Linux. A route or an address that another program took off since is
-        //    put back by a configuration. The peer table is not asked, a
-        //    replacement rewrites it.
+        //    kernel says it on Linux. A route or an address that another
+        //    program took off since is put back by a configuration. The peer
+        //    table is not asked, a replacement rewrites it.
         let addresses = config.addresses.clone();
         let requested = RequestedCapture {
             allowed_ips: &peer.allowed_ips,
