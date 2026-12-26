@@ -33,22 +33,28 @@ est au §3.
 | ECA-47 | P2 | interface montante réécrite par une requête en cours | aucune | une interface montante peut reprendre son ancienne valeur si elle change pendant le traitement d'une requête | correction annoncée |
 | ECA-48 | P2 | épingles contredites par retrait puis réadmission | aucune | l'ancien certificat reste accepté ; l'API refuse ensuite toute modification | correction annoncée |
 | ECA-52 | P2 | PSK sans suivi après certains échecs | SRS-PSK-053 | cas rares : le PSK reste dans l'interface au-delà de sa limite | correction annoncée |
+| ECA-55 | P2 | gateway bloquée par une transition d'identité jamais publiée | aucune | passé `activation_at`, `heliosd` ne démarre plus et rien ne le débloque | décidé, à corriger |
+| ECA-56 | P1 | remplacement d'urgence d'une gateway incomplet | aucune | le remplaçant n'est pas publié par le parcours de révocation ; aucune preuve de bout en bout | décidé, à corriger |
+| ECA-57 | P1 | gateway révoquée qui négocie jusqu'à son redémarrage | aucune | une clé de gateway volée reste utilisable ; deux journaux affirment le contraire | décidé, à corriger |
 
 ## 3. Détail
 
-ECA-24 à ECA-34, ECA-41 et ECA-44 à ECA-54 viennent de la campagne formelle, qui suit aussi ECA-04 :
+ECA-24 à ECA-34, ECA-41 et ECA-44 à ECA-57 viennent de la campagne formelle, qui suit aussi ECA-04 :
 `formal/governance/corrections/fixes.yaml`, branche
-`docs/verification-formelle-v5`, relevé le 25 décembre 2026. La table des
+`docs/verification-formelle-v5`, relevé le 26 décembre 2026. La table des
 identifiants, et qui corrige quoi, sont dans
 [FORMAL-MAPPING §8](FORMAL-MAPPING.md#8-écarts).
 
 | ID | Constat | Choix à faire | Preuve attendue |
 | --- | --- | --- | --- |
 | ECA-04 | V5 §3.4 borne un certificat PQ à 825 jours. L'émission l'applique partout ; la vérification, non. V5 le reconnaît (D-65). | **décidé le 23 décembre 2026 (DEC-23) :** refuser à la vérification au-delà de 825 jours. Reste à confirmer que la règle vaut pour la gateway comme pour le client, et à compter d'abord les certificats déployés qui la dépassent | test de refus à la vérification, des deux côtés |
-| ECA-46 | (D-125) Le retrait par l'API répond `200` après deux contrôles. Si l'orchestrateur échoue ensuite, le pair reste actif (par lecture). Un pair admis au fichier mais pas encore appliqué reçoit `404`. | dire l'échec à l'appelant, comme la commande locale | orchestrateur en échec : la réponse ou l'état le dit |
+| ECA-46 | (D-125) Le retrait par l'API répond `200` après deux contrôles. Si l'orchestrateur échoue ensuite, le pair reste actif (par lecture). Un pair admis au fichier mais pas encore appliqué reçoit `404`. | dire l'échec à l'appelant, comme la commande locale ; **décidé le 26 décembre 2026 :** le pair est coupé si le pare-feu échoue pendant un changement d'identité | orchestrateur en échec : la réponse ou l'état le dit |
 | ECA-47 | (D-126, D-131) Un corps de `POST /api/network` préparé avant un retrait réadmettait le pair : corrigé le 25 décembre 2026, par décision du responsable, avec une version que `GET` rend et que `POST` exige (SRS-ADM-043). Reste D-131 : une requête déjà en cours quand `wan_iface` change rétablit l'ancienne valeur. | la campagne compare aussi les interfaces montantes sous le verrou, et corrige V5 §11.2 qui les exclut | interface changée pendant la requête : `409` |
-| ECA-48 | (D-127) Retirer un pair puis le rajouter avec d'autres épingles garde la fiche du registre. Des épingles refusées restent au fichier, et toute modification par l'API répond `409`. | contrôler aussi les pairs ajoutés ; dire au journal comment débloquer | réadmission sous d'autres épingles refusée |
+| ECA-48 | (D-127) Retirer un pair puis le rajouter avec d'autres épingles garde la fiche du registre. Des épingles refusées restent au fichier, et toute modification par l'API répond `409`. | contrôler aussi les pairs ajoutés ; dire au journal comment débloquer ; **décidé le 26 décembre 2026 :** réadmission par `peer add` seulement, refus conservé au redémarrage par une marque dans le registre | réadmission sous d'autres épingles refusée |
 | ECA-52 | (D-153) Quand la restauration d'une première négociation est refusée, un PSK `ml_kem` reste sans échéance côté Orion. Les deux autres cas, D-154 et D-155, sont corrigés en Orion 7.9.3. | correction proposée par la campagne | un essai de restauration refusée |
+| ECA-55 | (D-182, par lecture) Une transition d'identité préparée mais jamais publiée ne peut plus être abandonnée après `activation_at`. Si `heliosd` redémarre alors, il s'arrête, et aucune révocation ne l'atteint. | **décidé le 26 décembre 2026 :** la gateway accepte l'abandon tardif d'une transition jamais publiée, et d'elle seule ; ROTATION §6.3 change | abandon tardif accepté si jamais publiée, refusé sinon |
+| ECA-56 | (D-185) La procédure d'urgence est écrite (ROTATION §10.2), mais le parcours de révocation ne publie pas le remplaçant et un poste sans tunnel n'a aucune voie pour le recevoir. | **décidé le 26 décembre 2026 :** le parcours publie le remplaçant ; un poste qui ne l'a pas reçu est réenrôlé, sans import hors ligne | essai avec `heliosd` et un tunnel réels, jusqu'à la négociation sous le remplaçant |
+| ECA-57 | (D-189, établi par essai) Une gateway dont l'identité est révoquée accepte les négociations sous cette identité jusqu'à son redémarrage. Deux journaux disent qu'elle les refuse. | **décidé le 26 décembre 2026 :** comportement gardé, car il distribue le remplaçant. Corriger les journaux et l'alerte, écrire un délai maximal de redémarrage, offrir « couper maintenant » | journaux exacts ; l'option coupe réellement les négociations |
 
 ## 4. Écarts soldés
 

@@ -210,7 +210,7 @@ l'exploitation :
 ## 8. Écarts
 
 Les deux registres restent séparés et gardent leurs identifiants. L'état est celui de la
-branche de la campagne à `ace1554f`.
+branche de la campagne à `149d1e7c`, le 26 décembre 2026.
 
 | Campagne | Écart | Sujet | État côté campagne |
 | --- | --- | --- | --- |
@@ -242,15 +242,22 @@ branche de la campagne à `ace1554f`.
 | D-153 | ECA-52 | PSK sans suivi | à faire ; D-154 et D-155 corrigés |
 | D-156, D-157 | ECA-44 | renouvellement bloqué | corrigé, 6.9.6 |
 | D-158 | ECA-51 | alerte de redémarrage | corrigé, 6.9.8 |
+| D-182 | ECA-55 | gateway bloquée par une transition jamais publiée | décidé (question 30), à faire |
+| D-185 | ECA-56 | sortie d'urgence d'une gateway révoquée | procédure écrite, 6.11.11 ; décidé (question 31), le reste à faire |
+| D-189 | ECA-57 | gateway révoquée qui négocie encore | décidé (question 32), à faire |
 
 Corrigés sans écart ouvert ici : D-116 à D-118, D-120 à D-122, D-124, D-128, D-129, D-132 à
-D-135, D-137, D-140 à D-142, D-144, D-145 et D-147 à D-151. Restent ouverts et de gravité
-faible : D-119 et D-152. D-159 à D-162, ouverts le 25 décembre, restent à classer.
+D-135, D-137, D-140 à D-142, D-144, D-145, D-147 à D-151, D-159, D-160, D-163 à D-169,
+D-171 à D-177, D-179 à D-181, D-183 et D-184. Clos sans correction : D-146, et D-161 et
+D-162 (macOS, hors périmètre). Restent ouverts : D-152, D-170, D-178 et D-186 à D-188.
 
 **À transmettre à la campagne** :
 
 1. D-71 peut être clos : la CI Windows a exécuté les tests `sealed_store` (VTR-22).
-2. D-109 est corrigé (ECA-41 soldé).
+2. D-109 est corrigé (ECA-41 soldé). D-119 devrait l'être aussi : sous Linux, la socket de
+   négociation d'Orion porte la marque du tunnel et sort hors de lui (ECA-37, Orion 7.11.8).
+   À vérifier par la campagne, sans essai sur un réseau réel à ce jour. La remise en place
+   d'une interface disparue (D-160, D-180) bloque désormais le trafic avant la négociation.
 3. **VIE-01 : le catalogue est à corriger**, par décision du responsable du 24 décembre
    2026. Phrase proposée : « Le renouvellement passe par le tunnel. Exception, décidée
    avant toute tentative : si la MTU du tunnel ne porte pas QUIC, il passe par le port
@@ -281,7 +288,7 @@ faible : D-119 et D-152. D-159 à D-162, ouverts le 25 décembre, restent à cla
    démarrage. Les modèles qui prennent les deux épingles pour toute l'identité
    d'admission sont à reprendre. La correction touche `static_psk.rs`, comme D-107.
 
-**Réponses du responsable, 25 décembre 2026.** Les numéros sont ceux de
+**Réponses du responsable, 25 décembre 2026, et 26 décembre pour les questions 27 à 32.** Les numéros sont ceux de
 `gov-review/HEBDO-2026-12-23/PASSE.md` §3.
 
 Consigne générale : entre plusieurs solutions, la campagne choisit **la plus fiable pour la
@@ -305,6 +312,18 @@ relâche une garantie, change un format ou coupe un parc déployé.
 | 24 | (a) à (d) : garder ce qui est livré, puis essayer sur la gateway | aucune |
 | 25 | non : macOS est hors périmètre ([ROADMAP](../ROADMAP.md), ADR-001). D-161 et D-162 peuvent être classés sans correction | aucune |
 | 26 | oui (D-164) : Orion écrit la validation signée d'une récupération avant de l'envoyer, dans un fichier à part à côté de son coffre, sans rien demander à l'utilisateur. Il renvoie ces octets à l'identique, puis efface le fichier à la réponse ou à l'échéance de l'opération | campagne |
+| 27 (a) | oui (D-125) : si le pare-feu échoue pendant la publication d'un changement d'identité, le pair concerné est coupé jusqu'à une réécriture ou un redémarrage | campagne |
+| 27 (b) | oui (D-127) : un pair retiré puis remis avec son ancienne ligne est refusé ; il faut l'admettre de nouveau par `peer add` | campagne |
+| 27 (c) | oui (D-127) : une marque persistée dans le registre maintient ce refus après un redémarrage. Le changement de format est accepté | campagne |
+| 28 | non : Orion n'essaie pas son candidat après `activation_at` quand la réponse du renouvellement s'est perdue. La limite reste écrite | aucune |
+| 30 | oui (D-182, ECA-55) : la gateway accepte, après `activation_at`, l'abandon d'une transition d'identité **jamais publiée**, et d'elle seule. ROTATION §6.3 est à changer | campagne |
+| 31 | (a) (D-185, ECA-56) : un poste sans tunnel qui n'a pas reçu le remplaçant est réenrôlé ; pas d'import hors ligne. Le parcours de révocation de l'opérateur publie lui-même le remplaçant, geste irréversible à annoncer comme tel | campagne |
+| 32 | non au refus d'office (D-189, ECA-57) : la gateway révoquée continue de négocier jusqu'à son redémarrage, pour distribuer le remplaçant. Les journaux et l'alerte doivent le dire, un délai maximal de redémarrage est écrit, et l'opérateur a une option explicite « couper maintenant » | campagne |
+
+La question 29 a été retirée par la campagne. Risque accepté avec la réponse 32 : une clé de
+gateway volée reste utilisable jusqu'au redémarrage. « Couper maintenant » doit prévenir que
+sans remplaçant installé, avec un port de négociation déclaré, `heliosd` ne redémarre pas.
+La campagne fixe la valeur du délai et la soumet au responsable.
 
 D-125, D-127 et D-131 touchent des corrections du responsable : la campagne peut les faire.
 « À part » : fait depuis `main`, hors de la campagne, comme D-93.
