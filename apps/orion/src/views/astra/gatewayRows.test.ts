@@ -222,6 +222,43 @@ describe('gatewayRow', () => {
     expect(row.forceKind).toBeNull()
   })
 
+  const REVOKED_LEAF =
+    'this process is serving a revoked gateway leaf, and its replacement is installed: it still negotiates under that leaf until heliosd is restarted'
+
+  it('an_unpublished_replacement_asks_for_no_restart', () => {
+    const row = gatewayRow(
+      withGateway({ gateway_restart_due: REVOKED_LEAF }, { gatewayPending: revocation() }),
+      NOW,
+    )
+    expect(row.state).toBe('Remplaçant installé, à publier')
+    expect(row.restart).toBe('Ne pas redémarrer heliosd : publier d’abord le remplaçant.')
+    expect(row.actions[0]).toBe('resume')
+  })
+
+  it('a_replacement_never_to_be_published_leaves_the_restart_notice', () => {
+    const row = gatewayRow(
+      withGateway(
+        { gateway_restart_due: REVOKED_LEAF },
+        { gatewayPending: revocation({ publication_refused: true }) },
+      ),
+      NOW,
+    )
+    expect(row.state).toBe('Révocation appliquée, reprise à faire')
+    expect(row.restart).toBe(
+      'Une fois le remplaçant publié aux postes, redémarrer heliosd dans les 24 heures qui suivent la révocation.',
+    )
+  })
+
+  it('a_revoked_leaf_gives_the_delay_then_its_end', () => {
+    const said = (gateway_restart_due: string) => gatewayRow(withGateway({ gateway_restart_due }), NOW).restart
+    expect(said(REVOKED_LEAF)).toBe(
+      'Une fois le remplaçant publié aux postes, redémarrer heliosd dans les 24 heures qui suivent la révocation.',
+    )
+    expect(said(`${REVOKED_LEAF}. OVERDUE`)).toBe(
+      'Délai de 24 heures dépassé : redémarrer heliosd dès que le remplaçant est publié aux postes.',
+    )
+  })
+
   it('revoked_awaiting_another_replacement_offers_force_discard', () => {
     const row = gatewayRow(
       withGateway(

@@ -41,10 +41,10 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 25 |
 | à jouer sur cible | 12 |
 | à inspecter | 13 |
-| à relire | 325 |
+| à relire | 324 |
 | partielle | 35 |
 | non vérifiée | 0 |
-| non conforme | 2 |
+| non conforme | 3 |
 | **total** | **412** |
 
 La matrice cite 630 tests distincts, passés du 24 au 26 décembre 2026
@@ -363,7 +363,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PKI-032 | MEC-14 | [`aether/src/certificates/window.rs`](../../crates/aether/src/certificates/window.rs) | `crates/aether/src/certificates/state/tests.rs::a_replayed_commit_is_idempotent_only_for_its_own_signed_document`<br>`crates/heliosd/src/certificates/tests.rs::client_tls_ca_install_replay_answers_already_present`<br>`crates/aether/src/certificates/state/tests.rs::a_replayed_staged_service_transition_keeps_the_existing_state`<br>`crates/orion-core/src/certificate_renewal/tests/trust_store_seeding.rs::registry_installation_refuses_rollback_forgery_and_same_epoch_conflicts` | non relue | à relire |
 | SRS-PKI-033 | MEC-14 | [`astra/src/registry.rs`](../../crates/astra/src/registry.rs) | `crates/astra/src/registry/tests/transitions/ca_pq.rs::three_successive_ca_pq_transitions_never_hold_three_anchors`<br>`crates/helios-provisioning/src/certificates/tests/transitions.rs::a_ca_rotation_keeps_both_anchors_until_the_end_of_its_overlap` | non relue | à relire |
 | SRS-PKI-034 | MEC-15 | [`orion-core/src/trust_update.rs`](../../crates/orion-core/src/trust_update.rs) | `crates/orion-core/src/certificates/tests.rs::a_transaction_that_fails_leaves_the_live_state_untouched` | non relue | à relire |
-| SRS-PKI-035 | MEC-14 | [`aether/src/certificates/revocation.rs`](../../crates/aether/src/certificates/revocation.rs) | `crates/aether/src/certificates/state/tests.rs::a_full_tombstone_list_refuses_rather_than_forgetting_a_revocation`<br>`crates/aether/src/certificates/state/tests.rs::an_expired_tombstone_makes_room_for_a_new_revocation` | non relue | à relire |
+| SRS-PKI-035 | MEC-14 | [`aether/src/certificates/revocation.rs`](../../crates/aether/src/certificates/revocation.rs) | `crates/aether/src/certificates/state/tests.rs::a_full_tombstone_list_refuses_rather_than_forgetting_a_revocation`<br>`crates/aether/src/certificates/state/tests.rs::an_expired_tombstone_makes_room_for_a_new_revocation` | non relue | **non conforme** (ECA-64) |
 | SRS-PKI-036 | ETA-03 | [`helios-provisioning/src/certificates.rs`](../../crates/helios-provisioning/src/certificates.rs) | `crates/helios-provisioning/src/certificates/tests/staging.rs::a_commit_arriving_at_the_lease_deadline_is_refused` | non relue | à relire |
 | SRS-PKI-037 | ETA-04 | [`heliosd/src/gateway_rotation.rs`](../../crates/heliosd/src/gateway_rotation.rs) | `crates/aether/src/certificates/state/tests.rs::a_rollback_is_refused_outside_an_overlap`<br>`crates/helios-provisioning/src/certificates/tests/transitions.rs::a_gateway_rollback_is_persisted_and_dies_with_the_overlap_it_lives_in` | non relue | à relire |
 | SRS-PKI-038 | SEQ-07 | [`orion-core/src/certificate_renewal.rs`](../../crates/orion-core/src/certificate_renewal.rs) | `crates/orion-core/src/certificate_renewal/tests/advance_guards.rs::a_verified_grant_persists_candidate_before_commit_and_commits_state_after_confirmation` | non relue | à relire |

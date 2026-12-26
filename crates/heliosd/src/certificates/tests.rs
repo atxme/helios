@@ -1275,7 +1275,7 @@ async fn a_gateway_without_an_authority_asks_no_one() {
         .is_none());
 }
 
-fn gateway_revocation(
+pub(crate) fn gateway_revocation(
     state: &RegistryState,
     ca_private_key: &[u8],
     epoch: u64,

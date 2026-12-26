@@ -860,11 +860,11 @@ pub fn carry(
     let relay = match remote.publish(transition.gateway_identity_epoch, transition_fingerprint) {
         Ok(relay) => relay,
         Err(error) => {
-            let refusal = refused_by_gateway(error);
+            let (refusal, for_good) = refused_publication(remote, error);
             // Kept in the record, so that a discard can tell the refusal is final. A retry that
             // succeeds clears the record below, as before.
-            if let GatewayRefusal::GatewayRefused(reason) = &refusal {
-                decision.publication_refused = Some(reason.clone());
+            if for_good.is_some() {
+                decision.publication_refused = for_good;
                 save(&record_path(vault_path), &decision).map_err(internal)?;
             }
             return Err(refusal);
@@ -1771,6 +1771,31 @@ pub(super) fn refused_by_gateway(error: anyhow::Error) -> GatewayRefusal {
         }
         _ => unreachable_or_internal(error),
     }
+}
+
+/// The refusal of a publication, and its sentence when it is Astra's last word on it.
+///
+/// Narrower than [`refused_by_gateway`]: that word lets the record be discarded, and with it
+/// the last means to publish. A 403 is Astra's refusal, or that of a caller who is no
+/// administrator any more: only an administrator reads the gateway's view, which tells them
+/// apart. A 401 and every 5xx say nothing of the transition.
+pub(super) fn refused_publication(
+    remote: &dyn GatewayIdentityRemote,
+    error: anyhow::Error,
+) -> (GatewayRefusal, Option<String>) {
+    let status = error
+        .downcast_ref::<TunnelRefusal>()
+        .map(|refusal| refusal.status);
+    let refusal = refused_by_gateway(error);
+    let for_good = match (&refusal, status) {
+        (GatewayRefusal::GatewayRefused(_), Some(401 | 500..)) => None,
+        (GatewayRefusal::GatewayRefused(reason), Some(403)) => {
+            remote.gateway().is_ok().then(|| reason.clone())
+        }
+        (GatewayRefusal::GatewayRefused(reason), _) => Some(reason.clone()),
+        _ => None,
+    };
+    (refusal, for_good)
 }
 
 /// An unreachable call before any signature says so.

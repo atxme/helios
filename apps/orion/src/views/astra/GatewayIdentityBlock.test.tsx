@@ -134,13 +134,20 @@ describe('GatewayIdentityBlock', () => {
     fireEvent.click(block().getByRole('button', { name: 'Révoquer la gateway' }))
     fireEvent.click(block().getByRole('button', { name: 'Compromis' }))
     expect(screen.getByRole('button', { name: 'Avec remplaçant' }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('Deux séries de touches : le remplaçant, puis la révocation. Le remplaçant est ensuite publié aux postes, sans retour possible.')).toBeTruthy()
-    fireEvent.click(confirmation().getByRole('button', { name: 'Révoquer la gateway' }))
+    expect(screen.getByText('Deux séries de touches : le remplaçant, puis la révocation.')).toBeTruthy()
+    expect(
+      screen.getByText('Le remplaçant est ensuite publié aux postes, sans retour possible.'),
+    ).toBeTruthy()
+    const revoke = () => confirmation().getByRole('button', { name: 'Révoquer la gateway' })
+    expect(revoke().hasAttribute('disabled')).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Je confirme la publication du remplaçant' }))
+    fireEvent.click(revoke())
     await waitFor(() =>
       expect(api.beginGatewayCeremony).toHaveBeenCalledWith({
         gesture: 'revoke',
         reason: 'compromised',
         with_replacement: true,
+        publication_confirmed: true,
       }),
     )
   })
@@ -163,6 +170,7 @@ describe('GatewayIdentityBlock', () => {
         gesture: 'revoke',
         reason: 'stolen_or_lost',
         with_replacement: false,
+        publication_confirmed: false,
       }),
     )
   })
@@ -212,6 +220,7 @@ describe('GatewayIdentityBlock', () => {
         gesture: 'revoke',
         reason: 'compromised',
         with_replacement: false,
+        publication_confirmed: false,
       }),
     )
   })
@@ -230,12 +239,19 @@ describe('GatewayIdentityBlock', () => {
     fireEvent.click(block().getByRole('button', { name: 'Remplacé' }))
     expect(screen.queryByRole('button', { name: 'Sans remplaçant' })).toBeNull()
     expect(screen.getByText('Une série de touches : la révocation.')).toBeTruthy()
-    fireEvent.click(confirmation().getByRole('button', { name: 'Révoquer la gateway' }))
+    expect(
+      screen.getByText('Le remplaçant est ensuite publié aux postes, sans retour possible.'),
+    ).toBeTruthy()
+    const revoke = () => confirmation().getByRole('button', { name: 'Révoquer la gateway' })
+    expect(revoke().hasAttribute('disabled')).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Je confirme la publication du remplaçant' }))
+    fireEvent.click(revoke())
     await waitFor(() =>
       expect(api.beginGatewayCeremony).toHaveBeenCalledWith({
         gesture: 'revoke',
         reason: 'replaced',
         with_replacement: true,
+        publication_confirmed: true,
       }),
     )
   })

@@ -426,6 +426,7 @@ fn revoke_with_replacement_publishes_two_key_rounds() {
         GatewayGesture::Revoke {
             reason: RevocationReasonChoice::StolenOrLost,
             with_replacement: true,
+            publication_confirmed: true,
         },
         "",
         Answer::Keys,
@@ -456,6 +457,31 @@ fn revoke_with_replacement_publishes_two_key_rounds() {
         Some(installed[0].fingerprint().expect("fingerprint")),
         "the second press shows the replacement transition's fingerprint"
     );
+}
+
+/// Spec §10.2: the publication cannot be undone, so nothing opens before it is confirmed.
+#[test]
+fn a_replacement_whose_publication_is_not_confirmed_opens_nothing() {
+    let scenario = Scenario::new(true);
+    let remote = RevocationRemote::new(&scenario);
+    let ran = drive(
+        &scenario.domain,
+        &remote,
+        gateway_key(),
+        GatewayGesture::Revoke {
+            reason: RevocationReasonChoice::StolenOrLost,
+            with_replacement: true,
+            publication_confirmed: false,
+        },
+        "",
+        Answer::Keys,
+        NOW,
+    );
+
+    let refused = ran.outcome.expect_err("refused");
+    assert!(refused.contains("irréversible"), "{refused}");
+    assert_eq!(ran.keys_connected, 0);
+    assert!(remote.calls().is_empty(), "nothing is asked of Astra");
 }
 
 #[test]
@@ -528,6 +554,7 @@ fn resume_applies_a_signed_revocation_whose_apply_was_lost() {
         GatewayGesture::Revoke {
             reason: RevocationReasonChoice::StolenOrLost,
             with_replacement: true,
+            publication_confirmed: true,
         },
         "",
         Answer::Keys,
@@ -576,6 +603,7 @@ fn resume_of_a_revocation_to_sign_reads_the_view_and_says_so() {
         GatewayGesture::Revoke {
             reason: RevocationReasonChoice::StolenOrLost,
             with_replacement: true,
+            publication_confirmed: true,
         },
         "",
         Answer::CancelSecondRound,
@@ -619,6 +647,7 @@ fn resume_installs_a_replacement_the_gateway_already_awaits() {
         GatewayGesture::Revoke {
             reason: RevocationReasonChoice::StolenOrLost,
             with_replacement: true,
+            publication_confirmed: true,
         },
         "",
         Answer::CancelSecondRound,
@@ -986,6 +1015,7 @@ fn pending_view_names_the_replacement_and_the_refused_publication() {
         GatewayGesture::Revoke {
             reason: RevocationReasonChoice::StolenOrLost,
             with_replacement: true,
+            publication_confirmed: true,
         },
         "",
         Answer::CancelSecondRound,

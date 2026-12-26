@@ -112,6 +112,8 @@ pub struct Remote<'a> {
     pub publication_lost: Cell<bool>,
     /// The status Astra answers every publication with, instead of publishing.
     pub publication_refusal: Cell<Option<u16>>,
+    /// The refused publication also ends the caller's right to read the gateway's view.
+    pub view_forbidden_once_refused: Cell<bool>,
     /// The cause the gateway gives to an installation it refuses.
     pub install_cause: RefCell<String>,
     pub calls: RefCell<Vec<&'static str>>,
@@ -158,6 +160,7 @@ impl<'a> Remote<'a> {
             install_replies: RefCell::default(),
             publication_lost: Cell::new(false),
             publication_refusal: Cell::new(None),
+            view_forbidden_once_refused: Cell::new(false),
             install_cause: RefCell::new("motif de la gateway".into()),
             calls: RefCell::default(),
             reasons: RefCell::default(),
@@ -364,6 +367,9 @@ impl GatewayIdentityRemote for Remote<'_> {
         self.note("gateway");
         if self.gateway_unreachable.get() {
             return Err(network_failure());
+        }
+        if self.view_forbidden_once_refused.get() && self.called("publish") {
+            return Err(admin_refusal(403, None));
         }
         Ok(self.gateway.clone())
     }
@@ -673,7 +679,17 @@ fn a_lost_publication_is_asked_again_and_nothing_else_is() {
 /// and a record kept for good would block every later gesture on the gateway.
 #[test]
 fn a_publication_refused_for_good_can_be_discarded_and_a_passing_one_cannot() {
-    for (status, discardable) in [(403, true), (429, false), (500, false), (503, false)] {
+    // Astra's own refusal and that of a caller who is no administrator are both a 403: the
+    // gateway's view, which only an administrator reads, tells them apart.
+    for (status, administrator, discardable) in [
+        (403, true, true),
+        (403, false, false),
+        (401, true, false),
+        (429, true, false),
+        (500, true, false),
+        (502, true, false),
+        (503, true, false),
+    ] {
         let scenario = Scenario::new(true);
         let remote = Remote::new(&scenario);
         let domain = &scenario.domain;
@@ -681,6 +697,7 @@ fn a_publication_refused_for_good_can_be_discarded_and_a_passing_one_cannot() {
         carry_revocation(&remote, &domain.path, replacement, NOW).expect_err("to sign");
         let signed = sign_revocation(&remote, domain, true);
         remote.publication_refusal.set(Some(status));
+        remote.view_forbidden_once_refused.set(!administrator);
 
         carry_revocation(&remote, &domain.path, signed, NOW).expect_err("not published");
 

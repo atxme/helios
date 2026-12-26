@@ -3467,12 +3467,16 @@ attend sa demande suivante.
 L'outil de l'opérateur fixe `activation_at` à sept jours. Passé cette date, le
 remplacement n'est plus offert ; la révocation continue de l'être. Le parcours
 de révocation publie lui-même le remplaçant, dès que la gateway l'a installé et
-jamais avant : c'est irréversible, et l'écran le dit avant la première signature.
+jamais avant : c'est irréversible, l'écran le dit avant la première signature, et
+rien ne s'ouvre sans une confirmation explicite.
 La gateway, qui ne prépare plus rien, ne confirme pas cette publication ; Astra
 l'a néanmoins enregistrée. Si la réponse d'Astra se perd, le parcours reste à
 reprendre et ne redemande que la publication. Si Astra la refuse pour de bon, par
 exemple parce qu'elle a oublié la transition, le parcours peut être abandonné :
-les postes ne recevront pas ce remplaçant par Astra.
+les postes ne recevront pas ce remplaçant par Astra. Un refus « interdit » ne vaut
+refus définitif que si l'opérateur lit encore l'état de la gateway, donc s'il est
+encore administrateur ; un défaut d'authentification ou une erreur de serveur ne
+l'est jamais.
 
 Orion redemande aussitôt après un lot appliqué (§8.1.1) : la révocation reçue,
 il demande le remplacement dans la foulée, puis une dernière fois sans rien
@@ -3533,7 +3537,11 @@ installé : un poste qui n'a pas reçu la révocation négocie encore sous elle.
 Celui qui l'a reçue ne négocie plus ; avec le remplaçant, il attend la nouvelle
 feuille (d'après le code). C'est voulu (décision du 26 décembre 2026) : un refus
 immédiat couperait le tunnel qui distribue le remplaçant. L'alerte de la gateway
-le dit à chaque passe, avec la nécessité du redémarrage.
+le dit à chaque passe : publier d'abord le remplaçant, puis redémarrer dans les
+24 heures qui suivent la révocation. Passé ce délai, elle le signale ; elle ne
+coupe rien d'elle-même. Tant que le remplaçant installé n'est pas publié, le poste
+de l'opérateur qui tient la révocation dit de ne pas redémarrer ; la gateway, elle,
+ne sait pas si la publication a eu lieu.
 
 **Couper maintenant.** L'administrateur peut fermer cette fenêtre sans attendre,
 par la console de la gateway (`POST /api/certificates/gateway-negotiations/cut`) :

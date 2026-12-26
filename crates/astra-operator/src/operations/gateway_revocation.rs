@@ -47,9 +47,9 @@ use crate::handoff::{self, DomainHandoff};
 use crate::operations::campaign_result;
 use crate::operations::gateway_identity::{
     self, before_signing, bound_to_domain, deposit_result, internal, open_renewal_as,
-    refused_by_gateway, transition_of, unreachable_or_internal, GatewayIdentityRemote,
-    GatewayRefusal, OpenedGatewayRenewal, RenewalOptions, SignedGatewayDecision,
-    CAMPAIGN_WINDOW_SECS, FORCE_STILL_POSSIBLE, REQUESTED_BY,
+    refused_by_gateway, refused_publication, transition_of, unreachable_or_internal,
+    GatewayIdentityRemote, GatewayRefusal, OpenedGatewayRenewal, RenewalOptions,
+    SignedGatewayDecision, CAMPAIGN_WINDOW_SECS, FORCE_STILL_POSSIBLE, REQUESTED_BY,
 };
 use crate::operations::keys::{approve_one, KeyStep, ValidatedKeys};
 use crate::operations::revocation::{
@@ -392,9 +392,9 @@ fn publish_replacement(
             let transition = transition_of(replacement)?;
             let fingerprint = transition.fingerprint().map_err(internal)?;
             if let Err(error) = remote.publish(transition.gateway_identity_epoch, fingerprint) {
-                let refusal = refused_by_gateway(error);
-                if let GatewayRefusal::GatewayRefused(reason) = &refusal {
-                    signed.publication_refused = Some(reason.clone());
+                let (refusal, for_good) = refused_publication(remote, error);
+                if for_good.is_some() {
+                    signed.publication_refused = for_good;
                     save(&record_path(vault_path), &signed).map_err(internal)?;
                 }
                 return Err(refusal);

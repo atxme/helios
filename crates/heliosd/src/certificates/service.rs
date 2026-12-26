@@ -381,12 +381,21 @@ impl CertificateService {
                 tracing::warn!(%error, "gateway revocation could not be applied");
                 classify(error)
             })?;
-        if hit {
+        // A staged leaf is revoked without touching the one in service.
+        if hit && !registry.state().gateway.revoked {
+            tracing::warn!(
+                revocation_epoch = revocation.revocation_epoch,
+                "staged gateway identity revoked: its transition is cancelled, and the identity \
+                 in service is unchanged"
+            );
+        } else if hit {
+            crate::key_negotiation::note_gateway_revoked(now_unix());
             tracing::error!(
                 revocation_epoch = revocation.revocation_epoch,
                 "gateway certificate identity revoked: a workstation that receives the \
                  revocation refuses it, but this process still negotiates under it until it is \
-                 restarted or its negotiations are cut"
+                 restarted or its negotiations are cut. Do not restart before the replacement is \
+                 installed and published, then restart within 24 hours"
             );
         } else {
             tracing::warn!(
@@ -459,7 +468,7 @@ impl CertificateService {
             }
         }
         if let Some(reason) =
-            crate::key_negotiation::restart_due(Some(&registry.state().gateway), now_unix)
+            crate::key_negotiation::restart_due(&registry.state().gateway, now_unix)
         {
             // Loud, and repeated every sweep: the gateway is presenting a leaf
             // the domain has moved past, and nothing in this process will fix

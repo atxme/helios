@@ -165,6 +165,7 @@ export function GatewayIdentityBlock({
   const [motif, setMotif] = useState<RevocationReasonChoice | null>(null)
   const [chosenMode, setMode] = useState<Mode | null>('with')
   const [withoutConfirmed, setWithoutConfirmed] = useState(false)
+  const [publicationConfirmed, setPublicationConfirmed] = useState(false)
   const [invalid, setInvalid] = useState<string | null>(null)
 
   const choose = (action: GatewayAction) => {
@@ -226,12 +227,17 @@ export function GatewayIdentityBlock({
   const decided = toSign || mode !== null
   const touches =
     mode === 'with' && !toSign
-      ? 'Deux séries de touches : le remplaçant, puis la révocation. Le remplaçant est ensuite publié aux postes, sans retour possible.'
+      ? 'Deux séries de touches : le remplaçant, puis la révocation.'
       : 'Une série de touches : la révocation.'
 
   const revoke = () => {
     if (!motif || !decided) return
-    void launch({ gesture: 'revoke', reason: motif, with_replacement: withReplacement })
+    void launch({
+      gesture: 'revoke',
+      reason: motif,
+      with_replacement: withReplacement,
+      publication_confirmed: withReplacement && publicationConfirmed,
+    })
   }
 
   // Each flow below needs its prerequisites green, except the discards, which take no key.
@@ -373,12 +379,30 @@ export function GatewayIdentityBlock({
             onChoose={(next) => {
               setMode(next)
               setWithoutConfirmed(false)
+              setPublicationConfirmed(false)
             }}
           />
         )}
         {motif && decided && (
           <Paper component="section" aria-label="Confirmation" variant="outlined" sx={{ px: 1.5, py: 1 }}>
             <Typography sx={{ mb: 0.75, fontSize: 12 }}>{touches}</Typography>
+            {withReplacement && (
+              <>
+                <Typography sx={{ mb: 0.5, fontSize: 12 }}>
+                  Le remplaçant est ensuite publié aux postes, sans retour possible.
+                </Typography>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={publicationConfirmed}
+                      disabled={busy}
+                      onChange={(event) => setPublicationConfirmed(event.target.checked)}
+                    />
+                  }
+                  label="Je confirme la publication du remplaçant"
+                />
+              </>
+            )}
             {!withReplacement && (
               <>
                 <Typography sx={{ mb: 0.5, fontSize: 12 }}>
@@ -399,7 +423,7 @@ export function GatewayIdentityBlock({
             <Button
               size="small"
               variant="contained"
-              disabled={busy || (!withReplacement && !withoutConfirmed)}
+              disabled={busy || !(withReplacement ? publicationConfirmed : withoutConfirmed)}
               onClick={revoke}
               sx={{ minHeight: 30, fontSize: 12 }}
             >

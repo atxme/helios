@@ -542,6 +542,10 @@ pub enum GatewayGesture {
     Revoke {
         reason: astra_operator::operations::revocation::RevocationReasonChoice,
         with_replacement: bool,
+        /// The operator confirmed that the replacement is published, which cannot be undone
+        /// (spec §10.2). Required with a replacement.
+        #[serde(default)]
+        publication_confirmed: bool,
     },
     /// Carries what a gateway gesture left waiting, with no key.
     Resume,
