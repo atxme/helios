@@ -153,6 +153,14 @@ pub struct PeerCertificates {
     /// costs a comparison.
     #[serde(default)]
     pub distribution: Option<PendingDistribution>,
+    /// A published configuration was refused over pins this record
+    /// contradicts (V5 spec §11.1). Kept until a publication or a start finds
+    /// pins the record accepts, or a new admission replaces the record.
+    ///
+    /// Written only when set: a registry without any reads as before, and an
+    /// older `heliosd` refuses one that holds it rather than rewriting it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pins_refused: bool,
 }
 
 /// A signed transaction the authority left here for one peer.
