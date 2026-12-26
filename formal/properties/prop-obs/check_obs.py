@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validator of PROP-OBS (B17, task 2): runs the shared checks of check_props.py on prop-obs.yaml and adds the rules O-01 to O-12
+"""Validator of PROP-OBS (B17, task 2): runs the shared checks of check_props.py on prop-obs.yaml and adds the rules O-01 to O-16
 that are specific to this lot. Statements only: nothing here runs a model, a measurement or a Rust test.
 
   python3 -B -I formal/properties/prop-obs/check_obs.py [--write]
@@ -12,16 +12,24 @@ O-03  every elementary card has a level: modele, code or mesure, consistent with
 O-04  every bound has a literal quote of its document holding the value, converted when it is written in Kio, and is held by
       cards whose statement contains the value; a bound without a measuring card says why; the card and bound lists agree.
 O-05  the counters of the statements (held_global, held_source, rank_source, rank_identity) are recomputed from the events of each
-      trace; a trace fact that differs, lacks or adds a value is an error.
+      trace; a trace fact that differs, lacks or adds a value is an error. An attempt is counted where the contract counts it: at the
+      validated address for a source, at the certificate resolved to a peer for an identity, before any refusal.
 O-06  every item transmitted to PROP-OBS by prop-fra.yaml and prop-ide.yaml is answered: taken with properties, or refused with a reason.
 O-07  every finding quotes the contract word for word, points to a code line at its revision and names an existing property
-      and one of its counter-traces.
-O-08  every elementary card of OBS-05 claims a profile of adversary.yaml, with a reason; a core profile only if the card declares it.
+      and one of its counter-traces; it has a severity of the closed list and says who takes it next.
+O-08  every elementary card of OBS-05 says which hosts are read and claims profiles of adversary.yaml, with a reason: a core profile only
+      if the card declares it, a profile outside the core exactly when a host is read, ADV-HOST-CLI as soon as the client is read.
 O-09  every elementary card with events has a counter-trace: the antecedent fires and the statement is false.
 O-10  conventions.definitions has one entry per predicate or function of the evaluated statements, with the arity used, and no other;
       a symmetric predicate is given symmetric tuples in every trace.
 O-11  the clause of every elementary card is marked 'paraphrase : ' or found word for word, function cards included.
 O-12  the generated blocks of PROP-OBS.md proper to this lot equal the registry.
+O-13  every conforming trace makes the antecedent of each of its target cards fire and leaves the statement true; every card that
+      uses a window counter is the target of one.
+O-14  an event_additions entry that prop-fra.yaml or prop-ide.yaml also declares is the same: one signature per event.
+O-15  for each mode of an elementary card, the reachabilities it names that declare this mode contain together its antecedent events;
+      a reachability that declares static_psk has no ReleaseApplied, since only an ml_kem slot can be released (§7.5).
+O-16  the revision and its cards name each other, and every revision, finding, bound or trace identifier cited in the registry exists.
 """
 import copy
 import functools
@@ -39,10 +47,15 @@ cp = importlib.util.module_from_spec(spec)
 sys.modules["check_props"] = cp
 spec.loader.exec_module(cp)
 
-BLOCKS_OBS = ["definitions", "observateurs", "niveaux", "bornes", "contretraces", "constats", "receptions"]
+BLOCKS_OBS = ["definitions", "observateurs", "niveaux", "bornes", "contretraces", "conformes", "constats", "receptions"]
 COUNTERS = ("held_global", "held_source", "rank_source", "rank_identity")
 MODEL_NATURES = {"Équivalence", "État", "Temps"}
 CODE_NATURES = {"Fonctions", "Audit"}
+SEVERITIES = ("critique", "haute", "moyenne", "faible")
+WINDOWED = {"rank_source", "rank_identity"}
+CLIENT_HOST = "ADV-HOST-CLI"
+CITED = re.compile(r"(?<![\w-])(?:(?:R|F|B|RX)-\d\d|(?:PT|CT|CF)-OBS-\d\d)\b")
+CITABLE = ("revisions", "findings", "bounds", "received", "profile_traces", "counter_traces", "conforming_traces")
 OPEN_MEASURE = "ouverte sans mesure"
 SENDERS = ("prop-fra", "prop-ide")
 BUILT_IN = {"honnete", "τ", "wall"}
@@ -82,23 +95,23 @@ def ranks(marks, window):
 
 
 def counters(trace, windows):
-    """Values of the counters, from the events only: permits held, and admissions counted in fixed windows."""
-    source, held, acquired, issued = {}, [], [], []
+    """Values of the counters, from the events only: permits held, and attempts counted in fixed windows."""
+    source, held, attempts, resolved = {}, [], [], []
     out = {name: {} for name in COUNTERS}
     for e in trace.ev:
         a = e["args"]
         if e["name"] == "QuicAddressValidated":
             source[a[1]] = a[0]
+            attempts.append((a[0], a[1], e["tau"]))
         elif e["name"] == "NegotiationPermitAcquired":
             held.append(a[0])
-            acquired.append((source.get(a[0]), a[0], e["tau"]))
             out["held_global"][a[0]] = len(held)
             out["held_source"][a[0]] = sum(source.get(x) == source.get(a[0]) for x in held)
         elif e["name"] == "NegotiationPermitReleased" and a[0] in held:
             held.remove(a[0])
-        elif e["name"] == "ChallengeIssued":
-            issued.append((a[3], a[0], e["tau"]))
-    for name, marks in (("rank_source", acquired), ("rank_identity", issued)):
+        elif e["name"] == "TlsFingerprintResolved" and a[2] != "none":
+            resolved.append((a[2], a[0], e["tau"]))
+    for name, marks in (("rank_source", attempts), ("rank_identity", resolved)):
         for w in windows:
             out[name].update({f"{c}|{w}": n for c, n in ranks(marks, w).items()})
     return {k: v for k, v in out.items() if v}
@@ -165,16 +178,29 @@ def check_obs(doc, ctx, senders=None):
     check_received(doc, elem, senders, err, notes)
     check_findings(doc, elem, err)
     for pid, c in elem.items():
-        cl = c.get("claim") or {}
-        allowed = (advs - ctx["profiles"]) | set(c["adversary"]["profiles"])
-        if pid.startswith("OBS-05") and not (cl.get("profile") in allowed and str(cl.get("reason", "")).strip()):
-            err("O-08", f"{pid}: a claimed profile, outside the core or declared by the card, and its reason are required")
+        if pid.startswith("OBS-05"):
+            check_claim(pid, c, advs, ctx["profiles"], err)
         ns = c["normative_spec"]
         if not ns["clause"].startswith("paraphrase : ") and cp.norm_text(ns["clause"]) not in (cp.document_text(ns["document"]) or ""):
             err("O-11", f"{pid}: clause not found word for word in {ns['document']}")
     check_counter_traces(doc, ctx, elem, err)
+    check_conforming_traces(doc, ctx, elem, parsed, err)
+    check_signatures(doc, err)
+    check_modes(cards, elem, err)
+    check_citations(doc, cards, err)
     check_definitions(doc, names, err)
     return f, notes
+
+
+def check_claim(pid, card, advs, core, err):
+    cl = card.get("claim") or {}
+    reads, claimed = cl.get("reads"), set(cl.get("profiles") or [])
+    if not claimed or not claimed <= (advs - core) | set(card["adversary"]["profiles"]) or not str(cl.get("reason", "")).strip():
+        err("O-08", f"{pid}: claimed profiles, outside the core or declared by the card, and their reason are required")
+    if reads is None or not set(reads) <= {"gateway", "client"} or bool(reads) != bool(claimed - core):
+        err("O-08", f"{pid}: the hosts read go with a claimed profile outside the core, and only with one")
+    elif "client" in reads and CLIENT_HOST not in claimed:
+        err("O-08", f"{pid}: the client is read, so {CLIENT_HOST} is claimed")
 
 
 def check_observers(doc, elem, parsed, err):
@@ -286,11 +312,29 @@ def check_findings(doc, elem, err):
         if not x.get("anchors"):
             err("O-07", f"{fid}: no code anchor")
         cp._check_rust(lambda rule, msg: err("O-07", msg), fid, {"status": "examinée", "revision": x["revision"], "anchors": x.get("anchors") or [{}]})
+        if x.get("severity") not in SEVERITIES or not str(x.get("follow_up", "")).strip():
+            err("O-07", f"{fid}: a severity among {', '.join(SEVERITIES)} and a follow-up are required")
         if x.get("property") not in elem:
             err("O-07", f"{fid}: {x.get('property')} is not an elementary property")
         ct = x.get("counter_trace")
         if (traces.get(ct) or {}).get("card") != x.get("property"):
             err("O-07", f"{fid}: {ct} is not a counter-trace of {x.get('property')}")
+
+
+def replay(doc, ctx, card, rule, t, err):
+    """(value, firings) of a card on a counter-trace or a conforming trace, whose counters the validator completes; None if it cannot be evaluated."""
+    facts = copy.deepcopy(t.get("trace_facts") or {})
+    made = counters(make_trace(ctx, t["trace"], facts), doc["conventions"].get("windows") or [])
+    facts["functions"] = {**made, **(facts.get("functions") or {})}
+    for e in make_trace(ctx, t["trace"], facts).ev:
+        a = (doc.get("event_additions") or {}).get(e["name"]) or {}
+        if len(e["args"]) != len(ctx["params"][e["name"]]) - len(a.get("dropped") or []) + len(a.get("added") or []):
+            err(rule, f"{t['id']}: wrong number of arguments for {e['name']}")
+    try:
+        return evaluate(doc, ctx, card, t["trace"], facts)
+    except (cp.Unbound, TypeError, ValueError) as exc:
+        err(rule, f"{t['id']}: {card['id']} cannot be evaluated ({type(exc).__name__}: {exc})")
+        return None
 
 
 def check_counter_traces(doc, ctx, elem, err):
@@ -301,26 +345,80 @@ def check_counter_traces(doc, ctx, elem, err):
         if card is None or t["card"] in exempt:
             err("O-09", f"{t['id']}: {t.get('card')} is not an elementary card with events")
             continue
-        facts = copy.deepcopy(t.get("trace_facts") or {})
-        made = counters(make_trace(ctx, t["trace"], facts), doc["conventions"].get("windows") or [])
-        facts["functions"] = {**made, **(facts.get("functions") or {})}
-        for e in make_trace(ctx, t["trace"], facts).ev:
-            a = (doc.get("event_additions") or {}).get(e["name"]) or {}
-            if len(e["args"]) != len(ctx["params"][e["name"]]) - len(a.get("dropped") or []) + len(a.get("added") or []):
-                err("O-09", f"{t['id']}: wrong number of arguments for {e['name']}")
-        try:
-            value, fired = evaluate(doc, ctx, card, t["trace"], facts)
-        except (cp.Unbound, TypeError, ValueError) as exc:
-            err("O-09", f"{t['id']}: {t['card']} cannot be evaluated ({type(exc).__name__}: {exc})")
+        got = replay(doc, ctx, card, "O-09", t, err)
+        if got is None:
             continue
-        if not fired:
+        if not got[1]:
             err("O-09", f"{t['id']}: the antecedent of {t['card']} does not fire")
-        elif value:
+        elif got[0]:
             err("O-09", f"{t['id']}: {t['card']} is true on its counter-trace")
         covered.add(t["card"])
     for pid in elem:
         if pid not in exempt and pid not in covered:
             err("O-09", f"{pid}: no counter-trace")
+
+
+def check_conforming_traces(doc, ctx, elem, parsed, err):
+    covered = set()
+    for t in doc.get("conforming_traces") or []:
+        if not t.get("targets"):
+            err("O-13", f"{t['id']}: no target")
+        for pid in t.get("targets") or []:
+            if pid not in elem or pid not in parsed:
+                err("O-13", f"{t['id']}: {pid} is not an elementary card with events")
+                continue
+            covered.add(pid)
+            got = replay(doc, ctx, elem[pid], "O-13", t, err)
+            if got is not None and not got[1]:
+                err("O-13", f"{t['id']}: the antecedent of {pid} does not fire")
+            elif got is not None and not got[0]:
+                err("O-13", f"{t['id']}: {pid} is false on this conforming trace")
+    for pid in sorted(set(elem) & set(parsed)):
+        if WINDOWED & set(parsed[pid]) and pid not in covered:
+            err("O-13", f"{pid}: a window counter needs a conforming trace")
+
+
+def check_signatures(doc, err):
+    for s in SENDERS:
+        theirs = load(f"formal/properties/{s}/{s}.yaml").get("event_additions") or {}
+        for e, a in (doc.get("event_additions") or {}).items():
+            if e in theirs and a != theirs[e]:
+                err("O-14", f"{e}: added or dropped arguments differ from those of {s}.yaml")
+
+
+def check_modes(cards, elem, err):
+    for pid, c in elem.items():
+        for mode in c["modes"]:
+            seen = [set(cards[r]["formal"]["events"]) for r in c["reachability"] if r in cards and mode in cards[r]["modes"]]
+            lacking = sorted(set(c["antecedent"]) - set().union(*seen))
+            if not seen or lacking:
+                err("O-15", f"{pid}: no reachability in {mode} for {', '.join(lacking) or 'this card'}")
+    for rid, c in cards.items():
+        if c["kind"] == "reachability" and "static_psk" in c["modes"] and any("ReleaseApplied(" in x for x in expand(c["formal"]["trace"])):
+            err("O-15", f"{rid}: ReleaseApplied in a reachability that declares static_psk")
+
+
+def strings(node):
+    if isinstance(node, dict):
+        node = list(node.values())
+    if isinstance(node, list):
+        for x in node:
+            yield from strings(x)
+    elif isinstance(node, str):
+        yield node
+
+
+def check_citations(doc, cards, err):
+    known = {x["id"] for key in CITABLE for x in doc.get(key) or []}
+    for ref in sorted({r for x in strings(doc) for r in CITED.findall(x)} - known):
+        err("O-16", f"{ref} is cited and does not exist")
+    by_revision = {(r["id"], p) for r in doc.get("revisions") or [] for p in r.get("properties") or []}
+    by_card = {(r, pid) for pid, c in cards.items() for r in c.get("revisions") or []}
+    for r, p in sorted(by_revision ^ by_card):
+        err("O-16", f"{r}: the lists of the revision and of {p} differ")
+    for r in doc.get("revisions") or []:
+        if not r.get("properties"):
+            err("O-16", f"{r['id']}: no card concerned")
 
 
 def check_definitions(doc, used, err):
@@ -355,14 +453,15 @@ def md_blocks(doc):
     bounds = [[b["id"], b["per"], b["quantity"], str(b["value"]), b["section"], b["quote"], ", ".join(b["held_by"]),
                ", ".join(b.get("measured_by") or []) or f"aucune : {b['not_measured']}"] for b in doc["bounds"]]
     defs = [[n, str(d["arity"]), d["meaning"]] for n, d in sorted(doc["conventions"]["definitions"].items())]
-    finds = [[x["id"], x["severity"], x["statement"], x["section"] + " : " + x["quote"],
+    finds = [[x["id"], f"{x['severity']} ; {x['follow_up']}", x["statement"], x["section"] + " : " + x["quote"],
               ", ".join(f"`{a['file']}:{a['line']}`" for a in x["anchors"]) + f" à `{x['revision'][:8]}`", x["property"], x.get("counter_trace") or ""] for x in doc["findings"]]
     return {"definitions": cp.table(["Nom", "Arité", "Sens"], defs),
             "observateurs": cp.table(["Observateur", "Qui", "Profils", "Voit", "Ne voit pas ou hors comparaison", "Fiches"], seen),
             "niveaux": cp.table(["Fiche", "Niveau", "Natures", "Lots", "Mesure"], level),
             "bornes": cp.table(["Borne", "Par", "Grandeur", "Valeur", "Section", "Texte du contrat", "Tenue (modèle ou code)", "Mesurée (cible)"], bounds),
             "contretraces": cp.table(["Contre-trace", "Fiche", "Ce qu'elle montre", "Événements"], [[t["id"], t["card"], t["summary"], compact(t["trace"])] for t in doc["counter_traces"]]),
-            "constats": cp.table(["Constat", "Portée", "Écart relevé", "Contrat", "Code", "Fiche", "Contre-trace"], finds),
+            "conformes": cp.table(["Trace conforme", "Fiches qui restent vraies", "Ce qu'elle montre", "Événements"], [[t["id"], ", ".join(t["targets"]), t["summary"], compact(t["trace"])] for t in doc["conforming_traces"]]),
+            "constats": cp.table(["Constat", "Gravité proposée et suite", "Écart relevé", "Contrat", "Code", "Fiche", "Contre-trace"], finds),
             "receptions": cp.table(["Réception", "De", "Élément", "Suite", "Réponse", "Fiches"], [[r["id"], r["from"], r["item"], r["status"], r["answer"], ", ".join(r.get("properties") or [])] for r in doc["received"]])}
 
 
@@ -427,7 +526,8 @@ def main(argv):
         print(n)
     kinds = [c["kind"] for c in doc["properties"]]
     print(f"prop-obs.yaml: elementary={kinds.count('elementary')} reachability={kinds.count('reachability')} "
-          f"profile_traces={len(doc['profile_traces'])} counter_traces={len(doc['counter_traces'])} bounds={len(doc['bounds'])} findings={len(doc['findings'])}")
+          f"profile_traces={len(doc['profile_traces'])} counter_traces={len(doc['counter_traces'])} "
+          f"conforming_traces={len(doc['conforming_traces'])} bounds={len(doc['bounds'])} findings={len(doc['findings'])}")
     errors = [f"{r} {m}" for r, m in found] + self_test(doc, md, ctx)
     for e in errors:
         print("ERROR", e)

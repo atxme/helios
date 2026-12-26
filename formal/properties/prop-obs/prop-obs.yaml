@@ -71,7 +71,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: refuse ramène Protocol à Rejected ; un certificat non admis et une trame indécodable ferment sans trame.
     anchors:
     - file: crates/aether-key-negotiation/src/server.rs
@@ -97,6 +97,8 @@ properties:
     compared: []
     excluded:
     - temps
+  revisions:
+  - R-02
 - id: OBS-01-P02
   kind: elementary
   summary: Deux exécutions du même pair admis qui ne diffèrent que par le motif privé du refus donnent le même code et la même fermeture.
@@ -132,7 +134,8 @@ properties:
     events:
     - QuicConnectionClosed
     - RequestRejected
-    scope: deux exécutions du même pair, même suite de messages envoyés ; avant la réponse de préparation d'une part, pendant l'attente de la confirmation d'autre part
+    scope: 'deux exécutions du même pair, même suite de messages envoyés, refusées dans la même phase : toutes deux avant la réponse de préparation, ou toutes deux pendant l''attente
+      de la confirmation (§5.3 n''uniformise la raison de fermeture que dans la première)'
     quantifiers: universel sur les paires d'exécutions jumelles, dans les deux ordres
     statement: ∀ s,s',e,e',c,c',r,r',k,i,j,u. twin_refusals(s,s') ∧ RequestRejected(s,e,c,r)@i ∧ RequestRejected(s',e',c',r')@j ∧ e ≠ internal ∧ e' ≠ internal ∧ QuicConnectionClosed(s,gateway,k)@u
       ⇒ c = c' ∧ (∃ v. QuicConnectionClosed(s',gateway,k)@v)
@@ -160,7 +163,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Une constante unique sert de raison de fermeture avant la réponse ; une autre après.
     anchors:
     - file: crates/aether-key-negotiation/src/server.rs
@@ -190,6 +193,9 @@ properties:
     - temps
     - étage internal (permis par §5.3 au seul pair admis)
     - charge de la gateway
+  revisions:
+  - R-02
+  - R-03
 - id: OBS-01-P03
   kind: elementary
   summary: Un code public n'atteint qu'une connexion dont le certificat est résolu vers un pair admis.
@@ -251,7 +257,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: La résolution précède accept_bi et toute écriture de trame.
     anchors:
     - file: crates/aether-key-negotiation/src/server.rs
@@ -275,6 +281,8 @@ properties:
     excluded:
     - temps
     - refus de connexion QUIC par les budgets (OBS-03)
+  revisions:
+  - R-02
 - id: OBS-01-P04
   kind: elementary
   summary: Deux porteurs d'un certificat non admis reçoivent la même fermeture, quel que soit le motif.
@@ -337,7 +345,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Une seule branche ferme toute empreinte non résolue, avec la raison rejected.
     anchors:
     - file: crates/aether-key-negotiation/src/server.rs
@@ -359,6 +367,9 @@ properties:
     - raison de fermeture QUIC
     excluded:
     - temps
+  revisions:
+  - R-02
+  - R-03
 - id: OBS-01-P05
   kind: elementary
   summary: Nommer la clé d'un autre pair donne le même refus, que cette clé soit admise ou inconnue.
@@ -397,8 +408,8 @@ properties:
     - RequestRejected
     scope: deux connexions du même pair ; les deux requêtes nomment une clé autre que la sienne ; seule la première nomme un pair admis
     quantifiers: universel sur les paires d'exécutions jumelles et les clés nommées
-    statement: ∀ s,s',t,t',x,x',e,e',c,c',r,r',k,h,l,i,j,u. twin_targets(s,s') ∧ RequestReceived(s,t;x)@h ∧ RequestReceived(s',t';x')@l ∧ admitted_key(x) ∧ ¬ admitted_key(x') ∧ RequestRejected(s,e,c,r)@i
-      ∧ RequestRejected(s',e',c',r')@j ∧ QuicConnectionClosed(s,gateway,k)@u ⇒ e = e' ∧ c = c' ∧ (∃ v. QuicConnectionClosed(s',gateway,k)@v)
+    statement: ∀ s,s',t,t',req,req',e,e',c,c',r,r',k,h,l,i,j,u. twin_targets(s,s') ∧ RequestReceived(s,t;req)@h ∧ RequestReceived(s',t';req')@l ∧ admitted_key(cwg(req)) ∧ ¬ admitted_key(cwg(req'))
+      ∧ RequestRejected(s,e,c,r)@i ∧ RequestRejected(s',e',c',r')@j ∧ QuicConnectionClosed(s,gateway,k)@u ⇒ e = e' ∧ c = c' ∧ (∃ v. QuicConnectionClosed(s',gateway,k)@v)
     nominal_trace: Voir OBS-01-E03.
   antecedent:
   - RequestReceived
@@ -423,7 +434,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Le serveur compare la clé de la requête à celle du pair résolu par mTLS avant d'appeler le gestionnaire.
     anchors:
     - file: crates/aether-key-negotiation/src/server.rs
@@ -447,6 +458,10 @@ properties:
     - raison de fermeture QUIC
     excluded:
     - temps
+  revisions:
+  - R-01
+  - R-02
+  - R-03
 - id: OBS-01-P06
   kind: elementary
   summary: Un release qui nomme la clé d'un autre pair n'atteint aucun slot et ne reçoit ni 204 ni 500.
@@ -511,7 +526,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Le corps est comparé à la clé résolue par la VIP avant toute lecture de slot.
     anchors:
     - file: crates/heliosd/src/key_negotiation/protocol.rs
@@ -531,9 +546,11 @@ properties:
     compared: []
     excluded:
     - temps
+  revisions:
+  - R-02
 - id: OBS-01-P07
   kind: elementary
-  summary: Entre deux sessions du même pair, l'engagement statique ne dit pas si le PSK a changé.
+  summary: Aucun test de l'observateur sur les requêtes de deux sessions du même pair ne distingue un PSK statique inchangé d'un PSK remplacé.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §9.1
@@ -567,20 +584,22 @@ properties:
     events:
     - RequestSent
     - SecretDisclosed
-    scope: deux couples de sessions du même pair, avec les mêmes identités visibles ; dans le premier le PSK statique est inchangé, dans le second il a été remplacé ; aucune divulgation
-      d'un PSK statique, à aucun instant
-    quantifiers: universel sur les quadruplets jumeaux
-    statement: ∀ s,u,s',u',t1,t2,t3,t4,n1,n2,n3,n4,k1,k2,k3,k4,h1,h2,h3,h4,a,b,c,d. twin_psk(s,u,s',u') ∧ RequestSent(s,t1,n1,static_psk,k1;h1)@a ∧ RequestSent(u,t2,n2,static_psk,k2;h2)@b
-      ∧ RequestSent(s',t3,n3,static_psk,k3;h3)@c ∧ RequestSent(u',t4,n4,static_psk,k4;h4)@d ∧ ¬ (∃ w,g,z,n,f,l. SecretDisclosed(static_psk,w,g,z,n,f)@l) ⇒ (h1 = h2 ⇒ h3 = h4) ∧ (h3 =
-      h4 ⇒ h1 = h2)
+    scope: 'équivalence observationnelle de deux systèmes identiques sauf en un point : dans l''un, les deux sessions du pair emploient le même PSK statique ; dans l''autre, il a été
+      remplacé entre elles. Les identités visibles sont les mêmes des deux côtés. TAM-11 la modélise par diff sur le PSK de la seconde session ; x parcourt tous les tests que l''observateur
+      peut calculer sur les deux requêtes entières, sans se limiter à l''égalité des engagements ; aucune divulgation d''un PSK statique, à aucun instant'
+    quantifiers: universel sur les quadruplets jumeaux et sur les tests de l'observateur
+    statement: ∀ s,u,s',u',req1,req2,req3,req4,x,a,b,c,d. twin_psk(s,u,s',u') ∧ RequestSent(s,_;_,_,_,static_psk,req1)@a ∧ RequestSent(u,_;_,_,_,static_psk,req2)@b ∧ RequestSent(s',_;_,_,_,static_psk,req3)@c
+      ∧ RequestSent(u',_;_,_,_,static_psk,req4)@d ∧ observer_test(x) ∧ ¬ (∃ w,g,z,n,f,l. SecretDisclosed(static_psk,w,g,z,n,f)@l) ⇒ (passes(x,req1,req2) ⇒ passes(x,req3,req4)) ∧ (passes(x,req3,req4)
+      ⇒ passes(x,req1,req2))
     nominal_trace: Voir OBS-01-E04.
   antecedent:
   - RequestSent
   reachability:
   - OBS-01-E04
-  refutation: Les engagements de deux sessions à PSK inchangé sont égaux et ceux de deux sessions à PSK remplacé ne le sont pas.
+  refutation: 'Un test réussit sur deux sessions à PSK inchangé et échoue sur deux sessions à PSK remplacé, ou l''inverse : égalité des engagements, ou égalité d''une partie seulement.'
   mutation:
-    custom: 'Engagement v4 : SHA-256 du PSK, sans transaction ni challenge.'
+    custom: 'Deux mutants, dont chacun doit suffire : (a) l''engagement de la v4, SHA-256 du PSK ; (b) un engagement formé de SHA-256 du PSK suivi de l''identifiant de transaction, dont
+      toutes les valeurs diffèrent mais dont la partie stable relie les sessions.'
     expected: OBS-01-P07 contredite ; OBS-01-E04 reste atteinte.
   carriers:
   - TAM-11
@@ -596,23 +615,28 @@ properties:
     revision: null
     correspondence: 'Non examinée par ce lot : le calcul de l''engagement est porté par CLE-03 (RUST-06).'
     tests: []
-    gaps: Le modèle symbolique donne l'inégalité des termes ; l'indistinguabilité repose sur HYP-13 et HC-15, non établies ici.
+    gaps: L'équivalence symbolique repose sur HYP-13 et HC-15, non établies ici. L'évaluateur du registre ne connaît que les tests listés par une trace ; la quantification sur tous les
+      tests revient à TAM-11.
     validations_remaining: RUST-08 (émission des événements).
   adversary:
     profiles:
     - ADV-HNDL
     - ADV-G-TLS
     obtains: 'les requêtes en clair : déchiffrement différé du transport classique, ou clé TLS de la gateway ; jamais le PSK statique'
-    presents: 'rien : il compare les engagements de sessions séparées'
+    presents: 'rien : il calcule sur les requêtes de sessions séparées'
   level: modele
   observation:
     observer: TRANSCRIPT
     compared:
-    - égalité ou non des engagements de deux sessions
+    - tout test calculable sur les requêtes de deux sessions, engagements compris
     excluded:
     - temps
     - 'identités visibles : clé WireGuard, certificat, nom'
     - 'PSK statique divulgué (ADV-PSK-STATIC) : l''engagement devient testable, CLE-03'
+  revisions:
+  - R-01
+  - R-02
+  - R-03
 - id: OBS-01-P08
   kind: elementary
   summary: L'écart de durée entre deux refus appariés reste sous le seuil fixé avant la mesure.
@@ -749,8 +773,8 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
-    correspondence: La plupart des branches nomment leur motif ; quatre ne le font pas (F-01).
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
+    correspondence: La plupart des branches nomment leur motif ; huit cas ne le font pas (F-01).
     anchors:
     - file: crates/aether-key-negotiation/src/server.rs
       line: 781
@@ -772,6 +796,9 @@ properties:
     compared: []
     excluded:
     - 'journal protégé : lu par l''exploitant seul'
+  revisions:
+  - R-02
+  - R-09
 - id: OBS-01-E01
   kind: reachability
   summary: Deux requêtes du même pair sont refusées pour deux motifs privés différents.
@@ -808,17 +835,17 @@ properties:
     quantifiers: existentiel
     statement: ∃ s,s',e,e',r,r',k,i,j,l,n,u,v. RequestReceived(s,_;_)@l ∧ RequestRejected(s,e,rejected,r)@i ∧ RequestReceived(s',_;_)@n ∧ RequestRejected(s',e',rejected,r')@j ∧ r ≠ r'
       ∧ QuicConnectionClosed(s,gateway,k)@u ∧ QuicConnectionClosed(s',gateway,k)@v ∧ s ≠ s'
-    nominal_trace: 1. QuicAddressValidated(a1,s1) ; 2. NegotiationPermitAcquired(s1) ; 3. ChannelAuthenticatedAtGateway(s1,f1,client) ; 4. TlsFingerprintResolved(s1,f1,p1) ; 5. ChallengeIssued(s1,c1,b1,p1,45)
-      ; 6. RequestReceived(s1,t1;K1) ; 7. RequestRejected(s1,signature,rejected,bad_signature) ; 8. QuicConnectionClosed(s1,gateway,negotiation_rejected) ; 9. NegotiationPermitReleased(s1,closed)
-      ; 10. QuicAddressValidated(a1,s2) ; 11. NegotiationPermitAcquired(s2) ; 12. ChannelAuthenticatedAtGateway(s2,f1,client) ; 13. TlsFingerprintResolved(s2,f1,p1) ; 14. ChallengeIssued(s2,c2,b1,p1,45)
-      ; 15. RequestReceived(s2,t2;K1) ; 16. RequestRejected(s2,floor,rejected,below_floor) ; 17. QuicConnectionClosed(s2,gateway,negotiation_rejected) ; 18. NegotiationPermitReleased(s2,closed)
+    nominal_trace: 1. QuicAddressValidated(a1,s1) ; 2. NegotiationPermitAcquired(s1) ; 3. ChannelAuthenticatedAtGateway(s1,f1,client) ; 4. TlsFingerprintResolved(s1,f1,p1) ; 5. ChallengeIssued(g1,s1,c1,b1,p1)
+      ; 6. RequestReceived(s1,t1;r1) ; 7. RequestRejected(s1,signature,rejected,bad_signature) ; 8. QuicConnectionClosed(s1,gateway,negotiation_rejected) ; 9. NegotiationPermitReleased(s1,closed)
+      ; 10. QuicAddressValidated(a1,s2) ; 11. NegotiationPermitAcquired(s2) ; 12. ChannelAuthenticatedAtGateway(s2,f1,client) ; 13. TlsFingerprintResolved(s2,f1,p1) ; 14. ChallengeIssued(g1,s2,c2,b1,p1)
+      ; 15. RequestReceived(s2,t2;r2) ; 16. RequestRejected(s2,floor,rejected,below_floor) ; 17. QuicConnectionClosed(s2,gateway,negotiation_rejected) ; 18. NegotiationPermitReleased(s2,closed)
     trace:
     - QuicAddressValidated(a1,s1)
     - NegotiationPermitAcquired(s1)
     - ChannelAuthenticatedAtGateway(s1,f1,client)
     - TlsFingerprintResolved(s1,f1,p1)
-    - ChallengeIssued(s1,c1,b1,p1,45)
-    - RequestReceived(s1,t1;K1)
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestReceived(s1,t1;r1)
     - RequestRejected(s1,signature,rejected,bad_signature)
     - QuicConnectionClosed(s1,gateway,negotiation_rejected)
     - NegotiationPermitReleased(s1,closed)
@@ -826,8 +853,8 @@ properties:
     - NegotiationPermitAcquired(s2)
     - ChannelAuthenticatedAtGateway(s2,f1,client)
     - TlsFingerprintResolved(s2,f1,p1)
-    - ChallengeIssued(s2,c2,b1,p1,45)
-    - RequestReceived(s2,t2;K1)
+    - ChallengeIssued(g1,s2,c2,b1,p1)
+    - RequestReceived(s2,t2;r2)
     - RequestRejected(s2,floor,rejected,below_floor)
     - QuicConnectionClosed(s2,gateway,negotiation_rejected)
     - NegotiationPermitReleased(s2,closed)
@@ -849,6 +876,9 @@ properties:
         journal_reason:
           s1: bad_signature
           s2: below_floor
+        iface:
+          s1: wan0
+          s2: wan0
       predicates:
         twin_refusals:
         - - s1
@@ -862,6 +892,8 @@ properties:
           - s1
         timing_threshold:
         - - 5
+        allowed_iface:
+        - - wan0
   carriers:
   - EXP-10
   - RUST-10
@@ -954,12 +986,17 @@ properties:
         journal_reason:
           s1: unknown_fingerprint
           s2: revoked_peer
+        iface:
+          s1: wan0
+          s2: wan0
       predicates:
         twin_unadmitted:
         - - s1
           - s2
         - - s2
           - s1
+        allowed_iface:
+        - - wan0
   carriers:
   - RUST-10
   - TAM-11
@@ -1015,19 +1052,19 @@ properties:
     - RequestRejected
     scope: deux connexions du même pair
     quantifiers: existentiel
-    statement: ∃ s,s',t,t',x,x',e,e',k,h,l,i,j,u. RequestReceived(s,t;x)@h ∧ RequestReceived(s',t';x')@l ∧ admitted_key(x) ∧ ¬ admitted_key(x') ∧ RequestRejected(s,e,rejected,_)@i ∧
-      RequestRejected(s',e',rejected,_)@j ∧ QuicConnectionClosed(s,gateway,k)@u
-    nominal_trace: 1. QuicAddressValidated(a1,s1) ; 2. NegotiationPermitAcquired(s1) ; 3. ChannelAuthenticatedAtGateway(s1,f1,client) ; 4. TlsFingerprintResolved(s1,f1,p1) ; 5. ChallengeIssued(s1,c1,b1,p1,45)
-      ; 6. RequestReceived(s1,t1;K2) ; 7. RequestRejected(s1,wireguard_key,rejected,foreign_key) ; 8. QuicConnectionClosed(s1,gateway,negotiation_rejected) ; 9. NegotiationPermitReleased(s1,closed)
-      ; 10. QuicAddressValidated(a1,s2) ; 11. NegotiationPermitAcquired(s2) ; 12. ChannelAuthenticatedAtGateway(s2,f1,client) ; 13. TlsFingerprintResolved(s2,f1,p1) ; 14. ChallengeIssued(s2,c2,b1,p1,45)
-      ; 15. RequestReceived(s2,t2;K9) ; 16. RequestRejected(s2,wireguard_key,rejected,foreign_key) ; 17. QuicConnectionClosed(s2,gateway,negotiation_rejected) ; 18. NegotiationPermitReleased(s2,closed)
+    statement: ∃ s,s',t,t',req,req',e,e',k,h,l,i,j,u. RequestReceived(s,t;req)@h ∧ RequestReceived(s',t';req')@l ∧ admitted_key(cwg(req)) ∧ ¬ admitted_key(cwg(req')) ∧ RequestRejected(s,e,rejected,_)@i
+      ∧ RequestRejected(s',e',rejected,_)@j ∧ QuicConnectionClosed(s,gateway,k)@u
+    nominal_trace: 1. QuicAddressValidated(a1,s1) ; 2. NegotiationPermitAcquired(s1) ; 3. ChannelAuthenticatedAtGateway(s1,f1,client) ; 4. TlsFingerprintResolved(s1,f1,p1) ; 5. ChallengeIssued(g1,s1,c1,b1,p1)
+      ; 6. RequestReceived(s1,t1;r1) ; 7. RequestRejected(s1,wireguard_key,rejected,foreign_key) ; 8. QuicConnectionClosed(s1,gateway,negotiation_rejected) ; 9. NegotiationPermitReleased(s1,closed)
+      ; 10. QuicAddressValidated(a1,s2) ; 11. NegotiationPermitAcquired(s2) ; 12. ChannelAuthenticatedAtGateway(s2,f1,client) ; 13. TlsFingerprintResolved(s2,f1,p1) ; 14. ChallengeIssued(g1,s2,c2,b1,p1)
+      ; 15. RequestReceived(s2,t2;r2) ; 16. RequestRejected(s2,wireguard_key,rejected,foreign_key) ; 17. QuicConnectionClosed(s2,gateway,negotiation_rejected) ; 18. NegotiationPermitReleased(s2,closed)
     trace:
     - QuicAddressValidated(a1,s1)
     - NegotiationPermitAcquired(s1)
     - ChannelAuthenticatedAtGateway(s1,f1,client)
     - TlsFingerprintResolved(s1,f1,p1)
-    - ChallengeIssued(s1,c1,b1,p1,45)
-    - RequestReceived(s1,t1;K2)
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestReceived(s1,t1;r1)
     - RequestRejected(s1,wireguard_key,rejected,foreign_key)
     - QuicConnectionClosed(s1,gateway,negotiation_rejected)
     - NegotiationPermitReleased(s1,closed)
@@ -1035,8 +1072,8 @@ properties:
     - NegotiationPermitAcquired(s2)
     - ChannelAuthenticatedAtGateway(s2,f1,client)
     - TlsFingerprintResolved(s2,f1,p1)
-    - ChallengeIssued(s2,c2,b1,p1,45)
-    - RequestReceived(s2,t2;K9)
+    - ChallengeIssued(g1,s2,c2,b1,p1)
+    - RequestReceived(s2,t2;r2)
     - RequestRejected(s2,wireguard_key,rejected,foreign_key)
     - QuicConnectionClosed(s2,gateway,negotiation_rejected)
     - NegotiationPermitReleased(s2,closed)
@@ -1058,6 +1095,12 @@ properties:
         journal_reason:
           s1: foreign_key
           s2: foreign_key
+        cwg:
+          r1: K2
+          r2: K9
+        iface:
+          s1: wan0
+          s2: wan0
       predicates:
         twin_targets:
         - - s1
@@ -1067,6 +1110,8 @@ properties:
         admitted_key:
         - - K1
         - - K2
+        allowed_iface:
+        - - wan0
   carriers:
   - RUST-10
   - TAM-11
@@ -1090,7 +1135,7 @@ properties:
     presents: deux requêtes qui nomment une clé étrangère
 - id: OBS-01-E04
   kind: reachability
-  summary: Deux sessions à PSK statique inchangé et deux sessions à PSK remplacé, quatre engagements distincts.
+  summary: Deux sessions à PSK statique inchangé et deux sessions à PSK remplacé, quatre engagements distincts ; le test des identités visibles réussit des deux côtés.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §9.1
@@ -1099,7 +1144,7 @@ properties:
   - MEN-14
   obligation:
     id: OBS-01
-    objective: Atteignabilité de la comparaison d'engagements.
+    objective: Atteignabilité de la comparaison de deux couples de sessions.
     natures:
     - Atteignabilité
   hypotheses:
@@ -1118,30 +1163,87 @@ properties:
     events:
     - ChallengeIssued
     - RequestSent
-    scope: quatre sessions d'un même pair
+    - StaticPskConfigured
+    scope: quatre sessions d'un même pair ; le PSK configuré change entre la troisième et la quatrième
     quantifiers: existentiel
-    statement: ∃ s,u,s',u',p,h1,h2,h3,h4,a,b,c,d,l,l2. RequestSent(s,_,_,static_psk,_;h1)@a ∧ RequestSent(u,_,_,static_psk,_;h2)@b ∧ RequestSent(s',_,_,static_psk,_;h3)@c ∧ RequestSent(u',_,_,static_psk,_;h4)@d
-      ∧ h1 ≠ h2 ∧ h3 ≠ h4 ∧ a < b ∧ b < c ∧ c < d ∧ ChallengeIssued(s,_,_,p,_)@l ∧ ChallengeIssued(u',_,_,p,_)@l2 ∧ honnete(p)
-    nominal_trace: 1. ChallengeIssued(s1,c1,b1,p1,45) ; 2. ChallengeIssued(s2,c2,b1,p1,45) ; 3. ChallengeIssued(s3,c3,b1,p1,45) ; 4. ChallengeIssued(s4,c4,b1,p1,45) ; 5. RequestSent(s1,t1,n1,static_psk,q1;h1)
-      ; 6. RequestSent(s2,t2,n2,static_psk,q1;h2) ; 7. RequestSent(s3,t3,n3,static_psk,q1;h3) ; 8. RequestSent(s4,t4,n4,static_psk,q2;h4)
+    statement: ∃ s,u,s',u',p,v,q,q',req1,req2,req3,req4,x,a,b,c,d,l,l2,i,j. StaticPskConfigured(v,q)@i ∧ RequestSent(s,_;_,_,_,static_psk,req1)@a ∧ RequestSent(u,_;_,_,_,static_psk,req2)@b
+      ∧ RequestSent(s',_;_,_,_,static_psk,req3)@c ∧ StaticPskConfigured(v,q')@j ∧ RequestSent(u',_;_,_,_,static_psk,req4)@d ∧ q ≠ q' ∧ commitment(req1) ≠ commitment(req2) ∧ commitment(req3)
+      ≠ commitment(req4) ∧ i < a ∧ a < b ∧ b < c ∧ c < j ∧ j < d ∧ ChallengeIssued(_,s,_,_,p)@l ∧ ChallengeIssued(_,u',_,_,p)@l2 ∧ honnete(p) ∧ observer_test(x) ∧ passes(x,req1,req2)
+      ∧ passes(x,req3,req4)
+    nominal_trace: 1. StaticPskConfigured(K1,q1) ; 2. QuicAddressValidated(a1,s1) ; 3. NegotiationPermitAcquired(s1) ; 4. ChannelAuthenticatedAtGateway(s1,f1,client) ; 5. TlsFingerprintResolved(s1,f1,p1)
+      ; 6. ChallengeIssued(g1,s1,c1,b1,p1) ; 7. RequestSent(s1,t1;c1,G1,1000,static_psk,r1) ; 8. QuicConnectionClosed(s1,gateway,closed) ; 9. NegotiationPermitReleased(s1,closed) ; 10.
+      QuicAddressValidated(a1,s2) ; 11. NegotiationPermitAcquired(s2) ; 12. ChannelAuthenticatedAtGateway(s2,f1,client) ; 13. TlsFingerprintResolved(s2,f1,p1) ; 14. ChallengeIssued(g1,s2,c2,b1,p1)
+      ; 15. RequestSent(s2,t2;c2,G1,2000,static_psk,r2) ; 16. QuicConnectionClosed(s2,gateway,closed) ; 17. NegotiationPermitReleased(s2,closed) ; 18. QuicAddressValidated(a1,s3) ; 19.
+      NegotiationPermitAcquired(s3) ; 20. ChannelAuthenticatedAtGateway(s3,f1,client) ; 21. TlsFingerprintResolved(s3,f1,p1) ; 22. ChallengeIssued(g1,s3,c3,b1,p1) ; 23. RequestSent(s3,t3;c3,G1,3000,static_psk,r3)
+      ; 24. QuicConnectionClosed(s3,gateway,closed) ; 25. NegotiationPermitReleased(s3,closed) ; 26. StaticPskConfigured(K1,q2) ; 27. QuicAddressValidated(a1,s4) ; 28. NegotiationPermitAcquired(s4)
+      ; 29. ChannelAuthenticatedAtGateway(s4,f1,client) ; 30. TlsFingerprintResolved(s4,f1,p1) ; 31. ChallengeIssued(g1,s4,c4,b1,p1) ; 32. RequestSent(s4,t4;c4,G1,4000,static_psk,r4)
     trace:
-    - ChallengeIssued(s1,c1,b1,p1,45)
-    - ChallengeIssued(s2,c2,b1,p1,45)
-    - ChallengeIssued(s3,c3,b1,p1,45)
-    - ChallengeIssued(s4,c4,b1,p1,45)
-    - RequestSent(s1,t1,n1,static_psk,q1;h1)
-    - RequestSent(s2,t2,n2,static_psk,q1;h2)
-    - RequestSent(s3,t3,n3,static_psk,q1;h3)
-    - RequestSent(s4,t4,n4,static_psk,q2;h4)
+    - StaticPskConfigured(K1,q1)
+    - QuicAddressValidated(a1,s1)
+    - NegotiationPermitAcquired(s1)
+    - ChannelAuthenticatedAtGateway(s1,f1,client)
+    - TlsFingerprintResolved(s1,f1,p1)
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestSent(s1,t1;c1,G1,1000,static_psk,r1)
+    - QuicConnectionClosed(s1,gateway,closed)
+    - NegotiationPermitReleased(s1,closed)
+    - QuicAddressValidated(a1,s2)
+    - NegotiationPermitAcquired(s2)
+    - ChannelAuthenticatedAtGateway(s2,f1,client)
+    - TlsFingerprintResolved(s2,f1,p1)
+    - ChallengeIssued(g1,s2,c2,b1,p1)
+    - RequestSent(s2,t2;c2,G1,2000,static_psk,r2)
+    - QuicConnectionClosed(s2,gateway,closed)
+    - NegotiationPermitReleased(s2,closed)
+    - QuicAddressValidated(a1,s3)
+    - NegotiationPermitAcquired(s3)
+    - ChannelAuthenticatedAtGateway(s3,f1,client)
+    - TlsFingerprintResolved(s3,f1,p1)
+    - ChallengeIssued(g1,s3,c3,b1,p1)
+    - RequestSent(s3,t3;c3,G1,3000,static_psk,r3)
+    - QuicConnectionClosed(s3,gateway,closed)
+    - NegotiationPermitReleased(s3,closed)
+    - StaticPskConfigured(K1,q2)
+    - QuicAddressValidated(a1,s4)
+    - NegotiationPermitAcquired(s4)
+    - ChannelAuthenticatedAtGateway(s4,f1,client)
+    - TlsFingerprintResolved(s4,f1,p1)
+    - ChallengeIssued(g1,s4,c4,b1,p1)
+    - RequestSent(s4,t4;c4,G1,4000,static_psk,r4)
     trace_facts:
       honest:
       - p1
       functions:
+        held_global:
+          s1: 1
+          s2: 1
+          s3: 1
+          s4: 1
+        held_source:
+          s1: 1
+          s2: 1
+          s3: 1
+          s4: 1
+        rank_source:
+          s1|60: 1
+          s2|60: 2
+          s3|60: 3
+          s4|60: 4
         rank_identity:
           s1|60: 1
           s2|60: 2
           s3|60: 3
           s4|60: 4
+        commitment:
+          r1: h1
+          r2: h2
+          r3: h3
+          r4: h4
+        iface:
+          s1: wan0
+          s2: wan0
+          s3: wan0
+          s4: wan0
       predicates:
         twin_psk:
         - - s1
@@ -1152,6 +1254,19 @@ properties:
           - s4
           - s1
           - s2
+        observer_test:
+        - - same_client_key
+        - - same_commitment
+        - - same_stable_part
+        passes:
+        - - same_client_key
+          - r1
+          - r2
+        - - same_client_key
+          - r3
+          - r4
+        allowed_iface:
+        - - wan0
   carriers:
   - TAM-11
   tool_symbols:
@@ -1216,6 +1331,8 @@ properties:
         vip_key:
           v1: K1
           v2: K2
+        sender_key:
+          q1: K1
   carriers:
   - RUST-10
   - TAM-11
@@ -1272,11 +1389,12 @@ properties:
     quantifiers: universel sur statuts, résultats et commandes
     statement: ∀ y,z,q,i. ReleaseResponded(y,z;q)@i ⇒ ((z = applied ∨ z = noop) ∧ y = 204) ∨ (z = malformed ∧ y = 400) ∨ (z = unresolved ∧ y = 401) ∨ (z = refused ∧ y = 403) ∨ (z = oversized
       ∧ y = 413) ∨ (z = media_type ∧ y = 415) ∨ (z = failed ∧ y = 500)
-    nominal_trace: Voir OBS-02-E01.
+    nominal_trace: Voir OBS-02-E01, OBS-02-E03.
   antecedent:
   - ReleaseResponded
   reachability:
   - OBS-02-E01
+  - OBS-02-E03
   refutation: Une commande sans effet reçoit 404, ou un échec d'écriture reçoit 204.
   mutation:
     custom: Rendre un statut propre au slot vide.
@@ -1292,7 +1410,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Quatre classes de résultat du gestionnaire, trois refus de forme avant lui.
     anchors:
     - file: crates/helios-api/src/key_negotiation.rs
@@ -1317,6 +1435,8 @@ properties:
     compared: []
     excluded:
     - temps
+  revisions:
+  - R-01
 - id: OBS-02-P02
   kind: elementary
   summary: 'Un 204 suit le traitement : le retrait appliqué ou le constat sans effet de cette même commande.'
@@ -1353,11 +1473,12 @@ properties:
     scope: une commande
     quantifiers: universel sur commandes
     statement: ∀ z,q,i. ReleaseResponded(204,z;q)@i ⇒ (z = applied ∧ (∃ p,t,n,j. ReleaseApplied(p,t,n;q)@j ∧ j < i)) ∨ (z = noop ∧ (∃ p,t,a,b,j. ReleaseNoOp(p,t,a,b;q)@j ∧ j < i))
-    nominal_trace: Voir OBS-02-E01.
+    nominal_trace: Voir OBS-02-E01, OBS-02-E03.
   antecedent:
   - ReleaseResponded
   reachability:
   - OBS-02-E01
+  - OBS-02-E03
   refutation: Un 204 émis avant la décision, ou sans qu'aucune décision ait été prise.
   mutation:
     custom: Répondre 204 dès la vérification de la signature.
@@ -1373,7 +1494,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Le statut est rendu après release_owned_slot.
     anchors:
     - file: crates/heliosd/src/key_negotiation/protocol.rs
@@ -1394,6 +1515,8 @@ properties:
     excluded:
     - temps
     - effet matériel du retrait (VIE-04)
+  revisions:
+  - R-01
 - id: OBS-02-P03
   kind: elementary
   summary: Une même commande authentifiée reçoit le même statut quel que soit l'état du slot.
@@ -1431,11 +1554,12 @@ properties:
     scope: deux exécutions, même pair, même commande authentifiée et bien formée ; seul l'état privé du slot diffère ; aucun résultat écarté
     quantifiers: universel sur les paires jumelles
     statement: ∀ q,q',y,y',z,z',i,j. twin_releases(q,q') ∧ ReleaseResponded(y,z;q)@i ∧ ReleaseResponded(y',z';q')@j ⇒ y = y'
-    nominal_trace: Voir OBS-02-E01.
+    nominal_trace: Voir OBS-02-E01, OBS-02-E03.
   antecedent:
   - ReleaseResponded
   reachability:
   - OBS-02-E01
+  - OBS-02-E03
   refutation: 'Slot détenu par la commande et écriture en échec : 500 ; slot vide : 204.'
   mutation:
     custom: Rendre 409 quand le slot appartient à une autre transaction.
@@ -1451,11 +1575,11 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: L'échec d'écriture n'est possible que si la commande nomme le propriétaire committé.
     anchors:
     - file: crates/heliosd/src/key_negotiation/transaction.rs
-      line: 1274
+      line: 1333
       contains: _ => return Ok(false),
     tests: []
     gaps: 'Constat F-04 : énoncé attendu contredit par 500, que §7.5 prévoit. La décision CT-37 demande de le vérifier d''abord.'
@@ -1472,6 +1596,9 @@ properties:
     - statut HTTP
     excluded:
     - temps
+  revisions:
+  - R-01
+  - R-04
 - id: OBS-02-P04
   kind: elementary
   summary: Hors échec du plan de données, retrait appliqué et commande sans effet reçoivent le même statut.
@@ -1509,11 +1636,12 @@ properties:
     scope: comme OBS-02-P03, résultat failed écarté
     quantifiers: universel sur les paires jumelles
     statement: ∀ q,q',y,y',z,z',i,j. twin_releases(q,q') ∧ ReleaseResponded(y,z;q)@i ∧ ReleaseResponded(y',z';q')@j ∧ z ≠ failed ∧ z' ≠ failed ⇒ y = y'
-    nominal_trace: Voir OBS-02-E01.
+    nominal_trace: Voir OBS-02-E01, OBS-02-E03.
   antecedent:
   - ReleaseResponded
   reachability:
   - OBS-02-E01
+  - OBS-02-E03
   refutation: Le retrait appliqué reçoit 200 et la commande sans effet 204.
   mutation:
     custom: Rendre 200 pour un retrait appliqué.
@@ -1529,7 +1657,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Ok(true) et Ok(false) rendent tous deux Ok(()), donc 204.
     anchors:
     - file: crates/heliosd/src/key_negotiation/protocol.rs
@@ -1551,6 +1679,9 @@ properties:
     excluded:
     - temps
     - statut 500 (P03)
+  revisions:
+  - R-01
+  - R-04
 - id: OBS-02-P05
   kind: elementary
   summary: Un release présenté sur le port de négociation n'est jamais traité comme une commande de retrait.
@@ -1588,12 +1719,13 @@ properties:
     scope: une connexion QUIC et l'API interne ; la source d'une commande traitée est une VIP, jamais une connexion
     quantifiers: universel sur connexions et commandes
     statement: ∀ s,v,x,g,t,q,i,j. AdversaryMessageInjected(quic,release,s)@i ∧ ReleaseReceivedByGateway(v,x,g,t;q)@j ⇒ v ≠ s
-    nominal_trace: Voir OBS-02-E02.
+    nominal_trace: Voir OBS-02-E02, OBS-02-E04.
   antecedent:
   - AdversaryMessageInjected
   - ReleaseReceivedByGateway
   reachability:
   - OBS-02-E02
+  - OBS-02-E04
   refutation: Une commande de retrait a pour source une connexion QUIC.
   mutation:
     custom: Décoder encore la variante release de la v4 sur le flux QUIC.
@@ -1609,7 +1741,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Le vocabulaire QUIC ne contient aucune variante release.
     anchors:
     - file: crates/aether-key-negotiation/src/framing.rs
@@ -1630,6 +1762,8 @@ properties:
     compared: []
     excluded:
     - temps
+  revisions:
+  - R-01
 - id: OBS-02-P06
   kind: elementary
   summary: Avant la demande, un release sur QUIC ferme la connexion sans trame.
@@ -1669,12 +1803,13 @@ properties:
     scope: une connexion d'un pair admis, avant toute requête ; après la requête, l'étage confirmation s'applique (OBS-01-P01)
     quantifiers: universel sur connexions
     statement: ∀ s,e,c,r,i,j. AdversaryMessageInjected(quic,release,s)@i ∧ RequestRejected(s,e,c,r)@j ∧ i < j ∧ ¬ (∃ t,w. RequestReceived(s,t;_)@w ∧ w < j) ⇒ e = protocol ∧ c = none
-    nominal_trace: Voir OBS-02-E02.
+    nominal_trace: Voir OBS-02-E02, OBS-02-E04.
   antecedent:
   - AdversaryMessageInjected
   - RequestRejected
   reachability:
   - OBS-02-E02
+  - OBS-02-E04
   refutation: Le release reçoit un code public.
   mutation:
     custom: Répondre rejected à un type de message inconnu.
@@ -1690,7 +1825,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: L'erreur de décodage remonte sans écrire de trame.
     anchors:
     - file: crates/aether-key-negotiation/src/server.rs
@@ -1731,7 +1866,6 @@ properties:
     conditions_result: true
   modes:
   - ml_kem
-  - static_psk
   static_psk:
     preconditions:
     - NV-01
@@ -1743,7 +1877,7 @@ properties:
     - ReleaseApplied
     - ReleaseNoOp
     - ReleaseResponded
-    scope: un pair, deux commandes
+    scope: un pair de slot ml_kem committé, deux commandes ; ml_kem seulement, car le release n'a d'effet que sur un tel slot (§7.5)
     quantifiers: existentiel
     statement: ∃ p,t,q,q',i,j,k,l. ReleaseApplied(p,t,_;q)@i ∧ ReleaseResponded(204,applied;q)@j ∧ ReleaseNoOp(p,t,_,_;q')@k ∧ ReleaseResponded(204,noop;q')@l ∧ i < j ∧ j < k ∧ k < l
     nominal_trace: 1. ReleaseReceivedByGateway(v1,K1,G1,t1;q1) ; 2. ReleaseApplied(p1,t1,7;q1) ; 3. ReleaseResponded(204,applied;q1) ; 4. ReleaseReceivedByGateway(v1,K1,G1,t1;q2) ; 5.
@@ -1761,6 +1895,9 @@ properties:
         vip_key:
           v1: K1
           v2: K2
+        sender_key:
+          q1: K1
+          q2: K1
       predicates:
         twin_releases:
         - - q1
@@ -1808,7 +1945,6 @@ properties:
     conditions_result: true
   modes:
   - ml_kem
-  - static_psk
   static_psk:
     preconditions:
     - NV-01
@@ -1821,7 +1957,7 @@ properties:
     - ReleaseReceivedByGateway
     - ReleaseResponded
     - RequestRejected
-    scope: une connexion et une commande
+    scope: une connexion et une commande ; ml_kem seulement (§7.5)
     quantifiers: existentiel
     statement: ∃ s,v,q,r,i,j,k,l. AdversaryMessageInjected(quic,release,s)@i ∧ RequestRejected(s,protocol,none,r)@j ∧ i < j ∧ ReleaseReceivedByGateway(v,_,_,_;q)@k ∧ ReleaseResponded(204,applied;q)@l
       ∧ k < l
@@ -1849,15 +1985,196 @@ properties:
           s1: 1
         rank_source:
           s1|60: 1
+        rank_identity:
+          s1|60: 1
         journal_reason:
           s1: unknown_message
         vip_key:
           v1: K1
           v2: K2
+        iface:
+          s1: wan0
+        sender_key:
+          q1: K1
+      predicates:
+        allowed_iface:
+        - - wan0
   carriers:
   - TLA-10
   tool_symbols:
     tla: OBS_02_E02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité de modèle ou de mesure.'
+    tests: []
+    gaps: Aucun écart relevé à la lecture ; aucun test exécuté par ce lot.
+    validations_remaining: 'Aucune : la correspondance est portée par les propriétés.'
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: ses propres clés
+    presents: le même retrait par les deux chemins
+- id: OBS-02-E03
+  kind: reachability
+  summary: 'En static_psk, la même commande arrive pendant une préparation, puis sur un slot configured_static : deux fois sans effet, deux 204.'
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.5
+    clause: 'paraphrase : déroulement décrit par cette section'
+  threats:
+  - MEN-20
+  obligation:
+    id: OBS-02
+    objective: Atteignabilité, en static_psk, de deux commandes jumelles sans effet.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils cités par la fiche)'
+    conditions_result: true
+  modes:
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - ReleaseNoOp
+    - ReleaseResponded
+    scope: un pair static_psk, deux commandes qu'un poste conforme n'enverrait pas mais qu'un pair malveillant peut signer
+    quantifiers: existentiel
+    statement: ∃ p,t,x,y,q,q',i,j,k,l. ReleaseNoOp(p,t,x,_;q)@i ∧ ReleaseResponded(204,noop;q)@j ∧ ReleaseNoOp(p,t,y,_;q')@k ∧ ReleaseResponded(204,noop;q')@l ∧ x ≠ y ∧ i < j ∧ j < k
+      ∧ k < l
+    nominal_trace: 1. ReleaseReceivedByGateway(v1,K1,G1,t1;q1) ; 2. ReleaseNoOp(p1,t1,preparing,not_owner;q1) ; 3. ReleaseResponded(204,noop;q1) ; 4. ReleaseReceivedByGateway(v1,K1,G1,t1;q2)
+      ; 5. ReleaseNoOp(p1,t1,configured_static,not_owner;q2) ; 6. ReleaseResponded(204,noop;q2)
+    trace:
+    - ReleaseReceivedByGateway(v1,K1,G1,t1;q1)
+    - ReleaseNoOp(p1,t1,preparing,not_owner;q1)
+    - ReleaseResponded(204,noop;q1)
+    - ReleaseReceivedByGateway(v1,K1,G1,t1;q2)
+    - ReleaseNoOp(p1,t1,configured_static,not_owner;q2)
+    - ReleaseResponded(204,noop;q2)
+    trace_facts:
+      honest: []
+      functions:
+        vip_key:
+          v1: K1
+          v2: K2
+        sender_key:
+          q1: K1
+          q2: K1
+      predicates:
+        twin_releases:
+        - - q1
+          - q2
+        - - q2
+          - q1
+  carriers:
+  - TAM-11
+  - TLA-10
+  tool_symbols:
+    tamarin: OBS_02_E03
+    tla: OBS_02_E03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité de modèle ou de mesure.'
+    tests: []
+    gaps: Aucun écart relevé à la lecture ; aucun test exécuté par ce lot.
+    validations_remaining: 'Aucune : la correspondance est portée par les propriétés.'
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: ses propres clés
+    presents: deux fois la même commande
+- id: OBS-02-E04
+  kind: reachability
+  summary: En static_psk, le release sur QUIC est refusé, le même par le tunnel est sans effet.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §5.3, §7.5
+    clause: 'paraphrase : déroulement décrit par cette section'
+  threats:
+  - MEN-20
+  obligation:
+    id: OBS-02
+    objective: Atteignabilité, en static_psk, des deux chemins.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils cités par la fiche)'
+    conditions_result: true
+  modes:
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - AdversaryMessageInjected
+    - ReleaseReceivedByGateway
+    - ReleaseResponded
+    - RequestRejected
+    scope: une connexion et une commande d'un pair static_psk
+    quantifiers: existentiel
+    statement: ∃ s,v,q,r,i,j,k,l. AdversaryMessageInjected(quic,release,s)@i ∧ RequestRejected(s,protocol,none,r)@j ∧ i < j ∧ ReleaseReceivedByGateway(v,_,_,_;q)@k ∧ ReleaseResponded(204,noop;q)@l
+      ∧ k < l
+    nominal_trace: 1. QuicAddressValidated(a1,s1) ; 2. NegotiationPermitAcquired(s1) ; 3. ChannelAuthenticatedAtGateway(s1,f1,client) ; 4. TlsFingerprintResolved(s1,f1,p1) ; 5. AdversaryMessageInjected(quic,release,s1)
+      ; 6. RequestRejected(s1,protocol,none,unknown_message) ; 7. QuicConnectionClosed(s1,gateway,empty) ; 8. NegotiationPermitReleased(s1,closed) ; 9. ReleaseReceivedByGateway(v1,K1,G1,t1;q1)
+      ; 10. ReleaseNoOp(p1,t1,configured_static,not_owner;q1) ; 11. ReleaseResponded(204,noop;q1)
+    trace:
+    - QuicAddressValidated(a1,s1)
+    - NegotiationPermitAcquired(s1)
+    - ChannelAuthenticatedAtGateway(s1,f1,client)
+    - TlsFingerprintResolved(s1,f1,p1)
+    - AdversaryMessageInjected(quic,release,s1)
+    - RequestRejected(s1,protocol,none,unknown_message)
+    - QuicConnectionClosed(s1,gateway,empty)
+    - NegotiationPermitReleased(s1,closed)
+    - ReleaseReceivedByGateway(v1,K1,G1,t1;q1)
+    - ReleaseNoOp(p1,t1,configured_static,not_owner;q1)
+    - ReleaseResponded(204,noop;q1)
+    trace_facts:
+      honest: []
+      functions:
+        held_global:
+          s1: 1
+        held_source:
+          s1: 1
+        rank_source:
+          s1|60: 1
+        rank_identity:
+          s1|60: 1
+        journal_reason:
+          s1: unknown_message
+        vip_key:
+          v1: K1
+          v2: K2
+        iface:
+          s1: wan0
+        sender_key:
+          q1: K1
+      predicates:
+        allowed_iface:
+        - - wan0
+  carriers:
+  - TLA-10
+  tool_symbols:
+    tla: OBS_02_E04
   current_result:
     verdict: ouverte
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
@@ -1927,7 +2244,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Une adresse non validée reçoit Retry et la boucle passe à la suivante.
     anchors:
     - file: crates/aether-key-negotiation/src/server.rs
@@ -2000,7 +2317,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: La poignée de main TLS est attendue après l'acquisition du permis.
     anchors:
     - file: crates/aether-key-negotiation/src/server.rs
@@ -2068,7 +2385,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Un sémaphore de MAX_ACTIVE_NEGOTIATIONS places.
     anchors:
     - file: crates/aether-key-negotiation/src/lib.rs
@@ -2142,7 +2459,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: SourceSlots compte par rate_bucket ; la place est rendue à la fin de la tâche.
     anchors:
     - file: crates/aether-key-negotiation/src/lib.rs
@@ -2166,7 +2483,7 @@ properties:
   - B-02
 - id: OBS-03-P05
   kind: elementary
-  summary: Une source obtient au plus 32 admissions par fenêtre de 60 secondes.
+  summary: Seules les 32 premières tentatives d'une source, par fenêtre de 60 secondes, peuvent obtenir un permis.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §4.5
@@ -2198,7 +2515,8 @@ properties:
     form: implication
     events:
     - NegotiationPermitAcquired
-    scope: 'par source. Fenêtre fixe, ouverte par la première admission comptée (R-05) : au plus 63 admissions dans un intervalle quelconque de 60 secondes à cheval sur deux fenêtres'
+    scope: 'par source. Fenêtre fixe, ouverte par la première tentative comptée (R-05). Une tentative est une adresse validée par Retry (QuicAddressValidated) : elle compte avant les
+      deux plafonds de simultanéité, donc même si elle est ensuite refusée (§13 étape 2, limites 2 à 4)'
     quantifiers: universel sur connexions
     statement: ∀ s,i. NegotiationPermitAcquired(s)@i ⇒ rank_source(s,60) ≤ 32
     nominal_trace: Voir OBS-03-E01.
@@ -2206,7 +2524,7 @@ properties:
   - NegotiationPermitAcquired
   reachability:
   - OBS-03-E01
-  refutation: Une 33e admission de la même source dans la même fenêtre.
+  refutation: Une 33e tentative de la même source dans la même fenêtre obtient un permis.
   mutation:
     custom: Remettre le compteur à zéro à chaque fermeture.
     expected: OBS-03-P05 contredite ; OBS-03-E01 reste atteinte.
@@ -2223,9 +2541,12 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
-    correspondence: Le compteur s'ouvre à la première connexion et se rouvre après 60 secondes.
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
+    correspondence: Le compteur est pris avant les deux plafonds ; il s'ouvre à la première tentative et se rouvre après 60 secondes.
     anchors:
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 286
+      contains: .map(|mut limiter| limiter.admit(bucket, Instant::now()))
     - file: crates/aether-key-negotiation/src/lib.rs
       line: 99
       contains: 'pub const MAX_HANDSHAKES_PER_SOURCE: u32 = 32;'
@@ -2245,9 +2566,11 @@ properties:
   level: modele
   bounds:
   - B-03
+  revisions:
+  - R-05
 - id: OBS-03-P06
   kind: elementary
-  summary: Un pair obtient au plus 8 challenges par fenêtre de 60 secondes, quels que soient son adresse et son certificat.
+  summary: Seules les 8 premières connexions résolues vers un pair, par fenêtre de 60 secondes, peuvent obtenir un challenge, quels que soient leur adresse et leur certificat.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §4.5
@@ -2282,15 +2605,16 @@ properties:
     form: implication
     events:
     - ChallengeIssued
-    scope: par pair, générations active et suivante du certificat confondues. Fenêtre fixe, ouverte par la première admission comptée (R-05)
-    quantifiers: universel sur connexions et pairs
-    statement: ∀ s,h,b,p,x,i. ChallengeIssued(s,h,b,p,x)@i ⇒ rank_identity(s,60) ≤ 8
+    scope: 'par pair, générations active et suivante du certificat confondues. Fenêtre fixe, ouverte par la première tentative comptée (R-05). Une tentative est une empreinte résolue
+      vers ce pair (TlsFingerprintResolved, §13 étape 2, limite 6) : elle compte avant le challenge, à l''instant de la résolution et non de l''émission'
+    quantifiers: universel sur gateways, connexions et pairs
+    statement: ∀ g,s,h,b,p,i. ChallengeIssued(g,s,h,b,p)@i ⇒ rank_identity(s,60) ≤ 8
     nominal_trace: Voir OBS-03-E01.
   antecedent:
   - ChallengeIssued
   reachability:
   - OBS-03-E01
-  refutation: Un neuvième challenge pour le même pair dans la même fenêtre, par une autre adresse ou un autre certificat admis.
+  refutation: La neuvième connexion résolue vers le même pair dans la même fenêtre reçoit un challenge, par une autre adresse ou un autre certificat admis.
   mutation:
     custom: Compter par empreinte de certificat au lieu du pair.
     expected: OBS-03-P06 contredite ; OBS-03-E01 reste atteinte.
@@ -2307,7 +2631,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Le compteur est indexé par l'empreinte du certificat TLS, pas par le pair.
     anchors:
     - file: crates/aether-key-negotiation/src/lib.rs
@@ -2328,6 +2652,10 @@ properties:
   level: modele
   bounds:
   - B-04
+  revisions:
+  - R-01
+  - R-05
+  - R-06
 - id: OBS-03-P07
   kind: elementary
   summary: Le permis est libéré au plus tard 90 secondes après la validation de l'adresse, quel que soit le progrès de la connexion.
@@ -2390,7 +2718,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: La tâche entière, permis compris, est bornée par une seule minuterie armée à l'acceptation.
     anchors:
     - file: crates/aether-key-negotiation/src/lib.rs
@@ -2413,6 +2741,8 @@ properties:
   level: modele
   bounds:
   - B-05
+  revisions:
+  - R-07
 - id: OBS-03-P08
   kind: elementary
   summary: Une connexion fermée ne tient plus de permis quand une autre est admise.
@@ -2445,7 +2775,8 @@ properties:
     - NegotiationPermitAcquired
     - NegotiationPermitReleased
     - QuicConnectionClosed
-    scope: deux connexions ; fermeture par l'un des bouts ou perte
+    scope: 'deux connexions ; fermeture par l''un des bouts ou perte. Fermeture et libération sont une seule étape du modèle : aucune admission ne s''intercale entre elles quand la gateway
+      est conforme, et un ordre où seule cette étape serait coupée en deux n''est pas un contre-exemple'
     quantifiers: universel sur connexions
     statement: ∀ s,u,w,k,h,i,j. NegotiationPermitAcquired(s)@h ∧ QuicConnectionClosed(s,w,k)@i ∧ h < i ∧ NegotiationPermitAcquired(u)@j ∧ i < j ⇒ ∃ r,l. NegotiationPermitReleased(s,r)@l
       ∧ l < j
@@ -2470,8 +2801,8 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
-    correspondence: Le permis vit autant que la tâche de la connexion ; aucune branche n'observe la fermeture pendant l'appel à confirm.
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
+    correspondence: Le permis vit autant que la tâche de la connexion ; aucune branche n'observe la fermeture pendant les appels à prepare et à confirm.
     anchors:
     - file: crates/aether-key-negotiation/src/server.rs
       line: 675
@@ -2488,6 +2819,8 @@ properties:
     obtains: ses propres clés et ses propres connexions (pair admis)
     presents: une confirmation sans handshake WireGuard, puis la fermeture de la connexion
   level: modele
+  revisions:
+  - R-08
 - id: OBS-03-P09
   kind: elementary
   summary: Sous la charge de référence, chaque client légitime achève TLS en moins de 10 secondes.
@@ -2601,32 +2934,32 @@ properties:
     - QuicConnectionClosed
     scope: deux sources, deux pairs
     quantifiers: existentiel
-    statement: ∃ a,a',s,s',s'',p,i,j,k,l,n,o,q. QuicAddressValidated(a,s)@i ∧ NegotiationPermitAcquired(s)@j ∧ ChannelAuthenticatedAtGateway(s,_,_)@k ∧ ChallengeIssued(s,_,_,p,_)@l ∧
+    statement: ∃ a,a',s,s',s'',p,i,j,k,l,n,o,q. QuicAddressValidated(a,s)@i ∧ NegotiationPermitAcquired(s)@j ∧ ChannelAuthenticatedAtGateway(s,_,_)@k ∧ ChallengeIssued(_,s,_,_,p)@l ∧
       QuicConnectionClosed(s,_,_)@n ∧ NegotiationPermitAcquired(s')@o ∧ QuicAddressValidated(a',s'')@q ∧ a ≠ a' ∧ i < j ∧ j < k ∧ k < l ∧ l < n ∧ n < o
     nominal_trace: 1. QuicAddressValidated(a1,s1) tau=0 ; 2. NegotiationPermitAcquired(s1) tau=0 ; 3. ChannelAuthenticatedAtGateway(s1,f1,client) tau=0 ; 4. TlsFingerprintResolved(s1,f1,p1)
-      tau=0 ; 5. ChallengeIssued(s1,c1,b1,p1,45) tau=1 ; 6. QuicConnectionClosed(s1,gateway,idle) tau=40 ; 7. NegotiationPermitReleased(s1,closed) tau=40 ; 8. QuicAddressValidated(a1,s2)
-      tau=41 ; 9. NegotiationPermitAcquired(s2) tau=41 ; 10. ChannelAuthenticatedAtGateway(s2,f1,client) tau=41 ; 11. TlsFingerprintResolved(s2,f1,p1) tau=41 ; 12. ChallengeIssued(s2,c2,b1,p1,45)
+      tau=0 ; 5. ChallengeIssued(g1,s1,c1,b1,p1) tau=1 ; 6. QuicConnectionClosed(s1,gateway,idle) tau=40 ; 7. NegotiationPermitReleased(s1,closed) tau=40 ; 8. QuicAddressValidated(a1,s2)
+      tau=41 ; 9. NegotiationPermitAcquired(s2) tau=41 ; 10. ChannelAuthenticatedAtGateway(s2,f1,client) tau=41 ; 11. TlsFingerprintResolved(s2,f1,p1) tau=41 ; 12. ChallengeIssued(g1,s2,c2,b1,p1)
       tau=42 ; 13. QuicAddressValidated(a2,s3) tau=43 ; 14. NegotiationPermitAcquired(s3) tau=43 ; 15. ChannelAuthenticatedAtGateway(s3,f2,client) tau=43 ; 16. TlsFingerprintResolved(s3,f2,p2)
-      tau=43 ; 17. ChallengeIssued(s3,c3,b1,p2,45) tau=44 ; 18. QuicConnectionClosed(s2,gateway,negotiation_committed) tau=45 ; 19. NegotiationPermitReleased(s2,finished) tau=45 ; 20.
+      tau=43 ; 17. ChallengeIssued(g1,s3,c3,b1,p2) tau=44 ; 18. QuicConnectionClosed(s2,gateway,negotiation_committed) tau=45 ; 19. NegotiationPermitReleased(s2,finished) tau=45 ; 20.
       QuicConnectionClosed(s3,gateway,negotiation_committed) tau=46 ; 21. NegotiationPermitReleased(s3,finished) tau=46
     trace:
     - QuicAddressValidated(a1,s1) tau=0
     - NegotiationPermitAcquired(s1) tau=0
     - ChannelAuthenticatedAtGateway(s1,f1,client) tau=0
     - TlsFingerprintResolved(s1,f1,p1) tau=0
-    - ChallengeIssued(s1,c1,b1,p1,45) tau=1
+    - ChallengeIssued(g1,s1,c1,b1,p1) tau=1
     - QuicConnectionClosed(s1,gateway,idle) tau=40
     - NegotiationPermitReleased(s1,closed) tau=40
     - QuicAddressValidated(a1,s2) tau=41
     - NegotiationPermitAcquired(s2) tau=41
     - ChannelAuthenticatedAtGateway(s2,f1,client) tau=41
     - TlsFingerprintResolved(s2,f1,p1) tau=41
-    - ChallengeIssued(s2,c2,b1,p1,45) tau=42
+    - ChallengeIssued(g1,s2,c2,b1,p1) tau=42
     - QuicAddressValidated(a2,s3) tau=43
     - NegotiationPermitAcquired(s3) tau=43
     - ChannelAuthenticatedAtGateway(s3,f2,client) tau=43
     - TlsFingerprintResolved(s3,f2,p2) tau=43
-    - ChallengeIssued(s3,c3,b1,p2,45) tau=44
+    - ChallengeIssued(g1,s3,c3,b1,p2) tau=44
     - QuicConnectionClosed(s2,gateway,negotiation_committed) tau=45
     - NegotiationPermitReleased(s2,finished) tau=45
     - QuicConnectionClosed(s3,gateway,negotiation_committed) tau=46
@@ -2650,6 +2983,13 @@ properties:
           s1|60: 1
           s2|60: 2
           s3|60: 1
+        iface:
+          s1: wan0
+          s2: wan0
+          s3: wan0
+      predicates:
+        allowed_iface:
+        - - wan0
   carriers:
   - TIM-10
   - TLA-11
@@ -2712,14 +3052,14 @@ properties:
     statement: ∃ a,s,r,i,h,j,k,l. QuicAddressValidated(a,s)@i ∧ NegotiationPermitAcquired(s)@h ∧ AdversaryMessageInjected(quic,partial_frame,s)@l ∧ NegotiationPermitReleased(s,r)@j ∧
       ClockRead(gateway,monotonic,_,_)@k ∧ l < j ∧ τ(j) - τ(i) = 90 s ∧ j < k
     nominal_trace: 1. QuicAddressValidated(a1,s1) tau=0 ; 2. NegotiationPermitAcquired(s1) tau=0 ; 3. ChannelAuthenticatedAtGateway(s1,f1,client) tau=0 ; 4. TlsFingerprintResolved(s1,f1,p1)
-      tau=0 ; 5. ChallengeIssued(s1,c1,b1,p1,45) tau=1 ; 6. AdversaryMessageInjected(quic,partial_frame,s1) tau=40 ; 7. AdversaryMessageInjected(quic,partial_frame,s1) tau=80 ; 8. TimerExpired(absolute_lifetime,gateway,s1)
+      tau=0 ; 5. ChallengeIssued(g1,s1,c1,b1,p1) tau=1 ; 6. AdversaryMessageInjected(quic,partial_frame,s1) tau=40 ; 7. AdversaryMessageInjected(quic,partial_frame,s1) tau=80 ; 8. TimerExpired(absolute_lifetime,gateway,s1)
       tau=90 ; 9. QuicConnectionClosed(s1,gateway,absolute_lifetime) tau=90 ; 10. NegotiationPermitReleased(s1,deadline) tau=90 ; 11. ClockRead(gateway,monotonic,100,admission) tau=100
     trace:
     - QuicAddressValidated(a1,s1) tau=0
     - NegotiationPermitAcquired(s1) tau=0
     - ChannelAuthenticatedAtGateway(s1,f1,client) tau=0
     - TlsFingerprintResolved(s1,f1,p1) tau=0
-    - ChallengeIssued(s1,c1,b1,p1,45) tau=1
+    - ChallengeIssued(g1,s1,c1,b1,p1) tau=1
     - AdversaryMessageInjected(quic,partial_frame,s1) tau=40
     - AdversaryMessageInjected(quic,partial_frame,s1) tau=80
     - TimerExpired(absolute_lifetime,gateway,s1) tau=90
@@ -2737,6 +3077,11 @@ properties:
           s1|60: 1
         rank_identity:
           s1|60: 1
+        iface:
+          s1: wan0
+      predicates:
+        allowed_iface:
+        - - wan0
   carriers:
   - TIM-10
   tool_symbols:
@@ -2824,11 +3169,21 @@ properties:
           s1|60: 1
           s2|60: 2
           s3|60: 3
+        rank_identity:
+          s1|60: 1
+          s2|60: 1
+          s3|60: 1
+        iface:
+          s1: wan0
+          s2: wan0
+          s3: wan0
       predicates:
         legitimate:
         - - s1
         - - s2
         - - s3
+        allowed_iface:
+        - - wan0
   carriers:
   - EXP-11
   tool_symbols:
@@ -2900,7 +3255,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: La borne est comparée avant l'allocation du tampon.
     anchors:
     - file: crates/aether-key-negotiation/src/framing.rs
@@ -2920,6 +3275,8 @@ properties:
   level: code
   bounds:
   - B-06
+  revisions:
+  - R-10
 - id: OBS-04-P02
   kind: elementary
   summary: Un corps de release de plus de 32768 octets est refusé avant désérialisation.
@@ -2972,7 +3329,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Borne posée par la route, puis reprise par le gestionnaire.
     anchors:
     - file: crates/helios-api/src/key_negotiation.rs
@@ -2993,6 +3350,8 @@ properties:
   level: code
   bounds:
   - B-11
+  revisions:
+  - R-10
 - id: OBS-04-P03
   kind: elementary
   summary: La configuration du transport annonce un flux bidirectionnel, aucun flux unidirectionnel, des fenêtres de 196620 octets et des datagrammes de 1200 octets.
@@ -3044,7 +3403,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Une configuration commune aux deux bouts, complétée côté gateway.
     anchors:
     - file: crates/aether-key-negotiation/src/endpoint.rs
@@ -3070,6 +3429,8 @@ properties:
   - B-08
   - B-09
   - B-10
+  revisions:
+  - R-10
 - id: OBS-04-P04
   kind: elementary
   summary: L'ouverture d'un flux supplémentaire ferme la connexion et n'apporte aucune requête.
@@ -3195,7 +3556,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Un test mesure la requête ml_kem.
     anchors:
     - file: crates/aether/src/key_negotiation/tests.rs
@@ -3211,6 +3572,8 @@ properties:
     obtains: ses propres clés et ses propres connexions (pair admis)
     presents: ses messages valides les plus longs
   level: code
+  revisions:
+  - R-10
 - id: OBS-04-P06
   kind: elementary
   summary: Le pire message valide est livré et traité avec des datagrammes de 1200 octets au plus.
@@ -3319,21 +3682,21 @@ properties:
     - ResponseSent
     scope: une connexion ; m, libre, est le mode de la trace
     quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
-    statement: ∃ s,p,t,c,n,i,j,k,l. worst_case(s) ∧ ChannelAuthenticatedAtGateway(s,_,client)@i ∧ RequestReceived(s,t;_)@j ∧ ResponseSent(s,t)@k ∧ CommitSigned(p,t,c,n,m)@l ∧ i < j ∧
-      j < k ∧ k < l
-    nominal_trace: 1. QuicAddressValidated(a1,s1) ; 2. NegotiationPermitAcquired(s1) ; 3. ChannelAuthenticatedAtGateway(s1,f1,client) ; 4. TlsFingerprintResolved(s1,f1,p1) ; 5. ChallengeIssued(s1,c1,b1,p1,45)
-      ; 6. RequestReceived(s1,t1;K1) ; 7. ResponseSent(s1,t1) ; 8. ConfirmationReceived(s1,t1) ; 9. CommitSigned(p1,t1,c1,7,ml_kem) ; 10. QuicConnectionClosed(s1,gateway,negotiation_committed)
+    statement: ∃ s,p,t,c,n,i,j,k,l. worst_case(s) ∧ ChannelAuthenticatedAtGateway(s,_,client)@i ∧ RequestReceived(s,t;_)@j ∧ ResponseSent(s,t)@k ∧ CommitSigned(p,t,c,n,m;_)@l ∧ i < j
+      ∧ j < k ∧ k < l
+    nominal_trace: 1. QuicAddressValidated(a1,s1) ; 2. NegotiationPermitAcquired(s1) ; 3. ChannelAuthenticatedAtGateway(s1,f1,client) ; 4. TlsFingerprintResolved(s1,f1,p1) ; 5. ChallengeIssued(g1,s1,c1,b1,p1)
+      ; 6. RequestReceived(s1,t1;r1) ; 7. ResponseSent(s1,t1) ; 8. ConfirmationReceived(s1,t1) ; 9. CommitSigned(p1,t1,c1,7,ml_kem;g1) ; 10. QuicConnectionClosed(s1,gateway,negotiation_committed)
       ; 11. NegotiationPermitReleased(s1,finished)
     trace:
     - QuicAddressValidated(a1,s1)
     - NegotiationPermitAcquired(s1)
     - ChannelAuthenticatedAtGateway(s1,f1,client)
     - TlsFingerprintResolved(s1,f1,p1)
-    - ChallengeIssued(s1,c1,b1,p1,45)
-    - RequestReceived(s1,t1;K1)
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestReceived(s1,t1;r1)
     - ResponseSent(s1,t1)
     - ConfirmationReceived(s1,t1)
-    - CommitSigned(p1,t1,c1,7,ml_kem)
+    - CommitSigned(p1,t1,c1,7,ml_kem;g1)
     - QuicConnectionClosed(s1,gateway,negotiation_committed)
     - NegotiationPermitReleased(s1,finished)
     trace_facts:
@@ -3349,9 +3712,13 @@ properties:
           s1|60: 1
         largest_datagram:
           s1: 1200
+        iface:
+          s1: wan0
       predicates:
         worst_case:
         - - s1
+        allowed_iface:
+        - - wan0
   carriers:
   - EXP-07
   - EXP-11
@@ -3408,14 +3775,14 @@ properties:
     scope: une connexion
     quantifiers: existentiel
     statement: ∃ s,k,i,j. AdversaryMessageInjected(quic,extra_stream,s)@i ∧ QuicConnectionClosed(s,gateway,k)@j ∧ i < j
-    nominal_trace: 1. QuicAddressValidated(a1,s1) ; 2. NegotiationPermitAcquired(s1) ; 3. ChannelAuthenticatedAtGateway(s1,f1,client) ; 4. TlsFingerprintResolved(s1,f1,p1) ; 5. ChallengeIssued(s1,c1,b1,p1,45)
+    nominal_trace: 1. QuicAddressValidated(a1,s1) ; 2. NegotiationPermitAcquired(s1) ; 3. ChannelAuthenticatedAtGateway(s1,f1,client) ; 4. TlsFingerprintResolved(s1,f1,p1) ; 5. ChallengeIssued(g1,s1,c1,b1,p1)
       ; 6. AdversaryMessageInjected(quic,extra_stream,s1) ; 7. QuicConnectionClosed(s1,gateway,stream_limit) ; 8. NegotiationPermitReleased(s1,error)
     trace:
     - QuicAddressValidated(a1,s1)
     - NegotiationPermitAcquired(s1)
     - ChannelAuthenticatedAtGateway(s1,f1,client)
     - TlsFingerprintResolved(s1,f1,p1)
-    - ChallengeIssued(s1,c1,b1,p1,45)
+    - ChallengeIssued(g1,s1,c1,b1,p1)
     - AdversaryMessageInjected(quic,extra_stream,s1)
     - QuicConnectionClosed(s1,gateway,stream_limit)
     - NegotiationPermitReleased(s1,error)
@@ -3430,6 +3797,11 @@ properties:
           s1|60: 1
         rank_identity:
           s1|60: 1
+        iface:
+          s1: wan0
+      predicates:
+        allowed_iface:
+        - - wan0
   carriers:
   - EXP-07
   tool_symbols:
@@ -3500,7 +3872,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Le type des secrets masque sa valeur ; les erreurs de décodage sont réécrites sans la valeur.
     anchors:
     - file: crates/aether/src/secret.rs
@@ -3520,8 +3892,17 @@ properties:
     presents: 'sans objet : lecture du journal'
   level: code
   claim:
-    profile: ADV-STORE-READ
-    reason: le journal et les fichiers sont lisibles par ce profil
+    reads:
+    - gateway
+    - client
+    profiles:
+    - ADV-STORE-READ
+    - ADV-HOST-CLI
+    reason: journal et fichiers des deux hôtes lisibles par ADV-STORE-READ ; les sorties d'Orion se lisent aussi depuis le poste (ADV-HOST-CLI) ; aucune garantie n'est revendiquée contre
+      un hôte ou un poste entièrement contrôlé (MEN-24, l. 103 du catalogue)
+  revisions:
+  - R-10
+  - R-12
 - id: OBS-05-P02
   kind: elementary
   summary: Chaque copie d'un secret du tableau de §16 est tenue dans un conteneur à effacement et effacée au moment indiqué.
@@ -3573,7 +3954,7 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+    revision: d44d569b7180ad63f39d2259954b0207be8695d0
     correspondence: Le type des secrets efface à la destruction et n'est pas copiable implicitement.
     anchors:
     - file: crates/aether/src/secret.rs
@@ -3592,8 +3973,16 @@ properties:
     presents: 'sans objet : lecture de la mémoire'
   level: code
   claim:
-    profile: ADV-HOST-GW
-    reason: la lecture de la mémoire est ici un instrument du banc ; aucune garantie n'est revendiquée contre un hôte contrôlé (MEN-24, l. 103 du catalogue)
+    reads:
+    - gateway
+    - client
+    profiles:
+    - ADV-HOST-GW
+    - ADV-HOST-CLI
+    reason: la mémoire se lit depuis l'hôte gateway ou depuis le poste ; aucune garantie n'est revendiquée contre un hôte ou un poste entièrement contrôlé (MEN-24, l. 103 du catalogue)
+  revisions:
+  - R-10
+  - R-12
 - id: OBS-05-P03
   kind: elementary
   summary: Après l'effacement d'un secret, une image de la mémoire de la gateway ne le contient plus.
@@ -3667,11 +4056,16 @@ properties:
     threshold: zéro occurrence
     state: ouverte sans mesure
   claim:
-    profile: ADV-HOST-GW
-    reason: la lecture de la mémoire est ici un instrument du banc ; aucune garantie n'est revendiquée contre un hôte contrôlé (MEN-24, l. 103 du catalogue)
+    reads:
+    - gateway
+    profiles:
+    - ADV-HOST-GW
+    reason: la lecture de la mémoire est ici un instrument du banc ; aucune garantie n'est revendiquée contre un hôte ou un poste entièrement contrôlé (MEN-24, l. 103 du catalogue)
+  revisions:
+  - R-12
 - id: OBS-05-P04
   kind: elementary
-  summary: Les deux clés privées de négociation de la gateway ne sont écrites sur disque que scellées au TPM, et celles du client que sous DPAPI.
+  summary: Les deux clés privées de négociation de la gateway ne sont écrites sur disque que scellées au TPM.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §15.4
@@ -3680,7 +4074,7 @@ properties:
   - MEN-24
   obligation:
     id: OBS-05
-    objective: Stockage protégé des clés, traçable au TPM et à l'OS.
+    objective: Stockage protégé des clés de la gateway, traçable au TPM.
     natures:
     - Audit
   hypotheses:
@@ -3698,18 +4092,17 @@ properties:
   formal:
     form: implication
     events: []
-    scope: clés privées de négociation ; le PSK statique et la clé WireGuard de la configuration ne sont pas couverts par la phrase citée
+    scope: clés privées de négociation de la gateway ; le PSK statique et la clé WireGuard de la configuration ne sont pas couverts par la phrase citée ; les clés du client sont en P07
     quantifiers: universel sur les écritures
-    statement: ∀ k ∈ {clé privée TLS gateway, clé privée ML-DSA-87 gateway}. ∀ x ∈ écritures sur disque de k. scellée_tpm(x) ; ∀ k ∈ clés privées du client. ∀ x ∈ écritures sur disque
-      de k. protégée_dpapi(x)
-    nominal_trace: Voir OBS-05-E01.
+    statement: ∀ k ∈ {clé privée TLS gateway, clé privée ML-DSA-87 gateway}. ∀ x ∈ écritures sur disque de k. scellée_tpm(x)
+    nominal_trace: Voir OBS-05-E02.
   antecedent: []
   reachability:
-  - OBS-05-E01
+  - OBS-05-E02
   refutation: Une clé privée passe par un fichier temporaire en clair.
   mutation:
     custom: Écrire l'identité avant de la sceller.
-    expected: OBS-05-P04 contredite ; OBS-05-E01 reste atteinte.
+    expected: OBS-05-P04 contredite ; OBS-05-E02 reste atteinte.
   carriers:
   - RUST-06
   clauses:
@@ -3724,7 +4117,7 @@ properties:
     revision: null
     correspondence: Non examinée par ce lot.
     tests: []
-    gaps: Chemins d'écriture de l'identité gateway et du profil client à inventorier.
+    gaps: Chemins d'écriture de l'identité gateway à inventorier.
     validations_remaining: RUST-08 (émission des événements).
   adversary:
     profiles:
@@ -3733,8 +4126,15 @@ properties:
     presents: 'sans objet : lecture du disque'
   level: code
   claim:
-    profile: ADV-STORE-READ
-    reason: profil de lecture des fichiers et du stockage local
+    reads:
+    - gateway
+    profiles:
+    - ADV-STORE-READ
+    reason: profil de lecture des fichiers et du stockage local ; un hôte contrôlé peut faire desceller les clés, aucune garantie n'est revendiquée contre un hôte ou un poste entièrement
+      contrôlé (MEN-24, l. 103 du catalogue)
+  revisions:
+  - R-10
+  - R-12
 - id: OBS-05-P05
   kind: elementary
   summary: Chaque opération ML-KEM et ML-DSA n'est appelée que sur une entrée qui a passé le contrôle prescrit par FIPS 203 ou FIPS 204.
@@ -3764,18 +4164,20 @@ properties:
   formal:
     form: implication
     events: []
-    scope: clé d'encapsulation, clé de décapsulation, ciphertext, clé publique et signature ML-DSA-87, des deux côtés ; l'effet du refus de la clé d'encapsulation est énoncé par FRA-03-P09
+    scope: clé d'encapsulation, clé de décapsulation, ciphertext, clé publique et signature ML-DSA-87, des deux côtés ; en static_psk, seules les vérifications ML-DSA existent ; l'effet
+      du refus de la clé d'encapsulation est énoncé par FRA-03-P09
     quantifiers: universel sur les opérations et leurs entrées
     statement: ∀ o ∈ {Encaps, Decaps, Verify}. ∀ x ∈ entrées de o. appel(o, x) ⇒ contrôle_FIPS(o, x) réussi avant l'appel, par le code ou par la bibliothèque, avec la source qui l'établit
       ; sinon refus rejected
-    nominal_trace: Voir OBS-05-E01.
+    nominal_trace: Voir OBS-05-E03, OBS-05-E04.
   antecedent: []
   reachability:
-  - OBS-05-E01
+  - OBS-05-E03
+  - OBS-05-E04
   refutation: Une clé d'encapsulation de 1568 octets hors du modulus est acceptée.
   mutation:
     custom: Remplacer le contrôle par une comparaison de longueur.
-    expected: OBS-05-P05 contredite ; OBS-05-E01 reste atteinte.
+    expected: OBS-05-P05 contredite ; OBS-05-E03 reste atteinte.
   carriers:
   - RUST-07
   clauses:
@@ -3800,8 +4202,13 @@ properties:
     presents: des clés et ciphertexts de la bonne longueur, non canoniques
   level: code
   claim:
-    profile: ADV-PEER
-    reason: 'seule fiche d''OBS-05 dont l''adversaire est dans le noyau : il choisit l''entrée'
+    reads: []
+    profiles:
+    - ADV-PEER
+    reason: 'aucun état local n''est lu : l''adversaire, dans le noyau, choisit l''entrée'
+  revisions:
+  - R-10
+  - R-12
 - id: OBS-05-P06
   kind: elementary
   summary: Une copie du disque de la gateway, lue ailleurs, ne donne aucune clé privée de négociation.
@@ -3832,7 +4239,7 @@ properties:
     form: implication
     events:
     - SecretDisclosed
-    scope: copie complète du stockage montée sur une autre machine, sans le TPM d'origine ; pendant DPAPI côté client sur poste Windows
+    scope: copie complète du stockage de la gateway montée sur une autre machine, sans le TPM d'origine ; le poste client est en P08
     quantifiers: universel sur les clés cherchées par l'essai
     statement: ∀ k,g,n,w,i. SecretDisclosed(k,gateway,g,storage,n,w)@i ⇒ ¬ sealed_key(k)
     nominal_trace: Voir OBS-05-E01.
@@ -3872,11 +4279,407 @@ properties:
     threshold: zéro clé
     state: ouverte sans mesure
   claim:
-    profile: ADV-STORE-READ
-    reason: profil de lecture du stockage
+    reads:
+    - gateway
+    profiles:
+    - ADV-STORE-READ
+    reason: profil de lecture du stockage, sans l'hôte d'origine
+  revisions:
+  - R-12
+- id: OBS-05-P07
+  kind: elementary
+  summary: Les trois clés privées d'un poste client Windows ne sont écrites sur disque que protégées par DPAPI.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §20.2
+    clause: génération des trois clés privées clientes dans le stockage protégé
+  threats:
+  - MEN-24
+  obligation:
+    id: OBS-05
+    objective: Stockage protégé des clés du client, traçable à l'OS.
+    natures:
+    - Audit
+  hypotheses:
+  - id: HYP-11
+    parameters: protection de l'état local par l'OS ; un résultat cite le profil qui la fait tomber
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events: []
+    scope: 'poste Windows, où §17.1 nomme DPAPI contre le vol du fichier d''identité ; le contrat ne nomme pas, dans les phrases lues, la protection d''un poste d''un autre système :
+      hors de cet énoncé'
+    quantifiers: universel sur les écritures
+    statement: ∀ k ∈ {clé privée WireGuard, clé privée TLS, clé privée ML-DSA-87} du client. ∀ x ∈ écritures sur disque de k. protégée_dpapi(x)
+    nominal_trace: Voir OBS-05-E02.
+  antecedent: []
+  reachability:
+  - OBS-05-E02
+  refutation: Une clé privée cliente est écrite en clair dans le profil.
+  mutation:
+    custom: Écrire le profil avant l'appel à DPAPI.
+    expected: OBS-05-P07 contredite ; OBS-05-E02 reste atteinte.
+  carriers:
+  - RUST-06
+  clauses:
+  - C01
+  tool_symbols:
+    rust: obs_05_p07
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: Non examinée par ce lot.
+    tests: []
+    gaps: Chemins d'écriture du profil client à inventorier.
+    validations_remaining: RUST-08 (émission des événements).
+  adversary:
+    profiles:
+    - ADV-NET
+    obtains: 'sans objet dans le noyau : voir le profil revendiqué hors noyau (réserve N-3 de B12)'
+    presents: 'sans objet : lecture du disque'
+  level: code
+  claim:
+    reads:
+    - client
+    profiles:
+    - ADV-STORE-READ
+    - ADV-HOST-CLI
+    reason: 'fichier d''identité volé : lecture du stockage du poste ; le compte Windows lui-même contrôlé relève d''ADV-HOST-CLI, contre lequel DPAPI ne protège pas et aucune garantie
+      n''est revendiquée contre un hôte ou un poste entièrement contrôlé (MEN-24, l. 103 du catalogue)'
+  revisions:
+  - R-10
+  - R-12
+- id: OBS-05-P08
+  kind: elementary
+  summary: Une copie du disque d'un poste client Windows, lue ailleurs, ne donne aucune de ses trois clés privées.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §17.1
+    clause: '| vol du fichier d''identité Windows | DPAPI lié au compte |'
+  threats:
+  - MEN-24
+  obligation:
+    id: OBS-05
+    objective: Protection au repos du client, mesurée avec DPAPI réel.
+    natures:
+    - Cible
+  hypotheses:
+  - id: HYP-11
+    parameters: protection de l'état local par l'OS ; un résultat cite le profil qui la fait tomber
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - SecretDisclosed
+    scope: copie complète du profil et du stockage du poste, lue sur une autre machine et sous un autre compte ; aucune revendication si le compte Windows est ouvert
+    quantifiers: universel sur les clés cherchées par l'essai
+    statement: ∀ k,g,n,w,i. SecretDisclosed(k,client,g,storage,n,w)@i ⇒ ¬ dpapi_key(k)
+    nominal_trace: Voir OBS-05-E01.
+  antecedent:
+  - SecretDisclosed
+  reachability:
+  - OBS-05-E01
+  refutation: La clé privée ML-DSA-87 du client est lisible hors de son compte.
+  mutation:
+    custom: Écrire le profil sans protection dans le binaire d'essai.
+    expected: OBS-05-P08 contredite ; OBS-05-E01 reste atteinte.
+  carriers:
+  - EXP-08
+  clauses:
+  - C01
+  tool_symbols:
+    target: OBS-05-P08
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : mesure.'
+    tests: []
+    gaps: Aucun écart relevé à la lecture ; aucun test exécuté par ce lot.
+    validations_remaining: RUST-08 (émission des événements).
+  adversary:
+    profiles:
+    - ADV-NET
+    obtains: 'sans objet dans le noyau : voir le profil revendiqué hors noyau (réserve N-3 de B12)'
+    presents: 'sans objet : copie du disque'
+  level: mesure
+  measure:
+    task: EXP-08
+    quantity: clés privées clientes lues à partir de la copie
+    threshold: zéro clé
+    state: ouverte sans mesure
+  claim:
+    reads:
+    - client
+    profiles:
+    - ADV-STORE-READ
+    - ADV-HOST-CLI
+    reason: 'fichier volé : lecture du stockage ; le compte contrôlé relève d''ADV-HOST-CLI, aucune garantie n''est revendiquée contre un hôte ou un poste entièrement contrôlé (MEN-24,
+      l. 103 du catalogue)'
+  revisions:
+  - R-12
+- id: OBS-05-P09
+  kind: elementary
+  summary: Une connexion de négociation n'aboutit par aucune autre interface que les WAN et wg_iface.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.6
+    clause: Le port de négociation est ouvert en entrée (et la sortie correspondante) sur chaque interface WAN **et** sur wg_iface, nulle part ailleurs
+  threats:
+  - MEN-27
+  obligation:
+    id: OBS-05
+    objective: 'Comportement du pare-feu : fermé hors des interfaces autorisées.'
+    natures:
+    - Cible
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils cités par la fiche)'
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - QuicAddressValidated
+    scope: gateway Linux, chaque interface du système hors boucle locale, IPv4 et IPv6 séparément (IFC-07.c5) ; iface(s) est l'interface d'arrivée relevée par le banc, non par la gateway
+      ; l'essai relève aussi l'absence de toute réponse, Retry compris
+    quantifiers: universel sur les connexions de l'essai
+    statement: ∀ a,s,i. QuicAddressValidated(a,s)@i ⇒ allowed_iface(iface(s))
+    nominal_trace: Voir OBS-05-E05.
+  antecedent:
+  - QuicAddressValidated
+  reachability:
+  - OBS-05-E05
+  refutation: Une sonde arrivée par une interface de réseau local reçoit une réponse de la gateway.
+  mutation:
+    custom: Ouvrir le port sans condition d'interface dans le jeu de règles d'essai.
+    expected: OBS-05-P09 contredite ; OBS-05-E05 reste atteinte.
+  carriers:
+  - EXP-09
+  clauses:
+  - C03
+  - C05
+  tool_symbols:
+    target: OBS-05-P09
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : mesure. La construction du jeu de règles est du code, non lu par ce lot.'
+    tests: []
+    gaps: Aucun écart relevé à la lecture ; aucun test exécuté par ce lot.
+    validations_remaining: RUST-08 (émission des événements).
+  adversary:
+    profiles:
+    - ADV-NET
+    obtains: une adresse sur chaque réseau que la gateway touche, aucune clé
+    presents: des paquets initiaux QUIC par chaque interface
+  level: mesure
+  measure:
+    task: EXP-09
+    quantity: réponses au paquet initial, par interface et par famille d'adresses
+    threshold: zéro réponse hors des WAN et de wg_iface
+    state: ouverte sans mesure
+  claim:
+    reads: []
+    profiles:
+    - ADV-NET
+    reason: l'adversaire est le réseau, dans le noyau ; aucun état local n'est lu
+  revisions:
+  - R-11
+  - R-12
+- id: OBS-05-P10
+  kind: elementary
+  summary: Une sonde QUIC conforme obtient la validation de son adresse par chaque WAN et par wg_iface.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.6
+    clause: Le port de négociation est ouvert en entrée (et la sortie correspondante) sur chaque interface WAN **et** sur wg_iface, nulle part ailleurs
+  threats:
+  - MEN-27
+  obligation:
+    id: OBS-05
+    objective: 'Comportement du pare-feu : ouvert sur chaque interface autorisée.'
+    natures:
+    - Cible
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils cités par la fiche)'
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - AdversaryMessageInjected
+    - QuicAddressValidated
+    scope: une sonde à la fois, sous les budgets d'OBS-03, réseau sans perte, client qui suit Retry ; chaque interface WAN résolue et wg_iface, IPv4 et IPv6 séparément
+    quantifiers: universel sur les sondes de l'essai
+    statement: ∀ s,i. AdversaryMessageInjected(quic,initial,s)@i ∧ allowed_iface(iface(s)) ⇒ ∃ a,j. QuicAddressValidated(a,s)@j ∧ i < j
+    nominal_trace: Voir OBS-05-E05.
+  antecedent:
+  - AdversaryMessageInjected
+  reachability:
+  - OBS-05-E05
+  refutation: 'Une sonde par wg_iface reste sans réponse : le renouvellement dans le tunnel est impossible.'
+  mutation:
+    custom: Retirer wg_iface de la règle du port dans le jeu de règles d'essai.
+    expected: OBS-05-P10 contredite ; OBS-05-E05 reste atteinte.
+  carriers:
+  - EXP-09
+  clauses:
+  - C03
+  - C05
+  tool_symbols:
+    target: OBS-05-P10
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : mesure.'
+    tests: []
+    gaps: Aucun écart relevé à la lecture ; aucun test exécuté par ce lot.
+    validations_remaining: RUST-08 (émission des événements).
+  adversary:
+    profiles:
+    - ADV-NET
+    obtains: une adresse sur chaque réseau que la gateway touche, aucune clé
+    presents: une sonde conforme par interface autorisée
+  level: mesure
+  measure:
+    task: EXP-09
+    quantity: sondes abouties, par interface autorisée et par famille d'adresses
+    threshold: toutes les sondes
+    state: ouverte sans mesure
+  claim:
+    reads: []
+    profiles:
+    - ADV-NET
+    reason: l'essai est mené depuis le réseau ; aucun état local n'est lu
+  revisions:
+  - R-11
+  - R-12
+- id: OBS-05-P11
+  kind: elementary
+  summary: Une commande reçue avec la VIP d'un pair a été émise par la clé WireGuard de ce pair.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §8
+    clause: '| transport WireGuard du release | prouver que la commande vient du pair dont la VIP est admise |'
+  threats:
+  - MEN-27
+  - MEN-20
+  obligation:
+    id: OBS-05
+    objective: 'Garantie du plan de données : origine des paquets du tunnel.'
+    natures:
+    - Cible
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils cités par la fiche)'
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - ReleaseReceivedByGateway
+    scope: gateway Linux ; commandes envoyées par deux pairs dans leur tunnel et par un poste du WAN, IPv4 et IPv6 séparément ; sender_key(q) est connue du banc, qui a émis la commande
+      ; HYP-08 n'est pas supposée, puisque la mesure porte sur elle
+    quantifiers: universel sur les commandes de l'essai
+    statement: ∀ v,x,g,t,q,i. ReleaseReceivedByGateway(v,x,g,t;q)@i ⇒ sender_key(q) = vip_key(v)
+    nominal_trace: Voir OBS-05-E06.
+  antecedent:
+  - ReleaseReceivedByGateway
+  reachability:
+  - OBS-05-E06
+  refutation: Un pair émet dans son tunnel un paquet dont la source est la VIP d'un autre pair, et l'API le reçoit.
+  mutation:
+    custom: Donner à un pair, dans la configuration d'essai, des AllowedIPs qui contiennent la VIP d'un autre.
+    expected: OBS-05-P11 contredite ; OBS-05-E06 reste atteinte.
+  carriers:
+  - EXP-09
+  clauses:
+  - C04
+  - C05
+  tool_symbols:
+    target: OBS-05-P11
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : mesure.'
+    tests: []
+    gaps: Aucun écart relevé à la lecture ; aucun test exécuté par ce lot.
+    validations_remaining: RUST-08 (émission des événements).
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: ses propres clés et ses propres connexions (pair admis) ; la VIP d'un autre pair
+    presents: un release dont l'adresse source est cette VIP, par son tunnel puis par le WAN
+  level: mesure
+  measure:
+    task: EXP-09
+    quantity: commandes reçues dont la source n'est pas la VIP de l'émetteur
+    threshold: zéro commande
+    state: ouverte sans mesure
+  claim:
+    reads: []
+    profiles:
+    - ADV-PEER
+    reason: le pair malveillant est dans le noyau ; aucun état local n'est lu
+  revisions:
+  - R-11
+  - R-12
 - id: OBS-05-E01
   kind: reachability
-  summary: Le slot précédent est lisible en mémoire avant le commit, effacé après ; la configuration est lue sur disque.
+  summary: Le slot précédent est lisible en mémoire avant le commit, effacé après ; les disques de la gateway et du poste sont lus.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §16
@@ -3907,23 +4710,29 @@ properties:
     - SecretDisclosed
     scope: une transaction
     quantifiers: existentiel
-    statement: ∃ k,t,k',i,j,l. SecretDisclosed(k,gateway,t,memory,_,_)@i ∧ GatewaySecretZeroized(k,t)@j ∧ i < j ∧ SecretDisclosed(k',gateway,_,storage,_,_)@l ∧ ¬ sealed_key(k')
-    nominal_trace: 1. CommitSigned(p1,t1,c1,7,ml_kem) ; 2. SecretDisclosed(previous_psk,gateway,t1,memory,1,during) ; 3. GatewaySecretZeroized(previous_psk,t1) ; 4. SecretDisclosed(static_psk,gateway,g1,storage,2,after)
+    statement: ∃ k,t,k',k'',i,j,l,o. SecretDisclosed(k,gateway,t,memory,_,_)@i ∧ GatewaySecretZeroized(k,t)@j ∧ i < j ∧ SecretDisclosed(k',gateway,_,storage,_,_)@l ∧ ¬ sealed_key(k')
+      ∧ SecretDisclosed(k'',client,_,storage,_,_)@o ∧ ¬ dpapi_key(k'')
+    nominal_trace: 1. CommitSigned(p1,t1,c1,7,ml_kem;g1) ; 2. SecretDisclosed(previous_psk,gateway,t1,memory,1,during) ; 3. GatewaySecretZeroized(previous_psk,t1) ; 4. SecretDisclosed(static_psk,gateway,g1,storage,2,after)
+      ; 5. SecretDisclosed(client_certificate,client,g1,storage,3,after)
     trace:
-    - CommitSigned(p1,t1,c1,7,ml_kem)
+    - CommitSigned(p1,t1,c1,7,ml_kem;g1)
     - SecretDisclosed(previous_psk,gateway,t1,memory,1,during)
     - GatewaySecretZeroized(previous_psk,t1)
     - SecretDisclosed(static_psk,gateway,g1,storage,2,after)
+    - SecretDisclosed(client_certificate,client,g1,storage,3,after)
     trace_facts:
       honest: []
       predicates:
         sealed_key:
         - - gateway_tls_private
         - - gateway_mldsa_private
+        dpapi_key:
+        - - client_wg_private
+        - - client_tls_private
+        - - client_mldsa_private
   carriers:
   - EXP-08
   - RUST-06
-  - RUST-07
   tool_symbols:
     target: OBS-05-E01
     rust: obs_05_e01
@@ -3943,6 +4752,373 @@ properties:
     - ADV-PEER
     obtains: 'sans objet dans le noyau : voir le profil revendiqué hors noyau (réserve N-3 de B12)'
     presents: 'sans objet : instruments du banc'
+- id: OBS-05-E02
+  kind: reachability
+  summary: La gateway crée et écrit ses deux clés privées ; un poste client crée et écrit les siennes.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.4
+    clause: 'paraphrase : déroulement décrit par cette section'
+  threats:
+  - MEN-24
+  obligation:
+    id: OBS-05
+    objective: Atteignabilité des écritures de clés privées (P04, P07).
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils cités par la fiche)'
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - EnrollmentRequestCreated
+    - GatewayBootstrapRequestProduced
+    scope: 'init-key-negotiation scelle les clés, puis produit la demande : l''écriture précède l''événement ; côté client, la création des clés dans le stockage protégé précède la demande
+      d''enrôlement ; aucun événement du référentiel ne porte l''écriture elle-même'
+    quantifiers: existentiel
+    statement: ∃ x,y,g,e,n,p,u,w,d,i,j. GatewayBootstrapRequestProduced(x,y,g)@i ∧ EnrollmentRequestCreated(e,n,p,u,w,d)@j ∧ honnete(p)
+    nominal_trace: 1. GatewayBootstrapRequestProduced(gtls,gpq,G1) ; 2. EnrollmentRequestCreated(e1,n1,K1,tls1,pq1,poste1)
+    trace:
+    - GatewayBootstrapRequestProduced(gtls,gpq,G1)
+    - EnrollmentRequestCreated(e1,n1,K1,tls1,pq1,poste1)
+    trace_facts:
+      honest:
+      - K1
+  carriers:
+  - RUST-06
+  tool_symbols:
+    rust: obs_05_e02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité de modèle ou de mesure.'
+    tests: []
+    gaps: Aucun écart relevé à la lecture ; aucun test exécuté par ce lot.
+    validations_remaining: 'Aucune : la correspondance est portée par les propriétés.'
+  adversary:
+    profiles:
+    - ADV-NET
+    obtains: 'sans objet dans le noyau : voir le profil revendiqué hors noyau (réserve N-3 de B12)'
+    presents: 'sans objet : lecture des disques'
+- id: OBS-05-E03
+  kind: reachability
+  summary: Une négociation ml_kem vérifie une signature ML-DSA-87, encapsule et décapsule.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §13 étapes 4 à 7
+    clause: 'paraphrase : déroulement décrit par cette section'
+  threats:
+  - MEN-23
+  obligation:
+    id: OBS-05
+    objective: Atteignabilité des appels ML-DSA et ML-KEM (P05), mode ml_kem.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils cités par la fiche)'
+    conditions_result: true
+  modes:
+  - ml_kem
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - CandidateDerivedAtGateway
+    - CandidateDerivedAtOrion
+    - RequestAccepted
+    scope: 'les trois opérations ont lieu : vérification ML-DSA avant RequestAccepted, encapsulation avant CandidateDerivedAtGateway, décapsulation avant CandidateDerivedAtOrion'
+    quantifiers: existentiel
+    statement: ∃ g,p,s,c,t,k,i,j,l. honnete(p) ∧ RequestAccepted(g,p,s,c,t,ml_kem;_,_,_)@i ∧ CandidateDerivedAtGateway(t,ml_kem,k)@j ∧ CandidateDerivedAtOrion(t,ml_kem,k)@l ∧ i < j ∧
+      j < l
+    nominal_trace: 1. QuicAddressValidated(a1,s1) ; 2. NegotiationPermitAcquired(s1) ; 3. ChannelAuthenticatedAtGateway(s1,f1,client) ; 4. TlsFingerprintResolved(s1,f1,p1) ; 5. ChallengeIssued(g1,s1,c1,b1,p1)
+      ; 6. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 7. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 8. CandidateDerivedAtGateway(t1,ml_kem,k1) ; 9. CandidateDerivedAtOrion(t1,ml_kem,k1)
+      ; 10. CommitSigned(p1,t1,c1,7,ml_kem;g1)
+    trace:
+    - QuicAddressValidated(a1,s1)
+    - NegotiationPermitAcquired(s1)
+    - ChannelAuthenticatedAtGateway(s1,f1,client)
+    - TlsFingerprintResolved(s1,f1,p1)
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestSent(s1,t1;c1,G1,1000,ml_kem,r1)
+    - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+    - CandidateDerivedAtGateway(t1,ml_kem,k1)
+    - CandidateDerivedAtOrion(t1,ml_kem,k1)
+    - CommitSigned(p1,t1,c1,7,ml_kem;g1)
+    trace_facts:
+      honest:
+      - p1
+      functions:
+        held_global:
+          s1: 1
+        held_source:
+          s1: 1
+        rank_source:
+          s1|60: 1
+        rank_identity:
+          s1|60: 1
+        iface:
+          s1: wan0
+      predicates:
+        allowed_iface:
+        - - wan0
+  carriers:
+  - RUST-07
+  tool_symbols:
+    rust: obs_05_e03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité de modèle ou de mesure.'
+    tests: []
+    gaps: Aucun écart relevé à la lecture ; aucun test exécuté par ce lot.
+    validations_remaining: 'Aucune : la correspondance est portée par les propriétés.'
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: ses propres clés
+    presents: une requête valide
+- id: OBS-05-E04
+  kind: reachability
+  summary: Une négociation static_psk vérifie des signatures ML-DSA-87.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §13 étape 4
+    clause: 'paraphrase : déroulement décrit par cette section'
+  threats:
+  - MEN-23
+  obligation:
+    id: OBS-05
+    objective: Atteignabilité des appels ML-DSA (P05), mode static_psk.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils cités par la fiche)'
+    conditions_result: true
+  modes:
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - CommitSigned
+    - RequestAccepted
+    scope: aucune opération ML-KEM dans ce mode ; signatures de la requête, puis de la confirmation avant le commit
+    quantifiers: existentiel
+    statement: ∃ g,p,s,c,t,n,i,j. RequestAccepted(g,p,s,c,t,static_psk;_,_,_)@i ∧ CommitSigned(p,t,c,n,static_psk;g)@j ∧ i < j
+    nominal_trace: 1. QuicAddressValidated(a1,s1) ; 2. NegotiationPermitAcquired(s1) ; 3. ChannelAuthenticatedAtGateway(s1,f1,client) ; 4. TlsFingerprintResolved(s1,f1,p1) ; 5. ChallengeIssued(g1,s1,c1,b1,p1)
+      ; 6. RequestSent(s1,t1;c1,G1,1000,static_psk,r1) ; 7. RequestAccepted(g1,p1,s1,c1,t1,static_psk;G1,1000,r1) ; 8. CommitSigned(p1,t1,c1,7,static_psk;g1)
+    trace:
+    - QuicAddressValidated(a1,s1)
+    - NegotiationPermitAcquired(s1)
+    - ChannelAuthenticatedAtGateway(s1,f1,client)
+    - TlsFingerprintResolved(s1,f1,p1)
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestSent(s1,t1;c1,G1,1000,static_psk,r1)
+    - RequestAccepted(g1,p1,s1,c1,t1,static_psk;G1,1000,r1)
+    - CommitSigned(p1,t1,c1,7,static_psk;g1)
+    trace_facts:
+      honest:
+      - p1
+      functions:
+        held_global:
+          s1: 1
+        held_source:
+          s1: 1
+        rank_source:
+          s1|60: 1
+        rank_identity:
+          s1|60: 1
+        iface:
+          s1: wan0
+      predicates:
+        allowed_iface:
+        - - wan0
+  carriers:
+  - RUST-07
+  tool_symbols:
+    rust: obs_05_e04
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité de modèle ou de mesure.'
+    tests: []
+    gaps: Aucun écart relevé à la lecture ; aucun test exécuté par ce lot.
+    validations_remaining: 'Aucune : la correspondance est portée par les propriétés.'
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: ses propres clés
+    presents: une requête valide
+- id: OBS-05-E05
+  kind: reachability
+  summary: Une sonde aboutit par un WAN, une autre par wg_iface ; une troisième, par le réseau local, reste sans réponse.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.6
+    clause: 'paraphrase : déroulement décrit par cette section'
+  threats:
+  - MEN-27
+  obligation:
+    id: OBS-05
+    objective: Atteignabilité des sondes du pare-feu.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils cités par la fiche)'
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - AdversaryMessageInjected
+    - QuicAddressValidated
+    scope: trois sondes, une par interface
+    quantifiers: existentiel
+    statement: ∃ s,s',s'',a,a',i,j,k,l,n. AdversaryMessageInjected(quic,initial,s)@i ∧ QuicAddressValidated(a,s)@j ∧ allowed_iface(iface(s)) ∧ AdversaryMessageInjected(quic,initial,s')@k
+      ∧ QuicAddressValidated(a',s')@l ∧ allowed_iface(iface(s')) ∧ iface(s) ≠ iface(s') ∧ AdversaryMessageInjected(quic,initial,s'')@n ∧ ¬ allowed_iface(iface(s''))
+    nominal_trace: 1. AdversaryMessageInjected(quic,initial,s1) ; 2. QuicAddressValidated(a1,s1) ; 3. AdversaryMessageInjected(quic,initial,s2) ; 4. QuicAddressValidated(v1,s2) ; 5.
+      AdversaryMessageInjected(quic,initial,s3)
+    trace:
+    - AdversaryMessageInjected(quic,initial,s1)
+    - QuicAddressValidated(a1,s1)
+    - AdversaryMessageInjected(quic,initial,s2)
+    - QuicAddressValidated(v1,s2)
+    - AdversaryMessageInjected(quic,initial,s3)
+    trace_facts:
+      honest: []
+      functions:
+        rank_source:
+          s1|60: 1
+          s2|60: 1
+        iface:
+          s1: wan0
+          s2: wg0
+          s3: lan0
+      predicates:
+        allowed_iface:
+        - - wan0
+        - - wg0
+  carriers:
+  - EXP-09
+  tool_symbols:
+    target: OBS-05-E05
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité de modèle ou de mesure.'
+    tests: []
+    gaps: Aucun écart relevé à la lecture ; aucun test exécuté par ce lot.
+    validations_remaining: 'Aucune : la correspondance est portée par les propriétés.'
+  adversary:
+    profiles:
+    - ADV-NET
+    obtains: une adresse sur chaque réseau que la gateway touche, aucune clé
+    presents: une sonde par interface
+- id: OBS-05-E06
+  kind: reachability
+  summary: Deux pairs envoient chacun une commande par leur tunnel ; chacune arrive avec la VIP de son émetteur.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.5
+    clause: 'paraphrase : déroulement décrit par cette section'
+  threats:
+  - MEN-27
+  obligation:
+    id: OBS-05
+    objective: Atteignabilité des commandes dont l'origine est comparée.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils cités par la fiche)'
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - ReleaseReceivedByGateway
+    scope: deux pairs
+    quantifiers: existentiel
+    statement: ∃ v,v',g,x,x',t,t',q,q',i,j. ReleaseReceivedByGateway(v,x,g,t;q)@i ∧ ReleaseReceivedByGateway(v',x',g,t';q')@j ∧ v ≠ v' ∧ sender_key(q) = x ∧ sender_key(q') = x'
+    nominal_trace: 1. ReleaseReceivedByGateway(v1,K1,G1,t1;q1) ; 2. ReleaseReceivedByGateway(v2,K2,G1,t2;q2)
+    trace:
+    - ReleaseReceivedByGateway(v1,K1,G1,t1;q1)
+    - ReleaseReceivedByGateway(v2,K2,G1,t2;q2)
+    trace_facts:
+      honest: []
+      functions:
+        vip_key:
+          v1: K1
+          v2: K2
+        sender_key:
+          q1: K1
+          q2: K2
+  carriers:
+  - EXP-09
+  tool_symbols:
+    target: OBS-05-E06
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité de modèle ou de mesure.'
+    tests: []
+    gaps: Aucun écart relevé à la lecture ; aucun test exécuté par ce lot.
+    validations_remaining: 'Aucune : la correspondance est portée par les propriétés.'
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: ses propres clés
+    presents: une commande par son tunnel
 coverage:
   OBS-01:
   - id: C01
@@ -4038,28 +5214,33 @@ coverage:
     - OBS-05-P03
     - OBS-05-P04
     - OBS-05-P06
-    note: 'Code : P01, P02, P04 ; mesure : P03, P06. La destruction dans le modèle est portée par CLE-05 (PROP-CLE).'
+    - OBS-05-P07
+    - OBS-05-P08
+    note: 'Code : P01, P02, P04 (TPM, gateway), P07 (DPAPI, client) ; mesure : P03 (mémoire), P06 (TPM), P08 (DPAPI). La destruction dans le modèle est portée par CLE-05 (PROP-CLE).'
   - id: C02
     text: Les contrôles d'entrée FIPS prescrits
     properties:
     - OBS-05-P05
   - id: C03
     text: le comportement du pare-feu sur les interfaces autorisées
-    properties: []
-    not_covered:
-      reason: comportement de plateforme, qu'aucun lot porteur d'OBS-05 ne mesure ; la fiche d'EXP-09 (pare-feu et routage) ne porte pas OBS-05
-      owner: EXP-09
+    properties:
+    - OBS-05-P09
+    - OBS-05-P10
+    note: 'P09 : fermé ailleurs ; P10 : ouvert là où §7.6 le veut. Mesure par EXP-09.'
   - id: C04
     text: les garanties du plan de données
-    properties: []
-    not_covered:
-      reason: hypothèse HYP-08 pour le tunnel ; l'effet d'un changement de PSK se mesure sur noyau Linux et WireGuard-NT, hors des lots porteurs d'OBS-05
-      owner: EXP-03
+    properties:
+    - OBS-05-P11
+    note: 'Garantie dont v5 dépend et qu''aucune autre obligation ne mesure ici : l''origine d''un paquet du tunnel (MEN-27, IFC-07.c3), par EXP-09. L''effet d''un changement de PSK
+      reste à ETAT-03 et VIE-09, le retrait effectif à VIE-04.'
   - id: C05
     text: exigent les preuves ou essais propres à ces dépendances
     properties:
     - OBS-05-P05
-    note: 'Essais du pare-feu et du plan de données : C03 et C04.'
+    - OBS-05-P09
+    - OBS-05-P10
+    - OBS-05-P11
+    note: 'Bibliothèque : P05 ; pare-feu : P09, P10 ; plan de données : P11.'
 observers:
 - id: WAN
   name: WAN anonyme, sans certificat client
@@ -4253,8 +5434,8 @@ counter_traces:
   - NegotiationPermitAcquired(s1)
   - ChannelAuthenticatedAtGateway(s1,f1,client)
   - TlsFingerprintResolved(s1,f1,p1)
-  - ChallengeIssued(s1,c1,b1,p1,45)
-  - RequestReceived(s1,t1;K1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
   - RequestRejected(s1,signature,rejected,bad_signature)
   - QuicConnectionClosed(s1,gateway,negotiation_rejected)
   - NegotiationPermitReleased(s1,closed)
@@ -4262,8 +5443,8 @@ counter_traces:
   - NegotiationPermitAcquired(s2)
   - ChannelAuthenticatedAtGateway(s2,f1,client)
   - TlsFingerprintResolved(s2,f1,p1)
-  - ChallengeIssued(s2,c2,b1,p1,45)
-  - RequestReceived(s2,t2;K1)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - RequestReceived(s2,t2;r2)
   - RequestRejected(s2,floor,rejected,below_floor)
   - QuicConnectionClosed(s2,gateway,below_floor)
   - NegotiationPermitReleased(s2,closed)
@@ -4328,8 +5509,8 @@ counter_traces:
   - NegotiationPermitAcquired(s1)
   - ChannelAuthenticatedAtGateway(s1,f1,client)
   - TlsFingerprintResolved(s1,f1,p1)
-  - ChallengeIssued(s1,c1,b1,p1,45)
-  - RequestReceived(s1,t1;K2)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
   - RequestRejected(s1,signature,rejected,foreign_key)
   - QuicConnectionClosed(s1,gateway,negotiation_rejected)
   - NegotiationPermitReleased(s1,closed)
@@ -4337,8 +5518,8 @@ counter_traces:
   - NegotiationPermitAcquired(s2)
   - ChannelAuthenticatedAtGateway(s2,f1,client)
   - TlsFingerprintResolved(s2,f1,p1)
-  - ChallengeIssued(s2,c2,b1,p1,45)
-  - RequestReceived(s2,t2;K9)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - RequestReceived(s2,t2;r2)
   - RequestRejected(s2,wireguard_key,rejected,foreign_key)
   - QuicConnectionClosed(s2,gateway,negotiation_rejected)
   - NegotiationPermitReleased(s2,closed)
@@ -4347,6 +5528,9 @@ counter_traces:
       journal_reason:
         s1: foreign_key
         s2: foreign_key
+      cwg:
+        r1: K2
+        r2: K9
     predicates:
       twin_targets:
       - - s1
@@ -4370,16 +5554,40 @@ counter_traces:
         v2: K2
 - id: CT-OBS-07
   card: OBS-01-P07
-  summary: 'Engagement de la v4 : même valeur tant que le PSK ne change pas.'
+  summary: 'Engagement de la v4 : même valeur tant que le PSK ne change pas ; le test d''égalité relie s1 et s2, pas s3 et s4.'
   trace:
-  - ChallengeIssued(s1,c1,b1,p1,45)
-  - ChallengeIssued(s2,c2,b1,p1,45)
-  - ChallengeIssued(s3,c3,b1,p1,45)
-  - ChallengeIssued(s4,c4,b1,p1,45)
-  - RequestSent(s1,t1,n1,static_psk,q1;h1)
-  - RequestSent(s2,t2,n2,static_psk,q1;h1)
-  - RequestSent(s3,t3,n3,static_psk,q1;h3)
-  - RequestSent(s4,t4,n4,static_psk,q2;h4)
+  - StaticPskConfigured(K1,q1)
+  - QuicAddressValidated(a1,s1)
+  - NegotiationPermitAcquired(s1)
+  - ChannelAuthenticatedAtGateway(s1,f1,client)
+  - TlsFingerprintResolved(s1,f1,p1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestSent(s1,t1;c1,G1,1000,static_psk,r1)
+  - QuicConnectionClosed(s1,gateway,closed)
+  - NegotiationPermitReleased(s1,closed)
+  - QuicAddressValidated(a1,s2)
+  - NegotiationPermitAcquired(s2)
+  - ChannelAuthenticatedAtGateway(s2,f1,client)
+  - TlsFingerprintResolved(s2,f1,p1)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - RequestSent(s2,t2;c2,G1,2000,static_psk,r2)
+  - QuicConnectionClosed(s2,gateway,closed)
+  - NegotiationPermitReleased(s2,closed)
+  - QuicAddressValidated(a1,s3)
+  - NegotiationPermitAcquired(s3)
+  - ChannelAuthenticatedAtGateway(s3,f1,client)
+  - TlsFingerprintResolved(s3,f1,p1)
+  - ChallengeIssued(g1,s3,c3,b1,p1)
+  - RequestSent(s3,t3;c3,G1,3000,static_psk,r3)
+  - QuicConnectionClosed(s3,gateway,closed)
+  - NegotiationPermitReleased(s3,closed)
+  - StaticPskConfigured(K1,q2)
+  - QuicAddressValidated(a1,s4)
+  - NegotiationPermitAcquired(s4)
+  - ChannelAuthenticatedAtGateway(s4,f1,client)
+  - TlsFingerprintResolved(s4,f1,p1)
+  - ChallengeIssued(g1,s4,c4,b1,p1)
+  - RequestSent(s4,t4;c4,G1,4000,static_psk,r4)
   trace_facts:
     predicates:
       twin_psk:
@@ -4387,13 +5595,88 @@ counter_traces:
         - s2
         - s3
         - s4
+      observer_test:
+      - - same_client_key
+      - - same_commitment
+      - - same_stable_part
+      passes:
+      - - same_client_key
+        - r1
+        - r2
+      - - same_client_key
+        - r3
+        - r4
+      - - same_commitment
+        - r1
+        - r2
+      - - same_stable_part
+        - r1
+        - r2
+- id: CT-OBS-30
+  card: OBS-01-P07
+  summary: 'Engagement qui laisse fuir une empreinte stable du PSK, suivie de l''identifiant de transaction : quatre valeurs distinctes, mais la partie stable relie s1 et s2, pas s3
+    et s4.'
+  trace:
+  - StaticPskConfigured(K1,q1)
+  - QuicAddressValidated(a1,s1)
+  - NegotiationPermitAcquired(s1)
+  - ChannelAuthenticatedAtGateway(s1,f1,client)
+  - TlsFingerprintResolved(s1,f1,p1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestSent(s1,t1;c1,G1,1000,static_psk,r1)
+  - QuicConnectionClosed(s1,gateway,closed)
+  - NegotiationPermitReleased(s1,closed)
+  - QuicAddressValidated(a1,s2)
+  - NegotiationPermitAcquired(s2)
+  - ChannelAuthenticatedAtGateway(s2,f1,client)
+  - TlsFingerprintResolved(s2,f1,p1)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - RequestSent(s2,t2;c2,G1,2000,static_psk,r2)
+  - QuicConnectionClosed(s2,gateway,closed)
+  - NegotiationPermitReleased(s2,closed)
+  - QuicAddressValidated(a1,s3)
+  - NegotiationPermitAcquired(s3)
+  - ChannelAuthenticatedAtGateway(s3,f1,client)
+  - TlsFingerprintResolved(s3,f1,p1)
+  - ChallengeIssued(g1,s3,c3,b1,p1)
+  - RequestSent(s3,t3;c3,G1,3000,static_psk,r3)
+  - QuicConnectionClosed(s3,gateway,closed)
+  - NegotiationPermitReleased(s3,closed)
+  - StaticPskConfigured(K1,q2)
+  - QuicAddressValidated(a1,s4)
+  - NegotiationPermitAcquired(s4)
+  - ChannelAuthenticatedAtGateway(s4,f1,client)
+  - TlsFingerprintResolved(s4,f1,p1)
+  - ChallengeIssued(g1,s4,c4,b1,p1)
+  - RequestSent(s4,t4;c4,G1,4000,static_psk,r4)
+  trace_facts:
+    predicates:
+      twin_psk:
+      - - s1
+        - s2
+        - s3
+        - s4
+      observer_test:
+      - - same_client_key
+      - - same_commitment
+      - - same_stable_part
+      passes:
+      - - same_client_key
+        - r1
+        - r2
+      - - same_client_key
+        - r3
+        - r4
+      - - same_stable_part
+        - r1
+        - r2
 - id: CT-OBS-08
   card: OBS-01-P08
   summary: Le refus après vérification de signature dure 30 unités de plus que le refus au premier rang.
   trace:
-  - RequestReceived(s1,t1;K1) tau=0
+  - RequestReceived(s1,t1;r1) tau=0
   - RequestRejected(s1,challenge,rejected,no_challenge) tau=1
-  - RequestReceived(s2,t2;K1) tau=10
+  - RequestReceived(s2,t2;r2) tau=10
   - RequestRejected(s2,signature,rejected,bad_signature) tau=41
   trace_facts:
     functions:
@@ -4417,6 +5700,20 @@ counter_traces:
   - ChannelAuthenticatedAtGateway(s1,f1,client)
   - TlsFingerprintResolved(s1,f1,p1)
   - RequestRejected(s1,confirmation,rejected,bad_confirmation_signature)
+  trace_facts:
+    functions:
+      journal_reason:
+        s1: unnamed
+- id: CT-OBS-31
+  card: OBS-01-P09
+  summary: 'Plan de données illisible pendant l''attente du handshake : le journal ne dit que « internal » (F-01, cas 8).'
+  trace:
+  - QuicAddressValidated(a1,s1)
+  - NegotiationPermitAcquired(s1)
+  - ChannelAuthenticatedAtGateway(s1,f1,client)
+  - TlsFingerprintResolved(s1,f1,p1)
+  - ConfirmationReceived(s1,t1)
+  - RequestRejected(s1,internal,internal,data_plane_unreadable)
   trace_facts:
     functions:
       journal_reason:
@@ -4519,7 +5816,7 @@ counter_traces:
     - NegotiationPermitAcquired(s#) tau=1
 - id: CT-OBS-20
   card: OBS-03-P05
-  summary: 33 admissions d'une source dans une fenêtre, chacune fermée aussitôt.
+  summary: 33 tentatives d'une source dans une fenêtre, toutes admises et chacune fermée aussitôt.
   trace:
   - repeat: 33
     lines:
@@ -4533,11 +5830,11 @@ counter_traces:
   - repeat: 5
     lines:
     - TlsFingerprintResolved(s#,f1,p1) tau=1
-    - ChallengeIssued(s#,c#,b1,p1,45) tau=1
+    - ChallengeIssued(g1,s#,c#,b1,p1) tau=1
   - repeat: 5
     lines:
     - TlsFingerprintResolved(u#,f2,p1) tau=2
-    - ChallengeIssued(u#,d#,b1,p1,45) tau=2
+    - ChallengeIssued(g1,u#,d#,b1,p1) tau=2
 - id: CT-OBS-22
   card: OBS-03-P07
   summary: L'échéance est repoussée à chaque trame ; permis rendu à 130 secondes.
@@ -4573,7 +5870,7 @@ counter_traces:
   summary: 'Le second flux est lu : une requête arrive.'
   trace:
   - AdversaryMessageInjected(quic,extra_stream,s1)
-  - RequestReceived(s1,t1;K1)
+  - RequestReceived(s1,t1;r1)
   - QuicConnectionClosed(s1,gateway,stream_limit)
 - id: CT-OBS-26
   card: OBS-04-P06
@@ -4583,11 +5880,11 @@ counter_traces:
   - NegotiationPermitAcquired(s1)
   - ChannelAuthenticatedAtGateway(s1,f1,client)
   - TlsFingerprintResolved(s1,f1,p1)
-  - ChallengeIssued(s1,c1,b1,p1,45)
-  - RequestReceived(s1,t1;K1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
   - ResponseSent(s1,t1)
   - ConfirmationReceived(s1,t1)
-  - CommitSigned(p1,t1,c1,7,ml_kem)
+  - CommitSigned(p1,t1,c1,7,ml_kem;g1)
   - QuicConnectionClosed(s1,gateway,negotiation_committed)
   - NegotiationPermitReleased(s1,finished)
   trace_facts:
@@ -4597,6 +5894,61 @@ counter_traces:
     predicates:
       worst_case:
       - - s1
+- id: CT-OBS-32
+  card: OBS-05-P08
+  summary: La clé ML-DSA du client est lue sur la copie du disque du poste.
+  trace:
+  - SecretDisclosed(client_mldsa_private,client,g1,storage,1,after)
+  trace_facts:
+    predicates:
+      dpapi_key:
+      - - client_mldsa_private
+- id: CT-OBS-33
+  card: OBS-05-P09
+  summary: Une sonde du réseau local aboutit.
+  trace:
+  - AdversaryMessageInjected(quic,initial,s3)
+  - QuicAddressValidated(a3,s3)
+  trace_facts:
+    functions:
+      iface:
+        s1: wan0
+        s2: wg0
+        s3: lan0
+    predicates:
+      allowed_iface:
+      - - wan0
+      - - wg0
+- id: CT-OBS-34
+  card: OBS-05-P10
+  summary: La sonde par wg_iface reste sans réponse.
+  trace:
+  - AdversaryMessageInjected(quic,initial,s1)
+  - QuicAddressValidated(a1,s1)
+  - AdversaryMessageInjected(quic,initial,s2)
+  trace_facts:
+    functions:
+      iface:
+        s1: wan0
+        s2: wg0
+        s3: lan0
+    predicates:
+      allowed_iface:
+      - - wan0
+      - - wg0
+- id: CT-OBS-35
+  card: OBS-05-P11
+  summary: Un pair envoie une commande avec la VIP d'un autre pair, et l'API la reçoit.
+  trace:
+  - ReleaseReceivedByGateway(v2,K2,G1,t2;q1)
+  trace_facts:
+    functions:
+      vip_key:
+        v1: K1
+        v2: K2
+      sender_key:
+        q1: K1
+        q2: K2
 - id: CT-OBS-27
   card: OBS-05-P03
   summary: Une copie résiduelle est lue après l'effacement.
@@ -4612,16 +5964,70 @@ counter_traces:
     predicates:
       sealed_key:
       - - gateway_mldsa_private
+conforming_traces:
+- id: CF-OBS-01
+  targets:
+  - OBS-03-P06
+  - OBS-03-P05
+  - OBS-03-P04
+  - OBS-03-P03
+  summary: 'Un seul certificat : huit connexions résolues à 0 s demandent leur challenge à 40 s, puis huit autres sont résolues et servies à 60 s. Deux fenêtres, huit tentatives chacune.'
+  trace:
+  - repeat: 8
+    lines:
+    - QuicAddressValidated(a1,s#) tau=0
+    - NegotiationPermitAcquired(s#) tau=0
+    - TlsFingerprintResolved(s#,f1,p1) tau=0
+  - repeat: 8
+    lines:
+    - ChallengeIssued(g1,s#,c#,b1,p1) tau=40
+  - repeat: 8
+    lines:
+    - QuicAddressValidated(a1,u#) tau=60
+    - NegotiationPermitAcquired(u#) tau=60
+    - TlsFingerprintResolved(u#,f1,p1) tau=60
+    - ChallengeIssued(g1,u#,d#,b1,p1) tau=60
+- id: CF-OBS-02
+  targets:
+  - OBS-03-P05
+  - OBS-03-P04
+  - OBS-03-P03
+  - OBS-03-P01
+  summary: La première tentative de a1, à 0 s, est comptée puis refusée parce que 128 autres sources tiennent les 128 places ; 31 tentatives à 59 s et 32 à 60 s sont admises, chacune
+    fermée aussitôt.
+  trace:
+  - repeat: 128
+    lines:
+    - QuicAddressValidated(b#,h#) tau=0
+    - NegotiationPermitAcquired(h#) tau=0
+  - QuicAddressValidated(a1,x1) tau=0
+  - QuicConnectionClosed(x1,gateway,refused) tau=0
+  - repeat: 128
+    lines:
+    - NegotiationPermitReleased(h#,closed) tau=30
+  - repeat: 31
+    lines:
+    - QuicAddressValidated(a1,s#) tau=59
+    - NegotiationPermitAcquired(s#) tau=59
+    - NegotiationPermitReleased(s#,closed) tau=59
+  - repeat: 32
+    lines:
+    - QuicAddressValidated(a1,u#) tau=60
+    - NegotiationPermitAcquired(u#) tau=60
+    - NegotiationPermitReleased(u#,closed) tau=60
 findings:
 - id: F-01
-  severity: à classer
-  statement: 'Le motif d''un refus n''est pas nommé au journal dans quatre cas : signature de confirmation invalide ; confirmation muette, illisible ou étrangère (aucune ligne ne distingue
-    les trois) ; transaction absente du registre à la confirmation ou à la relecture de confiance ; pair retiré ou plancher relevé juste avant la réservation (la ligne générale dit seulement
-    « refused by the gateway »).'
+  severity: moyenne
+  follow_up: à classer par la session hôte
+  statement: 'Le motif d''un refus de négociation n''est pas nommé au journal dans les cas suivants. Refus rejected : (1) signature de confirmation invalide ; (2) confirmation muette,
+    illisible ou étrangère, qu''aucune ligne ne distingue (la ligne de rollback ne dit pas pourquoi) ; (3) transaction absente du registre, à la confirmation ou à la relecture de confiance
+    ; (4) pair retiré, ou plancher relevé, juste avant la réservation ; (5) pair absent ou sans plancher à l''élévation du plancher. Refus internal : (6) transaction absente, ou génération
+    changée, au dernier verrou avant la signature ; (7) échec de la signature du commit, dont l''erreur est jetée ; (8) échec de lecture du plan de données pendant l''attente du handshake,
+    dont l''erreur est jetée elle aussi. Au cas (4), la ligne générale dit seulement « refused by the gateway » ; aux cas (1), (3) et (5) à (8), elle dit seulement rejected ou internal.'
   document: docs/specification/NEGOCIATION-DE-CLE-V5.md
   section: §5.3
   quote: Le motif réel est journalisé côté gateway, en clair et nommé, dans le journal protégé du service — jamais sur le réseau
-  revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+  revision: d44d569b7180ad63f39d2259954b0207be8695d0
   anchors:
   - file: crates/heliosd/src/key_negotiation/protocol.rs
     line: 566
@@ -4636,18 +6042,40 @@ findings:
     line: 693
     contains: .ok_or(PublicError::Rejected)?;
   - file: crates/heliosd/src/key_negotiation/protocol.rs
+    line: 260
+    contains: .find(|peer| peer.public_key == admitted_public_key)
+  - file: crates/heliosd/src/key_negotiation/protocol.rs
     line: 266
     contains: .is_some_and(|minimum| request.mode.satisfies(minimum))
+  - file: crates/heliosd/src/key_negotiation/transaction.rs
+    line: 675
+    contains: pub(super) fn elevate_security_floor(
+  - file: crates/heliosd/src/key_negotiation/protocol.rs
+    line: 743
+    contains: if !state.active.contains_key(&transaction_id) {
+  - file: crates/heliosd/src/key_negotiation/protocol.rs
+    line: 747
+    contains: if slot.generation != generation {
+  - file: crates/heliosd/src/key_negotiation/protocol.rs
+    line: 763
+    contains: .map_err(|_| PublicError::Internal)?;
+  - file: crates/heliosd/src/key_negotiation/protocol.rs
+    line: 609
+    contains: let observed = self.observe_peer(&public_key).await?;
+  - file: crates/heliosd/src/key_negotiation/transaction.rs
+    line: 1819
+    contains: async fn read_peer(
   property: OBS-01-P09
   counter_trace: CT-OBS-09
 - id: F-02
-  severity: à classer
+  severity: faible
+  follow_up: à classer par la session hôte
   statement: 'Le budget de 8 négociations par minute est compté par empreinte de certificat, non par pair. Pendant un recouvrement, l''empreinte active et la suivante se résolvent vers
     le même pair et ont chacune leur budget : jusqu''à 16 par fenêtre.'
   document: docs/specification/NEGOCIATION-DE-CLE-V5.md
   section: §4.5
   quote: seconde limite porte sur l'empreinte admise et donc sur le pair, indépendamment des adresses qu'il utilise
-  revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+  revision: d44d569b7180ad63f39d2259954b0207be8695d0
   anchors:
   - file: crates/aether-key-negotiation/src/server.rs
     line: 395
@@ -4658,13 +6086,14 @@ findings:
   property: OBS-03-P06
   counter_trace: CT-OBS-21
 - id: F-03
-  severity: à classer
+  severity: faible
+  follow_up: à classer par la session hôte
   statement: 'Le retrait d''une admission reçoit rejected au premier contrôle du commit et internal au second (fenêtre entre les deux verrous) : une même cause privée donne deux codes,
     et un refus reçoit le code réservé aux pannes.'
   document: docs/specification/NEGOCIATION-DE-CLE-V5.md
   section: §5.3
   quote: '| rejected | demande refusée | tout refus après authentification, hors internal |'
-  revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+  revision: d44d569b7180ad63f39d2259954b0207be8695d0
   anchors:
   - file: crates/heliosd/src/key_negotiation/protocol.rs
     line: 743
@@ -4675,13 +6104,14 @@ findings:
   property: OBS-01-P01
   counter_trace: CT-OBS-01
 - id: F-04
-  severity: connu (CT-37)
+  severity: faible
+  follow_up: 'connu : CT-37'
   statement: 'Le statut 500 n''est atteint, pour l''écriture en échec, que si la commande nomme le propriétaire committé : il révèle l''état du slot, que §7.5 dit ne jamais révéler dans
     la phrase qui précède la table prévoyant 500.'
   document: docs/specification/NEGOCIATION-DE-CLE-V5.md
   section: §7.5
   quote: Les statuts HTTP sont bornés et ne révèlent jamais l'état du slot
-  revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+  revision: d44d569b7180ad63f39d2259954b0207be8695d0
   anchors:
   - file: crates/heliosd/src/key_negotiation/protocol.rs
     line: 949
@@ -4689,13 +6119,14 @@ findings:
   property: OBS-02-P03
   counter_trace: CT-OBS-12
 - id: F-05
-  severity: à classer
+  severity: faible
+  follow_up: à classer par la session hôte
   statement: Sans service de négociation configuré, l'API répond 204 (comportement voulu, dit par un commentaire du code) à tout corps lisible de la bonne version, avant de comparer
     la clé nommée et de vérifier la signature ; §7.5 réserve 204 à une commande authentifiée et prévoit 403.
   document: docs/specification/NEGOCIATION-DE-CLE-V5.md
   section: §7.5
   quote: '| 204 | commande authentifiée, qu''elle ait retiré le propriétaire courant ou produit un no-op |'
-  revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+  revision: d44d569b7180ad63f39d2259954b0207be8695d0
   anchors:
   - file: crates/helios-api/src/key_negotiation.rs
     line: 223
@@ -4703,13 +6134,15 @@ findings:
   property: OBS-01-P06
   counter_trace: CT-OBS-29
 - id: F-06
-  severity: à classer
-  statement: 'Pendant l''attente du handshake dans confirm (45 secondes au plus), aucune branche n''observe la fermeture de la connexion : le permis global et la place de la source restent
-    tenus après elle, jusqu''à la preuve, au délai ou aux 90 secondes.'
+  severity: moyenne
+  follow_up: à classer par la session hôte
+  statement: 'Pendant prepare, puis pendant l''attente du handshake dans confirm (45 secondes au plus), aucune branche n''observe la fermeture de la connexion : le permis global et la
+    place de la source restent tenus après elle, jusqu''à la preuve, au délai ou aux 90 secondes. La fermeture, que §11.3 compte parmi les causes de rollback, n''en déclenche donc aucun
+    avant la fin de ces appels.'
   document: docs/specification/NEGOCIATION-DE-CLE-V5.md
   section: §4.5
   quote: La place est rendue dès que la connexion se termine, quelle qu'en soit la cause
-  revision: 75681d8300efda86f216c1a77a62deaf49e7f600
+  revision: d44d569b7180ad63f39d2259954b0207be8695d0
   anchors:
   - file: crates/aether-key-negotiation/src/server.rs
     line: 675
@@ -4717,6 +6150,9 @@ findings:
   - file: crates/heliosd/src/key_negotiation/protocol.rs
     line: 619
     contains: tokio::time::sleep(pause.min(remaining)).await;
+  - file: crates/aether-key-negotiation/src/server.rs
+    line: 582
+    contains: let prepared = match handler.prepare(fingerprint, remote.ip(), request).await {
   property: OBS-03-P08
   counter_trace: CT-OBS-23
 received:
@@ -4737,47 +6173,117 @@ received:
   from: PROP-IDE
   item: 'OBS-01 : le message de refus d''un doublon d''empreinte nomme les deux clés WireGuard (config.rs) ; codes publics de refus non énoncés.'
   status: reprise
-  answer: 'Codes publics : OBS-01-P01. Message de doublon : à 75681d83, config.rs désigne les deux entrées par leur position et leur nom, sans aucune clé ; il est destiné à l''exploitant
+  answer: 'Codes publics : OBS-01-P01. Message de doublon : à la révision lue, config.rs désigne les deux entrées par leur position et leur nom, sans aucune clé ; il est destiné à l''exploitant
     qui charge la configuration et ne passe pas sur le réseau. La part « nomme les deux clés » n''a donc plus d''objet.'
   properties:
   - OBS-01-P01
 revisions:
 - id: R-01
-  change: 'Arguments ajoutés à six événements : clé nommée par la requête, engagement statique, identifiant de la commande release.'
-  reason: Sans eux, un statut de release ne se rattache pas à sa commande, et la sonde d'un autre pair ou la comparaison d'engagements ne s'énoncent pas.
+  change: 'ChallengeIssued, RequestSent, RequestReceived, RequestAccepted et CommitSigned gardent les arguments que leur donnent PROP-FRA et PROP-IDE ; la clé WireGuard nommée et l''engagement
+    statique sont des projections de la requête, cwg(req) et commitment(req). Un argument est ajouté aux quatre événements de release : l''identifiant de la commande.'
+  reason: Un événement n'a qu'une signature pour TAM-11 ; l'égalité avec les deux registres est contrôlée (O-14). Sans identifiant, un statut de release ne se rattache pas à sa commande.
+  properties:
+  - OBS-01-P05
+  - OBS-01-P07
+  - OBS-02-P01
+  - OBS-02-P02
+  - OBS-02-P03
+  - OBS-02-P04
+  - OBS-02-P05
+  - OBS-03-P06
 - id: R-02
   change: OBS-01 sépare énoncés de trace (P01, P03, P06, P09, nature Audit) et équivalences (P02, P04, P05, P07).
   reason: 'MEN-22 : un code uniforme n''établit pas une équivalence. Le catalogue ne donne pas la nature État à OBS-01.'
+  properties:
+  - OBS-01-P01
+  - OBS-01-P02
+  - OBS-01-P03
+  - OBS-01-P04
+  - OBS-01-P05
+  - OBS-01-P06
+  - OBS-01-P07
+  - OBS-01-P09
 - id: R-03
-  change: Les équivalences comparent deux exécutions jumelles nommées par un prédicat, temps exclu ; l'étage internal est exclu d'OBS-01-P02.
+  change: Les équivalences comparent deux exécutions jumelles nommées par un prédicat, temps exclu ; OBS-01-P07 compare deux systèmes par tous les tests de l'observateur, et non les
+    seules valeurs de l'engagement ; les deux refus d'une paire sont dans la même phase ; l'étage internal est exclu d'OBS-01-P02.
   reason: §5.3 permet à un pair admis de distinguer internal ; Q-04 laissait le choix des paires à ce lot.
+  properties:
+  - OBS-01-P02
+  - OBS-01-P04
+  - OBS-01-P05
+  - OBS-01-P07
 - id: R-04
   change: 'La réponse uniforme du release a deux énoncés : sans exception (P03), puis échec d''écriture écarté (P04).'
   reason: 'CT-37 : lecture B d''abord, lecture A ensuite. P03 est attendue contredite.'
+  properties:
+  - OBS-02-P03
+  - OBS-02-P04
 - id: R-05
-  change: « Par fenêtre de 60 secondes » est lu comme une fenêtre fixe, ouverte par la première admission comptée ; au plus 63 admissions dans un intervalle quelconque de 60 secondes.
-  reason: '§4.5 calcule qu''une adresse pourrait accumuler 96 connexions en 90 secondes : trois fenêtres fixes. Une fenêtre glissante donnerait 64.'
+  change: '« Par fenêtre de 60 secondes » est lu comme une fenêtre fixe, ouverte par la première tentative comptée. Une tentative est comptée à QuicAddressValidated pour la source, à
+    TlsFingerprintResolved vers un pair pour l''identité, qu''elle soit admise ensuite ou non. Conséquence par calcul, à cheval sur deux fenêtres : au plus 63 admissions d''une source
+    dans un intervalle de 60 secondes ouvert à un bout, 64 si les deux bornes sont comprises.'
+  reason: '§13 étape 2 compte les handshakes avant les deux plafonds, et l''identité après la résolution de l''empreinte. §4.5 donne 96 connexions en 90 secondes, ce qui demande trois
+    fenêtres fixes : 96 est un majorant, le calcul de la relecture donne 95 connexions vivantes au plus. Une fenêtre glissante donnerait 64.'
+  properties:
+  - OBS-03-P05
+  - OBS-03-P06
 - id: R-06
   change: Le budget par identité est énoncé par pair, pas par empreinte de certificat.
   reason: §4.5 conclut « et donc sur le pair » ; c'est la lecture la plus sûre des deux.
+  properties:
+  - OBS-03-P06
 - id: R-07
   change: L'échéance de 90 secondes part de la validation de l'adresse.
   reason: Q-11 laisse le départ ouvert ; le plus tôt des départs est le plus défavorable.
+  properties:
+  - OBS-03-P07
 - id: R-08
   change: OBS-03-P08 (place rendue à la fermeture) est ajoutée au catalogue.
   reason: §4.5 l'écrit ; sans elle, la borne par source se tient mais la place d'une connexion finie reste prise.
+  properties:
+  - OBS-03-P08
 - id: R-09
   change: Le journal du motif privé est placé dans OBS-01 (P09), non dans OBS-02.
   reason: §5.3 porte sur les refus de négociation ; §7.5 n'impose rien de tel au release.
+  properties:
+  - OBS-01-P09
 - id: R-10
-  change: OBS-04 et OBS-05 ont huit fiches sans événement, exemptées des règles de trace.
+  change: OBS-04 et OBS-05 ont neuf fiches sans événement, exemptées des règles de trace.
   reason: Tailles, configuration, contenu du journal, copies, écritures et appels de bibliothèque ne sont pas des événements du référentiel.
+  properties:
+  - OBS-04-P01
+  - OBS-04-P02
+  - OBS-04-P03
+  - OBS-04-P05
+  - OBS-05-P01
+  - OBS-05-P02
+  - OBS-05-P04
+  - OBS-05-P05
+  - OBS-05-P07
 - id: R-11
-  change: Le pare-feu et le plan de données d'OBS-05 ne sont pas couverts.
-  reason: 'Aucun lot porteur d''OBS-05 ne les mesure ; propriétaires : EXP-09 et EXP-03.'
+  change: Le pare-feu et le plan de données d'OBS-05 ont trois fiches Cible ouvertes (P09 à P11), portées par EXP-09, qui reçoit OBS-05 au registre des tâches.
+  reason: 'Décision de la session hôte pour le pare-feu. Pour le plan de données, EXP-09 est le lot ouvert qui convient : son livrable est l''observation de la provenance, du routage
+    et de l''état du tunnel, et il mesure déjà IFC-07.c3 et IFC-07.c4. EXP-03 est accepté et n''est pas rouvert.'
+  properties:
+  - OBS-05-P09
+  - OBS-05-P10
+  - OBS-05-P11
 - id: R-12
-  change: Les fiches d'OBS-05 revendiquent un profil hors noyau, sauf P05.
-  reason: 'Réserve N-3 de B12 : le noyau ne porte pas la lecture du stockage ni du journal.'
+  change: Les fiches d'OBS-05 disent quel hôte est lu et revendiquent un profil hors noyau, dont ADV-HOST-CLI dès que le poste client est lu ; P05, P09, P10 et P11 ne lisent aucun état
+    local et revendiquent un profil du noyau.
+  reason: 'Réserve N-3 de B12 : le noyau ne porte pas la lecture du stockage ni du journal ; MEN-24 couvre aussi le poste.'
+  properties:
+  - OBS-05-P01
+  - OBS-05-P02
+  - OBS-05-P03
+  - OBS-05-P04
+  - OBS-05-P05
+  - OBS-05-P06
+  - OBS-05-P07
+  - OBS-05-P08
+  - OBS-05-P09
+  - OBS-05-P10
+  - OBS-05-P11
 ambiguities:
 - id: CT-36
   reading: 'Lecture A, que le texte courant de §5.3 écrit : jamais protocol après la résolution ; une trame indécodable ferme sans trame.'
@@ -4790,7 +6296,8 @@ ambiguities:
 - id: AMB-39
   reading: Chaque équivalence nomme un seul observateur et exclut le temps ; aucune ne vaut pour un observateur passif du réseau (ADV-OBS hors revendication).
 - id: AMB-42
-  reading: 'Lecture la plus sûre : l''engagement n''ajoute aucun signal aux métadonnées déjà visibles (OBS-01-P07).'
+  reading: 'Lecture la plus sûre : l''engagement n''ajoute aucun signal aux métadonnées déjà visibles ; OBS-01-P07 l''énonce comme une équivalence observationnelle, pas comme une inégalité
+    de valeurs.'
 - id: Q-04
   reading: Les paires comparées sont fixées par les prédicats twin_* et timing_pair.
 - id: Q-11
@@ -4806,6 +6313,9 @@ limits:
 - 'L''équité entre pairs derrière une même adresse n''est pas énoncée : le contrat ne la promet pas (MEN-23).'
 - La durée d'un release n'est portée par aucune nature Cible d'OBS-02 ; EXP-10 peut la relever en complément.
 - 'Bornes du challenge (une demande, 45 secondes) : FRA-01 (PROP-FRA), non répétées ici.'
+- Le prédicat twin_refusals impose deux refus de la même phase par sa définition ; aucune règle du validateur ne le contrôle, le modèle doit le construire.
+- OBS-01-P07 est évaluée ici sur les seuls tests listés par chaque trace ; seul TAM-11 peut parcourir tous les tests de l'observateur.
+- 'La protection des clés d''un poste client non Windows n''est pas énoncée : les phrases citées ne nomment que DPAPI.'
 - 'Les traces du registre sont des exemples finis : elles montrent qu''un énoncé est satisfiable et réfutable, non qu''il est vrai.'
 transmitted:
 - to: SPEC-EVENTS
@@ -4813,9 +6323,11 @@ transmitted:
 - to: SPEC-HYPOTHESES
   item: HC-07 cite un budget de 8 négociations par adresse ; le contrat dit 32 depuis le 24 décembre 2026.
 - to: TAM-11
-  item: 'OBS-01-P02, P04, P05, P07 et OBS-02-P03, P04 : paires et observateurs fixés ici ; OBS-02-P03 est attendue contredite et se rapporte telle quelle.'
+  item: 'OBS-01-P02, P04, P05, P07 et OBS-02-P03, P04 : paires et observateurs fixés ici ; OBS-02-P03 est attendue contredite et se rapporte telle quelle. OBS-01-P07 se modélise par
+    diff sur le PSK de la seconde session, avec ses deux mutants : l''engagement de la v4, et un engagement dont une partie est stable.'
 - to: TLA-11
-  item: 'OBS-04 n''a au catalogue aucune nature qu''un modèle TLA+ porte : seules OBS-03-P01 à P06 et P08 lui sont confiées.'
+  item: 'OBS-04 n''a au catalogue aucune nature qu''un modèle TLA+ porte : seules OBS-03-P01 à P06 et P08 lui sont confiées. Les compteurs de fenêtre avancent à QuicAddressValidated
+    et à TlsFingerprintResolved, avant les refus ; CF-OBS-01 et CF-OBS-02 doivent rester acceptées par le modèle. Fermeture et libération du permis (P08) sont une seule étape.'
 - to: TIM-10
   item: Fenêtres fixes (R-05) et départ de l'échéance (R-07) ; signaler l'écart avec une fenêtre glissante.
 - to: EXP-07
@@ -4825,23 +6337,44 @@ transmitted:
 - to: EXP-11
   item: Charge de référence d'OBS-03-P09 ; constater aussi sur cible les bornes B-04 et B-05.
 - to: EXP-09
-  item: 'Part d''OBS-05 sur le pare-feu : port de négociation ouvert sur chaque WAN et sur wg_iface, nulle part ailleurs (§7.6, §20.2).'
-- to: EXP-03
-  item: Part d'OBS-05 sur les garanties du plan de données lors d'un changement de PSK.
+  item: 'Lot porteur d''OBS-05 depuis cette correction : pare-feu (P09, P10) et origine des paquets du tunnel (P11), en IPv4 et en IPv6 séparément. Fixer la liste des interfaces de l''essai
+    et le nombre de sondes ; P11 mesure ce que HYP-08 suppose.'
+- to: EXP-08
+  item: 'Le poste client Windows s''ajoute à la gateway : copie du disque sous DPAPI (OBS-05-P08).'
 - to: RUST-05
   item: 'Pire message valide (OBS-04-P05) : étendre la mesure aux noms de 255 octets, à la réponse et au corps du release.'
 - to: RUST-06
-  item: Inventaire des sorties, copies et écritures de secrets (OBS-05-P01, P02, P04).
+  item: Inventaire des sorties, copies et écritures de secrets (OBS-05-P01, P02, P04 pour le TPM, P07 pour DPAPI).
 - to: RUST-07
   item: 'Contrôles d''entrée FIPS : quelle version d''AWS-LC fait lequel (OBS-05-P05).'
 event_additions:
-  RequestReceived:
+  ChallengeIssued:
     added:
-    - claimed_peer_key
-    dropped: []
+    - gateway
+    dropped:
+    - expires_in_secs
   RequestSent:
     added:
-    - static_commitment
+    - challenge
+    - target
+    - timestamp
+    - req
+    dropped:
+    - client_nonce
+    - candidate_id_model
+  RequestReceived:
+    added:
+    - req
+    dropped: []
+  RequestAccepted:
+    added:
+    - target
+    - timestamp
+    - req
+    dropped: []
+  CommitSigned:
+    added:
+    - gateway
     dropped: []
   ReleaseReceivedByGateway:
     added:
@@ -5027,16 +6560,24 @@ conventions:
   - m
   functions:
   - τ
+  - commitment
+  - cwg
   - held_global
   - held_source
+  - iface
   - journal_reason
   - largest_datagram
   - rank_identity
   - rank_source
+  - sender_key
   - vip_key
   predicates:
   - admitted_key
+  - allowed_iface
+  - dpapi_key
   - legitimate
+  - observer_test
+  - passes
   - sealed_key
   - timing_pair
   - timing_threshold
@@ -5068,6 +6609,7 @@ conventions:
   - failed
   - memory
   - storage
+  - initial
   windows:
   - 60
   exempt:
@@ -5079,12 +6621,14 @@ conventions:
     OBS-05-P02: 'copies dans le code : aucun événement du référentiel'
     OBS-05-P04: 'écritures sur disque : aucun événement du référentiel'
     OBS-05-P05: 'appels de bibliothèque : aucun événement du référentiel'
+    OBS-05-P07: 'écritures sur disque : aucun événement du référentiel'
   definitions:
     twin_refusals:
       arity: 2
       twin: true
       symmetric: true
-      meaning: 'deux exécutions du même pair admis : même suite de messages, mêmes métadonnées publiques, toutes deux refusées ; seul le motif privé du refus diffère'
+      meaning: 'deux exécutions du même pair admis : même suite de messages, mêmes métadonnées publiques, toutes deux refusées dans la même phase (toutes deux avant la réponse de préparation,
+        ou toutes deux pendant l''attente de la confirmation) ; seul le motif privé du refus diffère'
     twin_unadmitted:
       arity: 2
       twin: true
@@ -5098,7 +6642,20 @@ conventions:
     twin_psk:
       arity: 4
       twin: true
-      meaning: deux couples (s,u) et (s',u') de sessions static_psk du même pair, mêmes identités visibles ; PSK statique inchangé entre s et u, remplacé entre s' et u' (ou l'inverse)
+      meaning: 'deux couples (s,u) et (s'',u'') de sessions static_psk du même pair, mêmes identités visibles : les deux systèmes comparés ; PSK statique inchangé entre s et u, remplacé
+        entre s'' et u'' (ou l''inverse)'
+    observer_test:
+      arity: 1
+      meaning: test que l'observateur sait calculer sur deux requêtes en clair, sans le PSK statique ; une trace en liste quelques-uns, TAM-11 les parcourt tous
+    passes:
+      arity: 3
+      meaning: le test x réussit sur le couple de requêtes donné
+    cwg:
+      arity: 1
+      meaning: clé WireGuard cliente portée par la requête (même projection que PROP-IDE)
+    commitment:
+      arity: 1
+      meaning: engagement du PSK statique porté par la requête
     twin_releases:
       arity: 2
       twin: true
@@ -5128,10 +6685,12 @@ conventions:
       meaning: nombre de permis tenus par la source de s juste après son acquisition, elle comprise ; recalculé (O-05)
     rank_source:
       arity: 2
-      meaning: rang de l'admission de s dans la fenêtre de sa source, de la durée donnée en secondes ; la fenêtre s'ouvre à la première admission comptée ; recalculé (O-05)
+      meaning: rang de la tentative s dans la fenêtre de sa source, de la durée donnée en secondes ; une tentative est comptée à QuicAddressValidated, donc même si elle est refusée ensuite
+        ; la fenêtre s'ouvre à la première tentative comptée ; recalculé (O-05)
     rank_identity:
       arity: 2
-      meaning: rang du challenge de s dans la fenêtre du pair auquel il est émis, même règle ; recalculé (O-05)
+      meaning: rang de s dans la fenêtre du pair auquel TlsFingerprintResolved résout son certificat, même règle ; une empreinte résolue vers none ne compte pour aucun pair ; recalculé
+        (O-05)
     legitimate:
       arity: 1
       meaning: connexion d'un poste honnête de la charge de référence de l'essai
@@ -5144,6 +6703,18 @@ conventions:
     sealed_key:
       arity: 1
       meaning: 'clé privée que §15.4 fait sceller au TPM : TLS et ML-DSA-87 de la gateway'
+    dpapi_key:
+      arity: 1
+      meaning: 'clé privée d''un poste client Windows que §17.1 et §20.2 placent sous DPAPI : WireGuard, TLS et ML-DSA-87'
+    iface:
+      arity: 1
+      meaning: interface réseau de la gateway par laquelle le banc fait arriver la connexion s
+    allowed_iface:
+      arity: 1
+      meaning: 'interface autorisée par §7.6 : chaque interface WAN résolue, et wg_iface'
+    sender_key:
+      arity: 1
+      meaning: clé WireGuard du tunnel par lequel le banc a émis la commande q ; none pour une commande émise hors tunnel
 profile_traces:
 - id: PT-OBS-01
   profiles:
@@ -5159,8 +6730,8 @@ profile_traces:
   - NegotiationPermitAcquired(s1)
   - ChannelAuthenticatedAtGateway(s1,f1,client)
   - TlsFingerprintResolved(s1,f1,p1)
-  - ChallengeIssued(s1,c1,b1,p1,45)
-  - RequestReceived(s1,t1;K1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
   - RequestRejected(s1,signature,rejected,bad_signature)
   - QuicConnectionClosed(s1,gateway,negotiation_rejected)
   - NegotiationPermitReleased(s1,closed)
@@ -5168,8 +6739,8 @@ profile_traces:
   - NegotiationPermitAcquired(s2)
   - ChannelAuthenticatedAtGateway(s2,f1,client)
   - TlsFingerprintResolved(s2,f1,p1)
-  - ChallengeIssued(s2,c2,b1,p1,45)
-  - RequestReceived(s2,t2;K1)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - RequestReceived(s2,t2;r2)
   - RequestRejected(s2,floor,rejected,below_floor)
   - QuicConnectionClosed(s2,gateway,negotiation_rejected)
   - NegotiationPermitReleased(s2,closed)
@@ -5191,6 +6762,9 @@ profile_traces:
       journal_reason:
         s1: bad_signature
         s2: below_floor
+      iface:
+        s1: wan0
+        s2: wan0
     predicates:
       twin_refusals:
       - - s1
@@ -5204,6 +6778,8 @@ profile_traces:
         - s1
       timing_threshold:
       - - 5
+      allowed_iface:
+      - - wan0
 - id: PT-OBS-02
   profiles:
   - ADV-REQ
@@ -5241,12 +6817,17 @@ profile_traces:
       journal_reason:
         s1: unknown_fingerprint
         s2: revoked_peer
+      iface:
+        s1: wan0
+        s2: wan0
     predicates:
       twin_unadmitted:
       - - s1
         - s2
       - - s2
         - s1
+      allowed_iface:
+      - - wan0
 - id: PT-OBS-03
   profiles:
   - ADV-NET
@@ -5263,8 +6844,8 @@ profile_traces:
   - NegotiationPermitAcquired(s1)
   - ChannelAuthenticatedAtGateway(s1,f1,client)
   - TlsFingerprintResolved(s1,f1,p1)
-  - ChallengeIssued(s1,c1,b1,p1,45)
-  - RequestReceived(s1,t1;K1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
   - RequestRejected(s1,signature,rejected,bad_signature)
   - QuicConnectionClosed(s1,gateway,negotiation_rejected)
   - NegotiationPermitReleased(s1,closed)
@@ -5272,8 +6853,8 @@ profile_traces:
   - NegotiationPermitAcquired(s2)
   - ChannelAuthenticatedAtGateway(s2,f1,client)
   - TlsFingerprintResolved(s2,f1,p1)
-  - ChallengeIssued(s2,c2,b1,p1,45)
-  - RequestReceived(s2,t2;K1)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - RequestReceived(s2,t2;r2)
   - RequestRejected(s2,floor,rejected,below_floor)
   - QuicConnectionClosed(s2,gateway,negotiation_rejected)
   - NegotiationPermitReleased(s2,closed)
@@ -5298,6 +6879,13 @@ profile_traces:
       journal_reason:
         s1: bad_signature
         s2: below_floor
+      iface:
+        s9: wan0
+        s1: wan0
+        s2: wan0
+    predicates:
+      allowed_iface:
+      - - wan0
 - id: PT-OBS-04
   profiles:
   - ADV-PEER
@@ -5309,8 +6897,8 @@ profile_traces:
   - NegotiationPermitAcquired(s1)
   - ChannelAuthenticatedAtGateway(s1,f1,client)
   - TlsFingerprintResolved(s1,f1,p1)
-  - ChallengeIssued(s1,c1,b1,p1,45)
-  - RequestReceived(s1,t1;K2)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
   - RequestRejected(s1,wireguard_key,rejected,foreign_key)
   - QuicConnectionClosed(s1,gateway,negotiation_rejected)
   - NegotiationPermitReleased(s1,closed)
@@ -5318,8 +6906,8 @@ profile_traces:
   - NegotiationPermitAcquired(s2)
   - ChannelAuthenticatedAtGateway(s2,f1,client)
   - TlsFingerprintResolved(s2,f1,p1)
-  - ChallengeIssued(s2,c2,b1,p1,45)
-  - RequestReceived(s2,t2;K9)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - RequestReceived(s2,t2;r2)
   - RequestRejected(s2,wireguard_key,rejected,foreign_key)
   - QuicConnectionClosed(s2,gateway,negotiation_rejected)
   - NegotiationPermitReleased(s2,closed)
@@ -5341,6 +6929,12 @@ profile_traces:
       journal_reason:
         s1: foreign_key
         s2: foreign_key
+      cwg:
+        r1: K2
+        r2: K9
+      iface:
+        s1: wan0
+        s2: wan0
     predicates:
       twin_targets:
       - - s1
@@ -5350,6 +6944,8 @@ profile_traces:
       admitted_key:
       - - K1
       - - K2
+      allowed_iface:
+      - - wan0
 - id: PT-OBS-05
   profiles:
   - ADV-PEER
@@ -5365,31 +6961,82 @@ profile_traces:
       vip_key:
         v1: K1
         v2: K2
+      sender_key:
+        q1: K1
 - id: PT-OBS-06
   profiles:
   - ADV-HNDL
   - ADV-G-TLS
   targets:
   - OBS-01-P07
-  summary: L'observateur compare quatre engagements en clair.
+  summary: L'observateur essaie ses tests sur quatre requêtes en clair.
   trace:
-  - ChallengeIssued(s1,c1,b1,p1,45)
-  - ChallengeIssued(s2,c2,b1,p1,45)
-  - ChallengeIssued(s3,c3,b1,p1,45)
-  - ChallengeIssued(s4,c4,b1,p1,45)
-  - RequestSent(s1,t1,n1,static_psk,q1;h1)
-  - RequestSent(s2,t2,n2,static_psk,q1;h2)
-  - RequestSent(s3,t3,n3,static_psk,q1;h3)
-  - RequestSent(s4,t4,n4,static_psk,q2;h4)
+  - StaticPskConfigured(K1,q1)
+  - QuicAddressValidated(a1,s1)
+  - NegotiationPermitAcquired(s1)
+  - ChannelAuthenticatedAtGateway(s1,f1,client)
+  - TlsFingerprintResolved(s1,f1,p1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestSent(s1,t1;c1,G1,1000,static_psk,r1)
+  - QuicConnectionClosed(s1,gateway,closed)
+  - NegotiationPermitReleased(s1,closed)
+  - QuicAddressValidated(a1,s2)
+  - NegotiationPermitAcquired(s2)
+  - ChannelAuthenticatedAtGateway(s2,f1,client)
+  - TlsFingerprintResolved(s2,f1,p1)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - RequestSent(s2,t2;c2,G1,2000,static_psk,r2)
+  - QuicConnectionClosed(s2,gateway,closed)
+  - NegotiationPermitReleased(s2,closed)
+  - QuicAddressValidated(a1,s3)
+  - NegotiationPermitAcquired(s3)
+  - ChannelAuthenticatedAtGateway(s3,f1,client)
+  - TlsFingerprintResolved(s3,f1,p1)
+  - ChallengeIssued(g1,s3,c3,b1,p1)
+  - RequestSent(s3,t3;c3,G1,3000,static_psk,r3)
+  - QuicConnectionClosed(s3,gateway,closed)
+  - NegotiationPermitReleased(s3,closed)
+  - StaticPskConfigured(K1,q2)
+  - QuicAddressValidated(a1,s4)
+  - NegotiationPermitAcquired(s4)
+  - ChannelAuthenticatedAtGateway(s4,f1,client)
+  - TlsFingerprintResolved(s4,f1,p1)
+  - ChallengeIssued(g1,s4,c4,b1,p1)
+  - RequestSent(s4,t4;c4,G1,4000,static_psk,r4)
   trace_facts:
     honest:
     - p1
     functions:
+      held_global:
+        s1: 1
+        s2: 1
+        s3: 1
+        s4: 1
+      held_source:
+        s1: 1
+        s2: 1
+        s3: 1
+        s4: 1
+      rank_source:
+        s1|60: 1
+        s2|60: 2
+        s3|60: 3
+        s4|60: 4
       rank_identity:
         s1|60: 1
         s2|60: 2
         s3|60: 3
         s4|60: 4
+      commitment:
+        r1: h1
+        r2: h2
+        r3: h3
+        r4: h4
+      iface:
+        s1: wan0
+        s2: wan0
+        s3: wan0
+        s4: wan0
     predicates:
       twin_psk:
       - - s1
@@ -5400,6 +7047,19 @@ profile_traces:
         - s4
         - s1
         - s2
+      observer_test:
+      - - same_client_key
+      - - same_commitment
+      - - same_stable_part
+      passes:
+      - - same_client_key
+        - r1
+        - r2
+      - - same_client_key
+        - r3
+        - r4
+      allowed_iface:
+      - - wan0
 - id: PT-OBS-07
   profiles:
   - ADV-PEER
@@ -5422,6 +7082,9 @@ profile_traces:
       vip_key:
         v1: K1
         v2: K2
+      sender_key:
+        q1: K1
+        q2: K1
     predicates:
       twin_releases:
       - - q1
@@ -5456,11 +7119,93 @@ profile_traces:
         s1: 1
       rank_source:
         s1|60: 1
+      rank_identity:
+        s1|60: 1
       journal_reason:
         s1: unknown_message
       vip_key:
         v1: K1
         v2: K2
+      iface:
+        s1: wan0
+      sender_key:
+        q1: K1
+    predicates:
+      allowed_iface:
+      - - wan0
+- id: PT-OBS-17
+  profiles:
+  - ADV-PEER
+  targets:
+  - OBS-02-P01
+  - OBS-02-P02
+  - OBS-02-P03
+  - OBS-02-P04
+  summary: Le pair admis, en static_psk, envoie deux fois la même commande sans effet.
+  trace:
+  - ReleaseReceivedByGateway(v1,K1,G1,t1;q1)
+  - ReleaseNoOp(p1,t1,preparing,not_owner;q1)
+  - ReleaseResponded(204,noop;q1)
+  - ReleaseReceivedByGateway(v1,K1,G1,t1;q2)
+  - ReleaseNoOp(p1,t1,configured_static,not_owner;q2)
+  - ReleaseResponded(204,noop;q2)
+  trace_facts:
+    honest: []
+    functions:
+      vip_key:
+        v1: K1
+        v2: K2
+      sender_key:
+        q1: K1
+        q2: K1
+    predicates:
+      twin_releases:
+      - - q1
+        - q2
+      - - q2
+        - q1
+- id: PT-OBS-18
+  profiles:
+  - ADV-PEER
+  targets:
+  - OBS-02-P05
+  - OBS-02-P06
+  summary: Le pair admis, en static_psk, essaie QUIC puis le tunnel.
+  trace:
+  - QuicAddressValidated(a1,s1)
+  - NegotiationPermitAcquired(s1)
+  - ChannelAuthenticatedAtGateway(s1,f1,client)
+  - TlsFingerprintResolved(s1,f1,p1)
+  - AdversaryMessageInjected(quic,release,s1)
+  - RequestRejected(s1,protocol,none,unknown_message)
+  - QuicConnectionClosed(s1,gateway,empty)
+  - NegotiationPermitReleased(s1,closed)
+  - ReleaseReceivedByGateway(v1,K1,G1,t1;q1)
+  - ReleaseNoOp(p1,t1,configured_static,not_owner;q1)
+  - ReleaseResponded(204,noop;q1)
+  trace_facts:
+    honest: []
+    functions:
+      held_global:
+        s1: 1
+      held_source:
+        s1: 1
+      rank_source:
+        s1|60: 1
+      rank_identity:
+        s1|60: 1
+      journal_reason:
+        s1: unknown_message
+      vip_key:
+        v1: K1
+        v2: K2
+      iface:
+        s1: wan0
+      sender_key:
+        q1: K1
+    predicates:
+      allowed_iface:
+      - - wan0
 - id: PT-OBS-09
   profiles:
   - ADV-NET
@@ -5499,6 +7244,15 @@ profile_traces:
         s8|60: 1
         s9|60: 2
         s1|60: 1
+      rank_identity:
+        s1|60: 1
+      iface:
+        s8: wan0
+        s9: wan0
+        s1: wan0
+    predicates:
+      allowed_iface:
+      - - wan0
 - id: PT-OBS-10
   profiles:
   - ADV-PEER
@@ -5512,19 +7266,19 @@ profile_traces:
   - NegotiationPermitAcquired(s1) tau=0
   - ChannelAuthenticatedAtGateway(s1,f1,client) tau=0
   - TlsFingerprintResolved(s1,f1,p1) tau=0
-  - ChallengeIssued(s1,c1,b1,p1,45) tau=1
+  - ChallengeIssued(g1,s1,c1,b1,p1) tau=1
   - QuicConnectionClosed(s1,gateway,idle) tau=40
   - NegotiationPermitReleased(s1,closed) tau=40
   - QuicAddressValidated(a1,s2) tau=41
   - NegotiationPermitAcquired(s2) tau=41
   - ChannelAuthenticatedAtGateway(s2,f1,client) tau=41
   - TlsFingerprintResolved(s2,f1,p1) tau=41
-  - ChallengeIssued(s2,c2,b1,p1,45) tau=42
+  - ChallengeIssued(g1,s2,c2,b1,p1) tau=42
   - QuicAddressValidated(a2,s3) tau=43
   - NegotiationPermitAcquired(s3) tau=43
   - ChannelAuthenticatedAtGateway(s3,f2,client) tau=43
   - TlsFingerprintResolved(s3,f2,p2) tau=43
-  - ChallengeIssued(s3,c3,b1,p2,45) tau=44
+  - ChallengeIssued(g1,s3,c3,b1,p2) tau=44
   - QuicConnectionClosed(s2,gateway,negotiation_committed) tau=45
   - NegotiationPermitReleased(s2,finished) tau=45
   - QuicConnectionClosed(s3,gateway,negotiation_committed) tau=46
@@ -5548,6 +7302,13 @@ profile_traces:
         s1|60: 1
         s2|60: 2
         s3|60: 1
+      iface:
+        s1: wan0
+        s2: wan0
+        s3: wan0
+    predicates:
+      allowed_iface:
+      - - wan0
 - id: PT-OBS-11
   profiles:
   - ADV-C-TLS
@@ -5559,12 +7320,12 @@ profile_traces:
   - NegotiationPermitAcquired(s1)
   - ChannelAuthenticatedAtGateway(s1,f1,client)
   - TlsFingerprintResolved(s1,f1,p1)
-  - ChallengeIssued(s1,c1,b1,p1,45)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
   - QuicAddressValidated(a7,s2)
   - NegotiationPermitAcquired(s2)
   - ChannelAuthenticatedAtGateway(s2,f1,client)
   - TlsFingerprintResolved(s2,f1,p1)
-  - ChallengeIssued(s2,c2,b1,p1,45)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
   trace_facts:
     honest: []
     functions:
@@ -5580,6 +7341,12 @@ profile_traces:
       rank_identity:
         s1|60: 1
         s2|60: 2
+      iface:
+        s1: wan0
+        s2: wan0
+    predicates:
+      allowed_iface:
+      - - wan0
 - id: PT-OBS-12
   profiles:
   - ADV-PEER
@@ -5592,7 +7359,7 @@ profile_traces:
   - NegotiationPermitAcquired(s1) tau=0
   - ChannelAuthenticatedAtGateway(s1,f1,client) tau=0
   - TlsFingerprintResolved(s1,f1,p1) tau=0
-  - ChallengeIssued(s1,c1,b1,p1,45) tau=1
+  - ChallengeIssued(g1,s1,c1,b1,p1) tau=1
   - AdversaryMessageInjected(quic,partial_frame,s1) tau=40
   - AdversaryMessageInjected(quic,partial_frame,s1) tau=80
   - TimerExpired(absolute_lifetime,gateway,s1) tau=90
@@ -5610,6 +7377,11 @@ profile_traces:
         s1|60: 1
       rank_identity:
         s1|60: 1
+      iface:
+        s1: wan0
+    predicates:
+      allowed_iface:
+      - - wan0
 - id: PT-OBS-13
   profiles:
   - ADV-NET
@@ -5644,11 +7416,21 @@ profile_traces:
         s1|60: 1
         s2|60: 2
         s3|60: 3
+      rank_identity:
+        s1|60: 1
+        s2|60: 1
+        s3|60: 1
+      iface:
+        s1: wan0
+        s2: wan0
+        s3: wan0
     predicates:
       legitimate:
       - - s1
       - - s2
       - - s3
+      allowed_iface:
+      - - wan0
 - id: PT-OBS-14
   profiles:
   - ADV-PEER
@@ -5660,11 +7442,11 @@ profile_traces:
   - NegotiationPermitAcquired(s1)
   - ChannelAuthenticatedAtGateway(s1,f1,client)
   - TlsFingerprintResolved(s1,f1,p1)
-  - ChallengeIssued(s1,c1,b1,p1,45)
-  - RequestReceived(s1,t1;K1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
   - ResponseSent(s1,t1)
   - ConfirmationReceived(s1,t1)
-  - CommitSigned(p1,t1,c1,7,ml_kem)
+  - CommitSigned(p1,t1,c1,7,ml_kem;g1)
   - QuicConnectionClosed(s1,gateway,negotiation_committed)
   - NegotiationPermitReleased(s1,finished)
   trace_facts:
@@ -5680,9 +7462,13 @@ profile_traces:
         s1|60: 1
       largest_datagram:
         s1: 1200
+      iface:
+        s1: wan0
     predicates:
       worst_case:
       - - s1
+      allowed_iface:
+      - - wan0
 - id: PT-OBS-15
   profiles:
   - ADV-PEER
@@ -5694,7 +7480,7 @@ profile_traces:
   - NegotiationPermitAcquired(s1)
   - ChannelAuthenticatedAtGateway(s1,f1,client)
   - TlsFingerprintResolved(s1,f1,p1)
-  - ChallengeIssued(s1,c1,b1,p1,45)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
   - AdversaryMessageInjected(quic,extra_stream,s1)
   - QuicConnectionClosed(s1,gateway,stream_limit)
   - NegotiationPermitReleased(s1,error)
@@ -5709,21 +7495,77 @@ profile_traces:
         s1|60: 1
       rank_identity:
         s1|60: 1
+      iface:
+        s1: wan0
+    predicates:
+      allowed_iface:
+      - - wan0
 - id: PT-OBS-16
   profiles:
   - ADV-NET
   targets:
   - OBS-05-P03
   - OBS-05-P06
-  summary: Le banc lit la mémoire avant l'effacement, puis le disque.
+  - OBS-05-P08
+  summary: Le banc lit la mémoire avant l'effacement, puis les deux disques.
   trace:
-  - CommitSigned(p1,t1,c1,7,ml_kem)
+  - CommitSigned(p1,t1,c1,7,ml_kem;g1)
   - SecretDisclosed(previous_psk,gateway,t1,memory,1,during)
   - GatewaySecretZeroized(previous_psk,t1)
   - SecretDisclosed(static_psk,gateway,g1,storage,2,after)
+  - SecretDisclosed(client_certificate,client,g1,storage,3,after)
   trace_facts:
     honest: []
     predicates:
       sealed_key:
       - - gateway_tls_private
       - - gateway_mldsa_private
+      dpapi_key:
+      - - client_wg_private
+      - - client_tls_private
+      - - client_mldsa_private
+- id: PT-OBS-19
+  profiles:
+  - ADV-NET
+  targets:
+  - OBS-05-P09
+  - OBS-05-P10
+  summary: Une sonde par interface, depuis le réseau.
+  trace:
+  - AdversaryMessageInjected(quic,initial,s1)
+  - QuicAddressValidated(a1,s1)
+  - AdversaryMessageInjected(quic,initial,s2)
+  - QuicAddressValidated(v1,s2)
+  - AdversaryMessageInjected(quic,initial,s3)
+  trace_facts:
+    honest: []
+    functions:
+      rank_source:
+        s1|60: 1
+        s2|60: 1
+      iface:
+        s1: wan0
+        s2: wg0
+        s3: lan0
+    predicates:
+      allowed_iface:
+      - - wan0
+      - - wg0
+- id: PT-OBS-20
+  profiles:
+  - ADV-PEER
+  targets:
+  - OBS-05-P11
+  summary: Deux pairs, dont un malveillant, envoient chacun une commande par leur tunnel.
+  trace:
+  - ReleaseReceivedByGateway(v1,K1,G1,t1;q1)
+  - ReleaseReceivedByGateway(v2,K2,G1,t2;q2)
+  trace_facts:
+    honest: []
+    functions:
+      vip_key:
+        v1: K1
+        v2: K2
+      sender_key:
+        q1: K1
+        q2: K2

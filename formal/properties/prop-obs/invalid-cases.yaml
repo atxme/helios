@@ -53,10 +53,10 @@ cases:
 - {id: OBI-49, expect: O-07, message: "F-03: anchor", patch: [{set: findings/F-03/anchors/0/line, value: 1}]}
 - {id: OBI-50, expect: O-07, message: "OBS-01-E01 is not an elementary property", patch: [{set: findings/F-04/property, value: OBS-01-E01}]}
 - {id: OBI-51, expect: O-07, message: "CT-OBS-01 is not a counter-trace of OBS-03-P08", patch: [{set: findings/F-06/counter_trace, value: CT-OBS-01}]}
-- {id: OBI-52, expect: O-08, message: "OBS-05-P01: a claimed profile", patch: [{del: properties/OBS-05-P01/claim}]}
-- {id: OBI-53, expect: O-08, message: "OBS-05-P04: a claimed profile", patch: [{set: properties/OBS-05-P04/claim/profile, value: ADV-NOBODY}]}
-- {id: OBI-54, expect: O-08, message: "OBS-05-P06: a claimed profile", patch: [{set: properties/OBS-05-P06/claim/profile, value: ADV-PEER}]}
-- {id: OBI-55, expect: O-08, message: "OBS-05-P02: a claimed profile", patch: [{set: properties/OBS-05-P02/claim/reason, value: ""}]}
+- {id: OBI-52, expect: O-08, message: "OBS-05-P01: claimed profiles", patch: [{del: properties/OBS-05-P01/claim}]}
+- {id: OBI-53, expect: O-08, message: "OBS-05-P04: claimed profiles", patch: [{set: properties/OBS-05-P04/claim/profiles, value: [ADV-NOBODY]}]}
+- {id: OBI-54, expect: O-08, message: "OBS-05-P06: claimed profiles", patch: [{append: properties/OBS-05-P06/claim/profiles, value: ADV-PEER}]}
+- {id: OBI-55, expect: O-08, message: "OBS-05-P02: claimed profiles", patch: [{set: properties/OBS-05-P02/claim/reason, value: ""}]}
 - {id: OBI-56, expect: O-09, message: "CT-OBS-10: OBS-02-P99 is not an elementary card with events", patch: [{set: counter_traces/CT-OBS-10/card, value: OBS-02-P99}]}
 - {id: OBI-57, expect: O-09, message: "CT-OBS-10: OBS-04-P01 is not an elementary card with events", patch: [{set: counter_traces/CT-OBS-10/card, value: OBS-04-P01}]}
 - {id: OBI-58, expect: O-09, message: "wrong number of arguments for ReleaseResponded", patch: [{set: counter_traces/CT-OBS-10/trace, value: ["ReleaseResponded(404,noop)"]}]}
@@ -64,7 +64,7 @@ cases:
 - {id: OBI-60, expect: O-09, message: "CT-OBS-18: OBS-03-P03 is true", patch: [{set: counter_traces/CT-OBS-18/trace/0/repeat, value: 128}]}
 - {id: OBI-61, expect: O-09, message: "CT-OBS-12: the antecedent of OBS-02-P03 does not fire", patch: [{del: counter_traces/CT-OBS-12/trace_facts}]}
 - {id: OBI-62, expect: O-09, message: "OBS-02-P02: no counter-trace", patch: [{del: counter_traces/CT-OBS-11}]}
-- {id: OBI-63, expect: O-09, message: "CT-OBS-20: OBS-03-P05 is true", patch: [{set: counter_traces/CT-OBS-20/trace/0/lines/1, value: "NegotiationPermitAcquired(s#) tau=#0"}]}
+- {id: OBI-63, expect: O-09, message: "CT-OBS-20: OBS-03-P05 is true", patch: [{set: counter_traces/CT-OBS-20/trace/0/lines/0, value: "QuicAddressValidated(a1,s#) tau=#0"}]}
 - {id: OBI-64, expect: O-10, message: "sealed_key is used and has no definition", patch: [{del: conventions/definitions/sealed_key}]}
 - {id: OBI-65, expect: O-10, message: "ghost is defined and never used", patch: [{set: conventions/definitions/ghost, value: {arity: 1, meaning: "rien"}}]}
 - {id: OBI-66, expect: O-10, message: "vip_key: a meaning and the arity", patch: [{set: conventions/definitions/vip_key/arity, value: 2}]}
@@ -87,3 +87,38 @@ cases:
 - {id: OBI-83, expect: O-07, message: "CT-OBS-99 is not a counter-trace of OBS-01-P09", patch: [{set: findings/F-01/counter_trace, value: CT-OBS-99}]}
 - {id: OBI-84, expect: O-11, message: "OBS-04-P01: clause not found word for word", patch: [{set: properties/OBS-04-P01/normative_spec/document, value: docs/absent.md}]}
 - {id: OBI-85, expect: O-02, message: "OBS-01-P02: an equivalence says what is compared and excludes time", patch: [{del: properties/OBS-01-P02/observation/excluded}]}
+- {id: OBI-86, expect: O-09, message: "CT-OBS-30: OBS-01-P07 is true", patch: [{set: properties/OBS-01-P07/formal/statement, value: "∀ s,u,s',u',req1,req2,req3,req4,a,b,c,d. twin_psk(s,u,s',u') ∧ RequestSent(s,_;_,_,_,static_psk,req1)@a ∧ RequestSent(u,_;_,_,_,static_psk,req2)@b ∧ RequestSent(s',_;_,_,_,static_psk,req3)@c ∧ RequestSent(u',_;_,_,_,static_psk,req4)@d ⇒ (commitment(req1) = commitment(req2) ⇒ commitment(req3) = commitment(req4)) ∧ (commitment(req3) = commitment(req4) ⇒ commitment(req1) = commitment(req2))"}]}
+- {id: OBI-87, expect: O-07, message: "F-05: a severity among", patch: [{del: findings/F-05/severity}]}
+- {id: OBI-88, expect: O-07, message: "F-01: a severity among", patch: [{set: findings/F-01/severity, value: "à classer"}]}
+- {id: OBI-89, expect: O-07, message: "F-04: a severity among", patch: [{set: findings/F-04/follow_up, value: " "}]}
+- {id: OBI-90, expect: O-08, message: "OBS-05-P01: the client is read, so ADV-HOST-CLI is claimed", patch: [{set: properties/OBS-05-P01/claim/profiles, value: [ADV-STORE-READ]}]}
+- {id: OBI-91, expect: O-08, message: "OBS-05-P06: the hosts read go with", patch: [{set: properties/OBS-05-P06/claim/reads, value: []}]}
+- {id: OBI-92, expect: O-08, message: "OBS-05-P09: the hosts read go with", patch: [{set: properties/OBS-05-P09/claim/reads, value: [gateway]}]}
+- {id: OBI-93, expect: O-08, message: "OBS-05-P04: the hosts read go with", patch: [{del: properties/OBS-05-P04/claim/reads}]}
+- {id: OBI-94, expect: O-08, message: "OBS-05-P03: the hosts read go with", patch: [{append: properties/OBS-05-P03/claim/reads, value: réseau}]}
+- {id: OBI-95, expect: O-13, message: "CF-OBS-01: OBS-03-P06 is false on this conforming trace", patch: [{set: conforming_traces/CF-OBS-01/trace/0/repeat, value: 9}, {set: conforming_traces/CF-OBS-01/trace/1/repeat, value: 9}]}
+- {id: OBI-96, expect: O-13, message: "CF-OBS-02: OBS-03-P05 is false on this conforming trace", patch: [{set: conforming_traces/CF-OBS-02/trace/5/repeat, value: 33}]}
+- {id: OBI-97, expect: O-13, message: "OBS-03-P05: a window counter needs a conforming trace", patch: [{del: conforming_traces/CF-OBS-02}, {set: conforming_traces/CF-OBS-01/targets, value: [OBS-03-P06]}]}
+- {id: OBI-98, expect: O-13, message: "OBS-03-P06: a window counter needs a conforming trace", patch: [{del: conforming_traces}]}
+- {id: OBI-99, expect: O-13, message: "CF-OBS-01: no target", patch: [{set: conforming_traces/CF-OBS-01/targets, value: []}]}
+- {id: OBI-100, expect: O-13, message: "CF-OBS-02: OBS-03-P99 is not an elementary card with events", patch: [{append: conforming_traces/CF-OBS-02/targets, value: OBS-03-P99}]}
+- {id: OBI-101, expect: O-13, message: "CF-OBS-02: OBS-04-P01 is not an elementary card with events", patch: [{append: conforming_traces/CF-OBS-02/targets, value: OBS-04-P01}]}
+- {id: OBI-102, expect: O-13, message: "CF-OBS-01: the antecedent of OBS-02-P01 does not fire", patch: [{append: conforming_traces/CF-OBS-01/targets, value: OBS-02-P01}]}
+- {id: OBI-103, expect: O-13, message: "CF-OBS-01: wrong number of arguments for ChallengeIssued", patch: [{set: conforming_traces/CF-OBS-01/trace/1/lines/0, value: "ChallengeIssued(g1,s#,c#,b1,p1,45) tau=40"}]}
+- {id: OBI-104, expect: O-13, message: "CF-OBS-01: OBS-03-P06 cannot be evaluated", patch: [{set: conforming_traces/CF-OBS-01/trace/1/lines/0, value: "ChallengeIssued(g1,w#,c#,b1,p1) tau=40"}]}
+- {id: OBI-105, expect: O-14, message: "RequestReceived: added or dropped arguments differ from those of prop-fra", patch: [{set: event_additions/RequestReceived/added, value: [claimed_peer_key]}]}
+- {id: OBI-106, expect: O-14, message: "RequestSent: added or dropped arguments differ from those of prop-ide", patch: [{set: event_additions/RequestSent/dropped, value: []}]}
+- {id: OBI-107, expect: O-15, message: "OBS-02-P03: no reachability in static_psk for ReleaseResponded", patch: [{set: properties/OBS-02-P03/reachability, value: [OBS-02-E01]}]}
+- {id: OBI-108, expect: O-15, message: "OBS-05-P05: no reachability in ml_kem for this card", patch: [{set: properties/OBS-05-P05/reachability, value: [OBS-05-E04]}]}
+- {id: OBI-109, expect: O-15, message: "OBS-02-P05: no reachability in static_psk for AdversaryMessageInjected", patch: [{set: properties/OBS-02-P05/reachability, value: [OBS-02-E02, OBS-02-E03]}]}
+- {id: OBI-110, expect: O-15, message: "OBS-02-E01: ReleaseApplied in a reachability that declares static_psk", patch: [{append: properties/OBS-02-E01/modes, value: static_psk}]}
+- {id: OBI-111, expect: O-16, message: "R-11: the lists of the revision and of OBS-05-P09 differ", patch: [{del: revisions/R-11}]}
+- {id: OBI-112, expect: O-16, message: "R-06: the lists of the revision and of OBS-03-P05 differ", patch: [{append: revisions/R-06/properties, value: OBS-03-P05}]}
+- {id: OBI-113, expect: O-16, message: "R-07: no card concerned", patch: [{del: revisions/R-07/properties}, {del: properties/OBS-03-P07/revisions}]}
+- {id: OBI-114, expect: O-16, message: "R-05 is cited and does not exist", patch: [{del: revisions/R-05}]}
+- {id: OBI-115, expect: O-16, message: "F-88 is cited and does not exist", patch: [{append: limits, value: "Voir F-88."}]}
+- {id: OBI-116, expect: O-16, message: "CF-OBS-02 is cited and does not exist", patch: [{del: conforming_traces/CF-OBS-02}]}
+- {id: OBI-117, expect: O-12, message: "block conformes differs", md_replace: ["| CF-OBS-01 |", "| CF-OBS-09 |"]}
+- {id: OBI-118, expect: O-08, message: "OBS-05-P09: claimed profiles", patch: [{set: properties/OBS-05-P09/claim/profiles, value: []}]}
+- {id: OBI-119, expect: O-13, message: "CF-OBS-01: OBS-03-E01 is not an elementary card with events", patch: [{append: conforming_traces/CF-OBS-01/targets, value: OBS-03-E01}]}
+- {id: OBI-120, expect: O-15, message: "OBS-02-P03: no reachability in static_psk for ReleaseResponded", patch: [{set: properties/OBS-02-P03/reachability, value: [OBS-02-E01, OBS-02-E99]}]}
