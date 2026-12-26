@@ -118,8 +118,8 @@ pub(super) async fn follow_gateway_trust<T, TF, R, RF>(
                 .saturating_sub(jitter_up_to(schedule.jitter)),
         };
         let delay = if refreshed.gateway_revoked {
-            // A fifth of it at most is taken off, for the same reason.
-            let spread = schedule.jitter.min(schedule.revoked / 5);
+            // A minute of it at most is taken off, for the same reason.
+            let spread = schedule.jitter.min(Duration::from_secs(60));
             delay.min(schedule.revoked.saturating_sub(jitter_up_to(spread)))
         } else {
             delay
