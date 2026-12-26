@@ -22,6 +22,8 @@ use test_gateway::{serve_a_gateway_posing, GatewaySlot, PoseSlot};
 const SILENT: &str = "203.0.113.10";
 /// Outside any partial tunnel: TEST-NET-2, nothing is sent to it.
 const OUTSIDE: &str = "198.51.100.7:443";
+/// The same in IPv6: documentation range.
+const OUTSIDE_V6: &str = "[2001:db8::7]:443";
 /// In the network behind the gateway.
 const INSIDE: &str = "100.64.7.9:443";
 /// Set where the machine reaches the Internet: real connections are then tried.
@@ -34,7 +36,12 @@ const ANOTHER_KEY: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
 /// route.
 fn source_towards(remote: &str) -> Option<IpAddr> {
     let remote: SocketAddr = remote.parse().expect("an address");
-    let socket = UdpSocket::bind("0.0.0.0:0").expect("a socket");
+    let any = if remote.is_ipv4() {
+        "0.0.0.0:0"
+    } else {
+        "[::]:0"
+    };
+    let socket = UdpSocket::bind(any).expect("a socket");
     socket.connect(remote).ok()?;
     Some(socket.local_addr().expect("a bound socket").ip())
 }
@@ -452,6 +459,79 @@ async fn a_mounted_adapter_configured_again_lets_nothing_out() {
     );
     trial.backend.down(&sink).await.expect("removed");
     assert_eq!(source_towards(OUTSIDE), Some(trial.physical), "given back");
+}
+
+/// Another profile on a mounted adapter leaves nothing of the former one: the
+/// machine sends from the new address, and what only the former profile captured
+/// is given back (ECA-65).
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "moves the default route of this machine: see the module"]
+async fn another_profile_on_a_mounted_adapter_replaces_the_former_one() {
+    let (profile, _) = serve_a_gateway_posing(Duration::from_secs(5), Arc::new(|_| {}));
+    let mut profile = silent(full_tunnel(profile));
+    profile.profile_type = Some(crate::config::ProfileKind::Classic);
+    profile.key_negotiation = None;
+    let trial = Trial::begin(&profile);
+    let before = source_towards(OUTSIDE_V6);
+    let carrying = |v4: &str, v6: &str, allowed_ips: &str| ClientProfile {
+        address: Some(format!("{v4}/32, {v6}/128")),
+        allowed_ips: allowed_ips.into(),
+        ..profile.duplicate()
+    };
+    let (sink, _) = dated_sink();
+    let everything = "0.0.0.0/0, ::/0";
+    let first = carrying("100.64.0.2", "fd64::2", everything);
+    let second = carrying("100.64.0.9", "fd64::9", everything);
+    let partial = carrying("100.64.0.9", "fd64::9", "100.64.0.0/10, fd64::/64");
+
+    trial.backend.up(&first, &sink).await.expect("mounted");
+    settles(
+        "the first",
+        [OUTSIDE, INSIDE, OUTSIDE_V6],
+        ["100.64.0.2", "100.64.0.2", "fd64::2"].map(|ip| Some(ip.parse().expect("an address"))),
+    )
+    .await;
+
+    trial.backend.up(&second, &sink).await.expect("changed");
+    settles(
+        "another address",
+        [OUTSIDE, INSIDE, OUTSIDE_V6],
+        ["100.64.0.9", "100.64.0.9", "fd64::9"].map(|ip| Some(ip.parse().expect("an address"))),
+    )
+    .await;
+
+    trial.backend.up(&partial, &sink).await.expect("narrowed");
+    settles(
+        "a partial tunnel",
+        [OUTSIDE, INSIDE, OUTSIDE_V6],
+        [
+            Some(trial.physical),
+            Some("100.64.0.9".parse().expect("an address")),
+            before,
+        ],
+    )
+    .await;
+    if on_the_internet() {
+        assert!(reaches_the_internet(), "a partial tunnel cuts nothing else");
+    }
+    trial.backend.down(&sink).await.expect("removed");
+    assert_eq!(source_towards(OUTSIDE), Some(trial.physical), "given back");
+}
+
+/// The sources the machine ends up using, within five seconds.
+async fn settles(what: &str, remotes: [&str; 3], wanted: [Option<IpAddr>; 3]) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let seen = remotes.map(source_towards);
+        if seen == wanted {
+            return say(&format!("{what}: {seen:?}"));
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{what}: {seen:?} instead of {wanted:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 }
 
 /// Mounted for a connection, then given its real peer, thirty times: a new
