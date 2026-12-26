@@ -86,7 +86,7 @@ décembre : 502 pris dans ces suites, neuf ajoutés par les corrections de VTR-2
 celle de VTR-24, cinq par celle de VTR-25, cinq par celle de VTR-28, douze par
 celles de VTR-29, trois par celles de VTR-30, sept par celle de VTR-34 et 53 par les
 corrections de la campagne.
-Au 26 décembre elle en nomme 629, tous exécutés et passés dans VTR-35.
+Au 26 décembre elle en nomme 630, tous exécutés et passés dans VTR-35.
 
 N'ont pas été joués : les contrôles de construction en `release`, l'audit des
 dépendances et `cargo deny`, joué en partie pour VTR-32 et VTR-35. La campagne de provisioning simulée ne l'a été que

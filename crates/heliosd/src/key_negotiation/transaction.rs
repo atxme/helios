@@ -625,46 +625,78 @@ fn registry_refuses_pins(
         && !crate::certificates::admission_is_queued(registry, peer)
 }
 
-/// Takes out of `network`, before a start publishes it, the peers whose record
-/// outlived their removal and refuses their pins, then brings the marks of the
-/// registry up to date (spec §11.1). Returns the keys left out.
-///
-/// Without the mark, a peer whose certificate was renewed since its admission
-/// looks the same, `network.toml` never following a renewal: it is kept.
+/// Records, for each named record, whether its pins are refused (spec §11.1).
+/// A failed write is only reported: the refusal stands for this process, and is
+/// asked again at the next publication and at the next start.
+fn record_pin_refusals(
+    registry: &mut helios_provisioning::certificates::CertificateRegistry,
+    marks: &[(String, bool)],
+) {
+    if let Err(error) = registry.mark_pins_refused(marks) {
+        tracing::error!(
+            %error,
+            "the certificate registry did not record which pins are refused: \
+             a restart would not remember it"
+        );
+    }
+}
+
+/// Brings the marks of the registry up to date with `running`: set for a record
+/// whose peer it does not declare, lifted once the peer runs under pins the
+/// registry does not refuse.
+fn follow_admissions(
+    registry: &mut helios_provisioning::certificates::CertificateRegistry,
+    running: &NetworkConfig,
+) {
+    let marks: Vec<(String, bool)> = registry
+        .state()
+        .peers
+        .iter()
+        .map(|(key, record)| {
+            let refused = running
+                .peers
+                .iter()
+                .find(|peer| peer.public_key.trim() == key)
+                .is_none_or(|peer| record.pins_refused && registry_refuses_pins(registry, peer));
+            (key.clone(), refused)
+        })
+        .collect();
+    record_pin_refusals(registry, &marks);
+}
+
+/// Takes out of the configuration the daemon starts with the peers whose record
+/// is marked, and still refuses their pins, then brings the marks up to date
+/// (spec §11.1). Nothing else is compared at a start: a renewal leaves the pins
+/// behind, unmarked.
 ///
 /// `declared` says whether `network.toml` exists: a missing file removes
 /// nobody, and must not make its restored copy refuse every renewed peer.
-pub fn leave_out_withdrawn(
-    registry: &mut helios_provisioning::certificates::CertificateRegistry,
+pub(crate) async fn leave_out_refused_peers(
+    registry: &crate::certificates::SharedRegistry,
     network: &mut NetworkConfig,
     declared: bool,
-) -> Vec<String> {
-    let mut left_out = Vec::new();
+) {
+    let mut registry = registry.lock().await;
     network.peers.retain(|peer| {
-        let refused = registry.state().is_withdrawn(peer) && registry_refuses_pins(registry, peer);
+        let marked = registry
+            .state()
+            .peers
+            .get(peer.public_key.trim())
+            .is_some_and(|record| record.pins_refused);
+        let refused = marked && registry_refuses_pins(&registry, peer);
         if refused {
-            left_out.push(peer.public_key.clone());
+            tracing::error!(
+                peer = %peer.public_key,
+                "peer not admitted: it was removed, or its pins were refused, before this start. \
+                 Put in network.toml the pins of its current certificates, or remove it and admit \
+                 it again with `heliosd peer add` (the only way if they are revoked); until then \
+                 the API refuses every change but a revocation"
+            );
         }
         !refused
     });
     if declared {
-        record_admissions(registry, network);
-    }
-    left_out
-}
-
-/// A write refused here is asked again at the next publication and at the next
-/// start; until then, only the pins of this process's configuration count.
-fn record_admissions(
-    registry: &mut helios_provisioning::certificates::CertificateRegistry,
-    network: &NetworkConfig,
-) {
-    if let Err(error) = registry.follow_admissions(&network.peers) {
-        tracing::error!(
-            %error,
-            "the certificate registry could not record which peers were removed: a peer admitted \
-             again under its former certificates would be accepted by a restart"
-        );
+        follow_admissions(&mut registry, network);
     }
 }
 
@@ -772,25 +804,36 @@ impl GatewayHandler {
         issuers
     }
 
-    /// Those of `repinned` whose new pins in `published` the certificate
-    /// registry refuses ([`registry_refuses_pins`]).
+    /// Those of `checked` whose new pins in `published` the certificate
+    /// registry refuses ([`registry_refuses_pins`]). The records of the
+    /// `added` ones are marked for the next start; a peer the running
+    /// configuration keeps is not.
     pub async fn contradicted_pins(
         &self,
         published: &NetworkConfig,
-        repinned: &[String],
+        checked: &[String],
+        added: &[String],
     ) -> Vec<String> {
-        let Some(registry) = self.registry.as_ref().filter(|_| !repinned.is_empty()) else {
+        let Some(registry) = self.registry.as_ref().filter(|_| !checked.is_empty()) else {
             return Vec::new();
         };
         // One lock for both reads: the queue is emptied after the record.
-        let registry = registry.lock().await;
-        published
+        let mut registry = registry.lock().await;
+        let refused: Vec<String> = published
             .peers
             .iter()
-            .filter(|peer| repinned.contains(&peer.public_key))
+            .filter(|peer| checked.contains(&peer.public_key))
             .filter(|peer| registry_refuses_pins(&registry, peer))
             .map(|peer| peer.public_key.clone())
-            .collect()
+            .collect();
+        // Now, not once the rest is published: the firewall may refuse it.
+        let marks: Vec<(String, bool)> = refused
+            .iter()
+            .filter(|key| added.contains(key))
+            .map(|key| (key.clone(), true))
+            .collect();
+        record_pin_refusals(&mut registry, &marks);
+        refused
     }
 
     /// The order to stop negotiating, for the service that receives it.
@@ -813,10 +856,10 @@ impl GatewayHandler {
     }
 
     /// Brings the marks of the certificate registry up to date with `running`,
-    /// the configuration just published ([`leave_out_withdrawn`]).
+    /// the configuration just published ([`leave_out_refused_peers`]).
     pub async fn follow_admissions(&self, running: &NetworkConfig) {
         if let Some(registry) = self.registry.as_ref() {
-            record_admissions(&mut *registry.lock().await, running);
+            follow_admissions(&mut *registry.lock().await, running);
         }
     }
 

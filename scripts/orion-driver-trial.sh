@@ -16,7 +16,7 @@ fi
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 mapfile -t trials < <("$binary" --ignored --list 2>/dev/null |
-    sed -n 's/^\(backend::tests::real_driver::.*\): test$/\1/p')
+    sed -n 's/^\(backend::\(tests::real_driver::\|wireguard::tests::the_driver_\).*\): test$/\1/p')
 [ "${#trials[@]}" -gt 0 ] || { echo "the binary holds no trial" >&2; exit 1; }
 
 declare -A running

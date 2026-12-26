@@ -1765,23 +1765,38 @@ Les priorités sont normatives :
    de nouveau par `peer add`. Le journal le dit.
    Les épingles d'avant un renouvellement promu sont celles d'une génération
    que la fiche n'a plus : un pair retiré puis rétabli avec sa ligne est alors
-   refusé.
+   refusé, et il faut `peer add` (comportement décidé par le responsable,
+   `DEC-26`).
    Limite : un renouvellement n'écrit pas `network.toml`. Rejouer `peer add`
    sur un pair qu'il déclare (ajout de l'IPv6 compris) exige donc les épingles
    de sa ligne et les certificats qu'elles nomment, non les certificats
    renouvelés ; sans eux, `peer remove` puis `peer add` avec les certificats
    actuels.
-   La fiche d'un pair retiré porte une marque durable, posée au retrait, ou au
-   démarrage suivant si le démon était arrêté. Au démarrage, un pair dont la
-   fiche marquée contredit les épingles n'est pas admis, sauf admission en
-   attente, et le journal le nomme : la règle est la même qu'à chaud. La marque
-   tombe quand il est admis sous des épingles que sa fiche ne contredit pas, ou
-   par `peer add`. Sans marque, les épingles d'un pair qui a une fiche sont
-   ignorées au démarrage : un renouvellement ne les met pas à jour. Un fichier
-   `network.toml` absent ne marque personne. Limite : si le registre ne peut pas
-   être écrit, la marque est redemandée à chaque publication et au démarrage
-   suivant, et l'erreur est au journal. Une version antérieure de `heliosd`
-   refuse un registre qui porte une marque, et ne démarre donc pas dessus.
+   Le refus survit au redémarrage (`DEC-26`). La fiche porte pour cela une marque
+   durable, `pins_refused`, écrite avec le registre : posée au retrait du pair,
+   ou au démarrage suivant si le démon était arrêté, et quand une publication
+   laisse hors un pair ajouté pour ses épingles. Au démarrage, un pair marqué que
+   sa fiche contredit n'est pas admis, et le journal le nomme : la règle est la
+   même qu'à chaud. La marque est levée quand une publication ou un démarrage
+   admet le pair sous des épingles que la fiche accepte, ou par une réadmission
+   `peer add` en attente ; une admission enregistrée remplace la fiche, donc la
+   marque.
+   Au démarrage, rien d'autre n'est comparé : un renouvellement n'écrit pas
+   les épingles, et les comparer couperait tout pair renouvelé. Reste donc
+   admis après un redémarrage un pair gardé sous ses anciennes épingles : le
+   registre décide de ses certificats, comme avant. Un fichier `network.toml`
+   absent ne marque personne.
+   Limites : un pair retiré puis remis pendant un même arrêt du démon n'est pas
+   marqué, et est admis ; seuls les certificats de la fiche sont alors acceptés.
+   Si le registre ne peut pas être écrit, l'erreur est au journal, et la marque
+   est redemandée à chaque publication et au démarrage suivant.
+   Limite de retour arrière : `pins_refused` n'est écrit que posé, et un
+   registre sans ce champ se lit comme non marqué. Une version de `heliosd`
+   qui ne le connaît pas refuse un registre qui le porte : elle ne démarre
+   pas, pour toute la gateway, et ne le réécrit pas. Tout pair retiré laisse une
+   marque. Avant un retour arrière, retirer de `network.toml` les pairs à ne pas
+   admettre, arrêter `heliosd`, puis ôter ce champ de chaque fiche qui le porte
+   dans `certificates.json`.
    Une préparation dont l'identité a été résolue avant la publication qui
    retire le pair, ou change son identité, ne réserve rien après elle.
    La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits
@@ -2192,7 +2207,9 @@ retraits : les pairs retirés ou admis de nouveau quittent le plan de données e
 la configuration courante, et le journal le dit. Un pair ainsi retiré pour un
 changement d'identité n'est rétabli qu'à la prochaine écriture de
 `network.toml`, une révocation comprise, ou au redémarrage ; d'ici là, l'API
-refuse toute modification, sauf la révocation.
+refuse toute modification, sauf la révocation. Une panne passagère du
+firewall pendant un changement d'identité coupe donc un pair sain jusque-là :
+comportement décidé par le responsable (`DEC-26`).
 
 L'API publie dans l'ordre où elle écrit, et le veilleur lit et publie sous le
 même verrou. Il n'attend un détenteur qu'une période : passé ce délai, il lit
@@ -2312,8 +2329,48 @@ réadmission ([§11.1](#111-états-gateway), priorité 1) et le redémarrage de
 
 Un échec après la pose locale peut laisser le nouveau PSK côté Orion et le slot
 précédent côté gateway. Les handshakes WireGuard échouent alors. Pendant les
-essais, l'adaptateur reste monté : les paquets sont rejetés par WireGuard ; il
-n'y a pas de fuite vers l'interface physique.
+essais, l'adaptateur reste monté et WireGuard rejette les paquets qui lui
+arrivent. Ils lui arrivent tant que ses routes sont posées.
+
+Une pose sur l'adaptateur monté qui porte déjà la clé privée, les adresses et les
+préfixes du profil ne remplace que le pair, et règle la MTU seule si celle du lien
+a changé : les routes ne bougent pas. Sinon Orion repose les adresses, ce qui
+retire les routes. Sous Linux, seules les routes IPv4 partent (les routes IPv6
+survivent à ce vidage, constaté), et Orion pose d'abord, à côté de
+chaque route du tunnel et dans la même table, une route `unreachable` de dernier
+rang, retirée quand la route du tunnel est revenue ou que le profil ne demande
+plus ce préfixe. Entre les deux, et après une pose qui échoue, le trafic de ces
+préfixes est refusé : il ne sort pas par l'interface physique. La pose suivante,
+le retrait de l'adaptateur, la disparition constatée de l'interface et le
+démarrage du moteur d'Orion retirent les routes de garde.
+
+**Conséquence.** Une route de garde ne nomme aucune interface. Si Orion meurt
+pendant une pose, ou après une pose échouée, les préfixes restent refusés, et
+supprimer l'interface ne rend plus l'accès. En tunnel complet, c'est tout le
+trafic hors réseaux locaux. Il faut relancer le moteur d'Orion, redémarrer le
+poste, ou retirer les routes de garde à la main, en `root` :
+
+```sh
+ip route flush table all proto 171
+ip -6 route flush table all proto 171
+ip -6 route del unreachable default table 51820 proto 171
+```
+
+La première commande sans `table all` ne vide que la table principale. La
+dernière est nécessaire en tunnel complet IPv6 : `iproute2` (6.15, constaté) ne
+vide pas la route IPv6 par défaut. La table est 51820, ou celle qu'affiche
+`ip -6 route show table all proto 171`.
+
+C'est un choix de la campagne : ne pas fuir plutôt que ne pas bloquer. Il est
+soumis au responsable au regard de la règle 4 d'`ADR-001`, qui n'est pas
+modifiée.
+
+Essayé sur le pilote noyau, dans un espace de noms réseau, pour le trafic IPv4,
+en tunnel complet et partagé. IPv6, la mort du processus (simulée par l'abandon
+du backend) et l'échec du pilote en cours de configuration (simulé après elle)
+ne sont établis que par lecture ou simulation. Windows et macOS n'ont pas de
+route de garde : quand les adresses doivent y être reposées, le trafic du profil
+peut sortir un court instant par l'interface physique.
 
 Orion tente trois négociations complètes, avec onze secondes entre les
 tentatives : le repos de dix secondes armé après un rollback

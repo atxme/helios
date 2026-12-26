@@ -2018,10 +2018,11 @@ qui rend la nouvelle génération immédiatement utilisable.
 Un changement de clé WireGuard cliente suit le protocole de réadmission, pas ce
 grant.
 
-Après `peer remove`, la fiche de certificats du pair reste au registre de la
-gateway, marquée retirée : c'est elle qui refuse son ancien certificat s'il est
-réadmis. **Limite connue :** le pair reste aussi, sans aucun accès, dans les
-campagnes de flotte d'Astra.
+Limite : `peer remove` garde la fiche de certificats du pair au registre de la
+gateway, qui lui compare tout pair rétabli par `POST /api/network` ou
+`network.toml` ([V5 §11.1](NEGOCIATION-DE-CLE-V5.md#111-états-gateway)).
+Tant que la fiche n'est pas révoquée, ce pair reste donc parmi les cibles des
+campagnes de flotte, sans accès au tunnel.
 
 ### 7.4 Compromission cliente
 

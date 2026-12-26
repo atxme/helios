@@ -831,10 +831,18 @@ de lien qui change est réglée seule, à la pose suivante de l'interface ; un s
 renouvellement ne la relit pas. La MTU de l'interface ne descend jamais sous 1280 octets si
 le profil capte de l'IPv6, que le système retirerait en dessous.
 
-**Écart ouvert (ECA-61).** L'interface est encore reconfigurée, avec ce court passage en clair,
-quand l'un de ces réglages change alors qu'elle est montée, soit à un changement de profil
-sans déconnexion, quand une adresse ou une route a disparu depuis, et sous Windows quand
-l'adresse d'une gateway qui écoute sur le port 53 change.
+L'interface est reconfigurée quand l'un de ces réglages change alors qu'elle est montée, soit
+à un changement de profil sans déconnexion, quand une adresse ou une route a disparu depuis,
+et sous Windows quand l'adresse d'une gateway qui écoute sur le port 53 change. Sous Linux,
+Orion relit d'abord le noyau : une interface qui porte déjà tout ne prend encore que son
+pair. Sinon il pose à côté de chaque route du tunnel une **route de garde** `unreachable`, de
+dernier rang, retirée dès que la route du tunnel est revenue. Entre les deux, et après une
+pose qui échoue, le trafic du profil est refusé, il ne sort pas. La pose suivante, le retrait
+de l'adaptateur et le démarrage du moteur retirent ces routes. Si le moteur meurt avant, elles
+restent, et le poste reste coupé pour ces préfixes (ECA-60).
+
+**Écart ouvert (ECA-61).** Windows n'a pas de route de garde : cette reconfiguration y ouvre
+encore un court passage en clair.
 
 | Profil | Ce que voit l'utilisateur pendant une connexion qui échoue |
 | --- | --- |

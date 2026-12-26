@@ -245,8 +245,9 @@ branche de la campagne à `149d1e7c`, le 26 décembre 2026.
 | D-182 | ECA-55 | gateway bloquée par une transition jamais publiée | corrigé (question 30) |
 | D-185 | ECA-56 | sortie d'urgence d'une gateway révoquée | corrigé, à part (question 31), avec D-188 ; la chaîne entière reste à prouver |
 | D-189 | ECA-57 | gateway révoquée qui négocie encore | corrigé (question 32) |
-| D-190 | ECA-59, ECA-61 | routes retirées à chaque nouvelle pose | premier volet corrigé, à part, avec essais sur le vrai pilote de Linux (ECA-59) ; reste la route `unreachable` (ECA-61), à la campagne |
+| D-190 | ECA-59, ECA-61 | routes retirées à chaque nouvelle pose | corrigé sous Linux : pair seul remplacé, à part (ECA-59), et routes de garde de la campagne (Orion 7.11.11) ; reste Windows (ECA-61) |
 | D-191 | ECA-60 | textes de la retenue ; plantage sous Linux | SDD corrigée ; le plantage et les textes de la V5 sont à la campagne |
+| D-194 | ECA-48 | pair remis démon arrêté | corrigé si le retrait a été vu par le démon, à chaud ou à un démarrage ; retiré puis remis pendant un même arrêt, il reste admis (limite de la V5 §11.1) |
 | D-192 | — | nom résolu dans le tunnel mort ; tunnel complet sans `/0` | à établir par essai, à la campagne |
 
 Corrigés sans écart ouvert ici : D-116 à D-118, D-120 à D-122, D-124, D-128, D-129, D-132 à
@@ -322,7 +323,7 @@ relâche une garantie, change un format ou coupe un parc déployé.
 | 26 | oui (D-164) : Orion écrit la validation signée d'une récupération avant de l'envoyer, dans un fichier à part à côté de son coffre, sans rien demander à l'utilisateur. Il renvoie ces octets à l'identique, puis efface le fichier à la réponse ou à l'échéance de l'opération | campagne |
 | 27 (a) | oui (D-125) : si le pare-feu échoue pendant la publication d'un changement d'identité, le pair concerné est coupé jusqu'à une réécriture ou un redémarrage | faite, lot de la campagne repris de `fix/formal-D-125` |
 | 27 (b) | oui (D-127) : un pair retiré puis remis avec son ancienne ligne est refusé ; il faut l'admettre de nouveau par `peer add` | faite, lot de la campagne repris de `fix/formal-D-125` |
-| 27 (c) | oui (D-127) : une marque persistée dans le registre maintient ce refus après un redémarrage. Le changement de format est accepté | faite, à part : marque `withdrawn` de la fiche |
+| 27 (c) | oui (D-127) : une marque persistée dans le registre maintient ce refus après un redémarrage. Le changement de format est accepté | faite : marque `pins_refused` de la fiche, écrite par la campagne au refus (Helios 6.11.16), étendue à part au retrait |
 | 28 | non : Orion n'essaie pas son candidat après `activation_at` quand la réponse du renouvellement s'est perdue. La limite reste écrite | aucune |
 | 30 | oui (D-182, ECA-55) : la gateway accepte, après `activation_at`, l'abandon d'une transition d'identité **jamais publiée**, et d'elle seule. ROTATION §6.3 est à changer | faite, à part ; Astra l'accepte aussi, car l'outil y dépose d'abord |
 | 31 | (a) (D-185, ECA-56) : un poste sans tunnel qui n'a pas reçu le remplaçant est réenrôlé ; pas d'import hors ligne. Le parcours de révocation de l'opérateur publie lui-même le remplaçant, geste irréversible à annoncer comme tel | faite, à part, avec D-188 (demande toutes les cinq minutes) |

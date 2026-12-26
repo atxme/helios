@@ -86,6 +86,26 @@ impl CommittedGateway {
         }
     }
 
+    /// Whether the peer's record, read back from the registry's file, carries
+    /// the refused-pins mark.
+    pub(crate) async fn record_on_disk_is_marked(&self) -> bool {
+        let registry = self
+            .handler
+            .registry
+            .as_ref()
+            .expect("a registered gateway");
+        // Not the state in memory: the file a restart would read.
+        let file = registry.lock().await.file().to_path_buf();
+        helios_provisioning::certificates::CertificateRegistry::read(&file)
+            .expect("readable registry")
+            .expect("a registry")
+            .state()
+            .peers
+            .get(fixtures::CLIENT_KEY)
+            .expect("the record")
+            .pins_refused
+    }
+
     /// The registry moves the peer to its next certificate generation, as a
     /// renewal does: `network.toml` is not written and nothing is published.
     pub(crate) async fn rotate_registry_identity(&self) {
@@ -242,7 +262,7 @@ impl CommittedGateway {
                 .expect("registry");
         }
         let mut network = network.duplicate();
-        crate::daemon::leave_out_withdrawn_at_start(Some(shared), &mut network, declared).await;
+        super::leave_out_refused_peers(shared, &mut network, declared).await;
         network.peers.len()
     }
 
