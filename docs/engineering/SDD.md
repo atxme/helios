@@ -817,7 +817,7 @@ bibliothèque du pilote Windows l'exige.
 | un tunnel établi se perd | l'adaptateur reste, même si la reprise automatique échoue |
 | changement de profil | l'ancien tunnel reste jusqu'au montage du nouveau |
 | déconnexion voulue, verrouillage `nomade` | retirer l'adaptateur |
-| mort du moteur | sous Windows, l'adaptateur disparaît avec lui, l'accès est rétabli ; sous Linux, il reste (ECA-60) |
+| mort du moteur | l'accès est rétabli : sous Windows, l'adaptateur disparaît avec lui ; sous Linux, le gardien le retire |
 | mort de l'interface | le moteur retire l'adaptateur et s'arrête |
 
 **Poser la clé sans ouvrir de trou (ECA-59).** Sous Linux, reconfigurer une interface retire un
@@ -839,9 +839,22 @@ Orion relit d'abord le noyau : une interface qui porte déjà tout ne prend enco
 pair. Sinon il pose à côté de chaque route du tunnel une **route de garde** `unreachable`, de
 dernier rang, retirée dès que la route du tunnel est revenue. Entre les deux, et après une
 pose qui échoue, le trafic du profil est refusé, il ne sort pas. La pose suivante, le retrait
-de l'adaptateur et le démarrage du moteur retirent ces routes. Si le moteur meurt avant, elles
-restent, et le poste reste coupé pour ces préfixes jusqu'au prochain démarrage du moteur :
-limite acceptée par le responsable le 26 décembre 2026.
+de l'adaptateur et le démarrage du moteur retirent ces routes ; si le moteur meurt avant, le
+gardien les retire.
+
+**Le gardien (Linux, ECA-60).** L'interface WireGuard appartient au noyau : elle survit au
+moteur. Avant de la créer, Orion lance donc son propre exécutable avec `--adapter-guard`. Ce
+processus attend sur un tube que seul le moteur tient. Quand le tube se ferme, le moteur est
+mort : le gardien retire l'interface, ses règles de routage, son DNS et les routes de garde.
+Il ne reçoit ni profil ni clé, et ignore les demandes d'arrêt ordinaires : une session qui se
+ferme arrête Orion et son gardien ensemble. Orion le tue après un retrait normal, et en lance
+un autre à la pose suivante s'il a disparu. S'il ne peut pas être lancé, la connexion
+continue et le journal le dit. Limite : si le gardien n'a pas pu démarrer, ou s'il est tué de force avec le moteur,
+l'interface et ses routes restent jusqu'à une nouvelle connexion suivie d'une déconnexion, ou
+un redémarrage du poste. Le démarrage d'Orion ne retire que les routes de garde : l'interface
+peut servir à une autre instance. Pour les seules routes de garde, le responsable a accepté ce
+reste le 26 décembre 2026. Autre limite : un Orion relancé qui se connecte pendant les quelques
+millisecondes de ce nettoyage perdrait son interface.
 
 Sous Windows, les adresses et les routes restent (ECA-61). La bibliothèque arrêtait puis
 relançait l'adaptateur pour changer sa MTU, et le trafic sortait entre les deux : Orion pose la
