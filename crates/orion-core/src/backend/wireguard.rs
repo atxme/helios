@@ -67,6 +67,7 @@
 //! `linux_expected_routes` says which of the requested prefixes must be
 //! among them.
 
+use crate::profile_import::covers_family;
 use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
@@ -737,36 +738,6 @@ fn is_default_route(prefix: &IpAddrMask) -> bool {
     prefix.address.is_unspecified() && prefix.cidr == 0
 }
 
-/// Whether the prefixes of one family, taken together, leave no address out.
-/// `all` is the family's highest address.
-fn covers_family(prefixes: &[IpAddrMask], all: u128) -> bool {
-    let mut ranges: Vec<(u128, u128)> = prefixes
-        .iter()
-        .filter_map(|prefix| {
-            let address = match prefix.address {
-                IpAddr::V4(v4) if all != u128::MAX => u128::from(u32::from(v4)),
-                IpAddr::V6(v6) if all == u128::MAX => u128::from(v6),
-                _ => return None,
-            };
-            let host = all.checked_shr(u32::from(prefix.cidr)).unwrap_or(0);
-            Some((address & !host, address | host))
-        })
-        .collect();
-    ranges.sort_unstable();
-    // The first address no range has reached yet.
-    let mut next = 0;
-    for (first, last) in ranges {
-        if first > next {
-            return false;
-        }
-        if last == all {
-            return true;
-        }
-        next = next.max(last.saturating_add(1));
-    }
-    false
-}
-
 /// What Linux routes for `requested`: a family captured whole without a `/0`,
 /// as two halves for one, is routed as its default route (D-192). Only that
 /// path marks the tunnel's own packets; main-table routes over the gateway's
@@ -774,14 +745,12 @@ fn covers_family(prefixes: &[IpAddrMask], all: u128) -> bool {
 /// as written.
 fn linux_routed_prefixes(requested: &[IpAddrMask]) -> Vec<IpAddrMask> {
     let mut routed = requested.to_vec();
-    for (all, unspecified) in [
-        (
-            u128::from(u32::MAX),
-            IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED),
-        ),
-        (u128::MAX, IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED)),
+    for unspecified in [
+        IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED),
+        IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED),
     ] {
-        if covers_family(requested, all) {
+        let prefixes = requested.iter().map(|p| (p.address, p.cidr));
+        if covers_family(prefixes, unspecified.is_ipv6()) {
             routed.retain(|prefix| prefix.address.is_ipv4() != unspecified.is_ipv4());
             routed.push(IpAddrMask::new(unspecified, 0));
         }
@@ -3271,6 +3240,9 @@ mod tests {
                 "0.0.0.0/1, 128.0.0.0/2, 192.0.0.0/3",
             ),
             ("0.0.0.0/1, ::/1", "0.0.0.0/1, ::/1"),
+            // A hole below the highest address: left as written too.
+            ("128.0.0.0/1", "128.0.0.0/1"),
+            ("0.0.0.0/2, 128.0.0.0/1", "0.0.0.0/2, 128.0.0.0/1"),
         ] {
             assert_eq!(
                 linux_routed_prefixes(&prefixes(written)),

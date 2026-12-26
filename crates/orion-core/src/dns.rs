@@ -323,6 +323,38 @@ mod tests {
         );
     }
 
+    /// D-197: a family covered whole without a `/0` is captured whole.
+    #[test]
+    fn a_full_tunnel_written_as_halves_gets_dns() {
+        for allowed_ips in [
+            "0.0.0.0/1, 128.0.0.0/1, ::/1, 8000::/1",
+            "128.0.0.0/1, 0.0.0.0/2, 64.0.0.0/2",
+        ] {
+            assert!(
+                matches!(
+                    decide(&helios(allowed_ips, Some(vec![CUSTOM])), None),
+                    DnsDecision::Apply { .. }
+                ),
+                "{allowed_ips}"
+            );
+        }
+        // One quarter short: a split tunnel still.
+        assert_eq!(
+            decide(&helios("0.0.0.0/1, 128.0.0.0/2", None), None),
+            DnsDecision::Leave {
+                reason: DnsLeaveReason::NotFullTunnel
+            }
+        );
+    }
+
+    #[test]
+    fn halves_of_ipv4_alone_leave_ipv6_uncaptured() {
+        assert!(classic("0.0.0.0/1, 128.0.0.0/1", None).ipv6_uncaptured_full_tunnel());
+        assert!(
+            !classic("0.0.0.0/1, 128.0.0.0/1, ::/1, 8000::/1", None).ipv6_uncaptured_full_tunnel()
+        );
+    }
+
     #[test]
     fn an_ipv4_only_capture_still_gets_dns() {
         let profile = helios(IPV4_ONLY, None);

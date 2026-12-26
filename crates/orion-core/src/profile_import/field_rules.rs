@@ -120,16 +120,56 @@ pub fn split_cidr_list(value: &str) -> Vec<&str> {
         .collect()
 }
 
+/// Whether the prefixes of one family, taken together, leave no address of it
+/// out: `0.0.0.0/0`, its two halves, or any finer cut. Entries of the other
+/// family and lengths longer than an address count for nothing.
+///
+/// The one reading of «captured whole»: the DNS decision, the screen's IPv6
+/// warning ([`tunnel_capture`]) and the Linux routing all take it from here.
+pub(crate) fn covers_family(prefixes: impl IntoIterator<Item = (IpAddr, u8)>, ipv6: bool) -> bool {
+    let (all, width) = if ipv6 {
+        (u128::MAX, 128)
+    } else {
+        (u128::from(u32::MAX), 32)
+    };
+    let mut ranges: Vec<(u128, u128)> = prefixes
+        .into_iter()
+        .filter(|&(_, length)| length <= width)
+        .filter_map(|(address, length)| {
+            let address = match address {
+                IpAddr::V4(v4) if !ipv6 => u128::from(u32::from(v4)),
+                IpAddr::V6(v6) if ipv6 => u128::from(v6),
+                _ => return None,
+            };
+            let host = all.checked_shr(u32::from(length)).unwrap_or(0);
+            Some((address & !host, address | host))
+        })
+        .collect();
+    ranges.sort_unstable();
+    // The first address no range has reached yet.
+    let mut next = 0;
+    for (first, last) in ranges {
+        if first > next {
+            return false;
+        }
+        if last == all {
+            return true;
+        }
+        next = next.max(last.saturating_add(1));
+    }
+    false
+}
+
 /// How much of each address family an `AllowedIPs` list sends into the tunnel.
 ///
-/// Only the whole-family entries count — a prefix of length zero, `0.0.0.0/0`
-/// or `::/0` — because they are what decides whether anything of that family
-/// can still leave through the physical interface.
+/// A family counts when the list covers it whole ([`covers_family`]), because
+/// that is what decides whether anything of that family can still leave through
+/// the physical interface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TunnelCapture {
     /// Both families captured whole: the full tunnel.
     Full,
-    /// All of IPv4, but no whole-family IPv6 entry: IPv6 leaves in clear.
+    /// All of IPv4, but not all of IPv6: IPv6 leaves in clear.
     ///
     /// Not a split tunnel. It is what the full tunnel used to be, before
     /// [`crate::DEFAULT_ALLOWED_IPS`] added `::/0`, and a profile still holding
@@ -148,21 +188,15 @@ pub enum TunnelCapture {
 /// draft being typed (`apps/orion/src/splitTunnel.ts`), and its tests pin the
 /// same cases as this module's.
 pub fn tunnel_capture(value: &str) -> TunnelCapture {
-    let mut ipv4 = false;
-    let mut ipv6 = false;
-    for entry in split_cidr_list(value) {
-        let Some((address, prefix)) = entry.split_once('/') else {
-            continue;
-        };
-        let (Ok(address), Ok(0)) = (address.parse::<IpAddr>(), prefix.parse::<u8>()) else {
-            continue;
-        };
-        match address {
-            IpAddr::V4(_) => ipv4 = true,
-            IpAddr::V6(_) => ipv6 = true,
-        }
-    }
-    match (ipv4, ipv6) {
+    let prefixes: Vec<(IpAddr, u8)> = split_cidr_list(value)
+        .into_iter()
+        .filter_map(|entry| {
+            let (address, length) = entry.split_once('/')?;
+            Some((address.parse().ok()?, length.parse().ok()?))
+        })
+        .collect();
+    let covered = |ipv6| covers_family(prefixes.iter().copied(), ipv6);
+    match (covered(false), covered(true)) {
         (true, true) => TunnelCapture::Full,
         (true, false) => TunnelCapture::Ipv4Only,
         _ => TunnelCapture::Partial,
