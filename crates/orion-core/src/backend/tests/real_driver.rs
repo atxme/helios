@@ -474,7 +474,8 @@ async fn another_profile_on_a_mounted_adapter_replaces_the_former_one() {
     let trial = Trial::begin(&profile);
     let before = source_towards(OUTSIDE_V6);
     let carrying = |v4: &str, v6: &str, allowed_ips: &str| ClientProfile {
-        address: Some(format!("{v4}/32, {v6}/128")),
+        address: Some(format!("{v4}/32")),
+        address_v6: Some(format!("{v6}/128")),
         allowed_ips: allowed_ips.into(),
         ..profile.duplicate()
     };
