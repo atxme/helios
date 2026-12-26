@@ -1619,15 +1619,30 @@ elle aussi, même si Astra détient déjà le tombstone. Un avortement appliqué
 la main sur la gateway n'est plus déposable chez Astra après `activation_at`
 ni après l'expiration de sa campagne.
 
-Passé `activation_at` la gateway refuse l'avortement. Jusqu'à `not_after` un
-redémarrage n'écoute plus, et à `not_after` elle promeut une identité qu'aucun
-client n'a reçue par Astra. Aucune campagne ne couvre la révocation des seules
-leaves préparées. La révocation de l'identité en service avec son remplaçant
-(§10) n'est une sortie qu'avant `not_after` ; Astra ne distribue pas ce
-remplaçant, car le parcours de révocation ne le publie pas, et Astra ne sert
-qu'une transition publiée. Après la promotion, les postes, qui n'ont pas reçu
-la transition avortée, ne détiennent pas la feuille révoquée et refusent le
-remplaçant : aucune sortie automatique n'est connue.
+Passé `activation_at` la gateway refuse l'avortement, et elle ne promeut jamais
+une transition non publiée. La transition reste préparée et l'identité en
+service reste la même. Un processus `heliosd` déjà lancé avec un port de
+négociation continue de la servir, signale dès `activation_at` qu'un
+redémarrage la refuserait, et échoue à chaque passe de maintenance à partir de
+`not_after` à la promouvoir. Aucune nouvelle demande d'identité gateway ni
+aucune nouvelle transition n'est acceptée tant que celle-ci est préparée. Un
+redémarrage de `heliosd` échoue : à partir de `activation_at` quand un port de
+négociation est déclaré, et à partir de `not_after` dans tous les cas. Quand
+les feuilles servies expirent, les postes ne se connectent plus. Aucune
+campagne ne couvre la révocation des seules leaves préparées.
+
+La révocation de l'identité en service (§10) retire la transition préparée,
+avant comme après `not_after`, mais elle n'arrive à la gateway que par le canal
+d'Astra, donc à un `heliosd` encore lancé avec un port de négociation. La
+gateway n'installe ensuite un remplaçant que si une révocation le nomme et
+qu'elle en détient la clé candidate. Aucune demande ne se prépare tant que la
+transition est préparée, et une identité révoquée ne se prépare qu'avec
+`--key-recovery`. L'outil opérateur ne signe pas de remplaçant tant que la
+transition est préparée, ni de seconde révocation d'une gateway révoquée. Avec
+un port de négociation, un redémarrage échoue jusqu'à l'installation. Le
+parcours de révocation ne publie pas ce remplaçant, et Astra ne sert qu'une
+transition publiée : aucune sortie de bout en bout n'a été essayée ni n'est
+établie.
 
 Une transition avortée n'est jamais publiée : un client ne la détient que par
 un import hors ligne. S'il ne reçoit pas son tombstone avant `activation_at`,
@@ -1904,6 +1919,15 @@ dernier commit pris, génération active et ses deux empreintes de certificat
 renouvellement, ce rejeu voyage dans le tunnel : il ne sert que tant que
 celui-ci le porte encore.
 
+Tant que le tunnel est monté, Orion redépose de lui-même un commit de
+renouvellement resté sans réponse : après trente secondes, puis en doublant le
+délai à chaque envoi, sans dépasser une heure ; chaque remontée du tunnel
+repart de trente secondes. L'envoi cesse sur `204`, `400`, `403` ou à
+l'échéance, et n'ouvre jamais de demande. Tant que le commit reste sans
+décision, aucune nouvelle demande ne s'ouvre : elle écraserait les clés d'un
+candidat peut-être pris. Un commit jamais arrivé reçoit `403` une fois le bail
+échu, ce qui lève ce blocage pour la demande suivante.
+
 Orion efface le fichier à la réponse, confirmation ou refus. Il l'efface aussi,
 sans rien envoyer, quand il le relit illisible, échu ou nommant un autre
 candidat que celui qu'il garde : l'échéance est le `not_after` du grant, fin du
@@ -1912,11 +1936,20 @@ récupération. Un fichier d'une version de format inconnue n'est ni envoyé ni
 effacé : il reste pour la version d'Orion qui l'a écrit. Une version d'Orion
 qui ne connaît pas ce fichier l'ignore.
 
-Limite : en renouvellement, le fichier gardé échoit à l'instant même où Helios
-promeut la génération. Après un redémarrage, Orion ne redépose donc un commit
-déjà promu que si son horloge retarde sur celle de Helios, et si le tunnel le
-porte encore. Sinon, une génération promue dont le poste n'a pas reçu la
-confirmation n'est pas adoptée par lui.
+Limite : en renouvellement, le fichier gardé échoit au `not_after` de la
+fenêtre, instant à partir duquel Helios promeut la génération et cesse
+d'admettre l'ancienne feuille. Quand la réponse s'est perdue et qu'aucun rejeu
+n'a abouti avant, Orion efface le fichier sans l'envoyer et garde l'ancienne
+feuille, désormais refusée, avec laquelle le tunnel ne se renégocie plus. Seul
+un poste dont l'horloge retarde sur celle de Helios, et dont le tunnel tient
+encore, peut obtenir la confirmation ci-dessus. La récupération du §7.5 ne
+s'applique pas : elle exige la dernière génération enregistrée, que ce poste
+n'a pas. La seule sortie est de retirer le pair (`peer remove`), puis
+de l'enrôler de nouveau sous une clé WireGuard neuve, avec deux certificats
+liés à cette clé (`peer add --certificate --pq-certificate`). La même clé ne
+convient pas : la gateway l'accepte et repart à la génération 1, mais Astra
+garde la génération promue et refuse ensuite ce pair au renouvellement et à la
+récupération.
 
 À `stage_expires_at`, Helios purge automatiquement un `pending_grant` non
 committé : retrait du candidat puis persistance de l'état vide sous le verrou,

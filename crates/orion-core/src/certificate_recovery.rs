@@ -348,25 +348,11 @@ pub async fn replay_kept_commit(
     settings: &crate::KeyNegotiationSettings,
     now_unix: u64,
 ) -> Result<Option<RecoveryStep>, RecoveryError> {
-    let identity = settings.identity.trim();
-    if identity.is_empty() || settings.trust.is_none() {
-        return Ok(None);
-    }
-    let config = crate::config::ClientConfig::path()
-        .map_err(|error| RecoveryError::Identity(error.to_string()))?;
-    let directory = config.parent().unwrap_or_else(|| Path::new("."));
-    if !crate::commit_outbox::any_kept(directory) {
-        return Ok(None);
-    }
-    let identities = ProtectedIdentityStore::for_current_user()
-        .map_err(|error| RecoveryError::Identity(error.to_string()))?;
-    // `begin` reports an unreadable identity itself.
-    let Ok(bundle) = identities.load(identity) else {
+    let Some(mut store) = crate::certificate_renewal::open_store_with_kept_commit(settings)? else {
         return Ok(None);
     };
-    let mut store = crate::certificate_renewal::open_identity_store(directory, settings, &bundle)?;
     store.reload()?;
-    let Some(kept) = crate::commit_outbox::load(&store, now_unix) else {
+    let Some(kept) = crate::commit_outbox::load(&mut store, now_unix) else {
         return Ok(None);
     };
     // A renewal commit goes to the gateway: see `certificate_renewal`.
@@ -409,7 +395,14 @@ pub async fn replay_kept_commit(
         .certificates
         .activation_at
         .unwrap_or(kept.commit.committed_at);
-    crate::certificate_renewal::promote_due(&mut store, &identities, identity, now_unix)?;
+    let identities = ProtectedIdentityStore::for_current_user()
+        .map_err(|error| RecoveryError::Identity(error.to_string()))?;
+    crate::certificate_renewal::promote_due(
+        &mut store,
+        &identities,
+        settings.identity.trim(),
+        now_unix,
+    )?;
     Ok(Some(RecoveryStep::Recovered {
         generation: kept.commit.staged_generation,
         activation_at,

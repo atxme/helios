@@ -63,8 +63,8 @@ mod promotion;
 mod trust_store;
 
 pub use exchange::{
-    begin, replay_kept_commit, resume, ActiveIdentity, CandidateKeys, RenewalRoutes,
-    RenewalSession, RenewalStep, REQUEST_LIFETIME_SECS,
+    begin, has_kept_commit, replay_kept_commit, resume, ActiveIdentity, CandidateKeys,
+    RenewalRoutes, RenewalSession, RenewalStep, REQUEST_LIFETIME_SECS,
 };
 pub use promotion::{
     candidate_identity_of, promote_due, promote_local_identity_if_due, rollback_to_previous,
@@ -75,7 +75,7 @@ pub use trust_store::{open_or_seed, trust_store_path};
 pub(crate) use promotion::{
     prepare_identity_for_connection, presented_client_pq_fingerprint, read_gateway_trust,
 };
-pub(crate) use trust_store::{client_pq_leaf, open_identity_store};
+pub(crate) use trust_store::{client_pq_leaf, open_identity_store, open_store_with_kept_commit};
 
 use exchange::{committed_and_waiting, horodatage};
 
