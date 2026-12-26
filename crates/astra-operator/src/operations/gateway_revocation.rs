@@ -98,6 +98,10 @@ pub struct SignedGatewayRevocation {
     /// Astra serves the replacement to the workstations. Irreversible.
     #[serde(default)]
     pub replacement_published: bool,
+    /// Astra refused the publication for good, and said why. A transient refusal or an
+    /// unreachable gateway leaves it unset, as for a renewal.
+    #[serde(default)]
+    pub publication_refused: Option<String>,
     /// The replacement's request was one the gateway had prepared already and returned unchanged.
     /// Kept so the revocation's round, opened later, still reports it.
     #[serde(default)]
@@ -257,6 +261,7 @@ impl OpenedGatewayRevocation {
                     revocation_applied: false,
                     replacement_installed: false,
                     replacement_published: false,
+                    publication_refused: None,
                     replacement_reused,
                 };
                 save(&record_path(vault_path), &signed).map_err(internal)?;
@@ -374,7 +379,8 @@ pub fn carry_revocation(
 /// After the installation, never before: the publication cannot be undone, and a workstation
 /// that takes a replacement the gateway does not hold is lost. Astra records it before its
 /// relay, which the gateway declines, having nothing staged any more: that answer is not a
-/// failure here. Without an answer from Astra the record is kept, and the resume asks again.
+/// failure here. Without an answer from Astra the record is kept, and the resume asks again. A
+/// refusal for good is kept in the record, which may then be discarded.
 fn publish_replacement(
     remote: &dyn GatewayIdentityRemote,
     vault_path: &Path,
@@ -384,9 +390,14 @@ fn publish_replacement(
         if !signed.replacement_published {
             let transition = transition_of(replacement)?;
             let fingerprint = transition.fingerprint().map_err(internal)?;
-            remote
-                .publish(transition.gateway_identity_epoch, fingerprint)
-                .map_err(refused_by_gateway)?;
+            if let Err(error) = remote.publish(transition.gateway_identity_epoch, fingerprint) {
+                let refusal = refused_by_gateway(error);
+                if let GatewayRefusal::GatewayRefused(reason) = &refusal {
+                    signed.publication_refused = Some(reason.clone());
+                    save(&record_path(vault_path), &signed).map_err(internal)?;
+                }
+                return Err(refusal);
+            }
             signed.replacement_published = true;
             save(&record_path(vault_path), &signed).map_err(internal)?;
         }
@@ -542,9 +553,10 @@ pub fn pending_revocation(vault_path: &Path, now: u64) -> Result<Option<SignedGa
 }
 
 /// Removes the waiting record, when nothing is left to finish on it. A revocation whose
-/// replacement is not installed and published is kept, and so is one whose state the record cannot tell
-/// (deposited with its answer lost, or not deposited at all): « Reprendre » settles it. Offered
-/// after a refusal for good, the record otherwise blocks every new gesture on the gateway.
+/// replacement is not installed and published is kept, unless Astra refused the publication for
+/// good, and so is one whose state the record cannot tell (deposited with its answer lost, or not
+/// deposited at all): « Reprendre » settles it. Offered after a refusal for good, the record
+/// otherwise blocks every new gesture on the gateway.
 pub fn discard_pending_revocation(vault_path: &Path) -> Result<(), GatewayRefusal> {
     let path = record_path(vault_path);
     let bytes = match std::fs::read(&path) {
@@ -556,7 +568,9 @@ pub fn discard_pending_revocation(vault_path: &Path) -> Result<(), GatewayRefusa
         internal(anyhow::Error::from(error).context("lecture de la révocation à jeter"))
     })?;
     let work_left = if signed.replacement.is_some() {
-        (signed.revocation.is_some() || signed.revocation_applied) && !signed.replacement_published
+        (signed.revocation.is_some() || signed.revocation_applied)
+            && !signed.replacement_published
+            && !(signed.replacement_installed && signed.publication_refused.is_some())
     } else {
         signed.revocation.is_some() && !signed.revocation_applied
     };
@@ -862,6 +876,7 @@ fn sign_revocation_round(
         revocation_applied: false,
         replacement_installed: false,
         replacement_published: false,
+        publication_refused: None,
         replacement_reused: reused,
     };
     save(&record_path(vault_path), &signed).map_err(internal)?;

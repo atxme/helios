@@ -110,6 +110,8 @@ pub struct Remote<'a> {
     pub install_replies: RefCell<VecDeque<u16>>,
     /// The next publication reaches Astra, and its answer is lost.
     pub publication_lost: Cell<bool>,
+    /// The status Astra answers every publication with, instead of publishing.
+    pub publication_refusal: Cell<Option<u16>>,
     /// The cause the gateway gives to an installation it refuses.
     pub install_cause: RefCell<String>,
     pub calls: RefCell<Vec<&'static str>>,
@@ -150,6 +152,7 @@ impl<'a> Remote<'a> {
             submit_replies: RefCell::default(),
             install_replies: RefCell::default(),
             publication_lost: Cell::new(false),
+            publication_refusal: Cell::new(None),
             install_cause: RefCell::new("motif de la gateway".into()),
             calls: RefCell::default(),
             reasons: RefCell::default(),
@@ -291,6 +294,9 @@ impl GatewayIdentityRemote for Remote<'_> {
         self.note("publish");
         if self.publication_lost.take() {
             return Err(network_failure());
+        }
+        if let Some(status) = self.publication_refusal.get() {
+            return Err(admin_refusal(status, None));
         }
         let installed = self.installed.borrow();
         let last = installed.last().expect("published once installed");
@@ -629,6 +635,31 @@ fn a_lost_publication_is_asked_again_and_nothing_else_is() {
 
     assert_eq!(remote.calls()[before..], ["publish"]);
     assert!(!record_on_disk(domain));
+}
+
+/// Astra may hold the replacement no longer, or its cancellation: nothing will ever publish it,
+/// and a record kept for good would block every later gesture on the gateway.
+#[test]
+fn a_publication_refused_for_good_can_be_discarded_and_a_passing_one_cannot() {
+    for (status, discardable) in [(403, true), (429, false), (500, false), (503, false)] {
+        let scenario = Scenario::new(true);
+        let remote = Remote::new(&scenario);
+        let domain = &scenario.domain;
+        let replacement = sign_replacement(&remote, domain);
+        carry_revocation(&remote, &domain.path, replacement, NOW).expect_err("to sign");
+        let signed = sign_revocation(&remote, domain, true);
+        remote.publication_refusal.set(Some(status));
+
+        carry_revocation(&remote, &domain.path, signed, NOW).expect_err("not published");
+
+        assert!(record_on_disk(domain), "{status}: the record waits");
+        assert_eq!(
+            discard_pending_revocation(&domain.path).is_ok(),
+            discardable,
+            "{status}"
+        );
+        assert_eq!(record_on_disk(domain), !discardable, "{status}");
+    }
 }
 
 #[test]
