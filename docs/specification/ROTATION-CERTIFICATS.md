@@ -1617,13 +1617,23 @@ qui ne détient plus la transition ne bloque pas le dépôt.
 Une réponse de dépôt peut se perdre alors qu'Astra détient le tombstone. Avant
 d'envoyer le dépôt, Orion écrit donc à côté de la décision enregistrée une
 marque portant l'empreinte de cet avortement ; s'il ne peut pas l'écrire, il
-n'envoie rien. À la reprise du même avortement, la marque retire la marge d'une
-minute, non la borne : il est redéposé puis appliqué tant que l'horloge de la
-gateway n'a pas atteint `activation_at`. Sans marque, avec une marque illisible
-ou d'un autre avortement, la marge reste. La marque part avec la décision. Elle
-dit un dépôt tenté, non reçu : si Astra n'a rien reçu, la reprise dans la
-dernière minute lui remet un tombstone que la gateway peut ne plus avoir le
-temps d'appliquer.
+n'envoie rien. La campagne approuvée n'est plus relue pour un geste. À la
+reprise du même avortement, Orion lit seulement le jeton de dépôt de
+l'opération, vérifie qu'elle porte la campagne approuvée, et renvoie les mêmes
+octets : Astra les reprend, et en refuse tout autre. La marque retire alors la
+marge d'une minute, non la borne : il est redéposé puis appliqué tant que
+l'horloge de la gateway n'a pas atteint `activation_at` et que sa campagne n'a
+pas expiré (cinq minutes), Astra détenant encore l'opération. Sans marque, avec
+une marque illisible ou d'un autre avortement, la marge reste. La marque part
+avec la décision. Elle dit un dépôt tenté, non reçu : si Astra n'a rien reçu,
+la reprise dans la dernière minute lui remet un tombstone que la gateway peut
+ne plus avoir le temps d'appliquer.
+
+Passé la campagne, un dépôt non confirmé ne se refait plus. Avec la marque,
+Orion garde la décision jusqu'à sa reprise, qui écrit à côté du coffre le
+tombstone signé, `gateway-transition-abort.json`, et dit qu'Astra a pu le
+recevoir : il reste à l'appliquer sur la gateway, avant `activation_at`, par
+`heliosd abort-gateway-transition`.
 
 Un avortement déposé et non appliqué reste à reprendre sur le poste de
 l'opérateur, avant `activation_at`. Un avortement appliqué à la main sur la
