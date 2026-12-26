@@ -743,7 +743,11 @@ pub fn refusal(error: &RecoveryError) -> crate::service::ServiceError {
         RecoveryError::Full => ServiceError::Throttled,
         RecoveryError::NoGatewayChannel
         | RecoveryError::Gateway(_)
-        | RecoveryError::Reconciliation(_) => ServiceError::Internal,
+        | RecoveryError::Reconciliation(_)
+        | RecoveryError::Registry(_)
+        | RecoveryError::Certificate(CertificateError::RandomnessUnavailable) => {
+            ServiceError::Internal
+        }
         _ => ServiceError::Refused,
     }
 }
@@ -757,6 +761,30 @@ mod tests {
     use aether::key_negotiation::{PqCertificate, PqCertificateRole, PQ_CERTIFICATE_VERSION};
 
     mod workflow;
+
+    /// A fault of this authority says nothing about the operation, and Orion
+    /// gives a recovery up on `403`.
+    #[test]
+    fn a_local_fault_is_not_a_refusal_of_the_operation() {
+        for error in [
+            RecoveryError::Registry(crate::registry::RegistryError::Io(std::io::Error::other(
+                "disk full",
+            ))),
+            RecoveryError::Certificate(CertificateError::RandomnessUnavailable),
+        ] {
+            assert_eq!(
+                refusal(&error),
+                crate::service::ServiceError::Internal,
+                "{error}"
+            );
+        }
+        assert_eq!(
+            refusal(&RecoveryError::Certificate(
+                CertificateError::InvalidChallenge
+            )),
+            crate::service::ServiceError::Refused
+        );
+    }
 
     /// Orion gives a recovery up on `403`: a disk that could not take the
     /// intent says nothing about the operation.

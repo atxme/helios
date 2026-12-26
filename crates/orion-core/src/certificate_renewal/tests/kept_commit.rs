@@ -397,3 +397,20 @@ async fn a_recovery_commit_is_never_sent_to_the_gateway() {
         "left for the recovery"
     );
 }
+
+/// A sender prepares its candidate, then writes the file, while another reader
+/// already holds the store: the file is judged against the state read after it.
+#[tokio::test]
+async fn a_file_is_not_judged_against_a_state_read_before_it() {
+    let directory = tempfile::tempdir().expect("temp directory");
+    let (store, _, _) =
+        send_commit(directory.path(), Some("503 Service Unavailable"), |_| {}).await;
+    let mut before = store.state().clone();
+    before.certificates.pending = None;
+    let mut stale = TrustStore::new(directory.path().join("trust.json"), before);
+
+    let kept = commit_outbox::load(&mut stale, NOW + 60);
+
+    assert!(kept.is_some());
+    assert!(commit_outbox::path(&stale).exists(), "not removed");
+}

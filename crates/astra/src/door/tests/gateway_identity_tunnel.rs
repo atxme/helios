@@ -816,10 +816,13 @@ async fn no_abort_is_taken_for_an_epoch_the_gateway_has_not_reached() {
 
 /// An abort Astra took and the gateway did not apply before `activation_at`.
 /// Revoking the leaves of the staged transition would lift it, but no campaign
-/// covers them. What does lift it is the revocation of the identity in service,
-/// with its replacement at the next epoch.
+/// covers them. The revocation of the identity in service, with its
+/// replacement at the next epoch, does lift it.
+///
+/// Only the gateway's certificate state is exercised: neither `heliosd`, nor
+/// the sealed key of the replacement, nor a restart.
 #[tokio::test]
-async fn an_abort_applied_too_late_is_lifted_only_by_revoking_the_served_identity() {
+async fn a_late_abort_is_lifted_in_the_gateway_state_by_revoking_the_served_identity() {
     let dir = tempfile::tempdir().expect("temp dir");
     let fixture = fixture(dir.path()).await;
     let transition = deposited_transition(&fixture).await;
@@ -840,7 +843,8 @@ async fn an_abort_applied_too_late_is_lifted_only_by_revoking_the_served_identit
         .gateway
         .with(|state| state.apply_abort(&abort, &transition, STAGED.1))
         .is_err());
-    // Left there, it is promoted at `not_after`, though no client was offered it.
+    // The state machine alone would promote it at `not_after`. The gateway never
+    // asks it to: `promote_gateway_if_due` refuses an unpublished transition.
     let mut left = fixture.gateway.with(|state| state.clone());
     assert!(!left.published);
     assert!(left.promote_if_due(STAGED.2).expect("promotes"));
