@@ -844,11 +844,15 @@ gardien les retire.
 
 **Le gardien (Linux, ECA-60).** L'interface WireGuard appartient au noyau : elle survit au
 moteur. Avant de la créer, Orion lance donc son propre exécutable avec `--adapter-guard`. Ce
-processus lit un tube que seul le moteur tient. Si le tube se ferme sans mot de congé, le
-moteur est mort : le gardien retire l'interface, son DNS et les routes de garde. Il ne reçoit
-ni profil ni clé. Un retrait normal le congédie. S'il ne démarre pas, la connexion continue et
-le journal le dit. Limite acceptée par le responsable le 26 décembre 2026 : sans gardien, ou
-s'il est tué avec le moteur, le poste reste coupé jusqu'au prochain démarrage.
+processus attend sur un tube que seul le moteur tient. Quand le tube se ferme, le moteur est
+mort : le gardien retire l'interface, ses règles de routage, son DNS et les routes de garde.
+Il ne reçoit ni profil ni clé, et ignore les demandes d'arrêt ordinaires : une session qui se
+ferme arrête Orion et son gardien ensemble. Orion le tue après un retrait normal, et en lance
+un autre à la pose suivante s'il a disparu. Sans gardien, la connexion continue et le journal
+le dit. Limite : si le gardien n'a pas pu démarrer, ou s'il est tué de force avec le moteur,
+l'interface et ses routes restent jusqu'à une nouvelle connexion suivie d'une déconnexion, ou
+un redémarrage du poste. Le démarrage d'Orion ne retire que les routes de garde (reste accepté
+par le responsable le 26 décembre 2026) : l'interface peut servir à une autre instance.
 
 **Écart ouvert (ECA-61).** Windows n'a pas de route de garde : cette reconfiguration y ouvre
 encore un court passage en clair.

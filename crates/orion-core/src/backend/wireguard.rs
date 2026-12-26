@@ -534,14 +534,14 @@ impl WireGuardBackend {
         //    As soon as the interface exists, `AllowedIPs` captures traffic:
         //    WireGuard DROPS it as long as the session isn't established. From
         //    here on, no error path must remove it.
+        #[cfg(target_os = "linux")]
+        self.post_guard(sink);
         if self.adapter_up.load(Ordering::SeqCst) {
             sink(ClientEvent::log(
                 "info",
                 format!("interface {} déjà montée — reconfiguration", self.ifname),
             ));
         } else {
-            #[cfg(target_os = "linux")]
-            self.post_guard(sink);
             api.create_interface()
                 .map_err(|e| anyhow::anyhow!("création de l'interface {} : {e}", self.ifname))?;
             self.adapter_up.store(true, Ordering::SeqCst);
@@ -559,6 +559,7 @@ impl WireGuardBackend {
 
     /// Before the interface exists: from then on, the death of this process gives
     /// the network back. Without a guard the connection goes on, and says so.
+    /// Called again at each pose, for a guard that died alone.
     #[cfg(target_os = "linux")]
     fn post_guard(&self, sink: &EventSink) {
         let mut guard = self
@@ -572,9 +573,8 @@ impl WireGuardBackend {
         {
             return;
         }
-        *guard = match adapter_guard::AdapterGuard::post() {
-            Ok(posted) => Some(posted),
-            Err(error) => {
+        *guard = adapter_guard::AdapterGuard::post()
+            .inspect_err(|error| {
                 sink(ClientEvent::log(
                     "warn",
                     format!(
@@ -582,9 +582,8 @@ impl WireGuardBackend {
                         self.ifname
                     ),
                 ));
-                None
-            }
-        };
+            })
+            .ok();
     }
 
     /// Reads back what the adapter captures for `peer_key`, from every place
@@ -890,6 +889,13 @@ mod linux_link {
     pub(super) fn delete(ifname: &str) -> Result<(), String> {
         let mut link = LinkMessage::default();
         link.attributes.push(LinkAttribute::IfName(ifname.into()));
+        ask(RouteNetlinkMessage::DelLink(link))
+    }
+
+    /// The same for one interface, whatever took its name since.
+    pub(super) fn delete_index(index: u32) -> Result<(), String> {
+        let mut link = LinkMessage::default();
+        link.header.index = index;
         ask(RouteNetlinkMessage::DelLink(link))
     }
 
@@ -3353,12 +3359,18 @@ mod tests {
     /// A guard only for the trial that stands in for the engine.
     #[cfg(target_os = "linux")]
     pub(super) fn guard_command() -> Option<std::process::Command> {
-        std::env::var_os(ROLE).map(|_| in_role("guard"))
+        std::env::var_os(ROLE).map(|_| {
+            let mut guard = in_role("guard");
+            guard.env_clear().env(ROLE, "guard");
+            guard
+        })
     }
 
     /// ECA-60, ADR-001 §3 bis, rule 4: the engine is killed with a full tunnel
     /// mounted, then in the middle of a pose, its guard routes in place. The
     /// machine reaches the outside again by itself, and nothing of Orion stays.
+    /// The guard was told to stop just before, as by a session that ends. After
+    /// an orderly removal, no guard stays either.
     #[cfg(target_os = "linux")]
     #[tokio::test]
     #[ignore = "mounts a WireGuard interface: needs a network namespace of its own"]
@@ -3393,6 +3405,20 @@ mod tests {
             };
             let mounted = profile("100.64.7.9/32");
             backend.up(&mounted, &sink).await.expect("mounted");
+            let guard = backend
+                .guard
+                .lock()
+                .expect("the guard")
+                .as_ref()
+                .map(adapter_guard::AdapterGuard::id);
+            let guard = guard.expect("a guard was posted");
+            println!("\nguard {guard}");
+            if role == "leaving" {
+                backend.down(&sink).await.expect("removed");
+                assert!(!std::path::Path::new(&format!("/proc/{guard}")).exists());
+                assert!(!linux_link::exists(DEFAULT_IFNAME));
+                return;
+            }
             if role == "posing" {
                 // The addresses are off and the guards on, for ever.
                 *backend.mid_pose.lock().expect("the hook") = Some(Box::new(|| {
@@ -3410,6 +3436,8 @@ mod tests {
             }
         }
 
+        let left = in_role("leaving").status().expect("an engine");
+        assert!(left.success(), "an orderly removal");
         for role in ["connected", "posing"] {
             assert_eq!(source(), Some(physical), "before");
             let mut engine = in_role(role)
@@ -3417,17 +3445,38 @@ mod tests {
                 .spawn()
                 .expect("an engine");
             let said = BufReader::new(engine.stdout.take().expect("its output"));
+            let mut guard = 0;
             let ready = said
                 .lines()
                 .map_while(Result::ok)
                 .inspect(|line| println!("{role}: {line}"))
-                .any(|line| line == "in place");
+                .any(|line| {
+                    if let Some(id) = line.strip_prefix("guard ") {
+                        guard = id.parse().expect("a process");
+                    }
+                    line == "in place"
+                });
             assert!(ready, "the engine mounted its tunnel");
             assert_ne!(source(), Some(physical), "captured");
             if role == "connected" {
                 assert_eq!(source(), Some(vip));
             }
 
+            // Watching once it ignores the signal it then receives.
+            let status = format!("/proc/{guard}/status");
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while !std::fs::read_to_string(&status)
+                .expect("the guard runs")
+                .lines()
+                .filter_map(|line| line.strip_prefix("SigIgn:"))
+                .filter_map(|mask| u64::from_str_radix(mask.trim(), 16).ok())
+                .any(|mask| mask & (1 << (libc::SIGINT - 1)) != 0)
+            {
+                assert!(std::time::Instant::now() < deadline, "no guard watches");
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            // SAFETY: a signal to the guard this trial started.
+            assert_eq!(unsafe { libc::kill(guard, libc::SIGTERM) }, 0);
             engine.kill().expect("killed");
             engine.wait().expect("dead");
 

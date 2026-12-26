@@ -216,13 +216,14 @@ détaillée en §3 bis.
 > **Risques acceptés.** Le trafic repart en clair après l'échec affiché d'une connexion,
 > qu'un attaquant peut provoquer en bloquant le port UDP. Il repart aussi en clair, sans
 > affichage, après un plantage, qu'un programme du même compte peut provoquer en arrêtant
+> l'interface. Sous Linux, tout compte du poste qui peut lancer Orion peut aussi faire retirer
 > l'interface. Un poste sans réseau à cause d'Orion est jugé pire.
 >
 > **Sous Linux**, l'interface appartient au noyau et survit au moteur : un second
-> processus, le gardien, la retire quand le moteur meurt, avec les routes de garde.
-> **Limite acceptée le 26 décembre 2026 :** si le gardien n'a pas pu démarrer, ou meurt
-> avec le moteur, elles restent jusqu'au prochain démarrage, et la règle 4 ne tient pas
-> ([V5 §11.4](../specification/NEGOCIATION-DE-CLE-V5.md)).
+> processus, le gardien, la retire quand le moteur meurt, avec les routes de garde. S'il n'a
+> pas pu démarrer, ou s'il est tué de force avec le moteur, elles restent et la règle 4 ne
+> tient pas ([V5 §11.4](../specification/NEGOCIATION-DE-CLE-V5.md)). Pour les routes de
+> garde, cette limite a été acceptée le 26 décembre 2026.
 >
 > Conception : [SDD-MEC-19](../engineering/SDD.md#sdd-mec-19--protection-du-poste).
 

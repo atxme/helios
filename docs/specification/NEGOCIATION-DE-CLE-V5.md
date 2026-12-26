@@ -2354,25 +2354,27 @@ démarrage du moteur d'Orion retirent les routes de garde.
 survivent au moteur. Un second processus d'Orion, le gardien, lancé avant la
 création de l'interface, les retire quand le moteur meurt.
 
-**Conséquence.** Une route de garde ne nomme aucune interface. Si le gardien n'a
-pas pu démarrer, ou s'il est tué avec Orion, les préfixes restent refusés, et
-supprimer l'interface ne rend pas toujours l'accès. En tunnel complet, c'est tout
-le trafic hors réseaux locaux. Il faut relancer le moteur d'Orion, redémarrer le
-poste, ou retirer les routes de garde à la main, en `root` :
+**Conséquence.** Si le gardien n'a pas pu démarrer, ou s'il est tué de force avec
+Orion, l'interface, ses routes et les routes de garde restent, et leurs préfixes
+restent coupés. En tunnel complet, c'est tout le trafic hors réseaux locaux. Relancer
+Orion ne retire que les routes de garde. Il faut se connecter puis se déconnecter,
+redémarrer le poste, ou tout retirer à la main, en `root` ; une route de garde ne
+nomme aucune interface, et supprimer celle-ci ne suffit pas :
 
 ```sh
+ip link del orion0
 ip route flush table all proto 171
 ip -6 route flush table all proto 171
 ip -6 route del unreachable default table 51820 proto 171
 ```
 
-La première commande sans `table all` ne vide que la table principale. La
+La deuxième commande sans `table all` ne vide que la table principale. La
 dernière est nécessaire en tunnel complet IPv6 : `iproute2` (6.15, constaté) ne
 vide pas la route IPv6 par défaut. La table est 51820, ou celle qu'affiche
 `ip -6 route show table all proto 171`.
 
-Ne pas fuir plutôt que ne pas bloquer : ce reste est une limite acceptée par le
-responsable le 26 décembre 2026 (`ADR-001` §3 bis, règle 4).
+Ne pas fuir plutôt que ne pas bloquer : pour les routes de garde, le responsable a
+accepté ce reste le 26 décembre 2026 (`ADR-001` §3 bis, règle 4).
 
 Sous Linux, une famille dont les préfixes couvrent ensemble tout l'espace,
 `0.0.0.0/1` et `128.0.0.0/1` par exemple, est routée comme sa route par défaut :
@@ -2390,9 +2392,9 @@ sur le pilote noyau, en IPv4). Sans keepalive, ce tunnel partagé peut rester
 affiché monté sans rien transmettre (par lecture).
 
 Essayé sur le pilote noyau, dans un espace de noms réseau, pour le trafic IPv4,
-en tunnel complet et partagé. IPv6, la mort du processus (simulée par l'abandon
-du backend) et l'échec du pilote en cours de configuration (simulé après elle)
-ne sont établis que par lecture ou simulation. Windows et macOS n'ont pas de
+en tunnel complet et partagé. La mort du processus l'est aussi, en tunnel complet :
+tué une fois monté, puis en pleine pose. IPv6 et l'échec du pilote en cours de
+configuration (simulé après elle) ne sont établis que par lecture ou simulation. Windows et macOS n'ont pas de
 route de garde : quand les adresses doivent y être reposées, le trafic du profil
 peut sortir un court instant par l'interface physique.
 
