@@ -404,6 +404,21 @@ publication dans le parcours de révocation. 32 : non au refus d’office ;
 journaux, alerte, délai maximal de redémarrage et option « couper
 maintenant ». Aucune question n’est ouverte à cette date.
 
+**Question 33 au responsable, 2026-12-26 (D-190, D-191 ; `ADR-001` règle 4).**
+La correction de la fuite D-190 pose, sous Linux, des routes `unreachable`
+(proto 171) avant de vider les adresses de l’adaptateur, et les retire une
+fois les routes du tunnel remises. Si Orion meurt pendant une pose, ou après
+une pose échouée, ces routes restent : les préfixes du profil sont refusés, et
+supprimer l’interface ne rend plus l’accès ; il faut relancer le moteur,
+redémarrer le poste ou vider ces routes. Avant la correction, le trafic
+sortait en clair dans le même cas. La campagne a choisi de ne pas fuir plutôt
+que de ne pas bloquer (`DEC-25`, option la plus sûre). Le responsable
+accepte-t-il ce blocage au regard de la règle 4 d’`ADR-001` (« rien ne doit
+rester bloqué »), ou veut-il autre chose (par exemple un service qui lève la
+garde à la mort du moteur) ? Par lecture, non essayé : après un plantage sous
+Linux l’interface du noyau restait déjà, et le poste était déjà coupé, à
+l’inverse de ce qu’écrivent `ADR-001:213` et `SDD.md:817`.
+
 ## 4. Non exécuté
 
 Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de

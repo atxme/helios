@@ -11,7 +11,8 @@
 //! # Why the record is written before the first deposit
 //!
 //! [`OpenedGatewayRevocation::sign_and_record`] writes `pending-gateway-revocation.json` as soon
-//! as the replacement is signed. A lost deposit is replayed with the same bytes and no key. The
+//! as the replacement is signed. A deposit whose answer was lost is sent again with the same
+//! bytes and no key, as long as the campaign's window lasts. The
 //! revocation joins the record once it is signed, and a step that needs a key says so.
 //!
 //! # Why the revocation is applied before the replacement is installed
@@ -265,7 +266,7 @@ impl OpenedGatewayRevocation {
 
 /// Carries the recorded gateway revocation: deposits the replacement, deposits the revocation,
 /// installs the replacement, in that order, each step recorded before the next. A step is
-/// replayed from the record with no key.
+/// replayed from the record with no key, a deposit only while its campaign's window lasts.
 ///
 /// A definitive refusal of the revocation's deposit is not trusted alone: the gateway's view
 /// is read first, because the deposit may have been accepted with its answer lost. The
@@ -285,7 +286,7 @@ pub fn carry_revocation(
         if now >= replacement.expires_at {
             clear(vault_path).map_err(internal)?;
             return Err(GatewayRefusal::Guidance(
-                "la campagne du remplaçant a expiré avant son dépôt : la décision est jetée. Reprendre la préparation."
+                "la campagne du remplaçant a expiré sans dépôt confirmé : la décision est jetée. Astra a pu le recevoir. Reprendre la préparation."
                     .into(),
             ));
         }
@@ -444,7 +445,7 @@ fn probe_expired_revocation(
         // Without a replacement nothing tells whether the revocation applied: it is dropped.
         clear(vault_path).map_err(internal)?;
         return Err(GatewayRefusal::Guidance(
-            "la campagne de la révocation a expiré avant le dépôt : la révocation est jetée. Reprendre la préparation."
+            "la campagne de la révocation a expiré sans dépôt confirmé : la révocation est jetée. Astra a pu la recevoir. Reprendre la préparation."
                 .into(),
         ));
     };

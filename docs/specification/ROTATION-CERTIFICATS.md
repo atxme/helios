@@ -1612,12 +1612,42 @@ Consigne d'exploitation : appliquer l'avortement sur la gateway avant
 puis l'applique sur la gateway. Avant le dépôt il relit la gateway et ne dépose
 rien si elle ne répond pas, ou si elle détient encore la transition et que son
 horloge est à moins d'une minute de `activation_at`, ou au-delà. Une gateway
-qui ne détient plus la transition ne bloque pas le dépôt. Un avortement déposé
-et non appliqué reste à reprendre sur le poste de l'opérateur ; à moins d'une
-minute de `activation_at`, la reprise d'un dépôt resté sans réponse est refusée
-elle aussi, même si Astra détient déjà le tombstone. Un avortement appliqué à
-la main sur la gateway n'est plus déposable chez Astra après `activation_at`
-ni après l'expiration de sa campagne.
+qui ne détient plus la transition ne bloque pas le dépôt.
+
+Une réponse de dépôt peut se perdre alors qu'Astra détient le tombstone. Avant
+d'envoyer le dépôt, Orion écrit donc à côté de la décision enregistrée une
+marque portant l'empreinte de cet avortement ; s'il ne peut pas l'écrire, il
+n'envoie rien. La campagne approuvée n'est plus relue pour un geste. À la
+reprise du même avortement, Orion lit seulement le jeton de dépôt de
+l'opération, vérifie qu'elle porte la campagne approuvée, et renvoie les mêmes
+octets : Astra les reprend, et en refuse tout autre. La marque retire alors la
+marge d'une minute, non la borne : il est redéposé puis appliqué tant que
+l'horloge de la gateway n'a pas atteint `activation_at` et que sa campagne n'a
+pas expiré (cinq minutes), Astra détenant encore l'opération. Sans marque, avec
+une marque illisible ou d'un autre avortement, la marge reste. La marque part
+avec la décision. Elle dit un dépôt tenté, non reçu : si Astra n'a rien reçu,
+la reprise dans la dernière minute lui remet un tombstone que la gateway peut
+ne plus avoir le temps d'appliquer.
+
+Passé la campagne, un dépôt non confirmé ne se refait plus. Avec la marque,
+Orion garde la décision jusqu'à sa reprise, qui écrit à côté du coffre le
+tombstone signé, `gateway-transition-abort.json`, et dit qu'Astra a pu le
+recevoir : il reste à l'appliquer sur la gateway, avant `activation_at`, par
+`heliosd abort-gateway-transition`, démon arrêté, puis redémarrage.
+
+Le même renvoi des mêmes octets vaut pour un renouvellement, un remplaçant et
+une révocation de la gateway reçus sans réponse, tant que la campagne n'a pas
+expiré, sans marque : Orion apprend à la relecture que la campagne est
+approuvée. Passé la campagne, un renouvellement, un remplaçant ou une
+révocation sans remplaçant dont le dépôt n'est pas confirmé est jeté, et Astra
+a pu le recevoir. Une révocation dont le remplaçant est déposé est gardée : sa
+reprise lit la gateway, ou tente l'installation, pour savoir si elle s'est
+appliquée.
+
+Un avortement déposé et non appliqué reste à reprendre sur le poste de
+l'opérateur, avant `activation_at`. Un avortement appliqué à la main sur la
+gateway n'est plus déposable chez Astra après `activation_at` ni après
+l'expiration de sa campagne.
 
 Passé `activation_at` la gateway refuse l'avortement, et elle ne promeut jamais
 une transition non publiée. La transition reste préparée et l'identité en
@@ -1977,6 +2007,12 @@ qui rend la nouvelle génération immédiatement utilisable.
 
 Un changement de clé WireGuard cliente suit le protocole de réadmission, pas ce
 grant.
+
+Limite : `peer remove` garde la fiche de certificats du pair au registre de la
+gateway, qui lui compare tout pair rétabli par `POST /api/network` ou
+`network.toml` ([V5 §11.1](NEGOCIATION-DE-CLE-V5.md#111-états-gateway)).
+Tant que la fiche n'est pas révoquée, ce pair reste donc parmi les cibles des
+campagnes de flotte, sans accès au tunnel.
 
 ### 7.4 Compromission cliente
 

@@ -95,6 +95,32 @@ impl CertificateRegistry {
     /// domain has no `CA-PQ` to verify anything against, and inventing an
     /// empty one would silently accept the first object that arrived.
     pub fn load(path: &Path) -> Result<Option<Self>, RegistryError> {
+        let Some((mut registry, migrated)) = Self::parse(path)? else {
+            return Ok(None);
+        };
+        if migrated {
+            // The migration is part of loading, but it still follows the
+            // registry's normal written-first rule. A daemon restart therefore
+            // cannot leave a legacy document on disk after it has served the
+            // current state in memory.
+            let state = registry.state.clone();
+            registry.persist(state)?;
+            tracing::info!(
+                path = %path.display(),
+                "migrated the certificate registry to the current Astra trust schema"
+            );
+        }
+        Ok(Some(registry))
+    }
+
+    /// [`Self::load`] for a process that is not the registry's owner: nothing
+    /// is written, not even a migration.
+    pub fn read(path: &Path) -> Result<Option<Self>, RegistryError> {
+        Ok(Self::parse(path)?.map(|(registry, _)| registry))
+    }
+
+    /// The registry at `path`, and whether reading it migrated its document.
+    fn parse(path: &Path) -> Result<Option<(Self, bool)>, RegistryError> {
         match std::fs::read(path) {
             Ok(raw) => {
                 let mut document: Value = serde_json::from_slice(&raw)
@@ -102,23 +128,11 @@ impl CertificateRegistry {
                 let migrated = migrate_legacy_registry(&mut document)?;
                 let state: RegistryState = serde_json::from_value(document)
                     .map_err(|error| RegistryError::Corrupt(error.to_string()))?;
-                let mut registry = Self {
+                let registry = Self {
                     path: path.to_path_buf(),
                     state,
                 };
-                if migrated {
-                    // The migration is part of loading, but it still follows
-                    // the registry's normal written-first rule. A daemon
-                    // restart therefore cannot leave a legacy document on
-                    // disk after it has served the current state in memory.
-                    let state = registry.state.clone();
-                    registry.persist(state)?;
-                    tracing::info!(
-                        path = %path.display(),
-                        "migrated the certificate registry to the current Astra trust schema"
-                    );
-                }
-                Ok(Some(registry))
+                Ok(Some((registry, migrated)))
             }
             Err(error)
                 if error.kind() == std::io::ErrorKind::NotFound && Self::is_absent(path)? =>

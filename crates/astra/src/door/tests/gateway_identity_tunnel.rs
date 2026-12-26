@@ -887,6 +887,68 @@ async fn no_abort_is_taken_for_an_epoch_the_gateway_has_not_reached() {
     );
 }
 
+/// What the operator's resume relies on when the answer to a deposit was lost:
+/// the approved operation still delivers a deposit token, the same bytes are
+/// taken again, and other bytes under it are refused.
+#[tokio::test]
+async fn an_approved_abort_is_taken_again_only_byte_for_byte() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+    let transition = deposited_transition(&fixture).await;
+    fixture
+        .install(&transition)
+        .expect("the gateway installs it");
+    let opened = fixture.open(OperatorOpenAction::GatewayIdentity).await;
+    let abort = signed_abort(&fixture, &opened, &transition).await;
+    let campaign = campaign_of(&fixture.service, &opened).await;
+    let result = AstraSignerResult {
+        format_version: CERTIFICATE_FORMAT_VERSION,
+        approval: Box::new(CampaignApproval {
+            campaign_id: campaign.campaign_id,
+            campaign_fingerprint: campaign.fingerprint(),
+            required_credentials: campaign.required_credentials,
+            approved_at: NOW,
+            approvals: vec![assertion_for(
+                &fixture.credential.0,
+                &fixture.credential.1,
+                &campaign,
+            )],
+        }),
+        objects: vec![abort],
+        credential_registry: None,
+        issuer_authorization: None,
+    };
+    let service = &fixture.service;
+    let operation_id = opened.operation_id;
+    let send = |token: String, result: AstraSignerResult| async move {
+        crate::service::operator_signer_result(
+            service,
+            &operation_id,
+            &token,
+            Box::new(result),
+            NOW,
+        )
+        .await
+    };
+    let token = submit_token(&fixture.service, &opened.operation_id).await;
+    send(token, result.clone()).await.expect("the deposit");
+    let held = held_objects(&fixture).await;
+
+    let view = crate::service::operator_operation(&fixture.service, &opened.operation_id, NOW)
+        .await
+        .expect("the operation is still read");
+    assert_eq!(view.campaign_fingerprint, campaign.fingerprint());
+    let token = view.signer_result_token.expect("a deposit token");
+    send(token.clone(), result.clone())
+        .await
+        .expect("the same bytes");
+    assert_eq!(held_objects(&fixture).await, held);
+
+    let mut other = result;
+    other.approval.approved_at += 1;
+    send(token, other).await.expect_err("other bytes");
+}
+
 /// An abort Astra took and the gateway did not apply before `activation_at`.
 /// Revoking the leaves of the staged transition would lift it, but no campaign
 /// covers them. The revocation of the identity in service, with its

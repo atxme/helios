@@ -1,0 +1,271 @@
+//! The sequence of a pose against a driver that only records it: what the
+//! guards must hold without a kernel to show it (D-190). The same on the real
+//! driver is in the ignored tests of the parent module.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use defguard_wireguard_rs::{error::WireguardInterfaceError, host::Host};
+
+use super::routes::{Link, Route, Routing};
+use super::*;
+
+const INDEX: u32 = 7;
+
+/// An interface, its routes and its guards, and what was asked of them.
+#[derive(Default)]
+struct Model {
+    log: Vec<&'static str>,
+    addresses: Vec<(IpAddr, u8)>,
+    mtu: Option<u32>,
+    key: Option<Key>,
+    peers: HashMap<Key, Peer>,
+    routed: Vec<Route>,
+    guards: Vec<Route>,
+    /// Every route the tunnel had since it last gave the traffic back.
+    captured: Vec<Route>,
+    /// The operations that left one of them neither routed nor guarded.
+    uncovered: Vec<&'static str>,
+}
+
+impl Model {
+    fn record(&mut self, operation: &'static str) {
+        self.log.push(operation);
+        let covered = |route| self.routed.contains(route) || self.guards.contains(route);
+        if !self.captured.iter().all(covered) {
+            self.uncovered.push(operation);
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct Fake(Arc<Mutex<Model>>);
+
+impl Fake {
+    fn model(&self) -> MutexGuard<'_, Model> {
+        self.0.lock().expect("model")
+    }
+
+    fn asked(&self) -> Vec<&'static str> {
+        std::mem::take(&mut self.model().log)
+    }
+}
+
+impl WireguardInterfaceApi for Fake {
+    fn create_interface(&mut self) -> Result<(), WireguardInterfaceError> {
+        Ok(())
+    }
+
+    fn assign_address(&self, _: &IpAddrMask) -> Result<(), WireguardInterfaceError> {
+        Ok(())
+    }
+
+    fn configure_interface(
+        &self,
+        config: &InterfaceConfiguration,
+    ) -> Result<(), WireguardInterfaceError> {
+        let mut model = self.model();
+        // The addresses are flushed, and the routes go with them.
+        model.routed.clear();
+        model.record("configure");
+        model.addresses = config
+            .addresses
+            .iter()
+            .map(|a| (a.address, a.cidr))
+            .collect();
+        model.mtu = Some(config.mtu.unwrap_or(1420));
+        model.key = Key::try_from(config.prvkey.as_str()).ok();
+        model.peers = config
+            .peers
+            .iter()
+            .map(|peer| (peer.public_key.clone(), peer.clone()))
+            .collect();
+        Ok(())
+    }
+
+    fn configure_peer_routing(&self, peers: &[Peer]) -> Result<(), WireguardInterfaceError> {
+        let mut model = self.model();
+        for prefix in peers.iter().flat_map(|peer| &peer.allowed_ips) {
+            let route = Route {
+                destination: prefix.address,
+                prefix: prefix.cidr,
+                table: 254,
+            };
+            let model = &mut *model;
+            for list in [&mut model.routed, &mut model.captured] {
+                if !list.contains(&route) {
+                    list.push(route);
+                }
+            }
+        }
+        model.record("route");
+        Ok(())
+    }
+
+    fn remove_interface(&self) -> Result<(), WireguardInterfaceError> {
+        let mut model = self.model();
+        model.routed.clear();
+        model.captured.clear();
+        model.record("remove");
+        Ok(())
+    }
+
+    fn configure_peer(&self, peer: &Peer) -> Result<(), WireguardInterfaceError> {
+        let mut model = self.model();
+        model.peers.insert(peer.public_key.clone(), peer.clone());
+        model.record("add peer");
+        Ok(())
+    }
+
+    fn remove_peer(&self, key: &Key) -> Result<(), WireguardInterfaceError> {
+        let mut model = self.model();
+        model.peers.remove(key);
+        model.record("remove peer");
+        Ok(())
+    }
+
+    fn read_interface_data(&self) -> Result<Host, WireguardInterfaceError> {
+        let model = self.model();
+        Ok(Host {
+            private_key: model.key.clone(),
+            peers: model.peers.clone(),
+            ..Host::default()
+        })
+    }
+
+    fn set_dns(&self, _: &DnsConfig<'_>) -> Result<(), WireguardInterfaceError> {
+        Ok(())
+    }
+}
+
+impl Routing for Fake {
+    fn link(&self, _: &str) -> std::io::Result<Link> {
+        Ok(Link {
+            index: INDEX,
+            mtu: self.model().mtu,
+        })
+    }
+
+    fn addresses(&self, _: u32) -> std::io::Result<Vec<(IpAddr, u8)>> {
+        Ok(self.model().addresses.clone())
+    }
+
+    fn through(&self, _: u32) -> std::io::Result<Vec<Route>> {
+        Ok(self.model().routed.clone())
+    }
+
+    fn guards(&self) -> std::io::Result<Vec<Route>> {
+        Ok(self.model().guards.clone())
+    }
+
+    fn block(&self, routes: &[Route]) -> std::io::Result<()> {
+        if routes.is_empty() {
+            return Ok(());
+        }
+        let mut model = self.model();
+        for route in routes {
+            if !model.guards.contains(route) {
+                model.guards.push(*route);
+            }
+        }
+        model.record("guard");
+        Ok(())
+    }
+
+    fn unblock(&self, routes: &[Route]) -> std::io::Result<()> {
+        if routes.is_empty() {
+            return Ok(());
+        }
+        let mut model = self.model();
+        model.guards.retain(|guard| !routes.contains(guard));
+        model.record("lift");
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_pose_keeps_every_captured_prefix_routed_or_guarded() {
+    let fake = Fake::default();
+    let left_behind = Route {
+        destination: IpAddr::from([203, 0, 113, 0]),
+        prefix: 24,
+        table: 254,
+    };
+    fake.model().guards.push(left_behind);
+    let backend =
+        WireGuardBackend::with_driver("orion9", Box::new(fake.clone()), Box::new(fake.clone()));
+    assert!(fake.model().guards.is_empty(), "swept at start");
+    assert_eq!(fake.asked(), ["lift"]);
+
+    let sink: EventSink = Arc::new(|_| {});
+    let held = |address: &str| {
+        let profile = ClientProfile {
+            name: "bench".into(),
+            endpoint: "203.0.113.10:51820".into(),
+            private_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+            peer_public_key: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into(),
+            address: Some(address.into()),
+            allowed_ips: "198.51.100.0/24".into(),
+            ..ClientProfile::default()
+        };
+        super::super::slot_renewal::under_unshared_key(&profile).expect("a key")
+    };
+    let failing = || {
+        *backend.mid_pose.lock().expect("hook") = Some(Box::new(|| {
+            Err(anyhow::anyhow!("injected after the configuration"))
+        }));
+    };
+    let succeeding = || *backend.mid_pose.lock().expect("hook") = None;
+
+    backend
+        .up(&held("100.64.7.9/32"), &sink)
+        .await
+        .expect("mounted");
+    assert_eq!(fake.asked(), ["configure", "route"], "first mount");
+
+    backend
+        .up(&held("100.64.7.9/32"), &sink)
+        .await
+        .expect("same");
+    assert_eq!(
+        fake.asked(),
+        ["remove peer", "add peer", "route"],
+        "the same configuration only takes its peer"
+    );
+
+    backend
+        .up(&held("100.64.7.10/32"), &sink)
+        .await
+        .expect("moved");
+    assert_eq!(fake.asked(), ["guard", "configure", "route", "lift"]);
+    assert!(fake.model().guards.is_empty(), "lifted");
+
+    failing();
+    backend
+        .up(&held("100.64.7.11/32"), &sink)
+        .await
+        .expect_err("injected");
+    assert_eq!(fake.asked(), ["guard", "configure"]);
+    assert!(!fake.model().guards.is_empty(), "the guard stays");
+
+    succeeding();
+    backend
+        .up(&held("100.64.7.11/32"), &sink)
+        .await
+        .expect("posed again");
+    assert_eq!(
+        fake.asked(),
+        ["remove peer", "add peer", "route", "lift"],
+        "routes back"
+    );
+
+    failing();
+    backend
+        .up(&held("100.64.7.12/32"), &sink)
+        .await
+        .expect_err("injected");
+    backend.down(&sink).await.expect("removed");
+    assert_eq!(fake.asked(), ["guard", "configure", "remove", "lift"]);
+    assert!(fake.model().guards.is_empty(), "nothing stays blocked");
+    assert_eq!(fake.model().uncovered, Vec::<&str>::new());
+}

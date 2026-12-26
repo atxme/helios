@@ -68,6 +68,15 @@ pub struct Origin {
     http: reqwest::blocking::Client,
 }
 
+/// The campaign is approved: there is nothing left to sign. A type of its own, for the
+/// caller that only means to send the approved result again.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "cette campagne est déjà approuvée : une seconde assertion ne changerait rien, et \
+     l'autorité la refuserait comme un conflit."
+)]
+pub struct AlreadyApproved;
+
 impl Origin {
     pub fn new(authority_url: &str) -> Result<Self> {
         let base = authority_url.trim_end_matches('/').to_string();
@@ -153,10 +162,7 @@ impl Origin {
             );
         }
         if view.state != aether::certificates::transport::SigningOperationState::AwaitingOperator {
-            bail!(
-                "cette campagne est déjà approuvée : une seconde assertion ne changerait rien, et \
-                 l'autorité la refuserait comme un conflit."
-            );
+            return Err(AlreadyApproved.into());
         }
         Ok(())
     }

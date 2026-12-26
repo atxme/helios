@@ -115,6 +115,11 @@ pub struct Remote<'a> {
     pub reasons: RefCell<Vec<String>>,
     pub submitted: RefCell<Vec<AstraSignerResult>>,
     pub installed: RefCell<Vec<GatewayIdentityTransition>>,
+    /// Astra takes the next deposit and its answer never arrives.
+    pub lose_answer: Cell<bool>,
+    /// The result Astra holds: its campaign is no longer read, and it takes these
+    /// bytes again and no others.
+    pub held: RefCell<Option<AstraSignerResult>>,
 }
 
 impl<'a> Remote<'a> {
@@ -152,6 +157,8 @@ impl<'a> Remote<'a> {
             reasons: RefCell::default(),
             submitted: RefCell::default(),
             installed: RefCell::default(),
+            lose_answer: Cell::new(false),
+            held: RefCell::default(),
         }
     }
 
@@ -179,6 +186,8 @@ impl<'a> Remote<'a> {
 impl GatewayIdentityRemote for Remote<'_> {
     fn open_campaign(&self, request: &OperatorOpenRequest) -> Result<OperatorOpened> {
         self.reasons.borrow_mut().push(request.reason.clone());
+        // A new campaign is a new operation: nothing has been deposited on it.
+        self.held.borrow_mut().take();
         match &request.action {
             OperatorOpenAction::GatewayIdentity => {
                 self.note("open_identity");
@@ -225,12 +234,20 @@ impl GatewayIdentityRemote for Remote<'_> {
     fn fetch_campaign(&self, operation_id: &Id16) -> Result<CampaignRequest> {
         self.note("fetch_campaign");
         assert_eq!(*operation_id, operation());
+        if self.held.borrow().is_some() {
+            return Err(crate::origin::AlreadyApproved.into());
+        }
         let campaign = self
             .current
             .borrow()
             .clone()
             .expect("a campaign was opened");
         Ok(self.domain.request(campaign))
+    }
+
+    fn replay_token(&self, _operation_id: &Id16, _campaign: &Fingerprint) -> Result<String> {
+        self.note("replay_token");
+        Ok("jeton-de-depot".into())
     }
 
     fn submit_campaign(
@@ -243,8 +260,23 @@ impl GatewayIdentityRemote for Remote<'_> {
         assert_eq!(*operation_id, operation());
         assert_eq!(result_token, "jeton-de-depot");
         self.submitted.borrow_mut().push(result.clone());
+        if self
+            .held
+            .borrow()
+            .as_ref()
+            .is_some_and(|held| held != result)
+        {
+            return Err(admin_refusal(409, Some("conflit".into())));
+        }
+        if self.lose_answer.replace(false) {
+            *self.held.borrow_mut() = Some(result.clone());
+            return Err(admin_refusal(500, None));
+        }
         match self.submit_replies.borrow_mut().pop_front() {
-            None => Ok(SigningOperationState::Approved),
+            None => {
+                *self.held.borrow_mut() = Some(result.clone());
+                Ok(SigningOperationState::Approved)
+            }
             Some(Ok(state)) => Ok(state),
             Some(Err(status)) => Err(admin_refusal(status, Some("motif de la gateway".into()))),
         }
@@ -628,6 +660,101 @@ fn lost_revocation_answer(remote: &Remote<'_>, domain: &Domain) -> SignedGateway
 
 fn record_bytes(domain: &Domain) -> Vec<u8> {
     std::fs::read(domain.path.parent().expect("parent").join(PENDING_FILE)).expect("record")
+}
+
+#[test]
+fn a_replacement_astra_already_holds_is_replayed() {
+    let scenario = Scenario::new(true);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    remote.lose_answer.set(true);
+    let replacement = sign_replacement(&remote, domain);
+    carry_revocation(&remote, &domain.path, replacement, NOW).expect_err("the answer was lost");
+    let waiting = pending_revocation(&domain.path, NOW)
+        .expect("read")
+        .expect("the record waits");
+
+    let error = carry_revocation(&remote, &domain.path, waiting, NOW).expect_err("to sign");
+
+    assert_eq!(error, GatewayRefusal::RevocationToSign);
+    let submitted = remote.submitted.borrow();
+    assert_eq!(submitted.len(), 2);
+    assert_eq!(submitted[0], submitted[1], "the same bytes are sent");
+    assert_eq!(remote.count("replay_token"), 1);
+}
+
+#[test]
+fn other_bytes_under_an_approved_replacement_are_refused() {
+    let scenario = Scenario::new(true);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    remote.lose_answer.set(true);
+    let replacement = sign_replacement(&remote, domain);
+    carry_revocation(&remote, &domain.path, replacement, NOW).expect_err("the answer was lost");
+    let mut altered = pending_revocation(&domain.path, NOW)
+        .expect("read")
+        .expect("the record waits");
+    let replacement = altered.replacement.as_mut().expect("replacement");
+    replacement.result.approval.approved_at += 1;
+
+    let error = carry_revocation(&remote, &domain.path, altered, NOW).expect_err("a conflict");
+
+    assert!(
+        matches!(error, GatewayRefusal::GatewayRefused(_)),
+        "{error}"
+    );
+    assert!(!remote.called("install"));
+}
+
+/// A revocation Astra took and never answered: it is replayed within its
+/// campaign, and the replacement follows.
+#[test]
+fn a_revocation_astra_already_holds_is_replayed_and_completed() {
+    let scenario = Scenario::new(true);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    let replacement = sign_replacement(&remote, domain);
+    carry_revocation(&remote, &domain.path, replacement, NOW)
+        .expect_err("the revocation is to sign");
+    let signed = sign_revocation(&remote, domain, true);
+    remote.lose_answer.set(true);
+    carry_revocation(&remote, &domain.path, signed, NOW).expect_err("the answer was lost");
+    let waiting = pending_revocation(&domain.path, NOW)
+        .expect("read")
+        .expect("the record waits");
+
+    carry_revocation(&remote, &domain.path, waiting, NOW).expect("completed");
+
+    let submitted = remote.submitted.borrow();
+    assert_eq!(
+        submitted[submitted.len() - 2],
+        submitted[submitted.len() - 1]
+    );
+    assert_eq!(remote.count("replay_token"), 1);
+    assert_eq!(remote.count("install"), 1);
+    assert!(!record_on_disk(domain));
+}
+
+#[test]
+fn other_bytes_under_an_approved_revocation_install_nothing() {
+    let scenario = Scenario::new(true);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    let replacement = sign_replacement(&remote, domain);
+    carry_revocation(&remote, &domain.path, replacement, NOW)
+        .expect_err("the revocation is to sign");
+    let signed = sign_revocation(&remote, domain, true);
+    remote.lose_answer.set(true);
+    carry_revocation(&remote, &domain.path, signed, NOW).expect_err("the answer was lost");
+    let mut altered = pending_revocation(&domain.path, NOW)
+        .expect("read")
+        .expect("the record waits");
+    let revocation = altered.revocation.as_mut().expect("revocation");
+    revocation.result.approval.approved_at += 1;
+
+    carry_revocation(&remote, &domain.path, altered, NOW).expect_err("a conflict");
+
+    assert!(!remote.called("install"));
 }
 
 #[test]

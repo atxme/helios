@@ -419,6 +419,37 @@ impl Tunnel {
         crate::origin::Origin::accept(operation_id, view, answer)
     }
 
+    /// The deposit token of an operation whose approved result is to be sent again.
+    ///
+    /// [`Self::fetch_campaign`] refuses an approved operation, which is right before a
+    /// gesture and wrong after a deposit whose answer was lost. Astra mints the token
+    /// whatever the state. The callers send only the recorded bytes under it, and once
+    /// Astra has approved a result it takes those bytes and no others. The campaign
+    /// must be the approved one.
+    pub fn replay_token(
+        &self,
+        operation_id: &Id16,
+        campaign_fingerprint: &Fingerprint,
+    ) -> Result<String> {
+        let view: aether::certificates::transport::SigningOperationView = self
+            .get_campaign(
+                &format!(
+                    "{}{OPERATOR_PREFIX}/operations/{}",
+                    self.base,
+                    operation_id.to_hex()
+                ),
+                None,
+            )
+            .context("lecture de l'opération de campagne")?;
+        if view.operation_id != *operation_id
+            || !view.campaign_fingerprint.matches(campaign_fingerprint)
+        {
+            bail!("l'autorité a répondu au sujet d'une autre campagne que celle approuvée");
+        }
+        view.signer_result_token
+            .context("l'opération ne délivre plus de jeton de dépôt : sa fenêtre est passée.")
+    }
+
     /// Downloads the encrypted vault this campaign names.
     ///
     /// Encrypted, and there is no other form: neither this companion's gateway
