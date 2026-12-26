@@ -1170,11 +1170,12 @@ pub fn carry_abort(
                 clear(vault_path).map_err(internal)?;
                 return Err(GatewayRefusal::Guidance(format!(
                     "la campagne a expiré avant que le dépôt soit confirmé : l'annulation n'est \
-                     plus déposable. Astra a pu la recevoir : refaire l'annulation, qu'elle \
-                     prend dans les deux cas. Si `heliosd` est arrêté et ne peut plus \
-                     redémarrer, l'appliquer à la main sur la gateway, seulement si Astra n'a \
-                     pas publié la transition : `heliosd abort-gateway-transition <document>` \
-                     avec `{ABORT_FILE}`, écrit à côté du coffre."
+                     plus déposable. Astra a pu la recevoir : refaire l'annulation. \
+                     Seulement si `heliosd` est arrêté et ne peut plus redémarrer, et si Astra \
+                     n'a pas pu publier la transition, l'appliquer à la main sur la gateway : \
+                     `heliosd abort-gateway-transition <document>` avec `{ABORT_FILE}`, écrit \
+                     à côté du coffre. L'annulation ne se dépose alors plus chez Astra : si \
+                     elle ne l'a pas reçue, les postes ne suivront pas la rotation suivante."
                 )));
             }
             clear(vault_path).map_err(internal)?;
@@ -1584,8 +1585,8 @@ pub(super) const FORCE_CANCEL_FIRST: &str =
 pub(super) const FORCE_STILL_POSSIBLE: &str =
     "cette décision peut encore aboutir : la reprendre. Rien n'a été jeté.";
 
-/// Removes the waiting decision when the gateway's own view proves it has no way out (§5.4,
-/// impasse B): a renewal installed and refused for good by the publication, once the gateway's
+/// Removes the waiting decision when the gateway's own view proves it cannot be carried to its
+/// end (§5.4, impasse B; the staged transition can still be cancelled): a renewal installed and refused for good by the publication, once the gateway's
 /// clock has reached its activation; or any decision on a revoked gateway. The view is read
 /// first, and nothing is discarded when it cannot be read. The clock is the gateway's, never the
 /// workstation's `now`, which only reads the record. An ordinary [`discard_pending`] keeps its

@@ -708,11 +708,11 @@ domaine est refusé avant tout appel.
   installée sur la gateway, et Astra refuse sa publication pour de bon. Le registre garde
   ce refus. Un refus transitoire, ou une gateway injoignable, ne le change pas. Avant
   l'activation, l'issue est « Annuler » : la ligne affiche « La publication est refusée :
-  annuler la transition avant le … », sans jet forcé. Après l'activation, « Abandonner la
-  décision » est proposé, avec la confirmation : « La transition reste installée sur la
-  gateway, sans publication. heliosd ne redémarrera plus sur cette identité. Seule une
-  révocation de la gateway sans remplaçant reste possible. ». Le jet retire le registre ;
-  la transition installée reste sur la gateway. Après ce jet, la ligne ne propose plus que
+  annuler la transition. », sans jet forcé. Après l'activation, « Annuler » reste proposé,
+  et « Abandonner la décision » l'est aussi, avec la confirmation : « La transition reste
+  installée sur la gateway, sans publication. heliosd ne redémarrera pas tant qu'elle n'est
+  pas annulée, ou la gateway révoquée sans remplaçant. ». Le jet retire le registre ; la
+  transition installée reste sur la gateway. Après ce jet, la ligne propose « Annuler » et
   « Révoquer la gateway », sans remplaçant : « Avec remplaçant » est désactivé, avec « Une
   transition est en cours : le remplaçant n'est possible qu'après sa fin. ».
 

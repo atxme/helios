@@ -1634,11 +1634,15 @@ expiré (cinq minutes), Astra détenant encore l'opération.
 Passé la campagne, ce dépôt ne se refait plus. Avec la marque, Orion garde la
 décision jusqu'à sa reprise, qui dit qu'Astra a pu la recevoir et demande de
 refaire l'annulation, sous une nouvelle campagne : Astra prend un second
-avortement de la même transition, qu'elle détienne ou non le premier. La reprise
+avortement de la même transition, qu'elle détienne ou non le premier, tant
+qu'elle détient cette transition. La reprise
 écrit aussi à côté du coffre le tombstone signé,
 `gateway-transition-abort.json`, pour une gateway dont le démon est arrêté et ne
 peut plus redémarrer : `heliosd abort-gateway-transition` l'y applique, sous la
-réserve ci-dessus. Sans marque, ou avec une marque illisible ou d'un autre
+réserve ci-dessus. Limite : une fois l'avortement appliqué à la main, la gateway
+n'a plus de transition à annuler et Orion ne peut plus le déposer. Si Astra ne
+l'avait pas reçu, elle ne le servira jamais, et un poste resté à l'époque
+précédente refuse la transition suivante comme un saut. Sans marque, ou avec une marque illisible ou d'un autre
 avortement, la décision est jetée.
 
 Le même renvoi des mêmes octets vaut pour un renouvellement, un remplaçant et

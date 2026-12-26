@@ -2165,7 +2165,8 @@ fn an_expired_abort_already_sent_is_handed_to_the_operator() {
     for part in [
         "Astra a pu la recevoir",
         "refaire l'annulation",
-        "seulement si Astra n'a pas publié",
+        "si Astra n'a pas pu publier",
+        "ne suivront pas la rotation suivante",
         "gateway-transition-abort.json",
     ] {
         assert!(said.contains(part), "{part}: {said}");
