@@ -14,13 +14,13 @@ O-04  every bound has a literal quote of its document holding the value, convert
 O-05  the counters of the statements (held_global, held_source, rank_source, rank_identity) are recomputed from the events of each
       trace; a trace fact that differs, lacks or adds a value is an error.
 O-06  every item transmitted to PROP-OBS by prop-fra.yaml and prop-ide.yaml is answered: taken with properties, or refused with a reason.
-O-07  every finding quotes the contract word for word, points to a code line at its revision and names an existing property; a
-      counter-trace it cites is one of that property.
+O-07  every finding quotes the contract word for word, points to a code line at its revision and names an existing property
+      and one of its counter-traces.
 O-08  every elementary card of OBS-05 claims a profile of adversary.yaml, with a reason; a core profile only if the card declares it.
 O-09  every elementary card with events has a counter-trace: the antecedent fires and the statement is false.
 O-10  conventions.definitions has one entry per predicate or function of the evaluated statements, with the arity used, and no other;
       a symmetric predicate is given symmetric tuples in every trace.
-O-11  the clause of an exempted function card is marked 'paraphrase : ' or found word for word (check_props skips these cards).
+O-11  the clause of every elementary card is marked 'paraphrase : ' or found word for word, function cards included.
 O-12  the generated blocks of PROP-OBS.md proper to this lot equal the registry.
 """
 import copy
@@ -170,8 +170,7 @@ def check_obs(doc, ctx, senders=None):
         if pid.startswith("OBS-05") and not (cl.get("profile") in allowed and str(cl.get("reason", "")).strip()):
             err("O-08", f"{pid}: a claimed profile, outside the core or declared by the card, and its reason are required")
         ns = c["normative_spec"]
-        if pid in (cv.get("exempt") or {}) and not ns["clause"].startswith("paraphrase : ") \
-                and cp.norm_text(ns["clause"]) not in (cp.document_text(ns["document"]) or ""):
+        if not ns["clause"].startswith("paraphrase : ") and cp.norm_text(ns["clause"]) not in (cp.document_text(ns["document"]) or ""):
             err("O-11", f"{pid}: clause not found word for word in {ns['document']}")
     check_counter_traces(doc, ctx, elem, err)
     check_definitions(doc, names, err)
@@ -290,7 +289,7 @@ def check_findings(doc, elem, err):
         if x.get("property") not in elem:
             err("O-07", f"{fid}: {x.get('property')} is not an elementary property")
         ct = x.get("counter_trace")
-        if ct and (traces.get(ct) or {}).get("card") != x.get("property"):
+        if (traces.get(ct) or {}).get("card") != x.get("property"):
             err("O-07", f"{fid}: {ct} is not a counter-trace of {x.get('property')}")
 
 

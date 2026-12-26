@@ -4690,8 +4690,8 @@ findings:
   counter_trace: CT-OBS-12
 - id: F-05
   severity: à classer
-  statement: Sans service de négociation configuré, l'API répond 204 (comportement voulu et testé) à tout corps lisible de la bonne version, avant de comparer la clé nommée et de vérifier
-    la signature ; §7.5 réserve 204 à une commande authentifiée et prévoit 403.
+  statement: Sans service de négociation configuré, l'API répond 204 (comportement voulu, dit par un commentaire du code) à tout corps lisible de la bonne version, avant de comparer
+    la clé nommée et de vérifier la signature ; §7.5 réserve 204 à une commande authentifiée et prévoit 403.
   document: docs/specification/NEGOCIATION-DE-CLE-V5.md
   section: §7.5
   quote: '| 204 | commande authentifiée, qu''elle ait retiré le propriétaire courant ou produit un no-op |'

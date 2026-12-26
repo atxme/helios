@@ -75,3 +75,15 @@ cases:
 - {id: OBI-71, expect: O-12, message: "block constats differs", md_replace: ["<!-- BEGIN:constats -->", ""]}
 - {id: OBI-72, expect: X-24, message: "OBS-02-P04 is false on this trace", shared: true, patch: [{set: properties/OBS-02-E01/formal/trace/5, value: "ReleaseResponded(205,noop;q2)"}]}
 - {id: OBI-73, expect: X-26, message: "conventions.exempt: OBS-04-P04", shared: true, patch: [{set: conventions/exempt/OBS-04-P04, value: "mesure"}]}
+- {id: OBI-74, expect: O-05, message: "the events give {'s1|60': 1, 's2|60': 2, 's3|60': 1}", patch: [{set: profile_traces/PT-OBS-11/trace, value: ["QuicAddressValidated(a1,s1) tau=100", "NegotiationPermitAcquired(s1) tau=100", "QuicAddressValidated(a1,s2) tau=130", "NegotiationPermitAcquired(s2) tau=130", "QuicAddressValidated(a1,s3) tau=160", "NegotiationPermitAcquired(s3) tau=160"]}, {del: profile_traces/PT-OBS-11/trace_facts/functions}]}
+- {id: OBI-75, expect: O-05, message: "held_global is", patch: [{set: profile_traces/PT-OBS-11/trace, value: ["NegotiationPermitReleased(s9,closed)", "NegotiationPermitAcquired(s1)"]}]}
+- {id: OBI-76, expect: O-05, message: "PT-OBS-11: rank_identity is {}", patch: [{del: profile_traces/PT-OBS-11/trace_facts/functions}]}
+- {id: OBI-77, expect: O-06, message: "item of prop-fra not answered", patch: [{set: received/RX-01/from, value: PROP-IDE}]}
+- {id: OBI-78, expect: O-04, message: "B-09: value 196620 is not the one written", patch: [{set: bounds/B-09/as_written, value: "196620 octets"}]}
+- {id: OBI-79, expect: O-04, message: "B-01: quote not found", patch: [{set: bounds/B-01/document, value: docs/absent.md}]}
+- {id: OBI-80, expect: O-04, message: "B-01: measured_by names a card", patch: [{append: bounds/B-01/measured_by, value: OBS-03-P99}]}
+- {id: OBI-81, expect: O-04, message: "B-05: no card holds this bound", patch: [{del: bounds/B-05/held_by}]}
+- {id: OBI-82, expect: O-07, message: "F-01: contract quote not found", patch: [{set: findings/F-01/document, value: docs/absent.md}]}
+- {id: OBI-83, expect: O-07, message: "CT-OBS-99 is not a counter-trace of OBS-01-P09", patch: [{set: findings/F-01/counter_trace, value: CT-OBS-99}]}
+- {id: OBI-84, expect: O-11, message: "OBS-04-P01: clause not found word for word", patch: [{set: properties/OBS-04-P01/normative_spec/document, value: docs/absent.md}]}
+- {id: OBI-85, expect: O-02, message: "OBS-01-P02: an equivalence says what is compared and excludes time", patch: [{del: properties/OBS-01-P02/observation/excluded}]}
