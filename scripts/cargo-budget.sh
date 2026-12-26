@@ -195,6 +195,25 @@ helios_budget_enter() {
     echo "==> Cache Cargo WSL : $CARGO_TARGET_DIR (total Helios $(helios_budget_format_gib "$before") avant build)" >&2
 }
 
+# Reserves the single cache until this shell ends, so that no other build
+# replaces what it compiled or compiles with other settings meanwhile. What this
+# shell starts shares the reservation and never waits for it. A process meant to
+# outlive the shell must not inherit it: start it with `9>&-`.
+#
+# Usage: helios_budget_lock (after helios_budget_enter)
+helios_budget_lock() {
+    helios_budget_on_wsl || return 0
+    local lock="$CARGO_TARGET_DIR/.helios-build.lock"
+    [ "${HELIOS_CARGO_LOCK_HELD:-}" != "$lock" ] || return 0
+    mkdir -p "$CARGO_TARGET_DIR"
+    exec 9>"$lock"
+    if ! flock -n 9; then
+        echo "==> Cache Cargo WSL réservé par une autre compilation : attente" >&2
+        flock 9
+    fi
+    export HELIOS_CARGO_LOCK_HELD="$lock"
+}
+
 # Reports the total after a build and fails when it crossed the budget, so the
 # next build is refused before it starts rather than halfway through.
 #

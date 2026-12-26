@@ -22,6 +22,7 @@ cd "$(dirname "$0")/.."
 # shellcheck source=scripts/cargo-budget.sh
 source scripts/cargo-budget.sh
 helios_budget_enter "$PWD"
+helios_budget_lock
 
 URL="http://127.0.0.1:8080"
 ENDPOINT="127.0.0.1:51820"
@@ -95,7 +96,7 @@ HELIOS_NETWORK_CONFIG="$TMP/network.toml" \
 HELIOS_UPDATE_STAGING="$TMP/updates" \
 HELIOS_UPDATE_CHANNEL=testing \
 HELIOS_READY_PATH="$TMP/ready" \
-    cargo run --quiet -p heliosd -- run --dev > "$TMP/daemon.log" 2>&1 &
+    cargo run --quiet -p heliosd -- run --dev > "$TMP/daemon.log" 2>&1 9>&- &
 DAEMON_PID=$!
 
 # Attendre que l'API réponde plutôt que de dormir un délai arbitraire.

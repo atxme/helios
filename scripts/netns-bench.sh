@@ -49,6 +49,7 @@ if [ "${1:-}" != "--inner" ]; then
     # shellcheck source=scripts/cargo-budget.sh
     source scripts/cargo-budget.sh
     helios_budget_enter "$PWD"
+    helios_budget_lock
 
     tools=(ip wg nft unshare ping python3 curl)
     [ -n "${HELIOS_BENCH_THROUGHPUT:-}" ] && tools+=(iperf3)
@@ -81,7 +82,7 @@ if [ "${1:-}" != "--inner" ]; then
     TMP="$(mktemp -d)"
     export HELIOS_BENCH_BIN="$BIN" HELIOS_BENCH_TMP="$TMP"
     status=0
-    unshare --user --map-root-user --net --mount bash "$0" --inner || status=$?
+    unshare --user --map-root-user --net --mount bash "$0" --inner 9>&- || status=$?
     if [ "$status" -eq 0 ]; then
         rm -rf "$TMP"
     else

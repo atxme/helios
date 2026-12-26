@@ -36,12 +36,10 @@ if [ "$full_workspace" = "1" ] \
     echo "==> Validation workspace WSL sans compilation incrémentale"
 fi
 
-mkdir -p "$CARGO_TARGET_DIR"
 # Cargo already serializes parts of a target directory, but this lock also
 # covers the size check and prevents two independent wrappers from compiling
 # concurrently into the one WSL cache.
-exec 9>"$CARGO_TARGET_DIR/.helios-build.lock"
-flock 9
+helios_budget_lock
 if cargo "$@"; then
     status=0
 else
