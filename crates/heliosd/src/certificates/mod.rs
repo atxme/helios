@@ -54,7 +54,8 @@ use anyhow::{Context, Result};
 use async_trait::async_trait;
 use helios_api::certificates::GatewayActionRefusal;
 use helios_api::certificates::{
-    StageCommitRequest, TrustUpdateHandler, TrustUpdateRefusal, TrustUpdateResponse,
+    PinsContradiction, StageCommitRequest, TrustUpdateHandler, TrustUpdateRefusal,
+    TrustUpdateResponse,
 };
 use helios_provisioning::certificates::{CertificateRegistry, RegistryError};
 use tokio::sync::Mutex;
@@ -122,7 +123,10 @@ mod service;
 mod trust_update;
 mod views;
 
-pub use admission::{admission_is_queued, queue_admission, spawn_admission_drain, QueuedAdmission};
+pub use admission::{
+    admission_is_queued, check_queued_leaves, queue_admission, spawn_admission_drain,
+    QueuedAdmission,
+};
 pub use service::{spawn_maintenance, CertificateService};
 pub use views::{domain_view, enrolment_view};
 
