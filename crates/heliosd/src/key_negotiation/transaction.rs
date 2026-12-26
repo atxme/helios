@@ -806,6 +806,29 @@ impl GatewayHandler {
         refused
     }
 
+    /// Marks the record that contradicts the pins of a line `published` drops
+    /// (spec §11.1): written back while the daemon is stopped, that line is
+    /// refused at the start. A record that agrees with its line is left alone.
+    pub async fn mark_dropped_pins(&self, running: &NetworkConfig, published: &NetworkConfig) {
+        let Some(registry) = self.registry.as_ref() else {
+            return;
+        };
+        let mut registry = registry.lock().await;
+        let marks: Vec<(String, bool)> = running
+            .peers
+            .iter()
+            .filter(|peer| {
+                !published
+                    .peers
+                    .iter()
+                    .any(|kept| kept.public_key == peer.public_key)
+            })
+            .filter(|peer| registry_refuses_pins(&registry, peer))
+            .map(|peer| (peer.public_key.clone(), true))
+            .collect();
+        record_pin_refusals(&mut registry, &marks);
+    }
+
     /// Records the peers a published configuration dropped or re-identified.
     ///
     /// Synchronous and never awaited with the transaction lock, so the
