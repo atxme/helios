@@ -20,6 +20,9 @@ const UP: u8 = 0;
 const NOT_UP: u8 = 1;
 const GONE: u8 = 2;
 
+/// No test asks this often: past it the loop has lost its bound.
+const MOST_ASKED: usize = 32;
+
 type Answer = fn() -> Result<TrustUpdateOutcome, TrustUpdateError>;
 
 fn nothing() -> Result<TrustUpdateOutcome, TrustUpdateError> {
@@ -40,6 +43,16 @@ fn refused() -> Result<TrustUpdateOutcome, TrustUpdateError> {
     )))
 }
 
+/// A batch that carried something, such as a gateway revocation.
+fn applied() -> Result<TrustUpdateOutcome, TrustUpdateError> {
+    Ok(TrustUpdateOutcome::Applied { objects: 1 })
+}
+
+/// Only objects already held.
+fn replayed() -> Result<TrustUpdateOutcome, TrustUpdateError> {
+    Ok(TrustUpdateOutcome::Applied { objects: 0 })
+}
+
 /// A session under the production schedule, without its jitter.
 struct Session {
     asked: Arc<Mutex<Vec<Instant>>>,
@@ -54,6 +67,12 @@ struct Session {
 impl Session {
     /// `answers` in order; the last one repeats.
     async fn open(answers: Vec<Answer>) -> Self {
+        Self::open_dropping(answers, usize::MAX).await
+    }
+
+    /// The tunnel drops while the request of rank `dropping`, from zero, is
+    /// being answered.
+    async fn open_dropping(answers: Vec<Answer>, dropping: usize) -> Self {
         let asked = Arc::new(Mutex::new(Vec::new()));
         let tunnel = Arc::new(AtomicU8::new(UP));
         let slept = Arc::new(AtomicU64::new(0));
@@ -66,6 +85,7 @@ impl Session {
         let start = Instant::now();
         let (first_done, first) = oneshot::channel();
         let (record, state, offset) = (asked.clone(), tunnel.clone(), slept.clone());
+        let dropped = tunnel.clone();
         let task = tokio::spawn(follow_gateway_trust(
             TrustSchedule {
                 jitter: Duration::ZERO,
@@ -76,8 +96,15 @@ impl Session {
                 async move { (state != GONE).then_some(state == UP) }
             },
             move || {
+                // A loop that no longer waits never yields to the test: only
+                // a panic ends it.
+                let so_far = record.lock().unwrap().len();
+                assert!(so_far < MOST_ASKED, "asked {so_far} times");
                 let mut asked = record.lock().unwrap();
                 let answer = answers[asked.len().min(answers.len() - 1)];
+                if asked.len() == dropping {
+                    dropped.store(NOT_UP, Ordering::SeqCst);
+                }
                 asked.push(Instant::now());
                 async move { answer() }
             },
@@ -222,4 +249,86 @@ async fn a_machine_that_slept_asks_soon_after_waking() {
     session.slept.store(8 * 3_600, Ordering::SeqCst);
 
     assert_eq!(session.after(MINUTE).await.len(), 2);
+}
+
+/// The gateway serves a revocation alone, then the replacement it names, then
+/// the revocation again, which changes nothing: three requests in a row.
+#[tokio::test(start_paused = true)]
+async fn an_applied_batch_is_followed_by_the_next_request_at_once() {
+    let session = Session::open(vec![applied, applied, replayed]).await;
+
+    let asked = session.after(7 * HOUR).await;
+
+    assert_eq!(
+        asked,
+        [Duration::ZERO, Duration::ZERO, Duration::ZERO, 6 * HOUR]
+    );
+}
+
+/// A gateway whose batches always carry something cannot keep Orion asking:
+/// four requests at once, then the period, which allows four more.
+#[tokio::test(start_paused = true)]
+async fn at_most_four_requests_follow_at_once() {
+    let session = Session::open(vec![applied]).await;
+
+    let asked = session.after(7 * HOUR).await;
+
+    assert_eq!(asked[..5], [Duration::ZERO; 5]);
+    assert_eq!(asked[5..], [6 * HOUR; 5]);
+}
+
+/// A failure after an applied batch is paced as any failure is, and a refusal
+/// waits for the period.
+#[tokio::test(start_paused = true)]
+async fn nothing_follows_a_failure_at_once() {
+    let session = Session::open(vec![applied, refused, nothing]).await;
+    let asked = session.after(7 * HOUR).await;
+    assert_eq!(asked, [Duration::ZERO, Duration::ZERO, 6 * HOUR]);
+
+    let session = Session::open(vec![applied, unavailable, nothing]).await;
+    let asked = session.after(HOUR).await;
+    assert_eq!(asked, [Duration::ZERO, Duration::ZERO, 5 * MINUTE]);
+}
+
+/// Four in a row counts the requests made again after a short retry too.
+#[tokio::test(start_paused = true)]
+async fn a_short_retry_does_not_renew_the_requests_made_at_once() {
+    let answers = vec![
+        applied,
+        applied,
+        applied,
+        applied,
+        unavailable,
+        applied,
+        nothing,
+    ];
+    let session = Session::open(answers).await;
+
+    let asked = session.after(HOUR).await;
+
+    assert_eq!(asked.len(), 6);
+    assert_eq!(asked[5], 5 * MINUTE);
+}
+
+/// A refusal leaves the next request to the period, which allows four more.
+#[tokio::test(start_paused = true)]
+async fn a_refusal_renews_the_requests_made_at_once_at_the_period() {
+    let answers = vec![applied, applied, applied, refused, applied];
+    let session = Session::open(answers).await;
+
+    let asked = session.after(7 * HOUR).await;
+
+    assert_eq!(asked[..4], [Duration::ZERO; 4]);
+    assert_eq!(asked[4..], [6 * HOUR; 5]);
+}
+
+/// The request after an applied batch waits for the tunnel like any other.
+#[tokio::test(start_paused = true)]
+async fn nothing_follows_an_applied_batch_while_the_tunnel_is_down() {
+    let session = Session::open_dropping(vec![applied, nothing], 0).await;
+    assert_eq!(session.after(HOUR).await.len(), 1);
+
+    session.tunnel.store(UP, Ordering::SeqCst);
+
+    assert_eq!(session.after(2 * MINUTE).await.len(), 2);
 }

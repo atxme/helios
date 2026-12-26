@@ -83,6 +83,14 @@ async fn publish_emergency(world: &World, epoch: u64, activation_at: u64) -> Fin
     installed
 }
 
+/// How many objects one trust update applied; an empty batch counts as none.
+async fn applied(world: &World, client: &mut Client) -> usize {
+    match world.update(client).await.expect("update") {
+        TrustUpdateOutcome::Applied { objects } => objects,
+        TrustUpdateOutcome::UpToDate => 0,
+    }
+}
+
 fn served_leaf(client: &Client) -> Fingerprint {
     client
         .store
@@ -102,15 +110,17 @@ async fn a_client_takes_the_revocation_then_the_replacement() {
     let installed = publish_emergency(&world, 5, 3_000).await;
     let mut client = world.client(2).await;
 
-    world.update(&mut client).await.expect("the revocation");
+    // Orion asks again at once while a batch carried something (spec §8.1.1):
+    // these counts take it to the replacement, then stop it.
+    assert_eq!(applied(&world, &mut client).await, 1, "the revocation");
     assert!(revoked(&client));
     assert_eq!(served_leaf(&client), world.pq());
 
-    world.update(&mut client).await.expect("the replacement");
+    assert_eq!(applied(&world, &mut client).await, 1, "the replacement");
     assert!(!revoked(&client));
     assert_eq!(served_leaf(&client), installed);
 
-    world.update(&mut client).await.expect("nothing more");
+    assert_eq!(applied(&world, &mut client).await, 0, "nothing new");
     assert_eq!(served_leaf(&client), installed);
 }
 
@@ -160,11 +170,12 @@ async fn a_client_already_revoked_gets_the_replacement_on_the_third_request() {
         .collect();
     client.store.apply(&revocation, NOW).expect("held");
 
+    // Nothing new in these two: Orion leaves a period after each.
     for _ in 0..2 {
-        world.update(&mut client).await.expect("the revocation");
+        assert_eq!(applied(&world, &mut client).await, 0, "the revocation");
         assert!(revoked(&client));
     }
-    world.update(&mut client).await.expect("the replacement");
+    assert_eq!(applied(&world, &mut client).await, 1, "the replacement");
 
     assert_eq!(served_leaf(&client), installed);
 }
