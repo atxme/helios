@@ -2,8 +2,10 @@
 //! revocation of the served gateway identity, then the replacement it names.
 
 use aether::certificates::authority::RotationReason;
-use aether::certificates::revocation::EmergencyCertificateRevocation;
+use aether::certificates::revocation::{EmergencyCertificateRevocation, RevocationReason};
 use aether::certificates::window::TransitionWindow;
+use aether::certificates::CertificateError;
+use orion_core::certificates::TrustError;
 
 use super::super::gateway::{gateway_revocation, gateway_revocation_campaign};
 use super::*;
@@ -266,4 +268,171 @@ async fn an_abort_and_a_replacement_take_turns_behind_the_revocation() {
 
     assert!(!revoked(&client));
     assert_eq!(served_leaf(&client), installed);
+}
+
+/// The operator's second round, past the first campaign: a revocation of the
+/// same gateway at the same counter, signed anew. `change` is what differs from
+/// the one already stored.
+async fn revoke_again(world: &World, change: impl FnOnce(&mut EmergencyCertificateRevocation)) {
+    let mut again = world
+        .service
+        .registry
+        .lock()
+        .await
+        .state()
+        .transitions
+        .iter()
+        .find_map(|stored| match &stored.object {
+            TrustUpdateObject::CertificateRevocation(revocation) => Some((**revocation).clone()),
+            _ => None,
+        })
+        .expect("a first revocation");
+    again.effective_at = 2_100;
+    change(&mut again);
+    let again = again.sign(&world.anchored.ca_private).expect("signing");
+    let accepted = world
+        .service
+        .registry
+        .lock()
+        .await
+        .accept_transitions(
+            &gateway_revocation_campaign(0, world.gateway_tls.fingerprint(), world.pq()),
+            &[TrustUpdateObject::CertificateRevocation(Box::new(again))],
+            None,
+            2_200,
+        )
+        .expect("the second revocation is accepted");
+    assert_eq!(accepted, 1, "stored beside the first");
+}
+
+/// Two revocations of the same effect, as a registry may already hold them:
+/// one is served, and a new client gets to the replacement (spec §10).
+#[tokio::test]
+async fn a_new_client_follows_a_revocation_signed_twice() {
+    let world = World::new().await;
+    let installed = publish_emergency(&world, 5, 3_000).await;
+    revoke_again(&world, |_| {}).await;
+    let mut client = world.client(2).await;
+
+    assert_eq!(applied(&world, &mut client).await, 1, "the revocation");
+    assert!(revoked(&client));
+    assert_eq!(applied(&world, &mut client).await, 1, "the replacement");
+    assert!(!revoked(&client));
+    assert_eq!(served_leaf(&client), installed);
+    assert_eq!(applied(&world, &mut client).await, 0, "nothing new");
+}
+
+/// A client that applied the first before the second was deposited is offered
+/// nothing that contradicts it.
+#[tokio::test]
+async fn a_client_holding_the_first_revocation_is_not_offered_the_second() {
+    let world = World::new().await;
+    let installed = publish_emergency(&world, 5, 3_000).await;
+    let mut client = world.client(2).await;
+    assert_eq!(applied(&world, &mut client).await, 1, "the revocation");
+    revoke_again(&world, |_| {}).await;
+
+    assert_eq!(applied(&world, &mut client).await, 1, "the replacement");
+
+    assert!(!revoked(&client));
+    assert_eq!(served_leaf(&client), installed);
+}
+
+/// Without a replacement the revocation reaches every client all the same, the
+/// reason given the second time making no difference to what it withdraws.
+#[tokio::test]
+async fn a_revocation_without_replacement_signed_twice_is_applied() {
+    let world = World::new().await;
+    let TrustUpdateObject::CertificateRevocation(first) = gateway_revocation(
+        &world.anchored,
+        1,
+        world.gateway_tls.fingerprint(),
+        world.pq(),
+        2_000,
+    ) else {
+        panic!("not a revocation");
+    };
+    let first = EmergencyCertificateRevocation {
+        revoked_pq_not_after: Some(world.gateway_leaf.not_after_unix),
+        ..*first
+    }
+    .sign(&world.anchored.ca_private)
+    .expect("signing");
+    world
+        .service
+        .registry
+        .lock()
+        .await
+        .accept_transitions(
+            &gateway_revocation_campaign(0, world.gateway_tls.fingerprint(), world.pq()),
+            &[TrustUpdateObject::CertificateRevocation(Box::new(first))],
+            None,
+            2_000,
+        )
+        .expect("stored");
+    revoke_again(&world, |again| again.reason = RevocationReason::Superseded).await;
+    let mut client = world.client(2).await;
+
+    assert_eq!(applied(&world, &mut client).await, 1, "the revocation");
+
+    assert!(revoked(&client));
+}
+
+fn refused_whole(outcome: &Result<TrustUpdateOutcome, TrustUpdateError>) -> bool {
+    matches!(
+        outcome,
+        Err(TrustUpdateError::Store(TrustError::Certificate(
+            CertificateError::GenerationConflict { .. }
+        )))
+    )
+}
+
+/// Known limit (spec §10.2): a second revocation naming another replacement,
+/// or none, has another effect. Both are served and a new client refuses every
+/// batch holding them, the revocation included.
+#[tokio::test]
+async fn a_new_client_refuses_two_revocations_of_different_effects() {
+    for other in [None, Some(Fingerprint::of(b"another replacement"))] {
+        let world = World::new().await;
+        publish_emergency(&world, 5, 3_000).await;
+        revoke_again(&world, |again| {
+            again.replacement_transition_fingerprint = other
+        })
+        .await;
+        let mut client = world.client(2).await;
+
+        for _ in 0..2 {
+            let outcome = world.update(&mut client).await;
+            assert!(refused_whole(&outcome), "{outcome:?}");
+        }
+        // The replacement then comes alone, to a client that is not revoked.
+        let outcome = world.update(&mut client).await;
+        assert!(outcome.is_err(), "{outcome:?}");
+        assert!(!revoked(&client));
+        assert_eq!(client.store.state().ledger.gateway_revocation_epoch, 0);
+    }
+}
+
+/// The same, for a client that already held the first: it refuses the pair,
+/// then takes the replacement the first one names once it comes alone.
+#[tokio::test]
+async fn a_client_holding_the_first_still_reaches_its_replacement() {
+    let world = World::new().await;
+    let installed = publish_emergency(&world, 5, 3_000).await;
+    let mut client = world.client(2).await;
+    assert_eq!(applied(&world, &mut client).await, 1, "the revocation");
+    revoke_again(&world, |again| {
+        again.replacement_transition_fingerprint = None
+    })
+    .await;
+
+    let mut refusals = 0;
+    while served_leaf(&client) != installed && refusals < 4 {
+        if refused_whole(&world.update(&mut client).await) {
+            refusals += 1;
+        }
+    }
+
+    assert_eq!(served_leaf(&client), installed);
+    assert_eq!(refusals, 2);
 }
