@@ -138,6 +138,24 @@ def select(metadata, paths, mode, fallback=None):
     return selected, mode, "direct inputs" if mode == "fast" else "inputs, assets and reverse dependencies"
 
 
+def ci_checks(metadata, paths, selected):
+    """Keep CI complementary to mandatory local FULL for owned Rust sources.
+
+    Called only for an impacted comparison with a known base. Build scripts,
+    mixed changes and unknown ownership retain the conservative plan.
+    """
+    root = Path(metadata["workspace_root"])
+    sources = [Path(p["manifest_path"]).parent / folder
+               for p in metadata["packages"] for folder in ("src", "tests")]
+    if paths and all(
+        (path.endswith(".rs") and any((root / path).is_relative_to(src) for src in sources))
+        or (path.startswith("docs/") and path.endswith(".md"))
+        for path in paths
+    ):
+        return plan(metadata, paths)
+    return selected
+
+
 def local_targets(selected):
     packages = selected["linux"].split()[1::2]
     if "orion" in selected["windows"].split():
@@ -150,10 +168,12 @@ def local_targets(selected):
     return packages, apps
 
 
-def explain(metadata, selected, mode, reason, paths):
+def explain(metadata, selected, mode, reason, paths, ci=None):
     full = mode in ("full", "extended")
     local, apps = local_targets(selected)
-    windows = set(selected["windows"].split()[1::2])
+    ci = ci or selected
+    windows = set(ci["windows"].split()[1::2])
+    linux = set(ci["linux"].split()[1::2])
     decisions = {}
     for package in metadata["packages"]:
         name = package["name"]
@@ -171,13 +191,13 @@ def explain(metadata, selected, mode, reason, paths):
         else:
             why = "outside selected scope"
         decisions[name] = {
-            "local": name in local, "ci_linux": name in local and name != "orion",
+            "local": name in local, "ci_linux": name in linux,
             "ci_windows": name in windows,
             "reason": why,
         }
     return {
         "mode": mode, "reason": reason, "paths": paths, "packages": decisions,
-        "checks": selected,
+        "checks": ci,
         "ci_policy": "Candidates only. Push excludes Linux Rust and frontend jobs.",
         "specialized": {
             "fuzz": "separate fuzz.yml workflow",
@@ -222,14 +242,16 @@ def main():
                 paths = changed_paths(args.base, not args.output)
             except (OSError, subprocess.CalledProcessError):
                 fallback = "Git comparison unavailable"
+    compare = mode == "impacted" and not fallback
     selected, mode, reason = select(metadata, paths, mode, fallback)
+    ci = ci_checks(metadata, paths, selected) if compare else selected
     if args.output:
         with args.output.open("a") as output:
-            for name, value in selected.items():
+            for name, value in ci.items():
                 value = str(value).lower() if isinstance(value, bool) else value
                 output.write(f"{name}={value}\n")
     if args.explain or not args.run:
-        print(json.dumps(explain(metadata, selected, mode, reason, paths), indent=2), flush=True)
+        print(json.dumps(explain(metadata, selected, mode, reason, paths, ci), indent=2), flush=True)
     else:
         print(f"==> {mode.upper()} {json.dumps(reason)}", flush=True)
     if not args.run or args.explain:

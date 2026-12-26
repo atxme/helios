@@ -175,6 +175,16 @@ class SelectionTests(unittest.TestCase):
         self.metadata["packages"].pop(1)
         self.assertEqual(ci_plan.select(self.metadata, ["web/src/theme.ts"], "impacted")[1], "full")
 
+    def test_owned_sources_keep_ci_closure_without_relaxing_local_full(self):
+        paths = ["crates/helios-api/src/auth.rs", "crates/helios-api/tests/http.rs", "docs/context.md"]
+        selected, mode, _ = ci_plan.select(self.metadata, paths, "impacted")
+        self.assertEqual(mode, "full")
+        self.assertEqual(ci_plan.ci_checks(self.metadata, paths, selected), self.select(*paths))
+        for extra in ("crates/gone/src/lib.rs", "crates/helios-api/build.rs",
+                      "Cargo.lock", "scripts/check.sh", "web/src/theme.ts"):
+            self.assertEqual(ci_plan.ci_checks(self.metadata, paths + [extra], selected),
+                             self.select(full=True))
+
     def test_explanation_distinguishes_excluded_and_extended(self):
         for mode in ("fast", "impacted", "full", "extended"):
             selected, actual, reason = ci_plan.select(self.metadata, ["README.md"], mode)
