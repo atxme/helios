@@ -279,9 +279,13 @@ fn admin_ifaces_refuse_the_tunnel_and_the_wan() {
             "#
         );
         let cfg: NetworkConfig = toml::from_str(&toml).unwrap();
+        let refusal = cfg
+            .validate()
+            .expect_err("not an out-of-band administration interface")
+            .to_string();
         assert!(
-            cfg.validate().is_err(),
-            "{value} must not be usable as an out-of-band administration interface"
+            refusal.contains("admin_ifaces[0]") && refusal.contains(value),
+            "the refusal must name the interface: {refusal}"
         );
     }
 }
@@ -315,6 +319,47 @@ fn allow_ssh_from_refuses_an_address_inside_the_tunnel() {
         cfg.validate().is_ok(),
         "a LAN source is a valid way back in"
     );
+}
+
+/// The same lockout through the IPv6 address of the tunnel, whichever of the two
+/// loads judges the file.
+#[test]
+fn allow_ssh_from_refuses_an_ipv6_address_inside_the_tunnel() {
+    let file = |source: &str| {
+        format!(
+            "wan_iface = \"eth0\"\nwg_address = \"100.64.0.1/10\"\n\
+             wg_address_v6 = \"fd00:1234:5678::1/64\"\n\
+             wg_private_key = \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"\n\
+             allow_ssh_from = [\"{source}\"]\n"
+        )
+    };
+    for source in [
+        "fd00:1234:5678::2",
+        "fd00:1234:5678::2/128",
+        "fd00:1234:5678::/64",
+    ] {
+        let cfg: NetworkConfig = toml::from_str(&file(source)).unwrap();
+        let error = cfg.validate().expect_err(source).to_string();
+        assert!(
+            error.contains(source) && error.contains("fd00:1234:5678::1/64"),
+            "the refusal must name the source and the tunnel network: {error}"
+        );
+        assert!(
+            NetworkConfig::recovery_from_toml(&file(source), &[], None)
+                .allow_ssh_from
+                .is_empty(),
+            "{source}: kept for the recovery policy"
+        );
+    }
+    let outside = file("fd00:1234:5678:1::2");
+    let cfg: NetworkConfig = toml::from_str(&outside).unwrap();
+    cfg.validate().expect("another network is a way back in");
+    let kept = |raw: &str| NetworkConfig::recovery_from_toml(raw, &[], None).allow_ssh_from;
+    assert_eq!(kept(&outside), ["fd00:1234:5678:1::2"]);
+    // A prefix nobody can read leaves the rule without its data.
+    let unread = outside.replace("5678::1/64", "5678::1/x");
+    assert_ne!(unread, outside);
+    assert!(kept(&unread).is_empty());
 }
 
 /// Containment, both directions, so the refusal cannot be stepped around.

@@ -64,6 +64,7 @@ export default function App() {
         <TunnelControls
           state={helios.currentState}
           daemonError={Boolean(helios.error)}
+          firewallEnforced={helios.status?.firewall_enforced ?? null}
           captiveGateway={helios.status?.captive_portal_gateway ?? null}
           onConnect={helios.connect}
           onDisconnect={helios.disconnect}

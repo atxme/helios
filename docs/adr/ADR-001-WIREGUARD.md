@@ -214,9 +214,18 @@ détaillée en §3 bis.
 >    accès normal. Rien ne doit rester bloqué derrière un Orion en panne.
 >
 > **Risques acceptés.** Le trafic repart en clair après l'échec affiché d'une connexion,
-> qu'un attaquant peut provoquer en bloquant le port UDP. Il repart aussi en clair, sans
-> affichage, après un plantage, qu'un programme du même compte peut provoquer en arrêtant
-> l'interface. Un poste sans réseau à cause d'Orion est jugé pire.
+> qu'un attaquant peut provoquer en bloquant le port UDP ; sous Windows, environ deux
+> secondes avant l'affichage, le temps du retrait (accepté le 26 décembre 2026). Il repart
+> aussi en clair, sans affichage, après un plantage, qu'un programme du même compte peut
+> provoquer en arrêtant l'interface. Sous Linux, tout compte du poste qui peut lancer
+> Orion peut aussi faire retirer l'interface. Un poste sans réseau à cause d'Orion est
+> jugé pire.
+>
+> **Sous Linux**, l'interface appartient au noyau et survit au moteur : un second
+> processus, le gardien, la retire quand le moteur meurt, avec les routes de garde. S'il n'a
+> pas pu démarrer, ou s'il est tué de force avec le moteur, elles restent et la règle 4 ne
+> tient pas ([V5 §11.4](../specification/NEGOCIATION-DE-CLE-V5.md)). Pour les routes de
+> garde, cette limite a été acceptée le 26 décembre 2026.
 >
 > Conception : [SDD-MEC-19](../engineering/SDD.md#sdd-mec-19--protection-du-poste).
 
@@ -366,8 +375,8 @@ Ce mode est une dérogation opérateur, jamais un repli. Une erreur du backend
 Netlink normal reste fatale et ne peut pas l'activer. Le choix vit dans un
 drop-in systemd séparé de l'unité signée, survit donc à une mise à jour
 applicative et apparaît dans les journaux ainsi que dans le témoin de
-disponibilité (`firewall_enforced=false`). La commande `--avec-firewall` retire
-explicitement le drop-in ; un déploiement sans l'une de ces deux options
+disponibilité, l'API et la console (`firewall_enforced=false`). La commande
+`--avec-firewall` retire explicitement le drop-in ; un déploiement sans l'une de ces deux options
 préserve l'état existant.
 
 `--sans-firewall` saute Astra : une opération de maintenance destinée à

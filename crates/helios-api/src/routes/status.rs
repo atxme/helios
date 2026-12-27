@@ -32,6 +32,9 @@ pub struct StatusResponse {
     /// showed one would hide half of what has to be opened.
     pub key_negotiation_port: Option<u16>,
     pub dry_run: bool,
+    /// Whether the kernel holds the Helios rules. See
+    /// [`AppState::firewall_enforced`].
+    pub firewall_enforced: bool,
     pub split_tunnel_cidrs: Vec<String>,
     pub mss_clamp: Option<u16>,
     pub captive_portal_gateway: Option<String>,
@@ -151,6 +154,7 @@ pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
         wg_listen_port: policy.wg_listen_port,
         key_negotiation_port: network.key_negotiation_port,
         dry_run: s.dry_run,
+        firewall_enforced: s.firewall_enforced,
         split_tunnel_cidrs: policy.split_tunnel_cidrs.clone(),
         mss_clamp: policy.mss_clamp,
         captive_portal_gateway: policy.captive_portal_gateway.clone(),

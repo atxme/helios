@@ -860,11 +860,11 @@ pub fn carry(
     let relay = match remote.publish(transition.gateway_identity_epoch, transition_fingerprint) {
         Ok(relay) => relay,
         Err(error) => {
-            let refusal = refused_by_gateway(error);
+            let (refusal, for_good) = refused_publication(remote, error);
             // Kept in the record, so that a discard can tell the refusal is final. A retry that
             // succeeds clears the record below, as before.
-            if let GatewayRefusal::GatewayRefused(reason) = &refusal {
-                decision.publication_refused = Some(reason.clone());
+            if for_good.is_some() {
+                decision.publication_refused = for_good;
                 save(&record_path(vault_path), &decision).map_err(internal)?;
             }
             return Err(refusal);
@@ -1171,7 +1171,7 @@ pub fn carry_abort(
                 return Err(GatewayRefusal::Guidance(format!(
                     "la campagne a expiré avant que le dépôt soit confirmé : l'annulation n'est \
                      plus déposable. Astra a pu la recevoir : refaire l'annulation. \
-                     Seulement si `heliosd` est arrêté et ne peut plus redémarrer, et si Astra \
+                     Seulement si `heliosd` est arrêté et ne redémarre pas, et si Astra \
                      n'a pas pu publier la transition, l'appliquer à la main sur la gateway : \
                      `heliosd abort-gateway-transition <document>` avec `{ABORT_FILE}`, écrit \
                      à côté du coffre. L'annulation ne se dépose alors plus chez Astra : si \
@@ -1771,6 +1771,30 @@ pub(super) fn refused_by_gateway(error: anyhow::Error) -> GatewayRefusal {
         }
         _ => unreachable_or_internal(error),
     }
+}
+
+/// The refusal of a publication, and its sentence when it is Astra's last word on it.
+///
+/// Narrower than [`refused_by_gateway`]: that word lets the record be discarded, and with it
+/// the last means to publish. Astra answers 403 to a transition it does not hold, or holds
+/// cancelled or expired. The gateway answers 403 too, to a caller who is no administrator any
+/// more: only an administrator reads the gateway's view, which tells them apart. Any other
+/// status says nothing of the transition.
+pub(super) fn refused_publication(
+    remote: &dyn GatewayIdentityRemote,
+    error: anyhow::Error,
+) -> (GatewayRefusal, Option<String>) {
+    let forbidden = error
+        .downcast_ref::<TunnelRefusal>()
+        .is_some_and(|refusal| refusal.status == 403);
+    let refusal = refused_by_gateway(error);
+    let for_good = match &refusal {
+        GatewayRefusal::GatewayRefused(reason) if forbidden && remote.gateway().is_ok() => {
+            Some(reason.clone())
+        }
+        _ => None,
+    };
+    (refusal, for_good)
 }
 
 /// An unreachable call before any signature says so.

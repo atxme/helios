@@ -293,6 +293,11 @@ pub enum RegistryError {
          {MAX_STORED_REVOCATIONS}; no live decision is evicted to make room"
     )]
     RevocationStoreFull { held: usize },
+    #[error(
+        "this authority already holds gateway revocation {held} and relays it until the gateway \
+         accepts it: another one numbered {offered} would have every client refuse both"
+    )]
+    GatewayRevocationHeld { held: u64, offered: u64 },
     #[error("this gateway transition expired before it was published")]
     GatewayTransitionExpired,
     #[error("the transition this campaign produced is refused: {0}")]

@@ -1259,8 +1259,16 @@ impl NetworkConfig {
             if let Some(address) = address {
                 recovery.wg_address = address;
             }
+            // The same rule for the IPv6 prefix: absent, there is nothing to
+            // compare with; unreadable, no source is kept.
+            let prefix = document
+                .get("wg_address_v6")
+                .map(|prefix| prefix.as_str().and_then(|text| text.parse().ok()));
+            recovery.wg_address_v6 = prefix.flatten();
+            let unread_prefix = tunnel_ready && prefix == Some(None);
             let declared: Vec<String> = document
                 .get("allow_ssh_from")
+                .filter(|_| !unread_prefix)
                 .and_then(|value| value.clone().try_into().ok())
                 .unwrap_or_default();
             recovery.allow_ssh_from = declared
@@ -2238,13 +2246,18 @@ impl NetworkConfig {
         // next restart of `heliosd` takes remote access down with it, and the
         // one interface that could let the operator back in is the one that
         // just went away. `admin_ifaces` is the shape that survives.
-        if tunnel_ready && Self::cidr_contains(&self.wg_address, source) {
+        if !tunnel_ready {
+            return Ok(());
+        }
+        let prefix = self.wg_address_v6.map(|prefix| prefix.to_string());
+        let networks = [Some(self.wg_address.clone()), prefix];
+        let inside = |network: &String| Self::cidr_contains(network, source);
+        if let Some(network) = networks.into_iter().flatten().find(inside) {
             return Err(HeliosError::Config(format!(
-                "allow_ssh_from: {source} is inside the Helios tunnel network {} — it \
+                "allow_ssh_from: {source} is inside the Helios tunnel network {network} — it \
                  only matches while the tunnel is up, so it cannot be the way back in \
                  when it is down. Use allow_ssh_over_tunnel for access through the \
-                 tunnel, or admin_ifaces for an out-of-band overlay.",
-                self.wg_address
+                 tunnel, or admin_ifaces for an out-of-band overlay."
             )));
         }
         Ok(())

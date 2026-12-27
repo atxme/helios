@@ -497,8 +497,10 @@ pub struct GatewayPendingView {
     pub revocation_applied: bool,
     /// `renewal` or `abort` for a decision; absent for a revocation.
     pub decision_kind: Option<String>,
-    /// The replacement is deposited and the revocation is not signed yet: nothing is revoked.
+    /// The replacement is deposited and no revocation is recorded: one is to sign.
     pub revocation_to_sign: bool,
+    /// Astra may hold a revocation this machine signed earlier, and applies it by itself.
+    pub revocation_may_be_held: bool,
     /// Astra refused for good the publication of the decision, or of the replacement. The
     /// refusal's own text is kept in the record and never shown here.
     pub publication_refused: bool,
@@ -526,6 +528,7 @@ pub fn gateway_pending_of(vault_path: &Path, now: u64) -> Option<GatewayPendingV
                     .as_ref()
                     .is_some_and(|replacement| replacement.deposited)
                     && record.revocation.is_none(),
+                revocation_may_be_held: record.revocation_may_be_held,
                 publication_refused: record.publication_refused.is_some(),
                 replacement_fingerprint: record
                     .replacement
@@ -553,6 +556,7 @@ pub fn gateway_pending_of(vault_path: &Path, now: u64) -> Option<GatewayPendingV
                 .to_string(),
             ),
             revocation_to_sign: false,
+            revocation_may_be_held: false,
             publication_refused: decision.publication_refused.is_some(),
             replacement_fingerprint: None,
         }),

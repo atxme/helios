@@ -8,7 +8,7 @@
 use aether::FirewallPolicy;
 
 use super::ChainKind::{Input, Output};
-use super::{AddressFamily, Match, Rule, Verdict, L4, SPEEDTEST_PORT};
+use super::{Icmpv6Type, Match, Rule, Verdict, L4, SPEEDTEST_PORT};
 
 pub(super) fn openings(rules: &mut Vec<Rule>, policy: &FirewallPolicy) {
     // ── ICMP and SSH on the tunnel interface ─────────────────────────────────
@@ -21,11 +21,14 @@ pub(super) fn openings(rules: &mut Vec<Rule>, policy: &FirewallPolicy) {
     // `allow_ssh_from`.
     if !policy.wg_iface.is_empty() {
         if policy.allow_tunnel_icmp {
-            for family in [AddressFamily::Ipv4, AddressFamily::Ipv6] {
+            // In IPv6, the request alone. The protocol as a whole would accept
+            // a redirect or a router advertisement from a client; the reply is
+            // `established`, and the errors of a tracked flow are `related`.
+            for icmp in [Match::Icmpv4, Match::Icmpv6Type(Icmpv6Type::EchoRequest)] {
                 rules.push(
                     Rule::new(
                         Input,
-                        vec![Match::InIface(policy.wg_iface.clone()), Match::Icmp(family)],
+                        vec![Match::InIface(policy.wg_iface.clone()), icmp],
                         Verdict::Accept,
                     )
                     .with_note(

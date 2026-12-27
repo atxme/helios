@@ -154,6 +154,15 @@ pub async fn peer_admit(
     State(s): State<AppState>,
     SafeJson(body): SafeJson<PeerAdmitRequest>,
 ) -> Result<Json<PeerSummary>, (StatusCode, String)> {
+    admit_peer(s, body)
+        .await
+        .map_err(journalled("peer admission"))
+}
+
+async fn admit_peer(
+    s: AppState,
+    body: PeerAdmitRequest,
+) -> Result<Json<PeerSummary>, (StatusCode, String)> {
     network::settle(&s).await?;
     let (mut updated, basis) = running_copy(&s).await;
     // The collision view takes the live WireGuard table as well as the
@@ -328,6 +337,15 @@ async fn running_copy(s: &AppState) -> (aether::NetworkConfig, network::EditBasi
 pub async fn peer_revoke(
     State(s): State<AppState>,
     SafeJson(body): SafeJson<PeerRevokeRequest>,
+) -> Result<Json<Revocation>, (StatusCode, String)> {
+    remove_peer(s, body)
+        .await
+        .map_err(journalled("peer removal"))
+}
+
+async fn remove_peer(
+    s: AppState,
+    body: PeerRevokeRequest,
 ) -> Result<Json<Revocation>, (StatusCode, String)> {
     let (peer, unlocked) = apply_revocation(&s, &body.name).await?;
 

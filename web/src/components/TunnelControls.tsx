@@ -25,6 +25,11 @@ import type { TunnelState } from '../types'
 interface Props {
   state: TunnelState
   daemonError: boolean
+  /**
+   * Whether the firewall is applied; without it, no state blocks traffic.
+   * `null` while the gateway has not said: nothing is claimed.
+   */
+  firewallEnforced: boolean | null
   captiveGateway: string | null
   onConnect: () => Promise<void>
   onDisconnect: () => Promise<void>
@@ -34,6 +39,7 @@ interface Props {
 export function TunnelControls({
   state,
   daemonError,
+  firewallEnforced,
   captiveGateway,
   onConnect,
   onDisconnect,
@@ -42,6 +48,12 @@ export function TunnelControls({
   const [busy, setBusy] = useState(false)
   const semantics = TUNNEL_STATE[state]
   const tone = toneColors(semantics.tone)
+  const [trafficLabel, trafficColor] =
+    firewallEnforced === null
+      ? ['Inconnu', 'text.secondary']
+      : firewallEnforced
+        ? [semantics.trafficLabel, tone.main]
+        : ['Pare-feu non appliqué', 'state.failed.main']
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true)
@@ -120,13 +132,13 @@ export function TunnelControls({
         }}
       >
         <Box sx={{ color: 'text.secondary', display: 'flex' }}>
-          {semantics.killSwitchEngaged ? <Lock size={15} strokeWidth={1.8} /> : <LockOpen size={15} strokeWidth={1.8} />}
+          {firewallEnforced && semantics.killSwitchEngaged ? <Lock size={15} strokeWidth={1.8} /> : <LockOpen size={15} strokeWidth={1.8} />}
         </Box>
         <Typography variant="overline" sx={{ color: 'text.secondary' }}>
           Kill-switch
         </Typography>
-        <Typography variant="overline" sx={{ ml: 'auto', color: tone.main }}>
-          {semantics.trafficLabel}
+        <Typography variant="overline" sx={{ ml: 'auto', color: trafficColor }}>
+          {trafficLabel}
         </Typography>
       </Stack>
     </Stack>

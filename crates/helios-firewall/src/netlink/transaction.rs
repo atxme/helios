@@ -310,7 +310,7 @@ mod tests {
 
     use super::*;
     use crate::ruleset::{
-        Action, AddressFamily, Counter, LogAction, RateLimit, RateLimitMode, RateUnit, Verdict, L4,
+        Action, Counter, Icmpv6Type, LogAction, RateLimit, RateLimitMode, RateUnit, Verdict, L4,
     };
 
     fn network(value: &str) -> ipnetwork::IpNetwork {
@@ -586,6 +586,30 @@ mod tests {
         );
     }
 
+    /// The commit stops before the send, whose own refusal names the
+    /// transaction: neither an address the renderer refuses nor a rule the
+    /// translation refuses reaches the kernel.
+    #[test]
+    fn a_policy_the_kernel_cannot_be_given_opens_no_transaction() {
+        let mut invalid_network = client_internet_policy();
+        invalid_network.allow_ssh_from = vec!["192.0.2.0/24".into(), "10.0.0.0/33".into()];
+        let mut untranslatable = client_internet_policy();
+        // One byte more than the kernel's longest interface name.
+        untranslatable.lan_ifaces = vec!["lan-of-sixteen-b".into()];
+
+        for (policy, named) in [
+            (invalid_network, "allow_ssh_from[1]"),
+            (untranslatable, "interface"),
+        ] {
+            let refusal = NetlinkBackend::new()
+                .commit(&policy, TunnelState::Up)
+                .expect_err("not a policy for the kernel")
+                .to_string();
+            assert!(refusal.contains(named), "{refusal}");
+            assert!(!refusal.contains("Netlink transaction"), "{refusal}");
+        }
+    }
+
     /// Translation is the largest deterministic part of the real backend.
     /// It is exercised without sending the resulting batch to the kernel.
     #[test]
@@ -631,7 +655,7 @@ mod tests {
                     chain: ChainKind::Input,
                     matches: vec![
                         Match::InIface("helios0".into()),
-                        Match::Icmp(AddressFamily::Ipv6),
+                        Match::Icmpv6Type(Icmpv6Type::EchoRequest),
                     ],
                     actions: Vec::new(),
                     verdict: Verdict::Accept,

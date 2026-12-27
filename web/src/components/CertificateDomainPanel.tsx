@@ -370,6 +370,9 @@ function PeerRow({ peer, now }: { peer: PeerCertificateView; now: number }) {
 /** How heliosd words a restart notice when a start would refuse (`restart_reason`). */
 const RESTART_REFUSED = 'a restart would refuse'
 
+/** How it names a revoked leaf whose replacement is installed: a restart waits for the publication. */
+const REVOKED_LEAF = 'this process is serving a revoked gateway leaf'
+
 /** How it says that the identity in service, revoked or retired, still negotiates. */
 const STILL_NEGOTIATES = 'still negotiates under'
 
@@ -414,7 +417,7 @@ function CutNegotiations({ unreplaced }: { unreplaced: boolean }) {
         >
           {unreplaced
             ? 'Plus aucun poste ne pourra se connecter, et heliosd ne redémarrera pas tant qu’aucun remplaçant n’est installé.'
-            : 'Plus aucun poste ne pourra se connecter avant le redémarrage de heliosd.'}
+            : 'Plus aucun poste ne pourra se connecter avant le redémarrage de heliosd. Un poste qui n’a pas reçu le remplaçant devra être réenrôlé.'}
         </Alert>
       )}
     </Stack>
@@ -482,8 +485,10 @@ export function CertificateDomainPanel() {
         <KnownLimit register="danger" title="La feuille en service n’est plus la bonne">
           {domain.gateway_restart_due}. L’identité servie est descellée une seule fois et tenue
           pour la vie du processus — recharger la remplacerait sous des négociations qui
-          détiennent déjà des PSK. Chaque bascule est donc un redémarrage&nbsp;:{' '}
-          <code>systemctl restart heliosd</code>.
+          détiennent déjà des PSK. Chaque bascule est donc un redémarrage
+          {domain.gateway_restart_due.startsWith(REVOKED_LEAF) &&
+            ', une fois le remplaçant publié aux postes et dans les 24 heures qui suivent la révocation'}
+          &nbsp;: <code>systemctl restart heliosd</code>.
         </KnownLimit>
       )}
 

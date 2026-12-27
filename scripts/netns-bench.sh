@@ -49,6 +49,7 @@ if [ "${1:-}" != "--inner" ]; then
     # shellcheck source=scripts/cargo-budget.sh
     source scripts/cargo-budget.sh
     helios_budget_enter "$PWD"
+    helios_budget_lock
 
     tools=(ip wg nft unshare ping python3 curl)
     [ -n "${HELIOS_BENCH_THROUGHPUT:-}" ] && tools+=(iperf3)
@@ -69,7 +70,8 @@ if [ "${1:-}" != "--inner" ]; then
         export HELIOS_PUBLISHER_KEYRING_PATH="$KEYS/keys/publisher-keyring.json"
     fi
     echo "==> Construction $profile (heliosd netlink + wireguard, helios)"
-    cargo build "${build_flags[@]}" -p heliosd --features netlink,wireguard -p helios
+    cargo build "${build_flags[@]}" -p heliosd -p helios \
+        --features netlink,wireguard,helios/laboratory
     if [ -n "${HELIOS_BENCH_THROUGHPUT:-}" ]; then
         echo "==> Construction $profile (speedtest brut d'Orion)"
         cargo build "${build_flags[@]}" -p orion-core --example raw_speedtest
@@ -81,7 +83,7 @@ if [ "${1:-}" != "--inner" ]; then
     TMP="$(mktemp -d)"
     export HELIOS_BENCH_BIN="$BIN" HELIOS_BENCH_TMP="$TMP"
     status=0
-    unshare --user --map-root-user --net --mount bash "$0" --inner || status=$?
+    unshare --user --map-root-user --net --mount bash "$0" --inner 9>&- || status=$?
     if [ "$status" -eq 0 ]; then
         rm -rf "$TMP"
     else

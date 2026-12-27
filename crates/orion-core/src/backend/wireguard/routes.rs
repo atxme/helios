@@ -39,6 +39,7 @@ pub(super) trait Routing: Send + Sync {
     fn guards(&self) -> std::io::Result<Vec<Route>>;
     fn block(&self, routes: &[Route]) -> std::io::Result<()>;
     fn unblock(&self, routes: &[Route]) -> std::io::Result<()>;
+    fn unroute(&self, index: u32, routes: &[Route]) -> std::io::Result<()>;
 }
 
 /// The running kernel, over netlink.
@@ -62,6 +63,9 @@ impl Routing for Kernel {
     }
     fn unblock(&self, routes: &[Route]) -> std::io::Result<()> {
         unblock(routes)
+    }
+    fn unroute(&self, index: u32, routes: &[Route]) -> std::io::Result<()> {
+        unroute(index, routes)
     }
 }
 
@@ -219,6 +223,25 @@ fn through(index: u32) -> std::io::Result<Vec<Route>> {
         })
         .map(|(route, _)| route)
         .collect())
+}
+
+/// Takes `routes` off the link. The ones the kernel added on its own stay: they
+/// follow the addresses. One already gone is not an error.
+fn unroute(index: u32, routes: &[Route]) -> std::io::Result<()> {
+    for (route, message) in all_routes()? {
+        if !routes.contains(&route)
+            || message.header.protocol == RouteProtocol::Kernel
+            || !message.attributes.contains(&RouteAttribute::Oif(index))
+        {
+            continue;
+        }
+        match request(RouteNetlinkMessage::DelRoute(message), NLM_F_ACK) {
+            Ok(_) => {}
+            Err(error) if error.raw_os_error() == Some(ESRCH) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
 }
 
 /// The guard routes on the machine, whoever posed them.

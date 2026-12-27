@@ -564,6 +564,38 @@ fn configured_network() -> NetworkConfig {
     }
 }
 
+/// What this thread writes to the journal while the guard is held.
+#[derive(Clone, Default)]
+struct Journal(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Journal {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("journal").extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Journal {
+    fn count(&self, text: &str) -> usize {
+        String::from_utf8_lossy(&self.0.lock().expect("journal"))
+            .matches(text)
+            .count()
+    }
+}
+
+fn captured_journal() -> (Journal, tracing::subscriber::DefaultGuard) {
+    let journal = Journal::default();
+    let writer = journal.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    (journal, tracing::subscriber::set_default(subscriber))
+}
+
 /// Exercise the file watcher in a child process: its configuration path is a
 /// process-wide environment variable and must not affect concurrent tests.
 #[tokio::test(start_paused = true)]
@@ -585,6 +617,7 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
         return;
     }
 
+    let (journal, _capture) = captured_journal();
     let running = configured_network();
     running.save_redacted().expect("initial public config");
     let path = NetworkConfig::path();
@@ -606,6 +639,11 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
         received.try_recv().is_err(),
         "invalid TOML must not be applied"
     );
+    assert_eq!(
+        journal.count("network.toml changed but is unusable"),
+        1,
+        "SRS-TUN-019: the refusal is written once, with its cause"
+    );
 
     let mut incompatible = shared.read().await.duplicate();
     incompatible.wg_address_v6 = Some("fd3c:91a2:7e04::1/64".parse().expect("prefix"));
@@ -619,6 +657,11 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
     assert!(
         received.try_recv().is_err(),
         "a new tunnel prefix requires restart"
+    );
+    assert_eq!(
+        journal.count("wg_address_v6 changes from"),
+        1,
+        "SRS-TUN-019: the refusal names the field"
     );
 
     let mut updated = shared.read().await.duplicate();
@@ -2831,17 +2874,43 @@ async fn a_split_tunnel_list_the_backend_refuses_keeps_the_running_policy() {
 /// the policy nor the rest of the configuration — and the loop continues.
 #[tokio::test]
 async fn a_reload_the_firewall_refuses_keeps_the_running_configuration() {
+    // Refused by the kernel, whose transaction leaves the former rules: the
+    // state is not announced again, so nothing else is asked of it either.
     let shared_network = Arc::new(RwLock::new(configured_network()));
     let running = configured_network().firewall_policy();
     let mut policy = running.clone();
     let shared_policy = Arc::new(RwLock::new(running.clone()));
     let mut incoming = configured_network();
+    incoming.split_tunnel_cidrs = vec!["10.0.0.0/8".into()];
+    incoming.peers[0].name = "renamed".into();
+    let (result, events) = run_command(
+        OrchestratorCmd::LoadNetworkConfig(Box::new(incoming), Default::default()),
+        &RefusingFirewall,
+        TunnelState::Up,
+        &shared_network,
+        &mut policy,
+        &shared_policy,
+    )
+    .await;
+    result.expect("the loop must continue");
+    assert_eq!(*shared_network.read().await, configured_network());
+    assert_eq!(policy, running);
+    assert_eq!(*shared_policy.read().await, running);
+    let message = single_error(&events);
+    assert!(message.contains("refused by the test backend"), "{message}");
+
+    // Refused before the kernel is asked anything.
+    let mut incoming = configured_network();
     incoming.split_tunnel_cidrs = vec!["10.0.0.0/33".into()];
     incoming.peers[0].name = "renamed".into();
+    let firewall = TransitionFirewall {
+        states: std::sync::Mutex::new(Vec::new()),
+        refuse_state: None,
+    };
 
     let (result, events) = run_command(
         OrchestratorCmd::LoadNetworkConfig(Box::new(incoming), Default::default()),
-        &DryRunBackend,
+        &firewall,
         TunnelState::Down,
         &shared_network,
         &mut policy,
@@ -2853,8 +2922,17 @@ async fn a_reload_the_firewall_refuses_keeps_the_running_configuration() {
     assert_eq!(*shared_network.read().await, configured_network());
     assert_eq!(policy, running);
     assert_eq!(*shared_policy.read().await, running);
+    // The only event: a state change would be another one.
     let message = single_error(&events);
     assert!(message.contains("split_tunnel_cidrs[0]"), "{message}");
+    assert!(
+        firewall
+            .states
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty(),
+        "the kernel was given rules for a refused configuration"
+    );
 }
 
 #[tokio::test]
@@ -3607,6 +3685,116 @@ async fn an_inferred_tunnel_state_on_the_external_channel_is_ignored() {
     assert!(
         received.try_recv().is_err(),
         "the ignored internal command emits no state event"
+    );
+}
+
+/// Hands the main loop the poller's inference while the gateway is in `state`
+/// over `wg`. Returns what the state became and the states the firewall was
+/// given.
+async fn infer(
+    state: TunnelState,
+    inferred: TunnelState,
+    wg: &dyn WireguardBackend,
+) -> (TunnelState, Vec<TunnelState>) {
+    let shared = Arc::new(RwLock::new(state));
+    let firewall = TrackingFirewall::accepting();
+    let applied = apply_inferred_state(
+        inferred,
+        wg,
+        &shared,
+        &broadcast::channel(8).0,
+        &firewall,
+        &configured_network().firewall_policy(),
+    )
+    .await
+    .expect("an inference is applied or set aside");
+    let reached = *shared.read().await;
+    assert_eq!(applied, reached != state, "{state:?}: {inferred:?}");
+    (reached, firewall.applied_states())
+}
+
+async fn interface_with(handshakes: bool) -> helios_wireguard::DryRunBackend {
+    let wg = if handshakes {
+        helios_wireguard::DryRunBackend::with_handshakes()
+    } else {
+        helios_wireguard::DryRunBackend::new()
+    };
+    let (iface, peers) =
+        wg_config(&configured_network(), &Ipv6TunnelStatus::NotConfigured).expect("projection");
+    wg.up(&iface, &peers).await.expect("dry-run bring-up");
+    wg
+}
+
+/// The poller's inference waits in a queue: a disconnection handled first left
+/// it to promote a gateway that has no tunnel any more, with the relay open and
+/// nothing left to observe that would close it.
+#[tokio::test]
+async fn an_inference_overtaken_by_another_state_is_set_aside() {
+    let wg = interface_with(true).await;
+    for state in [
+        TunnelState::Down,
+        TunnelState::Failed,
+        TunnelState::CaptivePortal,
+    ] {
+        for inferred in [TunnelState::Up, TunnelState::Connecting] {
+            assert_eq!(
+                infer(state, inferred, &wg).await,
+                (state, Vec::new()),
+                "{state:?}: {inferred:?}"
+            );
+        }
+    }
+    // Nor does it ever carry a state no handshake can lead to.
+    for inferred in [
+        TunnelState::Down,
+        TunnelState::Failed,
+        TunnelState::CaptivePortal,
+    ] {
+        assert_eq!(
+            infer(TunnelState::Connecting, inferred, &wg).await,
+            (TunnelState::Connecting, Vec::new()),
+            "{inferred:?}"
+        );
+    }
+}
+
+/// A disconnection then a connection: the state is `connecting` again, but the
+/// handshake that was seen belongs to an interface that no longer exists.
+#[tokio::test]
+async fn an_inference_from_a_previous_interface_does_not_promote_the_next_one() {
+    let connecting = (TunnelState::Connecting, Vec::new());
+    let anew = interface_with(false).await;
+    assert_eq!(
+        infer(TunnelState::Connecting, TunnelState::Up, &anew).await,
+        connecting
+    );
+    let gone = interface_with(true).await;
+    gone.down().await.expect("dry-run teardown");
+    assert_eq!(
+        infer(TunnelState::Connecting, TunnelState::Up, &gone).await,
+        connecting
+    );
+    // What cannot be read is no handshake.
+    let unread = ObservedPeersBackend { peers: None };
+    assert_eq!(
+        infer(TunnelState::Connecting, TunnelState::Up, &unread).await,
+        connecting
+    );
+}
+
+/// The two transitions of SDD-ETA-01 the poller drives.
+#[tokio::test]
+async fn an_inference_the_running_state_admits_is_applied_to_the_firewall() {
+    let wg = interface_with(true).await;
+    assert_eq!(
+        infer(TunnelState::Connecting, TunnelState::Up, &wg).await,
+        (TunnelState::Up, vec![TunnelState::Up])
+    );
+    // Closing asks nothing of the data plane.
+    let silent = ObservedPeersBackend { peers: None };
+    assert_eq!(
+        infer(TunnelState::Up, TunnelState::Connecting, &silent).await,
+        (TunnelState::Connecting, vec![TunnelState::Connecting])
     );
 }
 

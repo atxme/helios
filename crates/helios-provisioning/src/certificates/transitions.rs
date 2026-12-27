@@ -10,7 +10,10 @@ use super::{
     Fingerprint, GatewayIdentityTransition, GatewayServiceRollback, GatewayTransitionAbort,
     InstallLimit, InstallOutcome, RegistryError, TrustUpdateChunk,
 };
-use aether::certificates::transport::TrustUpdateObject;
+use aether::certificates::{
+    revocation::EmergencyCertificateRevocation, state::RevocationTombstone,
+    transport::TrustUpdateObject,
+};
 
 impl CertificateRegistry {
     /// Stages a rotation of the domain anchor `CA-PQ` (spec §9.1).
@@ -213,30 +216,45 @@ impl CertificateRegistry {
         Ok(outcome)
     }
 
-    /// Withdraws the gateway's own identity (spec §10.1).
+    /// Withdraws the gateway's own identity (spec §10.1), on a revocation
+    /// already verified.
     ///
-    /// Returns whether a leaf this gateway actually holds was named. A
-    /// revocation that names none is **not** an error: an offline document may
-    /// carry decisions about leaves this state never saw, and its counter is
-    /// consumed all the same — which is what stops the named leaf from
-    /// arriving later through a transition.
+    /// A revocation that names no leaf this gateway holds is **not** an error:
+    /// it may carry a decision about a leaf this state never saw. Its counter is
+    /// consumed all the same, and the ledger remembers the leaf, so that no
+    /// later transition brings it in (spec §10.2).
+    ///
+    /// Unlike a peer's, this revocation is not refused when the ledger is full:
+    /// a compromised gateway must stay revocable. The caller is told what was
+    /// not remembered.
     pub fn revoke_gateway(
         &mut self,
-        revoked_tls_fingerprint: Option<&Fingerprint>,
-        revoked_pq_fingerprint: Option<&Fingerprint>,
-        revocation_epoch: u64,
-        replacement_transition_fingerprint: Option<&Fingerprint>,
-    ) -> Result<bool, RegistryError> {
+        revocation: &EmergencyCertificateRevocation,
+        now_unix: u64,
+    ) -> Result<GatewayRevoked, RegistryError> {
         let mut state = self.state.clone();
+        let mut remembered = true;
+        for tombstone in RevocationTombstone::named_by(revocation) {
+            remembered &= state.ledger.remember(tombstone, now_unix).is_ok();
+        }
         let hit = state.gateway.apply_revocation(
-            revoked_tls_fingerprint,
-            revoked_pq_fingerprint,
-            revocation_epoch,
-            replacement_transition_fingerprint,
+            revocation.revoked_tls_fingerprint.as_ref(),
+            revocation.revoked_pq_fingerprint.as_ref(),
+            revocation.revocation_epoch,
+            revocation.replacement_transition_fingerprint.as_ref(),
         )?;
         self.persist(state)?;
-        Ok(hit)
+        Ok(GatewayRevoked { hit, remembered })
     }
+}
+
+/// What a revocation of the gateway's own identity did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GatewayRevoked {
+    /// It named a leaf this gateway held, in service or staged.
+    pub hit: bool,
+    /// The ledger holds every leaf it named, until their signed expiry.
+    pub remembered: bool,
 }
 
 /// Whether a transaction still queued for a client carries this transition.

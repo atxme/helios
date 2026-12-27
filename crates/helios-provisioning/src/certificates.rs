@@ -77,6 +77,8 @@ mod staging;
 mod transitions;
 mod trust;
 
+pub use transitions::GatewayRevoked;
+
 /// Default location of the registry, beside `network.toml`.
 const CERTIFICATE_REGISTRY_PATH: &str = "/var/lib/helios/certificates.json";
 

@@ -11,7 +11,7 @@ pub(crate) fn client_pq_certificate() -> aether::key_negotiation::PqCertificate 
 mod generation_limits;
 mod identity;
 mod interop;
-mod journal;
+pub(crate) mod journal;
 mod reclaimer;
 mod registry;
 mod renewal;
@@ -573,7 +573,9 @@ fn a_floor_raise_is_refused_while_another_writer_keeps_the_file() {
         let running = std::sync::Arc::new(tokio::sync::RwLock::new(network));
         let held =
             std::fs::File::create(directory.path().join("network.toml.lock")).expect("lock file");
-        held.try_lock().expect("free");
+        // Waits: a process another test starts holds the previous lock for an
+        // instant, between its fork and its exec.
+        held.lock().expect("ours");
 
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()

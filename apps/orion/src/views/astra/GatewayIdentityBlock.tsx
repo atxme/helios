@@ -20,7 +20,7 @@ import type {
 } from '../../types'
 import { MotifChoice } from './RotationSteps'
 import { PrerequisiteLine } from './PrerequisiteLine'
-import { GATEWAY_LABELS, gatewayRow } from './gatewayRows'
+import { GATEWAY_LABELS, gatewayRow, replacementNeverPublished, revocationMaybeHeld } from './gatewayRows'
 import type { GatewayAction } from './gatewayRows'
 import { allGreen, prerequisites } from './rotationRows'
 
@@ -102,7 +102,7 @@ export function termsError(draft: TermsDraft): string | null {
 const FORCE_REPLACEMENT =
   'La révocation est appliquée ; le remplaçant ne sera jamais installé. La gateway ne servira plus et le domaine devra être reconstruit.'
 const FORCE_PUBLICATION =
-  'La transition reste installée sur la gateway, sans publication. heliosd ne redémarrera pas tant qu\'elle n\'est pas annulée, ou la gateway révoquée sans remplaçant.'
+  'La transition reste installée sur la gateway, sans publication. La gateway garde son identité actuelle, mais ne peut en préparer aucune autre tant que celle-ci n\'est pas annulée, ou la gateway révoquée sans remplaçant.'
 
 type Mode = 'with' | 'without'
 
@@ -165,12 +165,15 @@ export function GatewayIdentityBlock({
   const [motif, setMotif] = useState<RevocationReasonChoice | null>(null)
   const [chosenMode, setMode] = useState<Mode | null>('with')
   const [withoutConfirmed, setWithoutConfirmed] = useState(false)
+  const [publicationConfirmed, setPublicationConfirmed] = useState(false)
   const [invalid, setInvalid] = useState<string | null>(null)
 
   const choose = (action: GatewayAction) => {
     setError(null)
     setInvalid(null)
     setForceConfirmed(false)
+    setWithoutConfirmed(false)
+    setPublicationConfirmed(false)
     setSelected((current) => (current === action ? null : action))
   }
 
@@ -222,16 +225,24 @@ export function GatewayIdentityBlock({
   // then left to the operator, and « sans remplaçant » is never taken for them.
   const noReplacement = row.replacementReason !== null
   const mode: Mode | null = noReplacement && chosenMode === 'with' ? null : chosenMode
-  const withReplacement = toSign || mode === 'with'
-  const decided = toSign || mode !== null
+  // With a revocation Astra may hold, the replacement may be impossible to name (a CA-PQ overlap)
+  // and is not discarded: revoking without it stays offered.
+  const modeFixed = toSign && !revocationMaybeHeld(waiting)
+  const withReplacement = modeFixed || mode === 'with'
+  const decided = modeFixed || mode !== null
   const touches =
     mode === 'with' && !toSign
-      ? 'Deux séries de touches : le remplaçant, puis la révocation. Le remplaçant est ensuite publié aux postes, sans retour possible.'
+      ? 'Deux séries de touches : le remplaçant, puis la révocation.'
       : 'Une série de touches : la révocation.'
 
   const revoke = () => {
     if (!motif || !decided) return
-    void launch({ gesture: 'revoke', reason: motif, with_replacement: withReplacement })
+    void launch({
+      gesture: 'revoke',
+      reason: motif,
+      with_replacement: withReplacement,
+      publication_confirmed: withReplacement && publicationConfirmed,
+    })
   }
 
   // Each flow below needs its prerequisites green, except the discards, which take no key.
@@ -363,7 +374,7 @@ export function GatewayIdentityBlock({
           disabled={busy}
           onChoose={setMotif}
         />
-        {motif && !toSign && (
+        {motif && !modeFixed && (
           <MotifChoice
             legend="Remplaçant"
             choices={MODES}
@@ -373,12 +384,30 @@ export function GatewayIdentityBlock({
             onChoose={(next) => {
               setMode(next)
               setWithoutConfirmed(false)
+              setPublicationConfirmed(false)
             }}
           />
         )}
         {motif && decided && (
           <Paper component="section" aria-label="Confirmation" variant="outlined" sx={{ px: 1.5, py: 1 }}>
             <Typography sx={{ mb: 0.75, fontSize: 12 }}>{touches}</Typography>
+            {withReplacement && (
+              <>
+                <Typography sx={{ mb: 0.5, fontSize: 12 }}>
+                  Le remplaçant est ensuite publié aux postes, sans retour possible.
+                </Typography>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={publicationConfirmed}
+                      disabled={busy}
+                      onChange={(event) => setPublicationConfirmed(event.target.checked)}
+                    />
+                  }
+                  label="Je confirme la publication du remplaçant"
+                />
+              </>
+            )}
             {!withReplacement && (
               <>
                 <Typography sx={{ mb: 0.5, fontSize: 12 }}>
@@ -399,7 +428,7 @@ export function GatewayIdentityBlock({
             <Button
               size="small"
               variant="contained"
-              disabled={busy || (!withReplacement && !withoutConfirmed)}
+              disabled={busy || !(withReplacement ? publicationConfirmed : withoutConfirmed)}
               onClick={revoke}
               sx={{ minHeight: 30, fontSize: 12 }}
             >
@@ -454,6 +483,9 @@ export function GatewayIdentityBlock({
         <Typography sx={{ mb: 1, fontSize: 12 }}>
           La décision signée sera perdue. L'époque reste consommée.
         </Typography>
+        {replacementNeverPublished(waiting) && row.restart && (
+          <Typography sx={{ mb: 1, fontSize: 12 }}>{row.restart}</Typography>
+        )}
         <Button
           size="small"
           variant="contained"

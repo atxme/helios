@@ -31,7 +31,7 @@ backend n’ajoute aucune règle absente de l’IR.
 Les nouveaux concepts structurés sont :
 
 - `ConnectionState` et `ConnectionStates`, sans ensemble vide ou bit inconnu ;
-- `AddressFamily`, utilisé pour distinguer ICMPv4 et ICMPv6, et par
+- `AddressFamily`, utilisé par
   `Match::Family`, garde `meta nfproto` d’une règle qui ne nomme aucune
   adresse ;
 - `Icmpv6Type`, énumération fermée des messages ICMPv6 que Helios ouvre (ND,
@@ -71,7 +71,7 @@ Les nouveaux concepts structurés sont :
 | `admin_ifaces` | `administration::out_of_band_admin_ifaces` | `InIface`, TCP dport 22 | `Meta`, `Payload`, `Cmp` |
 | `allow_dhcp_on_wan` | `gateway_wan::dhcp_lease_renewal` | DHCPv4 : interface, UDP 67/68, sans famille ; DHCPv6 : interface, `Family(Ipv6)`, UDP 547 en sortie et 546 en entrée | `Meta`, `Payload`, `Cmp` ; pour DHCPv6, `Meta(NfProto)` + `Cmp` 10 avant le port |
 | `allow_client_internet` | `kill_switch::state_gated_openings` | forward `Family(Ipv4)` WG → WAN + `masquerade_out`, rendu en `MasqueradeRule` `Family(Ipv4)` + `OutIface` | `Meta(NfProto)` + `Cmp` 2 en tête de la règle filter et de la règle NAT, puis `Masquerade` |
-| `allow_tunnel_icmp` | `tunnel_interface::openings` | deux `Icmp(AddressFamily)` | `Meta(L4Proto)` + `Cmp` 1 ou 58 |
+| `allow_tunnel_icmp` | `tunnel_interface::openings` | `Icmpv4` ; `Icmpv6Type::EchoRequest` (128) | `Meta(L4Proto)` + `Cmp` 1 ; type ICMPv6 comme en ND |
 | `allow_gateway_egress` | `gateway_wan::gateway_own_egress` | ports DNS/NTP/HTTP(S) sur WAN | `Meta`, `Payload`, `Cmp` |
 | `allow_ssh_over_tunnel` | `tunnel_interface::openings` | interface WG, TCP dport 22 | `Meta`, `Payload`, `Cmp` |
 | `iperf_port` | `tunnel_interface::openings` | TCP/UDP input et output | `Meta`, `Payload`, `Cmp` |
@@ -80,7 +80,7 @@ Les nouveaux concepts structurés sont :
 | `split_tunnel_cidrs` | `kill_switch::state_gated_openings` | `InIface(lan)` + `DestNet`, une règle par interface LAN et par CIDR ; aucune sans `lan_ifaces` | `Meta` + `Cmp`, puis famille réseau + masque + `Cmp` |
 | `mss_clamp` | policy runtime, acceptée seulement si le backend l’annonce | `Ruleset::mss_clamp` si trafic autorisé | capacité non annoncée par Netlink ; refus défensif avant envoi |
 | `captive_portal_gateway` | `kill_switch::state_gated_openings` | `output` : `OutIface(wan)`, `DestNet` si la passerelle est connue, TCP 80/443, une règle par WAN ; `forward` : `InIface(lan)` + `OutIface(wan)` puis la même suite, une règle par interface LAN et par WAN ; aucune en `forward` sans `lan_ifaces` | `Meta`, famille réseau, `Payload`, `Cmp` |
-| `nordvpn_meshnet` | `meshnet::nordvpn_meshnet` | marque, interface, pairs, ports ; `Icmp` et drops des réseaux locaux de la famille du pair (`PRIVATE_IPV4_CIDRS` ou `PRIVATE_IPV6_CIDRS`) avant ses accepts | `Meta`, famille réseau, `Payload`, `Cmp` |
+| `nordvpn_meshnet` | `meshnet::nordvpn_meshnet` | marque, interface, pairs, ports ; ICMP et drops des réseaux locaux de la famille du pair (`PRIVATE_IPV4_CIDRS` ou `PRIVATE_IPV6_CIDRS`) avant ses accepts | `Meta`, famille réseau, `Payload`, `Cmp` |
 | `local_services` | `local_service::outbound` | `output` seul, une règle par service : `OutIface`, `SourceNet`, `DestNet` (adresses IPv4 uniques), TCP dport ; aucune en `input`, `forward` ni NAT ; tous les états | `Meta`, famille réseau, `Payload`, `Cmp` |
 
 Les invariants sans champ de configuration sont compilés directement :
@@ -264,7 +264,7 @@ accepts, un `drop` vers chaque réseau local **de sa propre famille** :
 `fe80::/10`) pour un pair IPv6. Un drop qui associerait une source IPv6 à une
 destination IPv4 ne correspondrait à aucun paquet, et l’accept suivant ouvrirait
 les réseaux locaux IPv6. L’ouverture ICMP suit de même la famille du pair
-(`Icmp(Ipv4)` ou `Icmp(Ipv6)`). Le rendu IPv4 est inchangé, golden compris.
+(`Icmpv4`, ou `Icmpv6Type::EchoRequest` seul). Le rendu IPv4 est inchangé, golden compris.
 
 Ce chemin IPv6 n’est atteignable qu’en construisant la `FirewallPolicy` dans le
 code : `aether` refuse toujours un CIDR Meshnet IPv6 (`valid_ipv4_cidr`), car
@@ -343,7 +343,8 @@ correspondent à rien.
 
 ### Ce qui reste fermé
 
-- **Redirect (137)** n’est pas représentable dans `Icmpv6Type` : il tombe sur
+- **Redirect (137)** n’est pas représentable : ni dans `Icmpv6Type`, ni par une
+  ouverture d’ICMPv6 par protocole, qui n’existe pas. Il tombe sur
   la policy `drop`.
 - **Echo request / reply** sur le WAN, comme en IPv4.
 - **Erreurs ICMPv6** (Destination Unreachable 1, Packet Too Big 2, Time
@@ -374,7 +375,7 @@ séquence exacte des expressions d’une règle NS.
 | compteurs nommés | **SUPPORTED** | objets `counter` dédupliqués et créés avant les références `objref`, dans le même batch atomique ; état remis à zéro lors du remplacement du ruleset |
 | ICMPv4 | **SUPPORTED** | famille explicite, règle tunnel et Meshnet, protocole Netlink 1 |
 | ICMPv6 | **SUPPORTED** | famille explicite, règle tunnel et Meshnet (pair IPv6, politique construite dans le code), protocole Netlink 58 ; pas d’IPAM IPv6 ajouté |
-| types ICMPv6 | **SUPPORTED** | `Match::Icmpv6Type`, énumération fermée (ND, RS/RA, MLD) ; `Meta(L4Proto)` + `Cmp` 58, `Payload` transport offset 0 longueur 1 + `Cmp` |
+| types ICMPv6 | **SUPPORTED** | `Match::Icmpv6Type`, énumération fermée (écho, ND, RS/RA, MLD) ; `Meta(L4Proto)` + `Cmp` 58, `Payload` transport offset 0 longueur 1 + `Cmp` |
 | types ICMPv4 | **SUPPORTED** | `Match::Icmpv4Type`, enum fermée sans Redirect ; garde IPv4, protocole ICMP et octet de type à l’offset transport 0 |
 | hop limit IPv6 | **SUPPORTED** | `Match::Ipv6HopLimit`, garde `Meta(NfProto)` + `Cmp` 10 puis `Payload` réseau offset 7 longueur 1 + `Cmp` |
 | adresses IPv4/IPv6 | **SUPPORTED** | `SourceNet`/`DestNet` portent des `IpNetwork` validés ; le backend n’analyse plus de texte |
@@ -492,7 +493,7 @@ sudo nft list chain inet helios postrouting
 
 - chaque chaîne filter commence par `ct state invalid counter drop` ;
 - `ct state established,related accept` est présent après ce drop ;
-- `icmp` et `ipv6-icmp` sont deux règles distinctes sur l’interface Helios
+- `icmp` et `icmpv6 type echo-request` sont deux règles distinctes sur l’interface Helios
   lorsque `allow_tunnel_icmp` est actif ;
 - le masquerade n’existe que lorsque le tunnel autorise le trafic client, avec
   une règle par uplink déclaré.

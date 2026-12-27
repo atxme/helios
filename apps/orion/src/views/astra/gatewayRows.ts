@@ -1,4 +1,4 @@
-import type { RotationsOverview } from '../../types'
+import type { GatewayPendingView, RotationsOverview } from '../../types'
 import {
   EXPIRING_SOON_SECS,
   OVERLAP_PQ,
@@ -50,6 +50,19 @@ export const REPLACEMENT_IN_TRANSITION =
 
 export const RESTART_SENTENCE = 'Redémarrer heliosd sur la gateway.'
 export const RESTART_REFUSED_SENTENCE = 'Ne pas redémarrer heliosd : le démarrage serait refusé.'
+export const RESTART_AFTER_REVOCATION_SENTENCE =
+  'Une fois le remplaçant publié aux postes, redémarrer heliosd dans les 24 heures qui suivent la révocation.'
+export const RESTART_OVERDUE_SENTENCE =
+  'Délai de 24 heures dépassé : redémarrer heliosd dès que le remplaçant est publié aux postes.'
+export const PUBLISH_BEFORE_RESTART_SENTENCE =
+  'Ne pas redémarrer heliosd : publier d’abord le remplaçant.'
+export const NEVER_PUBLISHED_SENTENCE =
+  'Le remplaçant ne sera pas publié : redémarrer heliosd dans les 24 heures qui suivent la révocation, puis réenrôler les postes.'
+export const NEVER_PUBLISHED_OVERDUE_SENTENCE =
+  'Le remplaçant ne sera pas publié et le délai de 24 heures est dépassé : redémarrer heliosd maintenant, puis réenrôler les postes.'
+/** How heliosd names a revoked leaf whose replacement is installed, then the end of its delay. */
+const REVOKED_LEAF = 'this process is serving a revoked gateway leaf'
+const OVERDUE = 'OVERDUE'
 /** How heliosd words a restart notice when a start would refuse (`restart_reason`). */
 const RESTART_REFUSED = 'a restart would refuse'
 
@@ -57,11 +70,38 @@ const RESTART_REFUSED = 'a restart would refuse'
 export const REVOCATION_TO_SIGN =
   "Le remplaçant est déposé ; la révocation reste à signer. Rien n'a été révoqué."
 
+/** The same record after a signed revocation went unanswered: Astra applies by itself what it holds. */
+export const REVOCATION_MAYBE_HELD =
+  "Le remplaçant est déposé. Astra détient peut-être déjà la révocation, et l'applique alors d'elle-même."
+
+/** Whether Astra may hold a revocation that this machine no longer records. */
+export function revocationMaybeHeld(waiting: GatewayPendingView | null): boolean {
+  return (
+    waiting?.kind === 'revocation' && waiting.revocation_to_sign && waiting.revocation_may_be_held
+  )
+}
+
 /** What a revoked gateway that awaits a replacement not on this poste says. */
 const REPLACEMENT_NOT_HERE = "Le remplaçant nommé par la révocation n'est pas sur ce poste."
 
 /** What a revoked gateway with no replacement to come says: it is a dead end. */
 const REVOKED_FOR_GOOD = 'La gateway ne sert plus. Le domaine doit être reconstruit.'
+
+/** The replacement is in service on the gateway, and Astra will never offer it to a workstation. */
+export function replacementNeverPublished(waiting: GatewayPendingView | null): boolean {
+  return (
+    waiting?.kind === 'revocation' &&
+    waiting.revocation_applied &&
+    waiting.installed &&
+    waiting.publication_refused
+  )
+}
+
+function restartSentence(motif: string): string {
+  if (motif.startsWith(RESTART_REFUSED)) return RESTART_REFUSED_SENTENCE
+  if (!motif.startsWith(REVOKED_LEAF)) return RESTART_SENTENCE
+  return motif.includes(OVERDUE) ? RESTART_OVERDUE_SENTENCE : RESTART_AFTER_REVOCATION_SENTENCE
+}
 
 /**
  * The gateway's identity row: where it stands on the gateway's clock, and what the operator
@@ -72,10 +112,7 @@ export function gatewayRow(o: RotationsOverview, local: number): GatewayRow {
   const domain = valueOf(o.domain)
   const waiting = o.gatewayPending
   const restartMotif = domain?.gateway_restart_due ?? null
-  let restart: string | null = null
-  if (restartMotif) {
-    restart = restartMotif.startsWith(RESTART_REFUSED) ? RESTART_REFUSED_SENTENCE : RESTART_SENTENCE
-  }
+  const restart = restartMotif ? restartSentence(restartMotif) : null
 
   // A revoked gateway takes no renewal, rollback or revocation: only the record's way out.
   // A signed revocation not yet applied is the exception: its answer may have been lost, and
@@ -106,18 +143,34 @@ export function gatewayRow(o: RotationsOverview, local: number): GatewayRow {
 
   if (waiting?.kind === 'revocation') {
     const toSign = waiting.revocation_to_sign
+    const maybeHeld = revocationMaybeHeld(waiting)
+    // The record ends with the publication: until then a restart would serve a leaf that no
+    // workstation expects. A publication refused for good will never come: nothing to wait for.
+    const neverPublished = replacementNeverPublished(waiting)
+    const unpublished = waiting.revocation_applied && waiting.installed && !neverPublished
+    let state = 'Révocation à reprendre'
+    if (maybeHeld) state = 'Révocation sans réponse'
+    else if (toSign) state = 'Révocation à signer'
+    else if (unpublished) state = 'Remplaçant installé, à publier'
+    else if (neverPublished) state = 'Remplaçant installé, publication refusée'
+    else if (waiting.revocation_applied) state = 'Révocation appliquée, reprise à faire'
+    let step = restart
+    if (restart && unpublished) step = PUBLISH_BEFORE_RESTART_SENTENCE
+    else if (restart && neverPublished) {
+      step = restart === RESTART_OVERDUE_SENTENCE ? NEVER_PUBLISHED_OVERDUE_SENTENCE : NEVER_PUBLISHED_SENTENCE
+    }
     return {
-      state: toSign
-        ? 'Révocation à signer'
-        : waiting.revocation_applied
-          ? 'Révocation appliquée, reprise à faire'
-          : 'Révocation à reprendre',
+      state,
       due: true,
-      actions: toSign ? ['revoke', 'discard'] : ['resume', 'discard'],
-      restart,
+      actions: maybeHeld
+        ? ['resume', 'revoke', 'discard']
+        : toSign
+          ? ['revoke', 'discard']
+          : ['resume', 'discard'],
+      restart: step,
       restartMotif,
       renewReason: null,
-      detail: toSign ? REVOCATION_TO_SIGN : null,
+      detail: maybeHeld ? REVOCATION_MAYBE_HELD : toSign ? REVOCATION_TO_SIGN : null,
       replacementReason: null,
       forceKind: null,
     }
@@ -163,8 +216,8 @@ export function gatewayRow(o: RotationsOverview, local: number): GatewayRow {
         waiting.decision_kind === 'renewal' &&
         waiting.installed &&
         waiting.publication_refused
-      // Never published, it cancels whatever the clock (spec §6.3). Once activated, a restart of
-      // heliosd fails until then: the revocation is offered too, for a cancellation refused.
+      // Never published, it cancels whatever the clock (spec §6.3), and blocks any other identity
+      // until then. Once activated, the revocation is offered too, for a cancellation refused.
       if (refused) {
         detail.push('La publication est refusée : annuler la transition.')
         actions = activated ? ['abort', 'resume', 'force_discard'] : ['abort', 'resume']

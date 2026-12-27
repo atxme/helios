@@ -1,6 +1,6 @@
 [package]
 name = "helios"
-version = "6.11.22"
+version = "6.11.29"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,11 @@ default-run = "helios"
 [[bin]]
 name = "helios"
 path = "src/main.rs"
+
+[features]
+# Émission d'une identité cliente par la CA sur fichier (`key-nego issue-client`).
+# Ses clés privées naissent sur le poste opérateur : jamais dans un binaire livré.
+laboratory = []
 
 [dependencies]
 aether.workspace = true

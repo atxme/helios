@@ -22,6 +22,7 @@ cd "$(dirname "$0")/.."
 # shellcheck source=scripts/cargo-budget.sh
 source scripts/cargo-budget.sh
 helios_budget_enter "$PWD"
+helios_budget_lock
 
 TMP="$(mktemp -d)"
 DAEMON_PID=""
@@ -76,8 +77,8 @@ done
 # disparaissent avec le répertoire temporaire. `--generate-keys` n'écrit que des
 # lignes CLÉ=valeur sur stdout ; l'aide part sur stderr, d'où le 2>/dev/null.
 echo "==> Clés de campagne"
-cargo run --quiet -p helios -- campaign --generate-keys 2>/dev/null > "$TMP/client.env"
-cargo run --quiet -p helios -- campaign --generate-keys 2>/dev/null > "$TMP/gateway.env"
+cargo run --quiet -p helios --features laboratory -- campaign --generate-keys 2>/dev/null > "$TMP/client.env"
+cargo run --quiet -p helios --features laboratory -- campaign --generate-keys 2>/dev/null > "$TMP/gateway.env"
 CLIENT_PRIV="$(sed -n 's/^WG_PRIVATE_KEY=//p' "$TMP/client.env")"
 CLIENT_PUB="$(sed -n 's/^WG_PUBLIC_KEY=//p' "$TMP/client.env")"
 GW_PRIV="$(sed -n 's/^WG_PRIVATE_KEY=//p' "$TMP/gateway.env")"
@@ -106,7 +107,7 @@ HELIOS_NETWORK_CONFIG="$TMP/network.toml" \
 HELIOS_UPDATE_STAGING="$TMP/updates" \
 HELIOS_UPDATE_CHANNEL=testing \
 HELIOS_READY_PATH="$TMP/ready" \
-    cargo run --quiet -p heliosd -- run --dev > "$TMP/daemon.log" 2>&1 &
+    cargo run --quiet -p heliosd -- run --dev > "$TMP/daemon.log" 2>&1 9>&- &
 DAEMON_PID=$!
 
 # Attendre que l'API réponde plutôt que de dormir un délai arbitraire.

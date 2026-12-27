@@ -45,6 +45,8 @@ pub struct FirewallView {
     pub rules: String,
     pub default_verdict: String,
     pub dry_run: bool,
+    /// `false`: the kernel holds none of `rules`, whatever they say.
+    pub firewall_enforced: bool,
 }
 
 /// `GET /api/trust`.
@@ -128,7 +130,8 @@ pub async fn health(client: &Client, base: &str) -> Result<()> {
 pub async fn firewall(client: &Client, base: &str, raw: bool) -> Result<()> {
     let view: FirewallView = api::get(client, base, "/api/firewall/rules").await?;
     if raw {
-        // Exactly what nftables holds, for copying or diffing.
+        // For copying or diffing: what nftables holds while the firewall is
+        // enforced, what the policy would give otherwise.
         print!("{}", clean_lines(&view.rules));
         return Ok(());
     }
@@ -1078,6 +1081,10 @@ pub fn diagnose(inputs: &DoctorInputs) -> Vec<Check> {
     }
     checks.push(match &inputs.firewall {
         Err(error) => check(Fail, "Firewall", error.clone()),
+        // A simulation enforces nothing by nature, and says so on its own.
+        Result::Ok(firewall) if !firewall.firewall_enforced && !firewall.dry_run => {
+            check(Fail, "Firewall", "not enforced — nothing is filtered")
+        }
         Result::Ok(firewall) if firewall.default_verdict == "drop" => {
             check(Ok, "Firewall", "default drop")
         }

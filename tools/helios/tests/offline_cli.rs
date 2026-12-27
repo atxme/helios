@@ -182,6 +182,7 @@ fn offline_escrow_recovery_prints_no_private_key_and_refuses_to_overwrite() {
     );
 }
 
+#[cfg(feature = "laboratory")]
 #[test]
 fn campaign_key_generation_prints_two_shell_assignments_with_matching_keys() {
     let root = tempfile::tempdir().unwrap();

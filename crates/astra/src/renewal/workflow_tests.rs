@@ -293,6 +293,7 @@ impl AstraChannelHandler for Gateway {
             tls_certificate_not_after: 1_000_000,
             active_gateway_identity_epoch: 1,
             gateway_decision_epoch: 1,
+            gateway_revocation_epoch: Some(0),
         })
     }
     async fn revoke(

@@ -367,6 +367,7 @@ pub(crate) async fn run(
         psk_tx.clone(),
         Arc::clone(&shared_policy),
     );
+    state = publish_firewall_mode(state, firewall_mode);
     // The sealing posture, as two non-secret facts. `boot` itself is moved
     // into the orchestrator below — it holds the unlock secret, and only the
     // orchestrator may seal.
@@ -583,6 +584,15 @@ pub(crate) async fn run(
     result
 }
 
+/// Tells the API when the operator runs the gateway without its firewall.
+fn publish_firewall_mode(state: AppState, mode: orchestrator::FirewallMode) -> AppState {
+    if mode.enforced() {
+        state
+    } else {
+        state.with_firewall_disabled()
+    }
+}
+
 /// Hands the API what only the start learned: where the identity is held
 /// (D-140) and which peers it posed under a blocking key (D-141).
 fn publish_start_findings(
@@ -608,7 +618,7 @@ mod tests {
         Arc, Mutex,
     };
     use std::time::Duration;
-    use tokio::sync::watch;
+    use tokio::sync::{broadcast, mpsc, watch, RwLock};
 
     #[test]
     fn startup_preflight_refuses_invalid_policy_without_resolving_named_uplink() {
@@ -1310,6 +1320,27 @@ mod tests {
                 body.len()
             ),
         )
+    }
+
+    /// The maintenance mode the operator asked for is what the API publishes.
+    #[test]
+    fn the_api_is_told_when_the_firewall_is_disabled_for_maintenance() {
+        for (mode, enforced) in [
+            (FirewallMode::Enforced, true),
+            (FirewallMode::DisabledForMaintenance, false),
+        ] {
+            let state = helios_api::AppState::new(
+                Arc::new(RwLock::new(NetworkConfig::default())),
+                false,
+                Arc::new(RwLock::new(aether::TunnelState::Down)),
+                broadcast::channel(1).0,
+                mpsc::channel(1).0,
+                mpsc::channel(1).0,
+                Arc::new(RwLock::new(NetworkConfig::default().firewall_policy())),
+            );
+            let published = super::publish_firewall_mode(state, mode);
+            assert_eq!(published.firewall_enforced, enforced, "{mode:?}");
+        }
     }
 
     /// Each finding left out changes what the API does: a sealed identity

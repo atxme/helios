@@ -22,6 +22,7 @@ cd "$(dirname "$0")/.."
 # shellcheck source=scripts/cargo-budget.sh
 source scripts/cargo-budget.sh
 helios_budget_enter "$PWD"
+helios_budget_lock
 
 URL="http://127.0.0.1:8080"
 ENDPOINT="127.0.0.1:51820"
@@ -67,11 +68,11 @@ echo "==> Identité de la gateway"
 # pour le développement et les campagnes. Ne pas « corriger » cette incohérence
 # apparente avec le chemin de production : elle est la conséquence de l'absence
 # de TPM, pas un oubli.
-cargo run --quiet -p helios -- campaign --generate-keys 2>/dev/null > "$TMP/gateway.env"
+cargo run --quiet -p helios --features laboratory -- campaign --generate-keys 2>/dev/null > "$TMP/gateway.env"
 GW_PRIV="$(sed -n 's/^WG_PRIVATE_KEY=//p' "$TMP/gateway.env")"
 GW_PUB="$(sed -n 's/^WG_PUBLIC_KEY=//p' "$TMP/gateway.env")"
 
-cargo run --quiet -p helios -- campaign --generate-keys 2>/dev/null > "$TMP/client.env"
+cargo run --quiet -p helios --features laboratory -- campaign --generate-keys 2>/dev/null > "$TMP/client.env"
 CLIENT_PRIV="$(sed -n 's/^WG_PRIVATE_KEY=//p' "$TMP/client.env")"
 CLIENT_PUB="$(sed -n 's/^WG_PUBLIC_KEY=//p' "$TMP/client.env")"
 
@@ -95,7 +96,7 @@ HELIOS_NETWORK_CONFIG="$TMP/network.toml" \
 HELIOS_UPDATE_STAGING="$TMP/updates" \
 HELIOS_UPDATE_CHANNEL=testing \
 HELIOS_READY_PATH="$TMP/ready" \
-    cargo run --quiet -p heliosd -- run --dev > "$TMP/daemon.log" 2>&1 &
+    cargo run --quiet -p heliosd -- run --dev > "$TMP/daemon.log" 2>&1 9>&- &
 DAEMON_PID=$!
 
 # Attendre que l'API réponde plutôt que de dormir un délai arbitraire.
@@ -115,7 +116,7 @@ echo "==> Certificats de négociation du client"
 # $TMP and disappears with the bench — it is never the operator's CA.
 cargo run --quiet -p helios -- key-nego init-client-ca \
     --name lab-ca --output-dir "$TMP/client-ca" > /dev/null
-cargo run --quiet -p helios -- key-nego issue-client --name lab \
+cargo run --quiet -p helios --features laboratory -- key-nego issue-client --name lab \
     --ca-certificate "$TMP/client-ca/orion-client-ca.der" \
     --ca-private-key "$TMP/client-ca/orion-client-ca-key.der" \
     --ca-pq-private-key "$TMP/client-ca/orion-client-pq-ca-private.bin" \

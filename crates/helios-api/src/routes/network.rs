@@ -141,6 +141,15 @@ pub async fn gateway_key_set(
     State(s): State<AppState>,
     SafeJson(body): SafeJson<GatewayKeyRequest>,
 ) -> Result<Json<CmdResponse>, (StatusCode, String)> {
+    replace_gateway_key(s, body)
+        .await
+        .map_err(journalled("gateway WireGuard key"))
+}
+
+async fn replace_gateway_key(
+    s: AppState,
+    body: GatewayKeyRequest,
+) -> Result<Json<CmdResponse>, (StatusCode, String)> {
     use base64::Engine as _;
 
     let key = body.private_key.expose().trim();
@@ -229,7 +238,17 @@ pub(crate) fn version_of(network: &aether::NetworkConfig) -> Result<String, (Sta
 pub async fn network_set(
     State(s): State<AppState>,
     headers: HeaderMap,
-    SafeJson(mut new_config): SafeJson<NetworkConfig>,
+    SafeJson(new_config): SafeJson<NetworkConfig>,
+) -> Result<Json<CmdResponse>, (StatusCode, String)> {
+    replace_network(s, headers, new_config)
+        .await
+        .map_err(journalled("network configuration"))
+}
+
+async fn replace_network(
+    s: AppState,
+    headers: HeaderMap,
+    mut new_config: NetworkConfig,
 ) -> Result<Json<CmdResponse>, (StatusCode, String)> {
     let Some(prepared_from) = headers.get(header::IF_MATCH) else {
         return Err((

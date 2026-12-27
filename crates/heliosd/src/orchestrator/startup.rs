@@ -530,6 +530,72 @@ mod tests {
         assert!(!bench.inherited.is_up());
     }
 
+    /// Runs the daemon's own startup on `bench`, whose identity must never be
+    /// asked for: the refusal comes first.
+    async fn refused_before_the_tpm(bench: &Bench, network: NetworkConfig) -> String {
+        let mut asked = false;
+        let error = tokio::time::timeout(
+            DEADLINE,
+            guard_startup(&bench.plane, recovery(""), async |kill_switch| {
+                crate::daemon::run(
+                    network,
+                    None,
+                    false,
+                    FirewallMode::Enforced,
+                    kill_switch,
+                    |_| {
+                        asked = true;
+                        Err(helios_tpm::TpmError::Connection("asked".into()))
+                    },
+                )
+                .await
+            }),
+        )
+        .await
+        .expect("the guard ends")
+        .expect_err("the startup error is returned");
+        assert!(!asked, "the TPM was asked: {error:#}");
+        format!("{error:#}")
+    }
+
+    /// Nothing follows a kill-switch the kernel refuses: the unseal is the next
+    /// step, and the ports and the interface come after it.
+    #[tokio::test]
+    async fn a_refused_kill_switch_stops_the_start_before_the_tpm() {
+        let bench = bench(true).await;
+        let network = NetworkConfig {
+            wan_ifaces: vec!["wan-test".into()],
+            allow_ssh_from: vec!["192.0.2.0/24".into()],
+            ..NetworkConfig::default()
+        };
+
+        let error = refused_before_the_tpm(&bench, network).await;
+
+        assert!(
+            error.contains("engaging the startup kill-switch"),
+            "{error}"
+        );
+        assert!(error.contains("test refusal"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn an_uncompilable_policy_stops_the_start_before_the_tpm() {
+        let bench = bench(false).await;
+        let network = NetworkConfig {
+            wan_ifaces: vec!["wan-test".into()],
+            split_tunnel_cidrs: vec!["10.0.0.0/33".into()],
+            ..NetworkConfig::default()
+        };
+
+        let error = refused_before_the_tpm(&bench, network).await;
+
+        assert!(error.contains("split_tunnel_cidrs[0]"), "{error}");
+        // Only the fallback of a failed start, which carries no such list.
+        let applied = applied(&bench);
+        assert_eq!(applied.len(), 1, "{applied:?}");
+        assert!(applied[0].0.split_tunnel_cidrs.is_empty());
+    }
+
     #[tokio::test]
     async fn a_successful_startup_removes_nothing() {
         let bench = bench(false).await;

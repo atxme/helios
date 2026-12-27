@@ -402,7 +402,8 @@ Cette spécification n'ajoute aucune ouverture. En particulier :
 
 - le `forward` de `wg_iface` vers un WAN reste **IPv4 seulement** ;
 - le masquerade reste `meta nfproto ipv4` (ticket T04) ;
-- l'ICMPv6 sur `wg_iface` suit `allow_tunnel_icmp`, comme aujourd'hui.
+- l'ICMPv6 sur `wg_iface` suit `allow_tunnel_icmp`, pour la demande d'écho seule :
+  ni redirection ni annonce de routeur (SRS-FW-024, SRS-FW-025).
 
 Entre pairs, le trafic IPv6 obéit aux mêmes règles que l'IPv4 : le `forward`
 de `wg_iface` vers `wg_iface` n'est pas ouvert aujourd'hui, et cette

@@ -466,6 +466,7 @@ mod tests {
         let mut config = config();
         let peer = admit(&mut config, "workstation", &key(1), false).expect("admission");
 
+        assert_eq!(peer.public_key, key(1));
         assert_eq!(
             peer.key_negotiation_certificate_sha256,
             Some(tls_fingerprint(&key(1)))
@@ -623,13 +624,10 @@ mod tests {
     fn the_same_public_key_is_refused() {
         let mut config = config();
         admit(&mut config, "first", &key(3), false).expect("admission");
-        let refusal = admit(&mut config, "second", &key(3), false);
+        let before = config.duplicate();
+        let refusal = admit(&mut config, "second", &key(3), true);
         assert!(matches!(refusal, Err(AdmissionError::KeyTaken(name)) if name == "first"));
-        assert_eq!(
-            config.peers.len(),
-            1,
-            "a refusal does not modify the config"
-        );
+        assert_eq!(config, before, "a refusal does not modify the config");
     }
 
     #[test]

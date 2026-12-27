@@ -7,6 +7,9 @@ pub struct FirewallRulesResponse {
     pub rules: String,
     pub default_verdict: String,
     pub dry_run: bool,
+    /// `false`: `rules` is what the policy would give, and the kernel holds none
+    /// of it. See [`AppState::firewall_enforced`].
+    pub firewall_enforced: bool,
 }
 
 #[derive(Deserialize)]
@@ -95,6 +98,7 @@ pub async fn firewall_rules_get(
         rules: lines.join("\n"),
         default_verdict: verdict_str.to_string(),
         dry_run: s.dry_run,
+        firewall_enforced: s.firewall_enforced,
     }))
 }
 
@@ -121,6 +125,15 @@ pub async fn captive_portal_release(State(s): State<AppState>) -> Json<CmdRespon
 pub async fn split_tunnel_set(
     State(s): State<AppState>,
     SafeJson(body): SafeJson<SplitTunnelRequest>,
+) -> Result<Json<CmdResponse>, (StatusCode, String)> {
+    replace_split_tunnel(s, body)
+        .await
+        .map_err(journalled("split tunnel"))
+}
+
+async fn replace_split_tunnel(
+    s: AppState,
+    body: SplitTunnelRequest,
 ) -> Result<Json<CmdResponse>, (StatusCode, String)> {
     for (index, cidr) in body.cidrs.iter().enumerate() {
         ruleset::parse_network(cidr).map_err(|error| {

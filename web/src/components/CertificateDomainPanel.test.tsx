@@ -118,6 +118,19 @@ describe('CertificateDomainPanel', () => {
     expect(screen.queryByText('systemctl restart heliosd')).toBeNull()
   })
 
+  it('demande la publication du remplaçant avant le redémarrage d’une feuille révoquée', async () => {
+    answer({
+      ...DOMAIN,
+      gateway_restart_due:
+        'this process is serving a revoked gateway leaf, and its replacement is installed: it still negotiates under that leaf until heliosd is restarted',
+    })
+    mount()
+
+    expect(await screen.findByText(/une fois le remplaçant publié aux postes et dans les 24 heures/)).toBeTruthy()
+    expect(screen.getByText('systemctl restart heliosd')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Couper maintenant' })).toBeTruthy()
+  })
+
   it('coupe les négociations d’une gateway révoquée après une confirmation', async () => {
     answer({
       ...DOMAIN,

@@ -60,7 +60,7 @@ impl NetlinkBackend {
             }
             Match::DestNet(addr) => Self::match_net(rule, addr, false)?,
             Match::SourceNet(addr) => Self::match_net(rule, addr, true)?,
-            Match::Icmp(family) => Self::icmp_protocol(rule, *family),
+            Match::Icmpv4 => Self::icmp_protocol(rule, AddressFamily::Ipv4),
             Match::Icmpv4Type(icmp_type) => Self::icmpv4_type(rule, *icmp_type),
             Match::FibSourceRoute { use_mark, present } => rule
                 .with_expr(Fib::source_route_present(Register::Reg1, *use_mark))
@@ -553,6 +553,7 @@ mod tests {
     #[test]
     fn every_icmpv6_type_compares_its_own_number() {
         for icmp_type in [
+            Icmpv6Type::EchoRequest,
             Icmpv6Type::MldListenerQuery,
             Icmpv6Type::MldListenerReport,
             Icmpv6Type::MldListenerDone,

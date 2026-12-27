@@ -36,7 +36,10 @@ stateDiagram-v2
 ```
 
 Deux événements sont acceptés depuis tout état : une déconnexion mène à `down`,
-une erreur mène à `failed`. Toute autre transition est refusée. Une question
+une erreur mène à `failed`. Toute autre transition est refusée. Un démarrage
+demandé dans un autre état que `down` et `failed` vaut une déconnexion, puis un
+démarrage. Un handshake observé ne compte que s'il l'a été sur l'interface en
+place : l'observation est rejugée au moment de l'appliquer. Une question
 unique, « le trafic est-il autorisé ? », ne répond oui que pour `up`.
 
 | État | Relais LAN et WAN | Ports du tunnel | Administration |
@@ -402,6 +405,11 @@ Le choix se fait une fois, au lancement, par la seule option `--dev`. Aucun
 chemin d'erreur et aucune détection de plateforme ne passe de la réalisation
 réelle à la simulation.
 
+Une troisième réalisation du pare-feu retire la table Helios et n'en pose aucune.
+Seule l'option `--unsafe-disable-firewall` la choisit. `firewall_enforced` vaut
+alors `false` dans le témoin de disponibilité, `GET /api/status` et
+`GET /api/firewall/rules` : sans lui, la politique publiée passerait pour appliquée.
+
 ### SDD-MEC-03 — Conteneur HVLT
 
 AES-256-GCM, avec tout l'en-tête authentifié. Le contexte écrit dans le coffre
@@ -600,7 +608,7 @@ Les règles sont évaluées dans cet ordre ; la première qui correspond décide
 | 10 | sortie | DNS, HTTP, HTTPS et NTP de la gateway, si déclaré | tous |
 | 11 | entrée, sortie | contrôle IPv6 du lien | tous |
 | 12 | entrée, relais, sortie | overlay Meshnet déclaré | tous |
-| 13 | entrée, sortie | ICMP, SSH et mesure de débit dans le tunnel | tous |
+| 13 | entrée, sortie | ICMP (en IPv6, la demande d'écho seule), SSH et mesure de débit dans le tunnel | tous |
 | 14 | entrée | SSH par source, puis par interface hors bande | tous |
 | 15 | sortie, relais | portail HTTP/HTTPS, pour la gateway et les LAN | `captive_portal` |
 | 16 | relais | LAN vers les réseaux hors tunnel et vers les WAN ; clients IPv4 vers les WAN, si activé | `up` |
@@ -656,7 +664,9 @@ Répétition d'une décision au compteur courant :
 | révocation reçue par la gateway | succès sans effet si c'est la dernière appliquée depuis le démarrage ; refus sinon, sans changer l'état | refus : conflit |
 
 Ce refus restant ne bloque pas le rattrapage d'Astra : avant de renvoyer une
-révocation, elle lit l'état de la gateway et n'envoie que celle qui manque.
+révocation, elle lit l'état de la gateway et n'envoie que celle qui manque. Pour la
+révocation de la gateway elle-même, c'est le compteur que celle-ci annonce qui le dit
+(SRS-PKI-066, SRS-PKI-067) : il est distinct de son compteur de décisions d'identité.
 
 Une époque annulée reste consommée. Un retour de service choisit l'identité à
 présenter sans toucher aux compteurs.
@@ -668,7 +678,9 @@ témoin est là, arrête le démarrage (SRS-PKI-029, SRS-PKI-063).
 
 Une révocation laisse une trace jusqu'à la fin de validité du certificat, dans la
 limite PAR-40. Une trace échue libère sa place ; une trace vivante n'est jamais
-évincée. Une demande de certificat vaut PAR-42 au plus, une demande de récupération
+évincée. La gateway trace aussi ses propres certificats révoqués ; si la liste est
+pleine, elle applique quand même la révocation de sa propre identité, et le journal
+porte une erreur. Une demande de certificat vaut PAR-42 au plus, une demande de récupération
 PAR-43, et une campagne vise PAR-44 cibles au plus.
 
 Une révocation ne se programme pas à l'avance : Astra refuse toute révocation à
@@ -815,10 +827,10 @@ bibliothèque du pilote Windows l'exige.
 | un tunnel établi se perd | l'adaptateur reste, même si la reprise automatique échoue |
 | changement de profil | l'ancien tunnel reste jusqu'au montage du nouveau |
 | déconnexion voulue, verrouillage `nomade` | retirer l'adaptateur |
-| mort du moteur | sous Windows, l'adaptateur disparaît avec lui, l'accès est rétabli ; sous Linux, il reste (ECA-60) |
+| mort du moteur | l'accès est rétabli : sous Windows, l'adaptateur disparaît avec lui ; sous Linux, le gardien le retire |
 | mort de l'interface | le moteur retire l'adaptateur et s'arrête |
 
-**Poser la clé sans ouvrir de trou (ECA-59).** Reconfigurer une interface retire un
+**Poser la clé sans ouvrir de trou (ECA-59).** Sous Linux, reconfigurer une interface retire un
 instant ses adresses, donc ses routes. Orion ne remplace donc que le pair quand
 l'interface porte déjà les mêmes adresses, les mêmes préfixes et le même pair : c'est le cas
 à la pose de la vraie clé et au renouvellement. Avant de s'y fier à une pose, il relit les routes et
@@ -837,18 +849,48 @@ Orion relit d'abord le noyau : une interface qui porte déjà tout ne prend enco
 pair. Sinon il pose à côté de chaque route du tunnel une **route de garde** `unreachable`, de
 dernier rang, retirée dès que la route du tunnel est revenue. Entre les deux, et après une
 pose qui échoue, le trafic du profil est refusé, il ne sort pas. La pose suivante, le retrait
-de l'adaptateur et le démarrage du moteur retirent ces routes. Si le moteur meurt avant, elles
-restent, et le poste reste coupé pour ces préfixes (ECA-60).
+de l'adaptateur et le démarrage du moteur retirent ces routes ; si le moteur meurt avant, le
+gardien les retire.
 
-**Écart ouvert (ECA-61).** Windows n'a pas de route de garde : cette reconfiguration y ouvre
-encore un court passage en clair.
+**Le gardien (Linux, ECA-60).** L'interface WireGuard appartient au noyau : elle survit au
+moteur. Avant de la créer, Orion lance donc son propre exécutable avec `--adapter-guard`. Ce
+processus attend sur un tube que seul le moteur tient. Quand le tube se ferme, le moteur est
+mort : le gardien retire l'interface, ses règles de routage, son DNS et les routes de garde.
+Il ne reçoit ni profil ni clé, et ignore les demandes d'arrêt ordinaires : une session qui se
+ferme arrête Orion et son gardien ensemble. Orion le tue après un retrait normal, et en lance
+un autre à la pose suivante s'il a disparu. S'il ne peut pas être lancé, la connexion
+continue et le journal le dit. Limite : si le gardien n'a pas pu démarrer, ou s'il est tué de force avec le moteur,
+l'interface et ses routes restent jusqu'à une nouvelle connexion suivie d'une déconnexion, ou
+un redémarrage du poste. Le démarrage d'Orion ne retire que les routes de garde : l'interface
+peut servir à une autre instance. Pour les seules routes de garde, le responsable a accepté ce
+reste le 26 décembre 2026. Autre limite : un Orion relancé qui se connecte pendant les quelques
+millisecondes de ce nettoyage perdrait son interface.
+
+Sous Windows, les adresses et les routes restent (ECA-61). La bibliothèque arrêtait puis
+relançait l'adaptateur pour changer sa MTU, et le trafic sortait entre les deux : Orion pose la
+MTU à part, sans arrêt.
+
+**Changer de profil sans déconnexion (ECA-65).** Le système garde une partie de l'ancien
+profil : ses adresses et ses routes sous Windows, ses routes IPv6 sous Linux. Une fois le
+nouveau profil posé, Orion retire ce que lui seul demandait. Sous Windows, retirer une adresse
+emporte la route de son réseau, parfois la seule d'un préfixe voulu : d'autres routes couvrent
+donc chaque préfixe du nouveau profil pendant l'échange. Si le système refuse un retrait, le
+journal le dit et la pose suivante recommence.
+
+Limite : si une route du nouveau profil n'a pas pu être posée, celles de l'ancien dans la même
+famille, IPv4 ou IPv6, restent jusqu'à la déconnexion, même si la route revient. Ce trafic est
+bloqué, il ne sort pas en clair. L'interface signale la route qui manque, pas ces flux bloqués.
+Sous Windows, une route de couverture peut rester de même : pour une adresse seule, elle
+bloque aussi l'adresse voisine.
 
 | Profil | Ce que voit l'utilisateur pendant une connexion qui échoue |
 | --- | --- |
 | tunnel partiel | Internet marche tout du long ; seules les adresses du réseau distant sont bloquées pendant les essais |
 | tunnel complet | Internet est coupé pendant les essais (PAR-20), puis revient seul |
 
-**Exceptions.** Rien n'est retenu tant que le nom de la gateway n'est pas résolu : il n'y
+**Exceptions.** Quand une connexion demandée échoue, l'accès revient dès le retrait de
+l'adaptateur, avant l'affichage de l'échec : environ deux secondes avant, constaté sous
+Windows. Rien n'est retenu tant que le nom de la gateway n'est pas résolu : il n'y
 a pas encore d'adresse à donner au pilote. Un tunnel partiel classique sans keepalive ne
 parle que si l'utilisateur envoie quelque chose : son silence n'est pas un échec. Si le
 pilote refuse de retirer l'adaptateur, l'erreur le dit et indique de se déconnecter.
@@ -861,9 +903,9 @@ noms se résolvent encore.
 **Risques acceptés** : SEC-RIS-01 et SEC-RIS-10.
 
 Sous Linux, un essai avec le vrai pilote confirme la capture, la sortie de la négociation
-et le rétablissement. Restent à vérifier sous Windows : la négociation avec les routes déjà
-posées et l'absence de trafic en clair à la pose de la vraie clé, que la CI joue avec le
-vrai pilote ; une récupération par Astra après une connexion échouée.
+et le rétablissement. La CI le confirme avec celui de Windows, vraies connexions vers
+Internet comprises : négociation routes posées, pose de la vraie clé, reconfiguration. Reste
+à vérifier une récupération par Astra après une connexion échouée.
 
 ## 5. Limites connues
 

@@ -998,6 +998,7 @@ const GATEWAY_TLS_NOT_AFTER: u64 = 100_000;
 const GATEWAY_LEAF_NOT_AFTER: u64 = 1_000_000;
 const GATEWAY_GENERATION: u64 = 3;
 const GATEWAY_DECISION_EPOCH: u64 = 7;
+const GATEWAY_REVOCATION_EPOCH: u64 = 2;
 
 fn served_leaf() -> PqCertificate {
     use base64::Engine as _;
@@ -1030,6 +1031,8 @@ struct FakeGateway {
     /// Refuses every peer read as unavailable, the way a gateway that is
     /// down answers, rather than as a key it does not admit.
     unavailable: bool,
+    /// Leaves its revocation counter out, as a gateway older than it does.
+    hides_revocation_counter: bool,
     /// Accepts the relayed revocation, as a gateway that verified it does.
     accepts_revocations: bool,
     /// Accepts the relayed publication of a transition, as a gateway does once
@@ -1155,6 +1158,8 @@ impl astra_channel::AstraChannelHandler for FakeGateway {
             tls_certificate_not_after: GATEWAY_TLS_NOT_AFTER,
             active_gateway_identity_epoch: GATEWAY_GENERATION,
             gateway_decision_epoch: GATEWAY_DECISION_EPOCH,
+            gateway_revocation_epoch: (!self.hides_revocation_counter)
+                .then_some(GATEWAY_REVOCATION_EPOCH),
         })
     }
 
@@ -1274,8 +1279,35 @@ async fn a_gateway_revocation_reads_both_expiries_live() {
         campaign.targets[0].certificate_kind,
         CertificateKind::GatewayPq
     );
-    assert_eq!(campaign.targets[0].epoch, GATEWAY_DECISION_EPOCH);
+    // Its own counter, which the gateway checks: not the decision epoch.
+    assert_eq!(campaign.targets[0].epoch, GATEWAY_REVOCATION_EPOCH);
     assert_eq!(campaign.targets[0].generation, GATEWAY_GENERATION);
+}
+
+/// Without the counter, the operator would sign a revocation the gateway
+/// refuses: nothing opens. The other gateway decisions do not need it.
+#[tokio::test]
+async fn a_gateway_that_hides_its_revocation_counter_is_not_revoked() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let fake = FakeGateway {
+        hides_revocation_counter: true,
+        ..Default::default()
+    };
+    let service = fixture_with_fake(dir.path(), fake).await;
+    let refusal = service
+        .door(
+            console(),
+            DoorRequest::GatewayRevocation { text: text() },
+            NOW,
+        )
+        .await
+        .expect_err("no counter");
+    assert!(matches!(
+        refusal,
+        DoorRefusal::GatewayRevocationCounterMissing
+    ));
+    let request = DoorRequest::GatewayIdentity { text: text() };
+    opened(service.door(console(), request, NOW).await);
 }
 
 #[tokio::test]

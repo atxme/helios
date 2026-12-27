@@ -145,6 +145,9 @@ pub struct WireGuardBackend {
     /// The handshake reference of the last pose, until it is taken or `down`
     /// forgets it (see `take_pose_reference`).
     pose_reference: Mutex<Option<HandshakeReading>>,
+    /// Gives the network back if this process dies with the interface mounted.
+    #[cfg(target_os = "linux")]
+    guard: Mutex<Option<adapter_guard::AdapterGuard>>,
     /// Runs in the middle of a pose, between the configuration and the routing
     /// (tests only).
     #[cfg(test)]
@@ -153,10 +156,9 @@ pub struct WireGuardBackend {
 
 /// Everything a configured interface carries besides its peer's secret.
 ///
-/// Configuring an interface again removes its addresses, and with them its
-/// routes (and restarts the adapter on Windows): for that long, the traffic it
-/// captures leaves in clear. A pose that changes nothing here replaces the peer
-/// only (ADR-001 §3 bis, rule 1).
+/// On Linux, configuring an interface again removes its addresses, and with
+/// them its routes: only the guards then keep the traffic in. A pose that
+/// changes nothing here replaces the peer only (ADR-001 §3 bis, rule 1).
 ///
 /// Recorded once the capture was read back, with what it lacked then: a gap
 /// that appears since is worth a configuration, one that a configuration left
@@ -168,7 +170,8 @@ struct Mounted {
     /// Set on its own when only the link's changes (see [`Mounted::carries`]).
     mtu: Option<u32>,
     /// The last change of the MTU failed, maybe after one IP family took it:
-    /// `mtu` is then the lower of the two, and the next pose sets it again.
+    /// `mtu` is then the lower of the wanted one and the one known before, if
+    /// any, and the next pose sets it again.
     mtu_unsure: bool,
     peer_key: Key,
     allowed_ips: Vec<IpAddrMask>,
@@ -276,6 +279,8 @@ impl WireGuardBackend {
             tunnel_mtu: Mutex::new(None),
             mounted: Mutex::new(None),
             pose_reference: Mutex::new(None),
+            #[cfg(target_os = "linux")]
+            guard: Mutex::new(None),
             #[cfg(test)]
             mid_pose: Mutex::new(None),
         }
@@ -529,6 +534,8 @@ impl WireGuardBackend {
         //    As soon as the interface exists, `AllowedIPs` captures traffic:
         //    WireGuard DROPS it as long as the session isn't established. From
         //    here on, no error path must remove it.
+        #[cfg(target_os = "linux")]
+        self.post_guard(sink);
         if self.adapter_up.load(Ordering::SeqCst) {
             sink(ClientEvent::log(
                 "info",
@@ -548,6 +555,42 @@ impl WireGuardBackend {
         }
 
         Ok((config, peer, tunnel_mtu, api))
+    }
+
+    /// Before the interface exists: from then on, the death of this process gives
+    /// the network back. Without a guard the connection goes on, and says so.
+    /// Called again at each pose, for a guard that died alone.
+    #[cfg(target_os = "linux")]
+    fn post_guard(&self, sink: &EventSink) {
+        let mut guard = self
+            .guard
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if self.ifname != DEFAULT_IFNAME
+            || guard
+                .as_mut()
+                .is_some_and(adapter_guard::AdapterGuard::stands)
+        {
+            return;
+        }
+        if let Some(dead) = guard.take() {
+            dead.dismiss();
+            sink(ClientEvent::log(
+                "warn",
+                "le gardien de l'interface s'est arrêté : un autre le remplace",
+            ));
+        }
+        *guard = adapter_guard::AdapterGuard::post()
+            .inspect_err(|error| {
+                sink(ClientEvent::log(
+                    "warn",
+                    format!(
+                        "si Orion s'arrête brutalement, l'interface {} restera montée ({error})",
+                        self.ifname
+                    ),
+                ));
+            })
+            .ok();
     }
 
     /// Reads back what the adapter captures for `peer_key`, from every place
@@ -646,8 +689,8 @@ impl WireGuardBackend {
 /// and 0.12.3): a renewal went through them, announced the peer
 /// re-registered, and left the previous PSK in the driver — the gateway
 /// waited 45 s for a handshake that could not come, then rolled back.
-/// `configure_interface` is no substitute either: it resets the MTU, and
-/// restoring it takes the adapter down, which a renewal must never do.
+/// `configure_interface` is no substitute either: it resets the MTU of the
+/// adapter, which a renewal has no reason to do.
 ///
 /// `set_config` always replaces the peers: the peer is recreated, its
 /// session dropped, and its keep-alive starts the proving handshake. No
@@ -790,6 +833,9 @@ fn linux_expected_routes(requested: &[IpAddrMask]) -> Vec<IpAddrMask> {
 }
 
 #[cfg(target_os = "linux")]
+pub mod adapter_guard;
+
+#[cfg(target_os = "linux")]
 mod routes;
 
 /// Deletes the adapter through netlink when `defguard` stopped before doing it.
@@ -850,6 +896,13 @@ mod linux_link {
     pub(super) fn delete(ifname: &str) -> Result<(), String> {
         let mut link = LinkMessage::default();
         link.attributes.push(LinkAttribute::IfName(ifname.into()));
+        ask(RouteNetlinkMessage::DelLink(link))
+    }
+
+    /// The same for one interface, whatever took its name since.
+    pub(super) fn delete_index(index: u32) -> Result<(), String> {
+        let mut link = LinkMessage::default();
+        link.header.index = index;
         ask(RouteNetlinkMessage::DelLink(link))
     }
 
@@ -1080,6 +1133,35 @@ struct CaptureObservation {
 struct RequestedCapture<'a> {
     allowed_ips: &'a [IpAddrMask],
     addresses: &'a [IpAddrMask],
+}
+
+/// Whether a route is for one of `prefixes`, however either is written.
+#[cfg(any(target_os = "linux", windows))]
+fn keeping(prefixes: &[IpAddrMask]) -> impl Fn(IpAddr, u8) -> bool {
+    let kept: HashSet<IpAddrMask> = prefixes.iter().map(canonical_prefix).collect();
+    move |network, length| kept.contains(&canonical_prefix(&IpAddrMask::new(network, length)))
+}
+
+/// The routes of `routed` that no prefix of `wanted` asks for. A family of which
+/// a wanted prefix has no route keeps them all: blocked rather than in clear.
+#[cfg(any(target_os = "linux", windows))]
+fn former_routes(routed: &[(IpAddr, u8)], wanted: &[IpAddrMask]) -> Vec<(IpAddr, u8)> {
+    let carried: Vec<_> = routed
+        .iter()
+        .map(|(network, length)| IpAddrMask::new(*network, *length))
+        .collect();
+    let lacking = missing_allowed_ips(wanted, &carried);
+    let keeps = keeping(wanted);
+    routed
+        .iter()
+        .filter(|(network, length)| {
+            !keeps(*network, *length)
+                && !lacking
+                    .iter()
+                    .any(|gap| gap.address.is_ipv4() == network.is_ipv4())
+        })
+        .copied()
+        .collect()
 }
 
 /// A prefix with its host bits cleared.
@@ -1647,6 +1729,54 @@ impl WireGuardBackend {
         Ok(true)
     }
 
+    /// Takes off the adapter what only the former profile put there (ECA-65).
+    /// Windows keeps its addresses and its routes, and Linux its IPv6 routes:
+    /// `defguard` only adds, and the kernel drops the rest with the addresses.
+    #[cfg(target_os = "linux")]
+    fn remove_former_profile(&self, requested: &RequestedCapture<'_>) -> Result<(), String> {
+        let wanted = linux_routed_prefixes(requested.allowed_ips);
+        self.routing
+            .link(&self.ifname)
+            .and_then(|link| {
+                let mut routes = self.routing.through(link.index)?;
+                let routed: Vec<_> = routes.iter().map(|r| (r.destination, r.prefix)).collect();
+                let former = former_routes(&routed, &wanted);
+                routes.retain(|route| former.contains(&(route.destination, route.prefix)));
+                self.routing.unroute(link.index, &routes)
+            })
+            .map_err(|e| e.to_string())
+    }
+
+    #[cfg(windows)]
+    fn remove_former_profile(&self, requested: &RequestedCapture<'_>) -> Result<(), String> {
+        use crate::net_pin::windows_impl;
+
+        let index = windows_impl::interface_index(&self.ifname)
+            .ok_or_else(|| format!("adaptateur {} introuvable", self.ifname))?;
+        let addresses: Vec<_> = requested
+            .addresses
+            .iter()
+            .map(|a| (a.address, a.cidr))
+            .collect();
+        windows_impl::keep_only(
+            index,
+            &addresses,
+            keeping(requested.allowed_ips),
+            |routed| former_routes(routed, requested.allowed_ips),
+        )
+        .map_err(|e| format!("{e:#}"))
+    }
+
+    #[cfg(not(any(target_os = "linux", windows)))]
+    #[expect(
+        clippy::unnecessary_wraps,
+        clippy::unused_self,
+        reason = "the other platforms can fail"
+    )]
+    fn remove_former_profile(&self, _requested: &RequestedCapture<'_>) -> Result<(), String> {
+        Ok(())
+    }
+
     /// [`VpnBackend::up`] and [`VpnBackend::hold_traffic`]: the same mount.
     fn mount(
         &self,
@@ -1666,30 +1796,26 @@ impl WireGuardBackend {
 
         // 3. Configuration. On failure we propagate the error WITHOUT
         //    unmounting (ADR-001 §3 bis): on Linux the guards then hold the
-        //    prefixes; elsewhere what a half-configured adapter keeps in is
-        //    not verified.
+        //    prefixes; on Windows the adapter keeps the addresses and routes
+        //    it had; elsewhere what a half-configured one keeps in is not
+        //    verified.
         //
-        //    That configuration takes the addresses off, and the routes with
-        //    them: only the peer changes when the interface already carries the
-        //    rest, as [`Mounted`] remembers it, or as the kernel says it on
-        //    Linux. A route or an address that another program took off since is
-        //    put back by a configuration. The peer table is not asked, a
-        //    replacement rewrites it.
+        //    On Linux that configuration takes the addresses off, and the
+        //    routes with them: only the peer changes when the interface
+        //    already carries the rest, as [`Mounted`] remembers it, or as the
+        //    kernel says it on Linux. A route or an address that another
+        //    program took off since is put back by a configuration. The peer
+        //    table is not asked, a replacement rewrites it.
         let addresses = config.addresses.clone();
         let requested = RequestedCapture {
             allowed_ips: &peer.allowed_ips,
             addresses: &addresses,
         };
         let fitting = link_mtu.map(|mtu| mtu_keeping_ipv6(mtu, &requested));
-        // On Windows the library gives one MTU to both IP families, and IPv6
-        // takes no less than its minimum: IPv4 is lowered on its own, below.
-        config.mtu = fitting.map(|mtu| {
-            if cfg!(windows) {
-                mtu.max(aether::mtu::MTU_MIN_IPV6)
-            } else {
-                mtu
-            }
-        });
+        // On Windows the library takes the adapter down and up again when it is
+        // given an MTU, and a mounted one then lets the traffic out (ECA-61):
+        // the MTU is set on its own, below.
+        config.mtu = fitting.filter(|_| !cfg!(windows));
         let mut wanted = Mounted::of(&config, &peer)?;
         let carried = self.mounted().take();
         let now = gap_of(&assess_capture(&requested, &self.observe_interface()));
@@ -1762,6 +1888,21 @@ impl WireGuardBackend {
             .map_err(|e| anyhow::anyhow!("routage du pair : {e}"))?;
         #[cfg(target_os = "linux")]
         lift_guard(self.routing.as_ref(), &self.ifname, &peer.allowed_ips, sink);
+        // Last: the new profile is in place, nothing it captures is given back.
+        let former = if configured {
+            self.remove_former_profile(&requested)
+        } else {
+            Ok(())
+        };
+        if let Err(error) = &former {
+            sink(ClientEvent::log(
+                "warn",
+                format!(
+                    "adresses ou routes du profil précédent non retirées : une partie du réseau \
+                     peut rester bloquée jusqu'à la déconnexion ({error})"
+                ),
+            ));
+        }
         // `defguard` chose the mark while it routed a default route: the
         // negotiation socket needs the same one to leave the tunnel.
         #[cfg(target_os = "linux")]
@@ -1809,7 +1950,8 @@ impl WireGuardBackend {
         } else {
             wanted.forget_filled(&observed, &gap_of(&capture));
         }
-        *self.mounted() = Some(wanted);
+        // With something left of another profile, the next pose tries again.
+        *self.mounted() = former.is_ok().then_some(wanted);
         let decision = decide(profile, self.retained_for(profile).as_ref());
         let previous = self.dns_applied().clone();
         let applied = apply_dns(api.as_ref(), &decision, previous.as_ref(), sink);
@@ -1873,7 +2015,17 @@ impl VpnBackend for WireGuardBackend {
             self.adapter_up.store(false, Ordering::SeqCst);
             *self.peer_key() = None;
             #[cfg(target_os = "linux")]
-            crate::net_pin::set_off_tunnel_mark(None);
+            {
+                crate::net_pin::set_off_tunnel_mark(None);
+                let guard = self
+                    .guard
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .take();
+                if let Some(guard) = guard {
+                    guard.dismiss();
+                }
+            }
             self.dns_left.store(false, Ordering::SeqCst);
             *self.dns_applied() = None;
         } else {
@@ -2105,6 +2257,25 @@ mod tests {
             assert!(crate::backend::NothingPosed::marks(&error), "{error:#}");
         }
         assert!(!backend.adapter_is_up());
+    }
+
+    #[cfg(any(target_os = "linux", windows))]
+    #[test]
+    fn former_routes_go_unless_their_family_lacks_one() {
+        let prefix = |text: &str| text.parse::<IpAddrMask>().expect("a prefix");
+        let route = |text: &str| (prefix(text).address, prefix(text).cidr);
+        let routed = ["0.0.0.0/0", "10.0.0.0/24", "::/0", "fd64::/64"].map(route);
+
+        // Written with host bits, a prefix is still the one routed.
+        let wanted = [prefix("10.0.0.7/24"), prefix("fd64::/64")];
+        assert_eq!(
+            former_routes(&routed, &wanted),
+            ["0.0.0.0/0", "::/0"].map(route)
+        );
+        // `fd65::/64` was refused: IPv6 stays blocked, IPv4 is given back.
+        let wanted = [prefix("10.0.0.0/24"), prefix("fd65::/64")];
+        assert_eq!(former_routes(&routed, &wanted), [route("0.0.0.0/0")]);
+        assert_eq!(former_routes(&routed, &[]), routed);
     }
 
     #[test]
@@ -3282,6 +3453,160 @@ mod tests {
             .output()
             .expect("ip");
         String::from_utf8(shown.stdout).expect("text")
+    }
+
+    #[cfg(target_os = "linux")]
+    const ROLE: &str = "ORION_TRIAL_ROLE";
+
+    /// This test's own process again, in another role.
+    #[cfg(target_os = "linux")]
+    fn in_role(role: &str) -> std::process::Command {
+        let mut command = std::process::Command::new("/proc/self/exe");
+        command.env(ROLE, role).args([
+            "backend::wireguard::tests::the_driver_gives_the_access_back_when_the_engine_dies",
+            "--exact",
+            "--ignored",
+            "--nocapture",
+        ]);
+        command
+    }
+
+    /// A guard only for the trial that stands in for the engine.
+    #[cfg(target_os = "linux")]
+    pub(super) fn guard_command() -> Option<std::process::Command> {
+        std::env::var_os(ROLE).map(|_| {
+            let mut guard = in_role("guard");
+            guard.env_clear().env(ROLE, "guard");
+            guard
+        })
+    }
+
+    /// ECA-60, ADR-001 §3 bis, rule 4: the engine is killed with a full tunnel
+    /// mounted, then in the middle of a pose, its guard routes in place. The
+    /// machine reaches the outside again by itself, and nothing of Orion stays.
+    /// The guard was told to stop just before, as by a session that ends. After
+    /// an orderly removal, no guard stays either.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    #[ignore = "mounts a WireGuard interface: needs a network namespace of its own"]
+    async fn the_driver_gives_the_access_back_when_the_engine_dies() {
+        use std::io::{BufRead as _, BufReader};
+        use std::process::Stdio;
+
+        let elsewhere: std::net::SocketAddr = "198.51.100.7:443".parse().expect("an address");
+        let physical: IpAddr = "192.0.2.2".parse().expect("an address");
+        let vip: IpAddr = "100.64.7.9".parse().expect("an address");
+        let source = || {
+            let socket = std::net::UdpSocket::bind("0.0.0.0:0").expect("a socket");
+            socket.connect(elsewhere).ok()?;
+            Some(socket.local_addr().expect("a bound socket").ip())
+        };
+        let role = std::env::var(ROLE).unwrap_or_default();
+        if role == "guard" {
+            assert_eq!(adapter_guard::stand(), 0);
+            return;
+        }
+        if !role.is_empty() {
+            let backend = WireGuardBackend::new().expect("the WireGuard API");
+            let sink: EventSink = std::sync::Arc::new(|event| println!("{event:?}"));
+            let profile = |address: &str| ClientProfile {
+                name: "bench".into(),
+                endpoint: "203.0.113.10:51820".into(),
+                private_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+                peer_public_key: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into(),
+                address: Some(address.into()),
+                allowed_ips: "0.0.0.0/0, ::/0".into(),
+                ..ClientProfile::default()
+            };
+            let mounted = profile("100.64.7.9/32");
+            backend.up(&mounted, &sink).await.expect("mounted");
+            let guard = backend
+                .guard
+                .lock()
+                .expect("the guard")
+                .as_ref()
+                .map(adapter_guard::AdapterGuard::id);
+            let guard = guard.expect("a guard was posted");
+            println!("\nguard {guard}");
+            if role == "leaving" {
+                backend.down(&sink).await.expect("removed");
+                assert!(!std::path::Path::new(&format!("/proc/{guard}")).exists());
+                assert!(!linux_link::exists(DEFAULT_IFNAME));
+                return;
+            }
+            if role == "posing" {
+                // The addresses are off and the guards on, for ever.
+                *backend.mid_pose.lock().expect("the hook") = Some(Box::new(|| {
+                    println!("\nin place");
+                    loop {
+                        std::thread::park();
+                    }
+                }));
+                let another = profile("100.64.7.10/32");
+                backend.up(&another, &sink).await.expect("never reached");
+            }
+            println!("\nin place");
+            loop {
+                std::thread::park();
+            }
+        }
+
+        let left = in_role("leaving").status().expect("an engine");
+        assert!(left.success(), "an orderly removal");
+        for role in ["connected", "posing"] {
+            assert_eq!(source(), Some(physical), "before");
+            let mut engine = in_role(role)
+                .stdout(Stdio::piped())
+                .spawn()
+                .expect("an engine");
+            let said = BufReader::new(engine.stdout.take().expect("its output"));
+            let mut guard = 0;
+            let ready = said
+                .lines()
+                .map_while(Result::ok)
+                .inspect(|line| println!("{role}: {line}"))
+                .any(|line| {
+                    if let Some(id) = line.strip_prefix("guard ") {
+                        guard = id.parse().expect("a process");
+                    }
+                    line == "in place"
+                });
+            assert!(ready, "the engine mounted its tunnel");
+            assert_ne!(source(), Some(physical), "captured");
+            if role == "connected" {
+                assert_eq!(source(), Some(vip));
+            }
+
+            // Watching once it ignores the signal it then receives.
+            let status = format!("/proc/{guard}/status");
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while !std::fs::read_to_string(&status)
+                .expect("the guard runs")
+                .lines()
+                .filter_map(|line| line.strip_prefix("SigIgn:"))
+                .filter_map(|mask| u64::from_str_radix(mask.trim(), 16).ok())
+                .any(|mask| mask & (1 << (libc::SIGINT - 1)) != 0)
+            {
+                assert!(std::time::Instant::now() < deadline, "no guard watches");
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            // SAFETY: a signal to the guard this trial started.
+            assert_eq!(unsafe { libc::kill(guard, libc::SIGTERM) }, 0);
+            engine.kill().expect("killed");
+            engine.wait().expect("dead");
+
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while source() != Some(physical) || linux_link::exists(DEFAULT_IFNAME) {
+                assert!(std::time::Instant::now() < deadline, "{role}: still cut");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            use routes::Routing as _;
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while !routes::Kernel.guards().expect("readable").is_empty() {
+                assert!(std::time::Instant::now() < deadline, "{role}: guards left");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        }
     }
 
     /// The real driver, in a network namespace of its own (same command as

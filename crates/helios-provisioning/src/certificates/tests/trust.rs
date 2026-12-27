@@ -833,7 +833,10 @@ fn a_replacement_already_waiting_in_a_queue_is_installed() {
         .expect("active fingerprint");
     fixture
         .registry
-        .revoke_gateway(None, Some(&active), 1, Some(&named))
+        .revoke_gateway(
+            &super::transitions::revocation(None, Some(active), 1, Some(named)),
+            1_400,
+        )
         .expect("revoked");
     let (manifest, chunks) = carrying(&replacement);
     fixture

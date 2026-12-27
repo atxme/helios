@@ -123,6 +123,8 @@ struct SpyHandler {
     published: Mutex<Vec<GatewayTransitionPublished>>,
     /// `None` makes the listing refuse; `Some` answers with these keys.
     listed: Option<Vec<WireGuardKey>>,
+    /// `None` makes the identity route refuse.
+    identity: Option<GatewayIdentityView>,
 }
 
 #[async_trait]
@@ -189,7 +191,7 @@ impl AstraChannelHandler for SpyHandler {
 
     async fn gateway_identity(&self) -> Result<GatewayIdentityView, TrustUpdateRefusal> {
         self.seen.lock().unwrap().push("gateway_identity");
-        Err(TrustUpdateRefusal::Rejected)
+        self.identity.clone().ok_or(TrustUpdateRefusal::Rejected)
     }
 }
 
@@ -198,6 +200,7 @@ fn spy() -> Arc<SpyHandler> {
         seen: Mutex::new(Vec::new()),
         published: Mutex::new(Vec::new()),
         listed: None,
+        identity: None,
     })
 }
 
@@ -716,6 +719,63 @@ async fn publication_names_the_exact_transition_and_rejects_ambiguous_json() {
     );
 }
 
+/// The gateway's revocation counter is given to the Astra that asks for it. An
+/// older one never asks, and would refuse a field it does not know; an older
+/// gateway leaves it out.
+#[tokio::test]
+async fn the_revocation_counter_is_given_only_when_asked_for() {
+    let view = GatewayIdentityView {
+        pq_certificate: aether::key_negotiation::PqCertificate {
+            version: aether::key_negotiation::PQ_CERTIFICATE_VERSION,
+            serial: [3; 16],
+            subject: "gateway.example".into(),
+            issuer: "CA-PQ".into(),
+            role: aether::key_negotiation::PqCertificateRole::Gateway,
+            wireguard_public_key: WireGuardKey::from_bytes([1; 32]).to_base64(),
+            ml_dsa_87_public_key: String::new(),
+            not_before_unix: 0,
+            not_after_unix: 1_000,
+            ml_dsa_87_signature: String::new(),
+        },
+        pq_certificate_fingerprint: Fingerprint::of(b"pq"),
+        tls_certificate_fingerprint: Fingerprint::of(b"tls"),
+        tls_certificate_not_after: 1_000,
+        active_gateway_identity_epoch: 3,
+        gateway_decision_epoch: 7,
+        gateway_revocation_epoch: Some(2),
+    };
+    let answer = |uri: String| {
+        let handler = Arc::new(SpyHandler {
+            seen: Mutex::new(Vec::new()),
+            published: Mutex::new(Vec::new()),
+            listed: None,
+            identity: Some(view.clone()),
+        });
+        async move {
+            let response = router(handler)
+                .oneshot(Request::get(uri).body(Body::empty()).expect("request"))
+                .await
+                .expect("router responds");
+            assert_eq!(response.status(), StatusCode::OK);
+            let body = axum::body::to_bytes(response.into_body(), MAX_INTERNAL_BODY_BYTES)
+                .await
+                .expect("view");
+            serde_json::from_slice::<serde_json::Value>(&body).expect("JSON")
+        }
+    };
+
+    let asked = answer(format!("{GATEWAY_IDENTITY_PATH}?{REVOCATION_EPOCH_QUERY}")).await;
+    assert_eq!(asked["gateway_revocation_epoch"], 2);
+    let read: GatewayIdentityView = serde_json::from_value(asked).expect("a view");
+    assert_eq!(read, view);
+
+    let older = answer(GATEWAY_IDENTITY_PATH.to_string()).await;
+    assert!(older.get("gateway_revocation_epoch").is_none(), "{older}");
+    let read: GatewayIdentityView = serde_json::from_value(older).expect("a view");
+    assert_eq!(read.gateway_revocation_epoch, None);
+    assert_eq!(read.gateway_decision_epoch, 7);
+}
+
 #[tokio::test]
 async fn the_identity_route_dispatches_only_reads() {
     let handler = spy();
@@ -770,6 +830,7 @@ async fn peers_route_lists_every_certificate_record() {
         seen: Mutex::new(Vec::new()),
         published: Mutex::new(Vec::new()),
         listed: Some(vec![admitted, cut]),
+        identity: None,
     });
     let response = router(handler.clone())
         .oneshot(

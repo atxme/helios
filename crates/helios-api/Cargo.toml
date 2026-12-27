@@ -1,6 +1,6 @@
 [package]
 name = "helios-api"
-version = "2.4.2"
+version = "2.4.3"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
@@ -49,6 +49,7 @@ libc = "0.2"
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 tokio-tungstenite = "0.30"
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

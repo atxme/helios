@@ -121,6 +121,31 @@ fn an_invitation_verified_under_another_ca_is_refused() {
     ));
 }
 
+/// One byte of a signed field, or of the signature, is enough.
+#[test]
+fn a_tampered_invitation_is_refused() {
+    let operator = operator();
+    let signed = invitation(&operator);
+    let mut renamed = signed.clone();
+    renamed.server_name = "vpn.example.nft".into();
+    let mut moved = signed.clone();
+    moved.gateway_wg_public_key = WireGuardKey::from_bytes([3; 32]);
+    let mut resigned = signed.clone();
+    resigned.operator_signature = invitation_signature_with_one_bit_changed(&signed);
+    for forged in [renamed, moved, resigned] {
+        assert!(matches!(
+            forged.verify(&operator.ca_public, NOW),
+            Err(EnrollmentError::Signature)
+        ));
+    }
+}
+
+fn invitation_signature_with_one_bit_changed(signed: &EnrollmentInvitation) -> MlDsa87Signature {
+    let mut bytes = signed.operator_signature.as_bytes().to_vec();
+    bytes[0] ^= 0x01;
+    MlDsa87Signature::new(bytes).expect("signature length")
+}
+
 #[test]
 fn an_invitation_whose_embedded_ca_is_not_the_signer_is_refused() {
     let operator = operator();
@@ -179,6 +204,14 @@ fn an_invitation_window_above_24_hours_is_refused() {
     invitation.not_after_unix = invitation.not_before_unix + 86_401;
     assert!(matches!(
         invitation.validate(),
+        Err(EnrollmentError::Window)
+    ));
+    assert!(matches!(
+        invitation.verify(&operator.ca_public, NOW),
+        Err(EnrollmentError::Window)
+    ));
+    assert!(matches!(
+        invitation.sign(&operator.ca_private),
         Err(EnrollmentError::Window)
     ));
 }
@@ -276,6 +309,20 @@ fn a_tampered_request_is_refused() {
     ));
 }
 
+/// The request names one ML-DSA key and is signed by another.
+#[test]
+fn a_request_signed_by_another_ml_dsa_key_is_refused() {
+    let operator = operator();
+    let invitation = invitation(&operator);
+    let client = request(&invitation, "laptop-alice");
+    let (stranger, _) = crate::ml_dsa::generate_keypair().expect("ml-dsa");
+    let forged = client.request.sign(&stranger).expect("signed");
+    assert!(matches!(
+        forged.verify(&invitation),
+        Err(EnrollmentError::Signature)
+    ));
+}
+
 #[test]
 fn a_non_nfc_or_long_name_is_refused() {
     let operator = operator();
@@ -326,6 +373,20 @@ fn the_wireguard_proof_verifies_with_the_ephemeral_private_key() {
     let other = self::operator();
     assert!(matches!(
         verify_wireguard_proof(&other.proof_private, &invitation, &client.request),
+        Err(EnrollmentError::Proof)
+    ));
+}
+
+/// The proof is another client's, made for this very invitation and name.
+#[test]
+fn a_proof_made_with_another_wireguard_key_is_refused() {
+    let operator = operator();
+    let invitation = invitation(&operator);
+    let mut client = request(&invitation, "laptop-alice");
+    let other = request(&invitation, "laptop-alice");
+    client.request.wireguard_proof = other.request.wireguard_proof;
+    assert!(matches!(
+        verify_wireguard_proof(&operator.proof_private, &invitation, &client.request),
         Err(EnrollmentError::Proof)
     ));
 }

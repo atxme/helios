@@ -444,6 +444,7 @@ fn healthy() -> DoctorInputs {
             rules: RULESET.into(),
             default_verdict: "drop".into(),
             dry_run: false,
+            firewall_enforced: true,
         }),
         domain: Ok(Some(domain)),
         release: Ok(UpdateStatus {
@@ -465,6 +466,17 @@ fn a_healthy_gateway_passes_every_check() {
         "{checks:?}"
     );
     assert!(render_doctor(&ui(), &checks).contains("all checks passed"));
+}
+
+/// The rules read the same whether the kernel holds them or not.
+#[test]
+fn the_doctor_fails_a_gateway_whose_firewall_is_not_enforced() {
+    let mut inputs = healthy();
+    inputs.firewall.as_mut().unwrap().firewall_enforced = false;
+    let checks = diagnose(&inputs);
+    let firewall = checks.iter().find(|check| check.label == "Firewall");
+    assert_eq!(firewall.unwrap().level, Level::Fail, "{checks:?}");
+    assert!(firewall.unwrap().detail.contains("not enforced"));
 }
 
 #[test]
@@ -561,7 +573,7 @@ async fn doctor_fixture(replies: [(&'static str, String); 5]) -> Result<()> {
 }
 
 fn firewall_json() -> String {
-    json!({"rules": RULESET, "default_verdict": "drop", "dry_run": false}).to_string()
+    json!({"rules": RULESET, "default_verdict": "drop", "dry_run": false, "firewall_enforced": true}).to_string()
 }
 
 #[tokio::test]
@@ -601,7 +613,7 @@ async fn doctor_collects_failures_across_all_routes_before_exiting() {
         ("200 OK", r#"{"tpm":{"kind":null}}"#.into()),
         (
             "200 OK",
-            json!({"rules": "", "default_verdict": "accept", "dry_run": false}).to_string(),
+            json!({"rules": "", "default_verdict": "accept", "dry_run": false, "firewall_enforced": true}).to_string(),
         ),
         ("403 Forbidden", "certificate inventory refused".into()),
         ("200 OK", "invalid JSON".into()),
@@ -970,6 +982,7 @@ fn firewall_summary_explains_dry_run_and_keeps_accept_rules_visible() {
             .into(),
             default_verdict: "accept".into(),
             dry_run: true,
+            firewall_enforced: false,
         },
     );
     assert!(text.contains("default accept · dry-run"), "{text}");

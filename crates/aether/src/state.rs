@@ -143,6 +143,7 @@ mod tests {
         assert!(TunnelState::Up.traffic_allowed());
         assert!(!TunnelState::Connecting.traffic_allowed());
         assert!(!TunnelState::Down.traffic_allowed());
+        assert!(!TunnelState::Failed.traffic_allowed());
         assert!(!TunnelState::CaptivePortal.traffic_allowed());
     }
 
@@ -159,6 +160,70 @@ mod tests {
             assert_eq!(TunnelState::parse(state.as_str()), Some(state));
         }
         assert_eq!(TunnelState::parse("bogus"), None);
+    }
+
+    /// Every state against every event: the transitions of SDD-ETA-01, and a
+    /// refusal for all the others.
+    #[test]
+    fn only_the_documented_transitions_are_accepted() {
+        use TunnelEvent as E;
+        use TunnelState as S;
+        let states = [S::Down, S::Connecting, S::Up, S::Failed, S::CaptivePortal];
+        let events = [
+            E::StartRequested,
+            E::HandshakeEstablished,
+            E::HandshakeExpired,
+            E::Disconnected,
+            E::Error,
+            E::CaptivePortalDetected,
+            E::CaptivePortalResolved,
+        ];
+        for state in states {
+            for event in events {
+                let from = |allowed: &[TunnelState]| allowed.contains(&state);
+                let expected = match event {
+                    E::StartRequested => from(&[S::Down, S::Failed]).then_some(S::Connecting),
+                    E::HandshakeEstablished => from(&[S::Connecting]).then_some(S::Up),
+                    E::HandshakeExpired => from(&[S::Up]).then_some(S::Connecting),
+                    E::CaptivePortalDetected => {
+                        from(&[S::Down, S::Failed, S::Connecting]).then_some(S::CaptivePortal)
+                    }
+                    E::CaptivePortalResolved => from(&[S::CaptivePortal]).then_some(S::Connecting),
+                    E::Disconnected => Some(S::Down),
+                    E::Error => Some(S::Failed),
+                };
+                assert_eq!(state.on(event).ok(), expected, "{state:?} on {event:?}");
+            }
+        }
+    }
+
+    /// The names the API, the events and the update marker publish.
+    #[test]
+    fn a_published_state_is_one_of_the_five_names() {
+        let published = |state: TunnelState| {
+            // No wildcard: a sixth state must be given its published name here.
+            match state {
+                TunnelState::Down => "down",
+                TunnelState::Connecting => "connecting",
+                TunnelState::Up => "up",
+                TunnelState::Failed => "failed",
+                TunnelState::CaptivePortal => "captive_portal",
+            }
+        };
+        for state in [
+            TunnelState::Down,
+            TunnelState::Connecting,
+            TunnelState::Up,
+            TunnelState::Failed,
+            TunnelState::CaptivePortal,
+        ] {
+            let name = published(state);
+            assert_eq!(state.as_str(), name);
+            assert_eq!(
+                serde_json::to_string(&state).unwrap(),
+                format!("\"{name}\"")
+            );
+        }
     }
 
     #[test]

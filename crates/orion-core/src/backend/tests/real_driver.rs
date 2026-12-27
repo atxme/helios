@@ -7,6 +7,7 @@
 //! `orion-windows` CI job.
 
 use std::net::{IpAddr, SocketAddr, TcpStream, UdpSocket};
+use std::sync::{atomic::AtomicU64, LazyLock};
 use std::time::Instant;
 
 use defguard_wireguard_rs::{
@@ -21,6 +22,8 @@ use test_gateway::{serve_a_gateway_posing, GatewaySlot, PoseSlot};
 const SILENT: &str = "203.0.113.10";
 /// Outside any partial tunnel: TEST-NET-2, nothing is sent to it.
 const OUTSIDE: &str = "198.51.100.7:443";
+/// The same in IPv6: documentation range.
+const OUTSIDE_V6: &str = "[2001:db8::7]:443";
 /// In the network behind the gateway.
 const INSIDE: &str = "100.64.7.9:443";
 /// Set where the machine reaches the Internet: real connections are then tried.
@@ -33,9 +36,45 @@ const ANOTHER_KEY: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
 /// route.
 fn source_towards(remote: &str) -> Option<IpAddr> {
     let remote: SocketAddr = remote.parse().expect("an address");
-    let socket = UdpSocket::bind("0.0.0.0:0").expect("a socket");
+    let any = if remote.is_ipv4() {
+        "0.0.0.0:0"
+    } else {
+        "[::]:0"
+    };
+    let socket = a_socket(any);
     socket.connect(remote).ok()?;
     Some(socket.local_addr().expect("a bound socket").ip())
+}
+
+/// How long no socket was to be had, in milliseconds: nothing was watched then.
+static UNWATCHED: AtomicU64 = AtomicU64::new(0);
+/// More than this in one watch, and it proves nothing.
+const UNWATCHED_AT_MOST: u64 = 100;
+
+/// The watch opens hundreds of sockets a second, and Windows was seen to refuse
+/// one for an instant.
+fn a_socket(any: &str) -> UdpSocket {
+    let began = Instant::now();
+    let mut refused = false;
+    loop {
+        match UdpSocket::bind(any) {
+            Ok(socket) => {
+                if refused {
+                    let lasted = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
+                    say(&format!("nothing watched for {lasted} ms: no socket"));
+                    // One at least: a refusal under a millisecond is still one.
+                    UNWATCHED.fetch_add(lasted.max(1), Ordering::SeqCst);
+                }
+                return socket;
+            }
+            Err(error) => assert!(
+                began.elapsed() < Duration::from_secs(1),
+                "a socket: {error}"
+            ),
+        }
+        refused = true;
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 fn reaches_the_internet() -> bool {
@@ -47,12 +86,21 @@ fn on_the_internet() -> bool {
     std::env::var_os(INTERNET).is_some()
 }
 
+/// Prints one line of the trial with its instant: events, changes of path and
+/// connections that got through are then read together.
+fn say(what: &str) {
+    static BEGAN: LazyLock<Instant> = LazyLock::new(Instant::now);
+    println!("+{} ms {what}", BEGAN.elapsed().as_millis());
+}
+
 /// The successive sources used towards one destination.
 type Path = Vec<IpAddr>;
 
 /// Watches where the traffic leaves, without a pause, until it is stopped.
 struct Watch {
     stop: Arc<AtomicBool>,
+    /// [`UNWATCHED`] when it started.
+    unwatched: u64,
     routes: std::thread::JoinHandle<(Path, Path)>,
     /// When each connection to the Internet that succeeded began and ended.
     reached: Option<std::thread::JoinHandle<Vec<(Instant, Instant)>>>,
@@ -60,6 +108,7 @@ struct Watch {
 
 impl Watch {
     fn start() -> Self {
+        let unwatched = UNWATCHED.load(Ordering::SeqCst);
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = Arc::clone(&stop);
         let routes = std::thread::spawn(move || {
@@ -67,6 +116,7 @@ impl Watch {
             let note = |path: &mut Path, remote: &str| {
                 if let Some(source) = source_towards(remote) {
                     if path.last() != Some(&source) {
+                        say(&format!("{remote} from {source}"));
                         path.push(source);
                     }
                 }
@@ -85,6 +135,10 @@ impl Watch {
                 while !stopped.load(Ordering::SeqCst) {
                     let began = Instant::now();
                     if reaches_the_internet() {
+                        say(&format!(
+                            "Internet, asked {} ms ago",
+                            began.elapsed().as_millis()
+                        ));
                         reached.push((began, Instant::now()));
                     }
                     std::thread::sleep(Duration::from_millis(100));
@@ -94,6 +148,7 @@ impl Watch {
         });
         Self {
             stop,
+            unwatched,
             routes,
             reached,
         }
@@ -104,6 +159,13 @@ impl Watch {
         self.stop.store(true, Ordering::SeqCst);
         let (outside, inside) = self.routes.join().expect("the watch");
         let reached = self.reached.map(|watch| watch.join().expect("the watch"));
+        let unwatched = UNWATCHED
+            .load(Ordering::SeqCst)
+            .saturating_sub(self.unwatched);
+        assert!(
+            unwatched <= UNWATCHED_AT_MOST,
+            "nothing watched for {unwatched} ms"
+        );
         (outside, inside, reached.unwrap_or_default())
     }
 }
@@ -116,7 +178,7 @@ fn dated_sink() -> (EventSink, Dated) {
     let recorder = Arc::clone(&events);
     (
         Arc::new(move |event: ClientEvent| {
-            println!("{event:?}");
+            say(&format!("{event:?}"));
             recorder.lock().unwrap().push((Instant::now(), event));
         }),
         events,
@@ -131,15 +193,14 @@ fn held_at(events: &Dated) -> Instant {
     )
 }
 
-fn failed_at(events: &Dated) -> Instant {
-    dated(events, |event| {
-        matches!(
-            event,
-            ClientEvent::StateChanged {
-                state: TunnelState::Failed
-            }
-        )
-    })
+/// When the connection was given up. The adapter is removed from then on, which
+/// was seen to take two seconds on Windows, and the failure is shown last: the
+/// access is back in between, by design (SDD-MEC-19).
+fn given_up_at(events: &Dated) -> Instant {
+    dated(
+        events,
+        |event| matches!(event, ClientEvent::Log { message, .. } if message.starts_with("négociation abandonnée")),
+    )
 }
 
 fn dated(events: &Dated, wanted: impl Fn(&ClientEvent) -> bool) -> Instant {
@@ -202,10 +263,10 @@ impl Trial {
         if on_the_internet() {
             assert!(reaches_the_internet(), "the Internet is back");
             if negotiates {
-                let (held, failed) = (held_at(&events), failed_at(&events));
+                let (held, given_up) = (held_at(&events), given_up_at(&events));
                 let during = reached
                     .iter()
-                    .filter(|(began, end)| *began > held && *end < failed)
+                    .filter(|(began, end)| *began > held && *end < given_up)
                     .count();
                 if full {
                     assert_eq!(during, 0, "nothing left in clear while connecting");
@@ -268,8 +329,16 @@ fn answering(gateway: &Arc<std::sync::Mutex<Option<WGApi<Kernel>>>>) -> PoseSlot
             api.create_interface().expect("the gateway's interface");
             api
         });
-        api.configure_interface(&gateway_interface(slot.gateway_private_key, vec![peer]))
-            .expect("the gateway's slot");
+        // The driver of Windows may still refuse an adapter it has just made
+        // ("Access is denied"). This gateway is scaffolding: it asks again, for
+        // two seconds at most. What is on trial, the client, gets no such grace.
+        let configuration = gateway_interface(slot.gateway_private_key, vec![peer]);
+        let mut attempts = 1;
+        while let Err(error) = api.configure_interface(&configuration) {
+            assert!(attempts < 10, "the gateway's slot: {error}");
+            attempts += 1;
+            std::thread::sleep(Duration::from_millis(200));
+        }
     })
 }
 
@@ -386,6 +455,195 @@ async fn a_classic_profile_nobody_answers_gives_the_access_back() {
     let (outside, _) = trial.fails_and_gives_back(profile, identities).await;
 
     assert_eq!(outside, trial.captured_then_given_back());
+}
+
+/// Another address on a mounted adapter has the whole interface configured
+/// again: the profile's traffic stays held meanwhile (ECA-61). Ten times, for
+/// the watch to meet a gap of a few milliseconds.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "moves the default route of this machine: see the module"]
+async fn a_mounted_adapter_configured_again_lets_nothing_out() {
+    let (profile, _) = serve_a_gateway_posing(Duration::from_secs(5), Arc::new(|_| {}));
+    let mut profile = silent(full_tunnel(profile));
+    profile.profile_type = Some(crate::config::ProfileKind::Classic);
+    profile.key_negotiation = None;
+    let another = ClientProfile {
+        address: Some("100.64.0.9/32".into()),
+        ..profile.duplicate()
+    };
+    let trial = Trial::begin(&profile);
+    let (sink, events) = dated_sink();
+    trial.backend.up(&profile, &sink).await.expect("mounted");
+    // The system may take a moment to use the routes of a new adapter.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while [OUTSIDE, INSIDE].map(source_towards) != [Some(trial.vip); 2] {
+        assert!(Instant::now() < deadline, "the profile is not captured");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let mtu = trial.backend.tunnel_mtu();
+    let watch = Watch::start();
+
+    for _ in 0..5 {
+        for next in [&another, &profile] {
+            trial.backend.up(next, &sink).await.expect("posed again");
+        }
+    }
+
+    let (outside, inside, reached) = watch.stop();
+    let carried = [trial.vip, IpAddr::from([100, 64, 0, 9])];
+    for path in [outside, inside] {
+        assert!(
+            !path.is_empty() && path.iter().all(|source| carried.contains(source)),
+            "{path:?}"
+        );
+    }
+    assert!(reached.is_empty(), "nothing left in clear");
+    // What the backend remembers is no proof that the adapter took it.
+    assert_eq!(trial.backend.tunnel_mtu(), mtu);
+    assert!(
+        !events.lock().unwrap().iter().any(|(_, event)| matches!(
+            event,
+            ClientEvent::Log { message, .. } if message.starts_with("MTU du tunnel non adaptée")
+        )),
+        "the adapter took each MTU"
+    );
+    trial.backend.down(&sink).await.expect("removed");
+    assert_eq!(source_towards(OUTSIDE), Some(trial.physical), "given back");
+}
+
+/// Another profile on a mounted adapter leaves nothing of the former one: the
+/// machine sends from the new address, and what only the former profile captured
+/// is given back (ECA-65).
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "moves the default route of this machine: see the module"]
+async fn another_profile_on_a_mounted_adapter_replaces_the_former_one() {
+    let (profile, _) = serve_a_gateway_posing(Duration::from_secs(5), Arc::new(|_| {}));
+    let mut profile = silent(full_tunnel(profile));
+    profile.profile_type = Some(crate::config::ProfileKind::Classic);
+    profile.key_negotiation = None;
+    let trial = Trial::begin(&profile);
+    let before = source_towards(OUTSIDE_V6);
+    let carrying = |v4: &str, v6: &str, allowed_ips: &str| ClientProfile {
+        address: Some(v4.into()),
+        address_v6: Some(format!("{v6}/128")),
+        allowed_ips: allowed_ips.into(),
+        ..profile.duplicate()
+    };
+    let (sink, _) = dated_sink();
+    let everything = "0.0.0.0/0, ::/0";
+    let first = carrying("100.64.0.2/32", "fd64::2", everything);
+    let second = carrying("100.64.0.9/32", "fd64::9", everything);
+    let partial = carrying("100.64.0.9/32", "fd64::9", "100.64.0.0/10, fd64::/64");
+    // Its network is the one the partial tunnel captures: the system routes it
+    // for this address, and drops that route with it.
+    let networked = carrying("100.64.0.2/10", "fd64::2", everything);
+
+    trial.backend.up(&first, &sink).await.expect("mounted");
+    settles(
+        "the first",
+        [OUTSIDE, INSIDE, OUTSIDE_V6],
+        ["100.64.0.2", "100.64.0.2", "fd64::2"].map(|ip| Some(ip.parse().expect("an address"))),
+    )
+    .await;
+
+    // Every one of these profiles captures the inside.
+    let watch = Watch::start();
+    trial.backend.up(&second, &sink).await.expect("changed");
+    settles(
+        "another address",
+        [OUTSIDE, INSIDE, OUTSIDE_V6],
+        ["100.64.0.9", "100.64.0.9", "fd64::9"].map(|ip| Some(ip.parse().expect("an address"))),
+    )
+    .await;
+
+    // The same, the former profile having asked for that route itself.
+    let narrow_networked = ClientProfile {
+        allowed_ips: partial.allowed_ips.clone(),
+        ..networked.duplicate()
+    };
+    for (from, wide) in [
+        ("another address", None),
+        ("a network", Some(&networked)),
+        ("its own network", Some(&narrow_networked)),
+    ] {
+        if let Some(wide) = wide {
+            trial.backend.up(wide, &sink).await.expect("widened");
+        }
+        trial.backend.up(&partial, &sink).await.expect("narrowed");
+        settles(
+            &format!("a partial tunnel after {from}"),
+            [OUTSIDE, INSIDE, OUTSIDE_V6],
+            [
+                Some(trial.physical),
+                Some("100.64.0.9".parse().expect("an address")),
+                before,
+            ],
+        )
+        .await;
+        // What the system takes off with an address, it may take off late.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let (_, inside, _) = watch.stop();
+    assert!(!inside.contains(&trial.physical), "{inside:?}");
+    if on_the_internet() {
+        assert!(reaches_the_internet(), "a partial tunnel cuts nothing else");
+    }
+    trial.backend.down(&sink).await.expect("removed");
+    assert_eq!(source_towards(OUTSIDE), Some(trial.physical), "given back");
+}
+
+/// The sources the machine ends up using, within five seconds.
+async fn settles(what: &str, remotes: [&str; 3], wanted: [Option<IpAddr>; 3]) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let seen = remotes.map(source_towards);
+        if seen == wanted {
+            return say(&format!("{what}: {seen:?}"));
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{what}: {seen:?} instead of {wanted:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// Mounted for a connection, then given its real peer, thirty times: a new
+/// adapter captures as soon as it is announced, and the pose of the key changes
+/// no path. Once is not enough, a late capture is rare.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "moves the default route of this machine: see the module"]
+async fn every_new_adapter_captures_at_once_and_keeps_the_traffic() {
+    const PAUSE: Duration = Duration::from_millis(300);
+
+    let (profile, _) = serve_a_gateway_posing(Duration::from_secs(5), Arc::new(|_| {}));
+    let mut profile = silent(full_tunnel(profile));
+    profile.profile_type = Some(crate::config::ProfileKind::Classic);
+    profile.key_negotiation = None;
+    let keyed = ClientProfile {
+        preshared_key: Some(ANOTHER_KEY.into()),
+        ..profile.duplicate()
+    };
+    let trial = Trial::begin(&profile);
+    let (sink, _) = dated_sink();
+    let mut late = Vec::new();
+
+    for round in 0..30 {
+        let hold = trial.backend.hold_traffic(&profile, &sink).await;
+        hold.expect("held");
+        let watch = Watch::start();
+        tokio::time::sleep(PAUSE).await;
+        trial.backend.up(&keyed, &sink).await.expect("the real key");
+        tokio::time::sleep(PAUSE).await;
+        let (outside, inside, reached) = watch.stop();
+        let captured = [vec![trial.vip], vec![trial.vip]];
+        if [&outside, &inside] != [&captured[0], &captured[1]] || !reached.is_empty() {
+            late.push((round, outside, inside, reached.len()));
+        }
+        trial.backend.down(&sink).await.expect("removed");
+    }
+
+    assert!(late.is_empty(), "left in clear: {late:?}");
 }
 
 /// A machine without IPv6 never carries `::/0`: that gap must not have the

@@ -108,6 +108,8 @@ export interface Status {
   /** Public UDP port of the key negotiation, `null` if the service is off. */
   key_negotiation_port: number | null
   dry_run: boolean
+  /** `false` when the kernel holds no Helios rule: simulation, or a gateway run without its firewall. */
+  firewall_enforced: boolean
   split_tunnel_cidrs: string[]
   mss_clamp: number | null
   captive_portal_gateway: string | null
@@ -306,6 +308,8 @@ export interface FirewallRules {
   rules: string
   default_verdict: string
   dry_run: boolean
+  /** `false`: `rules` is what the policy would give, and none of it is applied. */
+  firewall_enforced: boolean
 }
 
 /**

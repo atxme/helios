@@ -1065,8 +1065,12 @@ Déclarer d’abord le pair de campagne sur la gateway (l’admission reste hors
 bande — la campagne ne s’auto-admet jamais) :
 
 ```sh
-helios campaign --generate-keys     # imprime le bloc [[peers]] à coller
+# imprime le bloc [[peers]] à coller
+cargo run -p helios --features laboratory -- campaign --generate-keys
 ```
+
+La feature `laboratory` est absente de l'outil livré, qui ne crée aucune clé
+privée de client (SRS-ADM-007).
 
 Puis, **depuis le client**, tunnel classique monté :
 

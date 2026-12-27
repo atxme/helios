@@ -1275,7 +1275,7 @@ async fn a_gateway_without_an_authority_asks_no_one() {
         .is_none());
 }
 
-fn gateway_revocation(
+pub(crate) fn gateway_revocation(
     state: &RegistryState,
     ca_private_key: &[u8],
     epoch: u64,
@@ -1453,6 +1453,107 @@ async fn gateway_revocation_is_authenticated_scoped_and_terminal() {
     assert!(registry.state().gateway.revoked);
     assert_eq!(registry.state().gateway.revocation_epoch, 1);
     assert!(registry.state().gateway.awaited_replacement.is_none());
+}
+
+/// The view Astra numbers a revocation from is the counter this gateway checks
+/// it with. Its decision epoch is another axis (spec §4.2), and a revocation
+/// numbered from that one is refused.
+#[tokio::test]
+async fn the_identity_view_gives_the_counter_a_revocation_is_checked_with() {
+    use ::astra_channel::AstraChannelHandler;
+
+    let mut registry_state = state();
+    let (ca_private, ca_public) = generate_ml_dsa_87_keypair().expect("CA keypair");
+    registry_state.gateway.current_ca_public_key = ca_public;
+    registry_state.gateway.active_gateway_tls_certificate =
+        aether::certificates::test_x509::client_material("gateway").leaf;
+    let leaf = aether::certificates::gateway::pq_certificate_fingerprint(
+        &registry_state.gateway.active_gateway_certificate,
+    )
+    .expect("active PQ fingerprint");
+    let signed = |epoch| {
+        Box::new(gateway_revocation(
+            &registry_state,
+            &ca_private,
+            epoch,
+            leaf,
+        ))
+    };
+    let (service, _directory) = service(registry_state.clone());
+
+    let view = service.gateway_identity().await.expect("the view");
+    let applied = view.gateway_revocation_epoch.expect("the counter");
+    assert_ne!(applied, view.gateway_decision_epoch);
+
+    assert!(matches!(
+        service
+            .revoke(signed(view.gateway_decision_epoch + 1))
+            .await,
+        Err(TrustUpdateRefusal::Rejected)
+    ));
+    assert!(!service.registry.lock().await.state().gateway.revoked);
+    service.revoke(signed(applied + 1)).await.expect("accepted");
+    assert!(service.registry.lock().await.state().gateway.revoked);
+    let after = service.gateway_identity().await.expect("the view");
+    assert_eq!(after.gateway_revocation_epoch, Some(applied + 1));
+}
+
+/// Spec §10.2: with no room left to remember it, the revocation of the gateway
+/// still applies, and the journal carries an error; otherwise it carries none.
+#[tokio::test]
+async fn a_gateway_revocation_that_is_not_remembered_is_an_error_in_the_journal() {
+    use crate::key_negotiation::tests::{journal::Journal, wiring::in_child};
+    use aether::certificates::state::{
+        RevocationTombstone, RevokedFamily, MAX_REVOCATION_TOMBSTONES,
+    };
+
+    if !in_child(
+        "certificates::tests::\
+         a_gateway_revocation_that_is_not_remembered_is_an_error_in_the_journal",
+    ) {
+        return;
+    }
+    let journal = Journal::default();
+    let _guard = journal.capture();
+    for full in [false, true] {
+        let mut registry_state = state();
+        let (ca_private, ca_public) = generate_ml_dsa_87_keypair().expect("CA keypair");
+        registry_state.gateway.current_ca_public_key = ca_public;
+        let room = if full { 0 } else { 1 };
+        for held in room..MAX_REVOCATION_TOMBSTONES {
+            registry_state.ledger.revoked.push(RevocationTombstone {
+                scope: RevocationScope::Client,
+                family: RevokedFamily::Pq,
+                fingerprint: Fingerprint::of(&held.to_be_bytes()),
+                revocation_epoch: 1,
+                expires_at: u64::MAX,
+                revocation_fingerprint: None,
+            });
+        }
+        let active = registry_state
+            .gateway
+            .active_pq_fingerprint()
+            .expect("active PQ fingerprint");
+        let mut revocation = gateway_revocation(&registry_state, &ca_private, 1, active);
+        revocation.revoked_pq_not_after = Some(u64::MAX);
+        let revocation = revocation.sign(&ca_private).expect("sign");
+        let (service, _directory) = service(registry_state);
+
+        service
+            .revoke_gateway_identity(&revocation)
+            .await
+            .expect("applied");
+
+        assert!(service.registry.lock().await.state().gateway.revoked);
+        let cause = "the list of revoked certificates is full";
+        if full {
+            let line = journal.line(cause);
+            assert!(line.contains("ERROR"), "{line}");
+        } else {
+            let said = journal.taken();
+            assert!(!said.contains(cause), "{said}");
+        }
+    }
 }
 
 #[tokio::test]
@@ -2474,11 +2575,18 @@ async fn a_new_gateway_revocation_is_asked_about_at_once() {
         poll_current(&service, session).await.expect("answer");
     }
     assert_eq!(authority.asked(), 3);
+    let (ca_private, _) = generate_ml_dsa_87_keypair().expect("CA keypair");
+    let never_held = gateway_revocation(
+        service.registry.lock().await.state(),
+        &ca_private,
+        2,
+        Fingerprint::of(b"never held"),
+    );
     service
         .registry
         .lock()
         .await
-        .revoke_gateway(Some(&Fingerprint::of(b"never held")), None, 2, None)
+        .revoke_gateway(&never_held, 1_000)
         .expect("revoked");
 
     poll_current(&service, 5).await.expect("answer");

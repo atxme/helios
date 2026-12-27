@@ -118,12 +118,17 @@ export function NetworkView({ status, facts, checks, currentState, onSplitTunnel
   const ipv6 = describeIpv6(status?.ipv6)
   const defaultVerdict = facts.firewall?.default_verdict ?? null
   const dryRun = Boolean(facts.firewall?.dry_run || status?.dry_run)
+  const enforced =
+    !dryRun &&
+    status?.firewall_enforced !== false &&
+    facts.firewall?.firewall_enforced !== false
   const dns = checks.find(check => check.id === 'dns')
   const mtu = checks.find(check => check.id === 'mtu')
 
   return (
     <Stack spacing={2.5}>
-      <KillSwitchCard state={currentState} />
+      {/* Before the gateway has answered, nothing says what it blocks. */}
+      {status && <KillSwitchCard state={currentState} enforced={enforced} />}
 
       <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' } }}>
         <SectionCard title="Politique appliquée" icon={ShieldCheck} accent="state.up.main">
@@ -142,18 +147,18 @@ export function NetworkView({ status, facts, checks, currentState, onSplitTunnel
                 label="Défaut"
                 value={defaultVerdict === null ? 'Indisponible' : defaultVerdict.toUpperCase()}
                 hint={
-                  defaultVerdict === 'drop'
+                  enforced && defaultVerdict === 'drop'
                     ? 'Architecture fail-closed : rien ne passe sans règle explicite.'
                     : undefined
                 }
               />
-              {dryRun && (
+              {!enforced && (
                 <DataRow
                   icon={ShieldAlert}
                   label="Mode"
                   value={
                     <Box component="span" sx={{ color: 'state.captivePortal.main', fontWeight: 600 }}>
-                      Dry-run (règles non appliquées)
+                      {dryRun ? 'Dry-run (règles non appliquées)' : 'Sans pare-feu (maintenance)'}
                     </Box>
                   }
                 />

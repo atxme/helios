@@ -8,9 +8,46 @@
 //! decision is held back until §11.1 step 6 lets it leave.
 
 use super::{
-    AstraRegistry, AuditEvent, CaPqRotation, ClientTlsCaRotation, Fingerprint, RegistryError,
-    StoredTransition, TransitionWindow, MAX_STORED_REVOCATIONS, MAX_STORED_TRANSITIONS,
+    AstraRegistry, AstraState, AuditEvent, CaPqRotation, ClientTlsCaRotation, Fingerprint,
+    RegistryError, StoredTransition, TransitionWindow, MAX_STORED_REVOCATIONS,
+    MAX_STORED_TRANSITIONS,
 };
+
+impl AstraState {
+    /// The gateway revocations this authority still answers for, by counter.
+    ///
+    /// One signed under another anchor than the current one is left out: the
+    /// gateway can no longer verify it, and holding its number would leave the
+    /// gateway irrevocable. So is one whose leaves have expired.
+    pub fn live_gateway_revocations(
+        &self,
+        now_unix: u64,
+    ) -> Vec<&aether::certificates::revocation::EmergencyCertificateRevocation> {
+        use aether::certificates::revocation::RevocationScope;
+        use aether::certificates::transport::TrustUpdateObject;
+
+        let mut held: Vec<_> = self
+            .transitions
+            .iter()
+            .filter(|stored| {
+                retained_until(&stored.object, &[]).is_some_and(|not_after| now_unix < not_after)
+            })
+            .filter_map(|stored| match &stored.object {
+                TrustUpdateObject::CertificateRevocation(revocation)
+                    if revocation.scope == RevocationScope::Gateway
+                        && revocation.identity_key == self.gateway_wg_public_key
+                        && revocation.ca_epoch == self.ca_epoch =>
+                {
+                    Some(&**revocation)
+                }
+                _ => None,
+            })
+            .collect();
+        // Stable: at one counter, the first recorded stays first.
+        held.sort_by_key(|revocation| revocation.revocation_epoch);
+        held
+    }
+}
 
 impl AstraRegistry {
     /// Records the anchor transitions an approved campaign produced (§0.6).
@@ -106,6 +143,31 @@ impl AstraRegistry {
                             self.state.ca_epoch,
                             current_epoch,
                         )?;
+                        // The first decision at a counter stands (spec §10.2).
+                        // A peer refuses a batch with two of them, and a lower
+                        // one than it already applied. An identical deposit
+                        // was recognised above.
+                        let held = self
+                            .state
+                            .live_gateway_revocations(now_unix)
+                            .into_iter()
+                            .chain(fresh.iter().filter_map(|pending| match pending {
+                                TrustUpdateObject::CertificateRevocation(pending)
+                                    if pending.scope == RevocationScope::Gateway =>
+                                {
+                                    Some(&**pending)
+                                }
+                                _ => None,
+                            }))
+                            .map(|held| held.revocation_epoch)
+                            .max()
+                            .filter(|held| *held >= revocation.revocation_epoch);
+                        if let Some(held) = held {
+                            return Err(RegistryError::GatewayRevocationHeld {
+                                held,
+                                offered: revocation.revocation_epoch,
+                            });
+                        }
                         fresh.push(object.clone());
                         continue;
                     }

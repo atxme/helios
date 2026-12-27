@@ -57,7 +57,7 @@ use helios_api::certificates::{
     PinsContradiction, StageCommitRequest, TrustUpdateHandler, TrustUpdateRefusal,
     TrustUpdateResponse,
 };
-use helios_provisioning::certificates::{CertificateRegistry, RegistryError};
+use helios_provisioning::certificates::{CertificateRegistry, GatewayRevoked, RegistryError};
 use tokio::sync::Mutex;
 
 /// Signs a staging receipt with the gateway's **served** PQ leaf.

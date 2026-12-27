@@ -132,14 +132,17 @@ fn the_meshnet_icmp_opening_follows_the_peer_family() {
         rs.chain(ChainKind::Input)
             .filter(|rule| rule.matches.contains(&Match::SourceNet(net(peer))))
             .flat_map(|rule| rule.matches.iter())
-            .filter(|m| matches!(m, Match::Icmp(_)))
+            .filter(|m| matches!(m, Match::Icmpv4 | Match::Icmpv6Type(_)))
             .collect()
     };
 
-    assert_eq!(icmp_from(IPV4_PEER), [&Match::Icmp(AddressFamily::Ipv4)]);
-    assert_eq!(icmp_from(IPV6_PEER), [&Match::Icmp(AddressFamily::Ipv6)]);
+    assert_eq!(icmp_from(IPV4_PEER), [&Match::Icmpv4]);
+    assert_eq!(
+        icmp_from(IPV6_PEER),
+        [&Match::Icmpv6Type(Icmpv6Type::EchoRequest)]
+    );
     assert!(rs.chain(ChainKind::Input).any(|rule| rule.to_string()
-        == "iifname \"nordlynx\" ip6 saddr 2001:db8::5/128 meta l4proto ipv6-icmp accept"));
+        == "iifname \"nordlynx\" ip6 saddr 2001:db8::5/128 icmpv6 type echo-request accept"));
 }
 
 #[test]

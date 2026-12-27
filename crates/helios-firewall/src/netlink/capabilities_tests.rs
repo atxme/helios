@@ -323,3 +323,47 @@ fn fib_destination_lookup_is_refused_in_output() {
         .build_batch(&prerouting_rejection(ChainKind::Output))
         .is_err());
 }
+
+/// Filtering and NAT travel in one batch, which the kernel applies whole or not
+/// at all: one begin, one end, and between them the old table's removal and
+/// every chain of the new one.
+#[test]
+fn filtering_and_nat_are_replaced_in_one_transaction() {
+    let mut rs = ruleset(Vec::new(), Vec::new());
+    rs.masquerade_out = vec!["eth0".into()];
+    rs.mss_clamp = Some(1380);
+    let bytes = NetlinkBackend::new().build_batch(&rs).unwrap().finalize();
+
+    let mut kinds = Vec::new();
+    let mut rest = bytes.as_slice();
+    while !rest.is_empty() {
+        let length = u32::from_ne_bytes(rest[..4].try_into().unwrap()) as usize;
+        kinds.push(u16::from_ne_bytes(rest[4..6].try_into().unwrap()));
+        rest = &rest[(length + 3) & !3..];
+    }
+    let begin = sys::NFNL_MSG_BATCH_BEGIN as u16;
+    let end = sys::NFNL_MSG_BATCH_END as u16;
+    assert_eq!(kinds.first(), Some(&begin));
+    assert_eq!(kinds.last(), Some(&end));
+    assert_eq!(kinds.iter().filter(|k| [begin, end].contains(k)).count(), 2);
+
+    let sent = messages(&bytes);
+    let removed = sent
+        .iter()
+        .position(|(kind, _)| u32::from(*kind) == sys::NFT_MSG_DELTABLE)
+        .expect("the old table is removed");
+    let chains: Vec<(usize, String)> = sent
+        .iter()
+        .enumerate()
+        .filter(|(_, (kind, _))| u32::from(*kind) == sys::NFT_MSG_NEWCHAIN)
+        .map(|(index, (_, payload))| {
+            let attrs = attributes(payload);
+            let name = attribute(&attrs, sys::NFTA_CHAIN_NAME);
+            let name = name.strip_suffix(b"\0").unwrap_or(name);
+            (index, String::from_utf8(name.to_vec()).unwrap())
+        })
+        .collect();
+    assert!(chains.iter().all(|(index, _)| *index > removed));
+    let names: Vec<&str> = chains.iter().map(|(_, name)| name.as_str()).collect();
+    assert_eq!(names, ["input", "forward", "output", "mss", "postrouting"]);
+}

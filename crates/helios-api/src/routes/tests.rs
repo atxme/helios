@@ -59,6 +59,32 @@ fn app_state(state: TunnelState) -> (AppState, mpsc::Receiver<OrchestratorCmd>) 
     )
 }
 
+/// SRS-FW-028: without its firewall, the gateway must not let its policy pass
+/// for applied. Simulation is not enforcement either.
+#[tokio::test]
+async fn the_status_and_the_rules_say_whether_the_firewall_is_enforced() {
+    for (dry_run, disabled, enforced) in [
+        (false, false, true),
+        (false, true, false),
+        (true, false, false),
+    ] {
+        let (mut app, _rx) = app_state(TunnelState::Up);
+        app.dry_run = dry_run;
+        app.firewall_enforced = !dry_run;
+        if disabled {
+            app = app.with_firewall_disabled();
+        }
+        let status = serde_json::to_value(status(State(app.clone())).await.0).unwrap();
+        assert_eq!(
+            status["firewall_enforced"], enforced,
+            "{dry_run} {disabled}"
+        );
+        let rules = firewall_rules_get(State(app)).await.unwrap().0;
+        let rules = serde_json::to_value(rules).unwrap();
+        assert_eq!(rules["firewall_enforced"], enforced, "{dry_run} {disabled}");
+    }
+}
+
 /// A data-plane observation, keyed like the peer the fixture configures.
 fn observed(public_key_b64: &str, age: Duration) -> PeerStatus {
     use base64::Engine as _;
@@ -912,6 +938,52 @@ async fn a_publication_built_before_a_floor_raise_does_not_lower_it_on_disk() {
     );
 }
 
+/// The same for the certificate pins. Those a peer received since are written
+/// with the publication; where the publication carries the former ones, nothing
+/// is written.
+#[tokio::test]
+async fn a_publication_built_before_the_pins_changed_does_not_bring_the_former_back() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands) = negotiating_state().await;
+    let (tls, pq) = (Some("c".repeat(64)), Some("d".repeat(64)));
+    let repin = |peer: &mut aether::WgPeer| {
+        peer.key_negotiation_certificate_sha256.clone_from(&tls);
+        peer.key_negotiation_pq_certificate_sha256.clone_from(&pq);
+    };
+
+    let (mut outdated, basis) = edit_of(&state).await;
+    outdated.peers[0].name = "renamed".into();
+    assert!(outdated.peers[0]
+        .key_negotiation_certificate_sha256
+        .is_some());
+    repin(&mut state.network.write().await.peers[0]);
+    let before = std::fs::read(&path).ok();
+    let (status, _) = network::apply_network(&state, outdated, basis)
+        .await
+        .expect_err("former pins");
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(std::fs::read(&path).ok(), before, "nothing is written");
+    assert!(commands.try_recv().is_err(), "nothing is published");
+
+    {
+        let peer = &mut state.network.write().await.peers[0];
+        peer.key_negotiation_certificate_sha256 = None;
+        peer.key_negotiation_pq_certificate_sha256 = None;
+    }
+    let (mut updated, basis) = edit_of(&state).await;
+    updated.peers[0].name = "renamed".into();
+    repin(&mut state.network.write().await.peers[0]);
+    // The file as the change of pins left it.
+    state.network.read().await.save_redacted().expect("file");
+    network::apply_network(&state, updated, basis)
+        .await
+        .expect("publication");
+    let written = NetworkConfig::load().expect("network.toml loads");
+    assert_eq!(written.peers[0].name, "renamed");
+    assert_eq!(written.peers[0].key_negotiation_certificate_sha256, tls);
+    assert_eq!(written.peers[0].key_negotiation_pq_certificate_sha256, pq);
+}
+
 /// A commit holds the network write guard while it edits the file: the API
 /// writes it only after, so neither overwrites the other.
 #[tokio::test]
@@ -987,7 +1059,7 @@ async fn a_revocation_is_applied_past_a_kept_file_lock() {
     assert!(
         body["warning"]
             .as_str()
-            .is_some_and(|warning| warning.contains("without its lock")),
+            .is_some_and(|warning| warning.contains("network.toml was written without its lock")),
         "{body}"
     );
     assert!(NetworkConfig::load()

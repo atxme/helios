@@ -137,6 +137,7 @@ impl astra_channel::AstraChannelHandler for RecoveryGateway {
             tls_certificate_not_after: 100_000,
             active_gateway_identity_epoch: 1,
             gateway_decision_epoch: 1,
+            gateway_revocation_epoch: Some(0),
         })
     }
 

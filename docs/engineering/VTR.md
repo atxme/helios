@@ -80,6 +80,11 @@ la campagne précédente.
 | VTR-34 | Trafic du poste pendant et après une connexion (SDD-MEC-19, ECA-37, ECA-43), sur la branche de correction partie d'Helios 6.11.0 et Orion 7.11.0 | comme VTR-33, plus `scripts/netns-bench.sh`, `scripts/campaign.sh`, `tsc` et `vitest` d'Orion, et un essai du vrai pilote WireGuard de Linux dans un espace réseau isolé | 5 832 tests Rust passés, 0 échec, 3 ignorés, dont cet essai, joué à part et réussi ; `cargo test -p heliosd` : 884 ; interface d'Orion : 683 ; banc réseau : 29 vérifications ; campagne : 31. Dix protections retirées une à une : un test échoue à chaque fois. Non fait : compilation et essai sous Windows, gateway réelle, relecture par un relecteur distinct |
 | VTR-35 | Écarts ECA-04, 46, 47, 48, 52, 55 à 59, et D-182, D-185, D-187, D-188, D-190 en partie, réunis à Helios 6.11.14 et Orion 7.11.10 (D-152, D-153 et D-178 compris) | comme VTR-34, sans l'essai cité, plus les tests de la console web, `cargo deny` et sept essais avec le vrai pilote WireGuard de Linux (`scripts/orion-driver-trial.sh`) | 6 014 tests Rust passés, 0 échec, 10 ignorés, dont ces sept essais, joués à part et réussis ; `cargo test -p heliosd` : 931 ; interface d'Orion : 684, dont un test hors délai pendant la compilation, réussi une fois rejoué seul avec toute la suite ; console web : 260 ; banc réseau : 29 vérifications ; campagne : 31. Protections retirées par groupes pour le dernier lot (ECA-59 et PSK scellé d'un pair mis à l'écart) : tous les tests ajoutés échouent ; l'IPv4 réglé seul sous Windows n'a pas de test. Relecture par un relecteur distinct : approuvé avec réserves, traitées ou inscrites comme limites. Non fait : compilation et essai sous Windows, que la CI joue après la fusion ; gateway réelle |
 | VTR-36 | Réunion de VTR-35 avec les lots de la campagne jusqu'à Helios 6.11.19 et Orion 7.11.14 : une seule marque `pins_refused` (D-127, D-194), abandon tardif côté gateway et côté Astra (D-182, D-195), D-187, D-188, D-190 sous Linux, D-192, D-193 | comme VTR-35, avec neuf essais sur le vrai pilote WireGuard de Linux | 6 047 tests Rust passés, 0 échec, 11 ignorés, dont ces neuf essais, joués à part et réussis ; `cargo test -p heliosd` : 940 ; interface d'Orion : 684 ; console web : 260 ; banc réseau : 29 vérifications ; campagne : 31. Relecture par un relecteur distinct, en trois passes : approuvé avec réserves. Une régression qu'elle a trouvée, un remplaçant d'urgence déjà en file qui ne s'installait plus, est corrigée, avec un test qui échoue sans la correction. Non fait : compilation et essai sous Windows, que la CI joue ; gateway réelle |
+| VTR-37 | reconfiguration sans arrêt de l'adaptateur sous Windows (D-190, ECA-61), commit `4ff0b487` | CI « Régression », dont sept essais avec le vrai pilote WireGuard de Windows et de vraies connexions vers Internet ; sur ce poste, `clippy`, `cargo test --workspace --all-features`, `cargo test -p heliosd`, tests des scripts, au commit `9f0e015b` (seule la mesure d'un essai a changé ensuite) | CI : réussie, sept essais sur sept. 6 069 tests Rust passés, 0 échec ; `heliosd` : 947. Sans la correction, `a_mounted_adapter_configured_again_lets_nothing_out` échoue. Un essai échouait par intermittence, correction ou non : il comptait comme fuites des connexions passées après l'abandon, pendant le retrait de l'adaptateur ; sa mesure s'arrête maintenant à l'abandon |
+| VTR-38 | retrait de l'interface quand le moteur meurt sous Linux (D-191, ECA-60), à partir du commit `7d3e8b31` | comme VTR-36, sans le banc réseau, la campagne ni la console web, avec dix essais sur le vrai pilote WireGuard de Linux (`scripts/orion-driver-trial.sh`) ; puis le binaire `orion --adapter-guard` seul, dans un espace réseau isolé, avec la seule capacité `cap_net_admin` sur le fichier et un faux `resolvectl` | 6 069 tests Rust passés, 0 échec, 12 ignorés, dont ces dix essais, joués à part et réussis ; `cargo test -p heliosd` : 947 ; interface d'Orion : 691. Les dix essais passent ; sans le gardien, `the_driver_gives_the_access_back_when_the_engine_dies` échoue. Le binaire seul garde l'interface tant que son tube est ouvert, même après `SIGTERM`, puis la retire avec ses règles et la route de garde en 0,2 s, sans appeler `resolvectl` |
+| VTR-39 | changement de profil sans déconnexion (ECA-65), commit `3c1d0d17` | comme VTR-37, avec huit essais sur le vrai pilote WireGuard de Windows dans la CI et 13 sur celui de Linux (`scripts/orion-driver-trial.sh`) | 6 072 tests Rust passés, 0 échec, 15 ignorés, dont les essais de pilote, joués à part et réussis ; `cargo test -p heliosd` : 947 ; interface d'Orion : 691. Sans la correction, `another_profile_on_a_mounted_adapter_replaces_the_former_one` échoue sous Windows (le poste émet depuis l'ancienne adresse) et sous Linux (l'IPv6 reste capté). Un essai s'arrêtait quand Windows refusait un instant un socket : il échoue maintenant si plus de 100 ms n'ont pas été surveillées |
+| VTR-40 | révocation de la gateway relayée et numérotée par son compteur (ECA-67, question 35), commit `045edb8d` | `scripts/regression.sh` sur ce poste, tests des scripts locaux ; CI « Régression », Windows compris | 7 531 tests Rust passés, 0 échec, 15 ignorés ; interfaces : 261 et 693 ; scripts locaux : 76 ; politique des dépendances respectée. Avec le compteur de décisions à la place du compteur de révocations, cinq tests d'Astra échouent. Non essayé avec une vraie gateway |
+| VTR-41 | relecture de la RTM et ses corrections (ECA-66, ECA-68 à ECA-72), commit `efac420f` | `scripts/regression.sh` sur ce poste avec Rust 1.100, campagne de provisioning simulée comprise, tests des scripts locaux ; banc réseau (`scripts/netns-bench.sh`) et essais du pilote Linux (`scripts/orion-driver-trial.sh`) ; CI « Régression », avec les huit essais du pilote Windows ; deux relectures distinctes | 7 575 tests Rust passés, 0 échec, 15 ignorés ; interfaces : 265 et 693 ; scripts locaux : 76 ; politique des dépendances respectée. Les tests de l'état déduit, de la source SSH IPv6, d'ICMPv6 et du journal de l'API échouent sans leur correction. Les essais de pilote, que la régression ignore, sont joués à part et réussis, comme le banc réseau. SRS-FW-022 reste non conforme (ECA-73) |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
 tous été exécutés et sont passés. La RTM en nomme 599 au 25
@@ -87,7 +92,9 @@ décembre : 502 pris dans ces suites, neuf ajoutés par les corrections de VTR-2
 celle de VTR-24, cinq par celle de VTR-25, cinq par celle de VTR-28, douze par
 celles de VTR-29, trois par celles de VTR-30, sept par celle de VTR-34 et 53 par les
 corrections de la campagne.
-Au 26 décembre elle en nomme 630, tous exécutés et passés dans VTR-36.
+Au 26 décembre elle en nommait 630, tous exécutés et passés dans VTR-36 ; elle en nomme 639 depuis,
+les neuf ajoutés passés avant fusion, dont deux dans VTR-37, un dans VTR-38 et quatre dans VTR-39.
+Au 27 décembre elle en nomme 694, tous exécutés et passés dans VTR-41.
 
 N'ont pas été joués : les contrôles de construction en `release`, l'audit des
 dépendances et `cargo deny`, joué en partie pour VTR-32, VTR-35 et VTR-36. La campagne de provisioning simulée ne l'a été que
@@ -120,16 +127,16 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 
 | Verdict | Nombre |
 | --- | --- |
-| vérifiée | 25 |
-| à jouer sur cible | 12 |
-| à inspecter | 13 |
-| à relire | 325 |
-| partielle | 35 |
+| vérifiée | 81 |
+| à jouer sur cible | 33 |
+| à inspecter | 14 |
+| à relire | 247 |
+| partielle | 38 |
 | non vérifiée | 0 |
-| non conforme | 2 |
-| **total** | **412** |
+| non conforme | 1 |
+| **total** | **414** |
 
-- **Non conformes** : SRS-ORI-023 (ECA-60), SRS-ORI-024 (ECA-61). Écarts soldés : [ECARTS §4](ECARTS.md#4-écarts-soldés).
+- **Non conformes** : SRS-FW-022 ([ECA-73](ECARTS.md#3-détail)). Écarts soldés : [ECARTS §4](ECARTS.md#4-écarts-soldés).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
   remplace VTR-05 et VTR-06. Tests verts ne veut pas dire exigence vérifiée : le
   corps de la plupart des tests reste à comparer au critère d'acceptation.

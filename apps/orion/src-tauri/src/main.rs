@@ -17,6 +17,8 @@
 //!    `headless` feature, Linux or Windows debug builds) is dispatched the same
 //!    way, before the logger and the development server: it serves the engine
 //!    on stdin and stdout, no window.
+//!    On Linux, so is `--adapter-guard`: the process that gives the network
+//!    back if the engine, which lives in this one, dies.
 //! 2. The single-instance plugin is registered first, so a second launch hands
 //!    its profile over and leaves, without a UAC prompt.
 //! 3. Off Windows the engine opens in this process. On Windows the UI runs at
@@ -775,6 +777,12 @@ fn main() {
         eprintln!("argument non lisible");
         exit_process(BAD_ARGUMENTS);
     };
+    #[cfg(all(target_os = "linux", feature = "wireguard"))]
+    if let Some(code) = orion_core::backend::wireguard::adapter_guard::dispatch(
+        startup_args.get(1..).unwrap_or(&[]),
+    ) {
+        exit_process(code);
+    }
     match EngineArgs::parse(startup_args.get(1..).unwrap_or(&[])) {
         Err(message) => {
             eprintln!("{message}");

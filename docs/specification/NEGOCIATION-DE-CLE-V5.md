@@ -1786,7 +1786,9 @@ Les priorités sont normatives :
    les épingles, et les comparer couperait tout pair renouvelé. Reste donc
    admis après un redémarrage un pair gardé sous ses anciennes épingles : le
    registre décide de ses certificats, comme avant. Un fichier `network.toml`
-   absent ne marque personne.
+   absent ne marque personne ; un fichier lisible mais amputé de pairs marque
+   ceux qui n'y sont plus, car rien ne le distingue de leur retrait. Leur
+   remise au fichier avec leurs certificats actuels lève la marque.
    Limites : un pair retiré puis remis pendant un même arrêt du démon n'est pas
    marqué, et est admis ; seuls les certificats de la fiche sont alors acceptés.
    Il en va de même d'un retrait publié par un démon qui ne sert pas la
@@ -2348,26 +2350,31 @@ préfixes est refusé : il ne sort pas par l'interface physique. La pose suivant
 le retrait de l'adaptateur, la disparition constatée de l'interface et le
 démarrage du moteur d'Orion retirent les routes de garde.
 
-**Conséquence.** Une route de garde ne nomme aucune interface. Si Orion meurt
-pendant une pose, ou après une pose échouée, les préfixes restent refusés, et
-supprimer l'interface ne rend plus l'accès. En tunnel complet, c'est tout le
-trafic hors réseaux locaux. Il faut relancer le moteur d'Orion, redémarrer le
-poste, ou retirer les routes de garde à la main, en `root` :
+**Si Orion meurt.** L'interface et les routes de garde appartiennent au noyau et
+survivent au moteur. Un second processus d'Orion, le gardien, lancé avant la
+création de l'interface, les retire quand le moteur meurt.
+
+**Conséquence.** Si le gardien n'a pas pu démarrer, ou s'il est tué de force avec
+Orion, l'interface, ses routes et les routes de garde restent, et leurs préfixes
+restent coupés. En tunnel complet, c'est tout le trafic hors réseaux locaux. Relancer
+Orion ne retire que les routes de garde. Il faut se connecter puis se déconnecter,
+redémarrer le poste, ou tout retirer à la main, en `root` ; une route de garde ne
+nomme aucune interface, et supprimer celle-ci ne suffit pas :
 
 ```sh
+ip link del orion0
 ip route flush table all proto 171
 ip -6 route flush table all proto 171
 ip -6 route del unreachable default table 51820 proto 171
 ```
 
-La première commande sans `table all` ne vide que la table principale. La
+La deuxième commande sans `table all` ne vide que la table principale. La
 dernière est nécessaire en tunnel complet IPv6 : `iproute2` (6.15, constaté) ne
 vide pas la route IPv6 par défaut. La table est 51820, ou celle qu'affiche
 `ip -6 route show table all proto 171`.
 
-C'est un choix de la campagne : ne pas fuir plutôt que ne pas bloquer. Il est
-soumis au responsable au regard de la règle 4 d'`ADR-001`, qui n'est pas
-modifiée.
+Ne pas fuir plutôt que ne pas bloquer : pour les routes de garde, le responsable a
+accepté ce reste le 26 décembre 2026 (`ADR-001` §3 bis, règle 4).
 
 Sous Linux, une famille dont les préfixes couvrent ensemble tout l'espace,
 `0.0.0.0/1` et `128.0.0.0/1` par exemple, est routée comme sa route par défaut :
@@ -2385,9 +2392,9 @@ sur le pilote noyau, en IPv4). Sans keepalive, ce tunnel partagé peut rester
 affiché monté sans rien transmettre (par lecture).
 
 Essayé sur le pilote noyau, dans un espace de noms réseau, pour le trafic IPv4,
-en tunnel complet et partagé. IPv6, la mort du processus (simulée par l'abandon
-du backend) et l'échec du pilote en cours de configuration (simulé après elle)
-ne sont établis que par lecture ou simulation. Windows et macOS n'ont pas de
+en tunnel complet et partagé. La mort du processus l'est aussi, en tunnel complet :
+tué une fois monté, puis en pleine pose. IPv6 et l'échec du pilote en cours de
+configuration (simulé après elle) ne sont établis que par lecture ou simulation. Windows et macOS n'ont pas de
 route de garde : quand les adresses doivent y être reposées, le trafic du profil
 peut sortir un court instant par l'interface physique.
 
@@ -2627,11 +2634,13 @@ capté, reconnexion ou réparation du même profil aux mêmes préfixes, rien n'
 posé avant la négociation : l'ancien PSK reste sur le pilote jusqu'à la pose du
 nouveau.
 
-Au changement de profil, cette retenue remplace les routes. Sous Linux, un
-préfixe IPv4 que seul l'ancien profil demandait est rendu dès cet instant et
-sort par la table ordinaire du poste, avant même que la nouvelle connexion ait
-réussi ; les routes IPv6 de l'ancien profil, elles, survivent au vidage des
-adresses et restent captées par l'interface.
+Au changement de profil, cette retenue remplace les adresses et les routes. Un
+préfixe que seul l'ancien profil demandait est rendu dès cet instant et sort
+par la table ordinaire du poste, avant même que la nouvelle connexion ait
+réussi. Orion retire lui-même ce que le système garde : les routes IPv6 sous
+Linux, les adresses et les routes sous Windows. Si un préfixe du nouveau profil
+n'a pas pu être posé, les anciennes routes de sa famille restent captées par
+l'interface.
 
 Le nom de la gateway est résolu **avant** la retenue, ainsi que celui de
 l'endpoint WireGuard s'il désigne un autre hôte : un nom irrésoluble est ainsi

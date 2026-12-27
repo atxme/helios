@@ -72,7 +72,8 @@ fn revocation_campaign(domain: &Domain, leaf: Fingerprint) -> AstraRotationCampa
         vec![CampaignTarget {
             certificate_kind: CertificateKind::GatewayPq,
             identity_key: gateway_key(),
-            epoch: 1,
+            // The gateway's revocation counter, at 0 while its decision epoch is at 1.
+            epoch: 0,
             generation: 1,
             active_tls_certificate_fingerprint: Fingerprint::of(ACTIVE_TLS),
             active_pq_certificate_fingerprint: leaf,
@@ -103,6 +104,8 @@ pub struct Remote<'a> {
     pub open_refusal: Cell<Option<u16>>,
     /// The gateway's view cannot be read: the network is down.
     pub gateway_unreachable: Cell<bool>,
+    /// Astra delivers a revocation it held just before it opens the next one.
+    pub revoked_before_opening: Cell<bool>,
     /// Answers to the deposits, in order; once empty, Astra accepts. A number is a
     /// refusal with that status.
     pub submit_replies: RefCell<VecDeque<Result<SigningOperationState, u16>>>,
@@ -112,6 +115,8 @@ pub struct Remote<'a> {
     pub publication_lost: Cell<bool>,
     /// The status Astra answers every publication with, instead of publishing.
     pub publication_refusal: Cell<Option<u16>>,
+    /// The refused publication also ends the caller's right to read the gateway's view.
+    pub view_forbidden_once_refused: Cell<bool>,
     /// The cause the gateway gives to an installation it refuses.
     pub install_cause: RefCell<String>,
     pub calls: RefCell<Vec<&'static str>>,
@@ -154,10 +159,12 @@ impl<'a> Remote<'a> {
             })),
             open_refusal: Cell::new(None),
             gateway_unreachable: Cell::new(false),
+            revoked_before_opening: Cell::new(false),
             submit_replies: RefCell::default(),
             install_replies: RefCell::default(),
             publication_lost: Cell::new(false),
             publication_refusal: Cell::new(None),
+            view_forbidden_once_refused: Cell::new(false),
             install_cause: RefCell::new("motif de la gateway".into()),
             calls: RefCell::default(),
             reasons: RefCell::default(),
@@ -216,6 +223,9 @@ impl GatewayIdentityRemote for Remote<'_> {
             }
             OperatorOpenAction::GatewayRevocation => {
                 self.note("open_revocation");
+                if self.revoked_before_opening.get() {
+                    self.note("open_revocation_held");
+                }
                 if let Some(status) = self.open_refusal.get() {
                     return Err(admin_refusal(status, None));
                 }
@@ -265,6 +275,19 @@ impl GatewayIdentityRemote for Remote<'_> {
         self.note("submit");
         assert_eq!(*operation_id, operation());
         assert_eq!(result_token, "jeton-de-depot");
+        // Astra may take the revocation and this process stop before the answer: the record says
+        // so before the send.
+        if matches!(
+            result.objects.first(),
+            Some(TrustUpdateObject::CertificateRevocation(_))
+        ) {
+            assert!(
+                pending_revocation(&self.domain.path, NOW)
+                    .expect("read")
+                    .expect("recorded before the deposit")
+                    .revocation_may_be_held
+            );
+        }
         self.submitted.borrow_mut().push(result.clone());
         if self
             .held
@@ -365,7 +388,13 @@ impl GatewayIdentityRemote for Remote<'_> {
         if self.gateway_unreachable.get() {
             return Err(network_failure());
         }
-        Ok(self.gateway.clone())
+        if self.view_forbidden_once_refused.get() && self.called("publish") {
+            return Err(admin_refusal(403, None));
+        }
+        let mut view = self.gateway.clone();
+        view.gateway_revoked |=
+            self.revoked_before_opening.get() && self.called("open_revocation_held");
+        Ok(view)
     }
 
     fn authority_status(&self) -> Result<OperatorAuthorityStatus> {
@@ -551,6 +580,7 @@ fn revocation_with_replacement_applies_revocation_then_transition() {
             "overlap_not_after",
             "authority_status",
             "open_revocation",
+            "gateway",
             "fetch_campaign",
             "fetch_campaign",
             "submit",
@@ -673,7 +703,19 @@ fn a_lost_publication_is_asked_again_and_nothing_else_is() {
 /// and a record kept for good would block every later gesture on the gateway.
 #[test]
 fn a_publication_refused_for_good_can_be_discarded_and_a_passing_one_cannot() {
-    for (status, discardable) in [(403, true), (429, false), (500, false), (503, false)] {
+    // Astra's own refusal and that of a caller who is no administrator are both a 403: the
+    // gateway's view, which only an administrator reads, tells them apart.
+    for (status, administrator, discardable) in [
+        (403, true, true),
+        (403, false, false),
+        (401, true, false),
+        (404, true, false),
+        (409, true, false),
+        (429, true, false),
+        (500, true, false),
+        (502, true, false),
+        (503, true, false),
+    ] {
         let scenario = Scenario::new(true);
         let remote = Remote::new(&scenario);
         let domain = &scenario.domain;
@@ -681,6 +723,7 @@ fn a_publication_refused_for_good_can_be_discarded_and_a_passing_one_cannot() {
         carry_revocation(&remote, &domain.path, replacement, NOW).expect_err("to sign");
         let signed = sign_revocation(&remote, domain, true);
         remote.publication_refusal.set(Some(status));
+        remote.view_forbidden_once_refused.set(!administrator);
 
         carry_revocation(&remote, &domain.path, signed, NOW).expect_err("not published");
 
@@ -711,7 +754,7 @@ fn both_halves_are_revoked_with_the_campaign_expiries() {
     assert_eq!(object.scope, RevocationScope::Gateway);
     assert_eq!(object.server_name.as_deref(), Some(SERVER_NAME));
     assert_eq!(object.identity_key, gateway_key());
-    assert_eq!(object.revocation_epoch, 2, "the gateway's epoch plus one");
+    assert_eq!(object.revocation_epoch, 1, "the gateway's counter plus one");
     assert_eq!(
         object.revoked_tls_fingerprint,
         Some(Fingerprint::of(ACTIVE_TLS))
@@ -884,7 +927,10 @@ fn a_refused_probe_returns_to_sign_and_keeps_the_replacement() {
     let refusal = carry_revocation(&remote, &domain.path, at_expiry, EXPIRES)
         .expect_err("the revocation is to sign again");
 
-    assert_eq!(refusal, GatewayRefusal::RevocationToSign);
+    assert!(
+        matches!(&refusal, GatewayRefusal::Guidance(said) if said.contains("Le remplaçant est gardé")),
+        "{refusal:?}"
+    );
     let kept = pending_revocation(&domain.path, EXPIRES)
         .expect("read")
         .expect("the replacement waits");
@@ -893,6 +939,28 @@ fn a_refused_probe_returns_to_sign_and_keeps_the_replacement() {
         "the expired revocation is dropped"
     );
     assert!(kept.replacement.as_ref().expect("replacement").deposited);
+    // Astra may hold the revocation and apply it later: the only replacement the gateway would
+    // then take is not thrown away.
+    assert_eq!(
+        discard_pending_revocation(&domain.path).expect_err("refused"),
+        GatewayRefusal::NotDiscardable(REVOCATION_LEFT.into())
+    );
+    remote.open_refusal.set(Some(403));
+    let refusal = open_gateway_revocation(
+        &remote,
+        &domain.path,
+        RevocationReasonChoice::Compromised,
+        true,
+        NOW,
+    )
+    .err()
+    .expect("Astra holds a revocation");
+    assert!(
+        matches!(&refusal, GatewayRefusal::Guidance(said) if said.contains("puis reprendre")),
+        "{refusal:?}"
+    );
+    discard_pending_revocation(&domain.path).expect_err("still kept");
+    remote.open_refusal.set(None);
     open_gateway_revocation(
         &remote,
         &domain.path,
@@ -901,6 +969,165 @@ fn a_refused_probe_returns_to_sign_and_keeps_the_replacement() {
         NOW,
     )
     .expect("the revocation round opens again");
+    // Opened, the door says that Astra holds none.
+    discard_pending_revocation(&domain.path).expect("nothing is left at Astra");
+}
+
+/// A record whose revocation Astra may hold: its campaign closed with no answer.
+fn revocation_maybe_held(remote: &Remote, domain: &Domain) -> SignedGatewayRevocation {
+    lost_revocation_answer(remote, domain);
+    remote.install_replies.borrow_mut().push_back(409);
+    *remote.install_cause.borrow_mut() = NOT_REVOKED_CAUSE.into();
+    let at_expiry = pending_revocation(&domain.path, EXPIRES)
+        .expect("read")
+        .expect("the record still waits");
+    carry_revocation(remote, &domain.path, at_expiry, EXPIRES).expect_err("not applied yet");
+    let kept = pending_revocation(&domain.path, EXPIRES)
+        .expect("read")
+        .expect("the replacement waits");
+    assert!(kept.revocation_may_be_held && kept.revocation.is_none());
+    kept
+}
+
+/// During a `CA-PQ` overlap the replacement cannot be named, and the record is not discarded: the
+/// gateway stays revocable without a replacement.
+#[test]
+fn a_replacement_kept_for_astra_does_not_keep_the_gateway_from_being_revoked() {
+    let scenario = Scenario::new(true);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    revocation_maybe_held(&remote, domain);
+    let open = || {
+        open_gateway_revocation(
+            &remote,
+            &domain.path,
+            RevocationReasonChoice::Compromised,
+            false,
+            NOW,
+        )
+    };
+
+    remote.open_refusal.set(Some(403));
+    open().err().expect("Astra holds one");
+    discard_pending_revocation(&domain.path).expect_err("the replacement is kept");
+
+    remote.open_refusal.set(None);
+    let mut opened = open().expect("Astra holds none");
+    opened.approve(&domain.keys[0], NOW).expect("approved");
+    let signed = opened.sign_and_record(&domain.path, NOW).expect("signed");
+    assert!(signed.replacement.is_none() && signed.revocation.is_some());
+}
+
+/// Astra delivers the revocation it held between the first look at the gateway and the opening:
+/// the gateway awaits the kept replacement, and no second revocation takes its place.
+#[test]
+fn a_held_revocation_applied_during_the_opening_keeps_its_replacement() {
+    let scenario = Scenario::new(true);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    revocation_maybe_held(&remote, domain);
+    remote.revoked_before_opening.set(true);
+    let before = record_bytes(domain);
+
+    let refusal = open_gateway_revocation(
+        &remote,
+        &domain.path,
+        RevocationReasonChoice::Compromised,
+        false,
+        NOW,
+    )
+    .err()
+    .expect("refused");
+
+    assert_eq!(refusal, GatewayRefusal::AlreadyRevoked);
+    assert!(remote.called("open_revocation"));
+    assert_eq!(record_bytes(domain), before, "the replacement is kept");
+}
+
+/// Signed under a `CA-PQ` whose overlap is over, the replacement is refused by the gateway: no
+/// revocation names it, and nothing is left to keep it for.
+#[test]
+fn a_replacement_of_a_retired_anchor_is_neither_named_nor_kept() {
+    let scenario = Scenario::new(true);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    revocation_maybe_held(&remote, domain);
+    rewrite_record(domain, |signed| {
+        let decision = signed.replacement.as_mut().expect("replacement");
+        let Some(TrustUpdateObject::GatewayIdentityTransition(transition)) =
+            decision.result.objects.first_mut()
+        else {
+            panic!("a transition");
+        };
+        transition.ca_epoch += 1;
+    });
+    let touches = domain.touches();
+
+    let refusal = open_gateway_revocation(
+        &remote,
+        &domain.path,
+        RevocationReasonChoice::Compromised,
+        true,
+        NOW,
+    )
+    .err()
+    .expect("refused");
+
+    assert!(
+        matches!(&refusal, GatewayRefusal::Guidance(said) if said.contains("l'ancienne CA-PQ")),
+        "{refusal:?}"
+    );
+    assert_eq!(domain.touches(), touches, "no key is touched");
+    discard_pending_revocation(&domain.path).expect("nothing is left to keep it for");
+}
+
+/// While the overlap runs, the gateway still verifies under the outgoing anchor.
+#[test]
+fn a_replacement_of_the_outgoing_anchor_is_kept_during_the_overlap() {
+    let scenario = Scenario::new(true);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    revocation_maybe_held(&remote, domain);
+    promoted(domain);
+
+    discard_pending_revocation(&domain.path).expect_err("Astra may still apply its revocation");
+
+    assert!(record_on_disk(domain));
+}
+
+/// A gateway revoked by another decision does not leave the revocation to sign.
+#[test]
+fn a_kept_replacement_the_gateway_does_not_await_is_the_dead_end() {
+    let scenario = Scenario::new(true);
+    let mut remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    let kept = revocation_maybe_held(&remote, domain);
+    revoked_awaiting(&mut remote, Some(another_replacement()));
+
+    let refusal = carry_revocation(&remote, &domain.path, kept, EXPIRES).expect_err("refused");
+
+    assert_eq!(refusal, GatewayRefusal::ReplacementNotAwaited);
+}
+
+/// Astra held the revocation and applied it after its campaign: the resume installs the
+/// replacement with no key.
+#[test]
+fn a_revocation_astra_applied_late_is_completed_by_its_replacement() {
+    let scenario = Scenario::new(true);
+    let mut remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    let kept = revocation_maybe_held(&remote, domain);
+    let awaited = transition_of_record(&kept)
+        .fingerprint()
+        .expect("fingerprint");
+    revoked_awaiting(&mut remote, Some(awaited));
+    let touches = domain.touches();
+
+    carry_revocation(&remote, &domain.path, kept, EXPIRES).expect("carried on");
+
+    assert_eq!(domain.touches(), touches, "no key is touched");
+    assert_eq!(remote.count("publish"), 1);
+    assert!(!record_on_disk(domain));
 }
 
 /// A refusal that does not name the emergency-replacement rule proves nothing about the
@@ -1078,16 +1305,18 @@ fn probe_unreachable_keeps_the_revocation() {
     let signed = signed_revocation_after_replacement(&remote, domain);
     remote.submit_replies.borrow_mut().push_back(Err(409));
     remote.gateway_unreachable.set(true);
-    let before = record_bytes(domain);
 
-    let refusal = carry_revocation(&remote, &domain.path, signed, NOW)
+    let refusal = carry_revocation(&remote, &domain.path, signed.clone(), NOW)
         .expect_err("the gateway cannot be read");
 
     assert_eq!(refusal, GatewayRefusal::Unreachable);
     assert_eq!(
-        record_bytes(domain),
-        before,
-        "the record is unchanged, byte for byte"
+        pending_revocation(&domain.path, NOW).expect("read"),
+        Some(SignedGatewayRevocation {
+            revocation_may_be_held: true,
+            ..signed
+        }),
+        "the record only says that the revocation left"
     );
 }
 
@@ -1256,7 +1485,7 @@ fn during_a_ca_pq_overlap_the_revocation_follows_the_5c_anchor() {
         .expect("identity")
         .trust_domain_id;
     object
-        .verify(&outgoing, &trust_domain, outgoing_epoch, 1)
+        .verify(&outgoing, &trust_domain, outgoing_epoch, 0)
         .expect("verifies under the outgoing anchor, which the gateway holds as current");
 }
 

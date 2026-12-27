@@ -38,7 +38,7 @@ use aether::certificates::client::{
     ClientCertificateStageAuthorization, GatewayCertificateStageReceipt,
 };
 use aether::certificates::encoding::{DerCertificate, WireGuardKey};
-use aether::certificates::revocation::EmergencyCertificateRevocation;
+use aether::certificates::revocation::{EmergencyCertificateRevocation, RevocationScope};
 use astra_channel::{
     ChannelError, ChannelIdentity, GatewayIdentityView, GatewayLifecycleClient,
     PeerCertificateStateView,
@@ -131,6 +131,21 @@ impl GatewayChannel {
         revocation: &EmergencyCertificateRevocation,
     ) -> Result<(), ChannelError> {
         self.client.revoke(revocation).await
+    }
+
+    /// Whether the gateway reports this revocation of its own identity as
+    /// applied. It recognises a repeated one only as its last since it started
+    /// (spec §4.2), while its counter lasts. This authority keeps one decision
+    /// per counter, so the counter names it.
+    pub(crate) async fn has_revoked_itself(
+        &self,
+        revocation: &EmergencyCertificateRevocation,
+    ) -> bool {
+        revocation.scope == RevocationScope::Gateway
+            && self.gateway_identity().await.is_ok_and(|view| {
+                view.gateway_revocation_epoch
+                    .is_some_and(|applied| applied >= revocation.revocation_epoch)
+            })
     }
 
     /// Reads back what the gateway persists about one peer.

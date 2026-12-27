@@ -580,9 +580,13 @@ pub(super) async fn connect_with_ipv6(
     let (mut iface, mut peers) = wg_config(network, &ipv6)?;
 
     // Kill-switch engaged throughout the bring-up.
+    // From any other state a bring-up is a restart: the disconnection first,
+    // which every state accepts.
     let mut state = *shared.read().await;
     if state != TunnelState::Down && state != TunnelState::Failed {
-        state = TunnelState::Down;
+        state = state
+            .on(TunnelEvent::Disconnected)
+            .context("state transition")?;
     }
     state = state
         .on(TunnelEvent::StartRequested)

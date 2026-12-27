@@ -690,6 +690,89 @@ mod completion {
         assert!(imported_and_matched(&enrolled, &document).is_err());
     }
 
+    /// Not signed by the pinned `CA-PQ`, changed after its signature, or of another
+    /// gateway: refused, and the store holds what it held.
+    #[test]
+    fn a_refused_document_seals_nothing() {
+        let enrolled = enrolled();
+        let signed = &enrolled.document;
+        let (other_private, other_public) =
+            aether::certificates::encoding::generate_ml_dsa_87_keypair().expect("other");
+        let mut unpinned = signed.clone();
+        unpinned.operator_signature = None;
+        unpinned.operator_ca_fingerprint = other_public.authority_fingerprint();
+        let unpinned = unpinned.sign(&other_private).expect("signed by another CA");
+        let mut tampered = signed.clone();
+        tampered
+            .profile
+            .insert("address".into(), serde_json::json!("100.64.1.99/32"));
+        let mut leaf = enrolled.domain.gateway_leaf.clone();
+        leaf.serial = [6; 16];
+        leaf.ml_dsa_87_signature.clear();
+        let leaf = issue_pq_certificate(leaf, &enrolled.domain.ca_pq_private).expect("leaf");
+        let mut elsewhere = signed.clone();
+        elsewhere.profile["key_negotiation"]["gateway_pq_certificate"] =
+            serde_json::json!(STANDARD.encode(serde_json::to_vec(&leaf).expect("json")));
+        let elsewhere = sign(&enrolled.domain, elsewhere);
+
+        #[cfg(windows)]
+        let (_directory, store) = {
+            let directory = tempfile::tempdir().expect("tempdir");
+            let store = ProtectedIdentityStore::at(directory.path().join("identities"));
+            let name = pending_name(&enrolled.pending.request.request_id);
+            let encoded = enrolled.pending.encode().expect("encoded");
+            store.seal_named(&name, &encoded).expect("pending");
+            (directory, store)
+        };
+        for (case, document) in [
+            ("unpinned", unpinned),
+            ("tampered", tampered),
+            ("elsewhere", elsewhere),
+        ] {
+            assert!(matched(&enrolled, &document).is_err(), "{case}");
+            #[cfg(windows)]
+            {
+                let profile = profile_of(&document);
+                assert!(
+                    complete_enrollment(&store, &document, profile, now()).is_err(),
+                    "{case}"
+                );
+                let name = identity_name(&enrolled.pending.request.request_id);
+                assert!(store.load(&name).is_err(), "{case}: an identity was sealed");
+                assert_eq!(pending_enrollments(&store).expect("list").len(), 1);
+            }
+        }
+    }
+
+    /// Neither what the operator sends first nor what comes back holds a private
+    /// key of the client.
+    #[test]
+    fn no_enrollment_document_carries_a_private_key_of_the_client() {
+        let enrolled = enrolled();
+        let invitation = serde_json::to_string(&enrolled.pending.invitation).expect("json");
+        let request = encode_request_file(&enrolled.pending.request);
+        let profile = enrolled.document.to_json().expect("json");
+        let raw = STANDARD
+            .decode(enrolled.pending.wg_private_key.expose())
+            .expect("base64");
+        for key in [
+            raw.as_slice(),
+            enrolled.pending.tls_private_key_der.as_slice(),
+            enrolled.pending.ml_dsa_private_key.as_slice(),
+        ] {
+            for (name, document) in [
+                ("invitation", &invitation),
+                ("request", &request),
+                ("profile", &profile),
+            ] {
+                assert!(!document.contains(&STANDARD.encode(key)), "{name}");
+                let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
+                assert!(!document.contains(&hex), "{name}");
+            }
+        }
+        assert!(!profile.contains("PRIVATE KEY") && !profile.contains("\"private_key\""));
+    }
+
     #[cfg(not(windows))]
     #[test]
     fn completion_without_a_protected_store_leaves_an_unmatched_draft() {

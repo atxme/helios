@@ -1491,7 +1491,7 @@ attendu.
 95. **Reprise sans clé après une réponse perdue.** **[cible]** (Astra arrêté, gateway
     cible). Campagne de révocation expirée sans réponse. « Reprendre ». Attendu : sans
     clé, le remplaçant est installé si la gateway a appliqué la révocation ; sinon la
-    ligne repasse « Révocation à signer ».
+    ligne passe « Révocation sans réponse » et le remplaçant ne se jette pas.
 96. **Jeter un remplaçant seul.** **[cible]** (clés réelles, gateway cible). Dans
     « Révocation à signer » avec son remplaçant déposé, « Jeter la décision en attente »,
     puis la confirmation « La décision signée sera perdue. L'époque reste consommée. ».
@@ -1582,8 +1582,9 @@ prérequis que la section I. Chaque étape : action, puis état attendu.
 111. **Impasse B après activation.** **[cible]** (Astra refusant la publication, gateway dont
     l'horloge a atteint `activation_at`). Attendu : « Annuler », « Reprendre » et
     « Abandonner la décision » ; la confirmation de ce dernier dit « La transition reste
-    installée sur la gateway, sans publication. heliosd ne redémarrera pas tant qu'elle n'est
-    pas annulée, ou la gateway révoquée sans remplaçant. ». Cocher la case, confirmer.
+    installée sur la gateway, sans publication. La gateway garde son identité actuelle,
+    mais ne peut en préparer aucune autre tant que celle-ci n'est pas annulée, ou la
+    gateway révoquée sans remplaçant. ». Cocher la case, confirmer.
     Attendu : le registre disparaît, et la ligne propose « Annuler » et « Révoquer la
     gateway », sans remplaçant seulement : « Avec remplaçant »
     est désactivé, avec « Une transition est en cours : le remplaçant n'est possible qu'après sa
@@ -1594,7 +1595,7 @@ prérequis que la section I. Chaque étape : action, puis état attendu.
     - révoquée avec le remplaçant du registre : le remplaçant s'installe, sans clé ;
     - révoquée avec un autre remplaçant : la ligne passe à l'impasse A, avec « Abandonner la
       décision » (étape 108) ;
-    - non révoquée : la ligne repasse « Révocation à signer » ;
+    - non révoquée : la ligne passe « Révocation sans réponse » ;
     - gateway injoignable : le registre est gardé, la ligne ne change pas.
 113. **Jet ordinaire inchangé.** Sur une décision installée et non publiée (étape 97),
     « Jeter la décision en attente » reste refusé avec « Rien n'a été jeté. ». « Abandonner la
@@ -2091,7 +2092,7 @@ l'adaptateur ne porte pas l'IPv6, est signalé au lieu d'être tu.
 Rien de ceci n'a encore été observé sur cible : ni l'effet de
 `DisabledComponents` ou de `Disable-NetAdapterBinding` sur un adaptateur
 WireGuard-NT, ni la présence des routes juste après la remise en service de
-l'adaptateur (`defguard` le désactive puis le réactive pour appliquer la MTU).
+l'adaptateur.
 L'étape 1 est celle qui écarte un faux positif, l'étape 2 celle qui prouve la
 détection.
 
@@ -2100,7 +2101,8 @@ détection.
 **Automatisé.** Les étapes 1 à 6 sont jouées par les essais `real_driver` d'`orion-core`,
 avec le vrai pilote : la CI `orion-windows` les lance sous Windows avec de vraies
 connexions vers Internet, et `scripts/orion-driver-trial.sh` sous Linux, dans des espaces
-réseau isolés, à lancer soi-même : aucune CI ne le joue. Sous Linux s'ajoutent un poste
+réseau isolés, à lancer soi-même : aucune CI ne le joue. Deux essais de plus reconfigurent
+dix fois un tunnel complet monté et montent trente adaptateurs de suite, sur les deux systèmes. Sous Linux s'ajoutent un poste
 sans IPv6 et un lien dont la MTU baisse. L'étape 4 remplace l'attente du handshake périmé
 par une reprise lancée directement. Ces essais relèvent toutes les 2 ms l'adresse source
 choisie en IPv4 : un trou plus court, et l'IPv6, leur échappent. Restent la capture de

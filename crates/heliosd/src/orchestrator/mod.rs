@@ -63,7 +63,7 @@ pub(crate) enum FirewallMode {
 }
 
 impl FirewallMode {
-    fn enforced(self) -> bool {
+    pub(crate) fn enforced(self) -> bool {
         self == Self::Enforced
     }
 }
@@ -463,7 +463,11 @@ pub async fn run(
                     // reapplication: this is what was missing, and forward
                     // was never applied.
                     Some(OrchestratorCmd::TunnelStateInferred(state)) => {
-                        transition(&shared_state, &event_tx, state, fw.as_ref(), &policy).await?;
+                        if !apply_inferred_state(
+                            state, wg.as_ref(), &shared_state, &event_tx, fw.as_ref(), &policy,
+                        ).await? {
+                            continue;
+                        }
                         let msg = if !firewall_mode.enforced() {
                             "Tunnel state changed — Helios firewall remains disabled for maintenance"
                         } else if state == TunnelState::Up {

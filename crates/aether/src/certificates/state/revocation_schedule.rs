@@ -103,6 +103,37 @@ pub struct RevocationTombstone {
     pub revocation_fingerprint: Option<Fingerprint>,
 }
 
+impl RevocationTombstone {
+    /// One per leaf the signed revocation names, with its signed expiry.
+    pub fn named_by(revocation: &EmergencyCertificateRevocation) -> impl Iterator<Item = Self> {
+        let (scope, revocation_epoch) = (revocation.scope, revocation.revocation_epoch);
+        let revocation_fingerprint = Some(revocation.fingerprint());
+        [
+            (
+                RevokedFamily::Tls,
+                revocation.revoked_tls_fingerprint,
+                revocation.revoked_tls_not_after,
+            ),
+            (
+                RevokedFamily::Pq,
+                revocation.revoked_pq_fingerprint,
+                revocation.revoked_pq_not_after,
+            ),
+        ]
+        .into_iter()
+        .filter_map(move |(family, fingerprint, expires_at)| {
+            Some(Self {
+                scope,
+                family,
+                fingerprint: fingerprint?,
+                revocation_epoch,
+                expires_at: expires_at?,
+                revocation_fingerprint,
+            })
+        })
+    }
+}
+
 /// Ordering key of the last status accepted for one target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

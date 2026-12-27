@@ -198,6 +198,8 @@ jobs:
         run: cargo test --locked -p aether --lib
       - name: Tests heliosd sans la feature tpm (TPM simulé)
         run: cargo test --locked -p heliosd
+      - name: Commandes livrées de helios (sans la feature laboratory)
+        run: cargo test --locked -p helios --test shipped_cli
 
   orion-windows:
     name: Orion et Astra — sécurité Windows
@@ -260,7 +262,7 @@ jobs:
           $code = $LASTEXITCODE
           $output | ForEach-Object { "$_" }
           if ($code -ne 0) { throw "Un essai avec le vrai pilote a échoué." }
-          if (-not ($output -match '^test result: ok\. 5 passed')) { throw "Les cinq essais n'ont pas tous été joués." }
+          if (-not ($output -match '^test result: ok\. 8 passed')) { throw "Les huit essais n'ont pas tous été joués." }
 
   audit:
     name: Audit des dépendances

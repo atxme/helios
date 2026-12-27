@@ -9,6 +9,7 @@ import { heliosTheme } from '../theme'
 import type { Status } from '../types'
 import { AppShell } from './AppShell'
 import { EventLog, describeEvent } from './EventLog'
+import { TunnelControls } from './TunnelControls'
 
 afterEach(cleanup)
 
@@ -40,6 +41,7 @@ const STATUS: Status = {
   wg_listen_port: 51820,
   key_negotiation_port: 51821,
   dry_run: false,
+  firewall_enforced: true,
   split_tunnel_cidrs: [],
   mss_clamp: null,
   captive_portal_gateway: null,
@@ -90,6 +92,31 @@ describe('custom design tokens', () => {
     expect(rule).toContain('state-up-container')
     expect(rule).toContain('surfaceContainer-low')
     expect(rule).toContain('tertiary-container')
+  })
+})
+
+describe('TunnelControls', () => {
+  it('says the traffic is blocked only where the firewall is applied', () => {
+    for (const [enforced, shown, hidden] of [
+      [true, 'Trafic bloqué', 'Pare-feu non appliqué'],
+      [false, 'Pare-feu non appliqué', 'Trafic bloqué'],
+      [null, 'Inconnu', 'Trafic bloqué'],
+    ] as const) {
+      mount(
+        <TunnelControls
+          state="down"
+          daemonError={false}
+          firewallEnforced={enforced}
+          captiveGateway={null}
+          onConnect={vi.fn()}
+          onDisconnect={vi.fn()}
+          onReleaseCaptivePortal={vi.fn()}
+        />,
+      )
+      expect(screen.getByText(shown)).toBeTruthy()
+      expect(screen.queryByText(hidden)).toBeNull()
+      cleanup()
+    }
   })
 })
 

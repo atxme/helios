@@ -25,7 +25,10 @@ use aether::{FirewallPolicy, Result};
 use ipnetwork::IpNetwork;
 
 use super::ChainKind::{Forward, Input, Output};
-use super::{local_networks, parse_listed, parse_network, AddressFamily, Match, Rule, Verdict, L4};
+use super::{
+    local_networks, parse_listed, parse_network, AddressFamily, Icmpv6Type, Match, Rule, Verdict,
+    L4,
+};
 
 /// The family a peer-scoped rule must select to ever match that peer.
 fn family_of(peer: &IpNetwork) -> AddressFamily {
@@ -87,7 +90,12 @@ pub(super) fn nordvpn_meshnet(
                         vec![
                             Match::InIface(meshnet.iface.clone()),
                             Match::SourceNet(source),
-                            Match::Icmp(family_of(&source)),
+                            match family_of(&source) {
+                                AddressFamily::Ipv4 => Match::Icmpv4,
+                                // As on the tunnel: nothing that configures
+                                // the link.
+                                AddressFamily::Ipv6 => Match::Icmpv6Type(Icmpv6Type::EchoRequest),
+                            },
                         ],
                         Verdict::Accept,
                     )
