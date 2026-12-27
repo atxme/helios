@@ -1,6 +1,6 @@
 [package]
 name = "aether"
-version = "5.8.5"
+version = "5.8.6"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
