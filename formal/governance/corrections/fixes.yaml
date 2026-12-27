@@ -6352,10 +6352,10 @@ fixes:
   source: properties/prop-obs/PROP-OBS.md
   nature: écart
   status: classe
-  disposition: code
+  disposition: code+contrat
   decided_by: hote
   rationale: >-
-    Option la plus sûre (DEC-25) : le code, qui tient le « jamais » du §7.5 et la réponse uniforme d’OBS-02. Répondre 204 aussi quand l’écriture échoue, la panne restant au journal : Orion ne fonde aucune décision sur cette réponse, l’option ne coûte donc rien. Écartée : restreindre la phrase du §7.5, qui affaiblirait OBS-02. Gravité faible : la réponse ne va qu’à l’appelant authentifié et ne porte que sur son propre slot.
+    Option la plus sûre (DEC-25) : le code, qui tient le « jamais » du §7.5 et la réponse uniforme d’OBS-02. Répondre 204 aussi quand l’écriture échoue, la panne restant au journal : Orion ne fonde aucune décision sur cette réponse, l’option ne coûte donc rien. Écartée : restreindre la phrase du §7.5, qui affaiblirait OBS-02. Gravité faible : la réponse ne va qu’à l’appelant authentifié et ne porte que sur son propre slot. Le tableau du §7.5 est à préciser avec le code : 204 aussi pour une écriture en échec, journalisée ; 500 seulement pour une panne qui ne dépend pas de l’état du slot, s’il en reste. Cela n’affaiblit aucune garantie de sécurité : seul un signal de panne quitte l’appelant, la panne reste au journal. Après correction, réexaminer OBS-02-P03 et CT-OBS-12.
   weakens_guarantee: false
   proposition: >-
     Constat F-04 de PROP-OBS : le statut 500 de l’écriture en échec n’est atteint que si la commande nomme le propriétaire committé, et révèle donc l’état du slot.

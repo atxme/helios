@@ -6107,7 +6107,7 @@ findings:
   counter_trace: CT-OBS-01
 - id: F-04
   severity: faible
-  follow_up: 'fiche D-202, classé : code ; connu, CT-37 : répondre 204 aussi en cas d''échec, pour tenir le « jamais » du §7.5'
+  follow_up: 'fiche D-202, classé : code + contrat ; connu, CT-37 : répondre 204 aussi en cas d''échec, pour tenir le « jamais » du §7.5'
   statement: 'Le statut 500 n''est atteint, pour l''écriture en échec, que si la commande nomme le propriétaire committé : il révèle l''état du slot, que §7.5 dit ne jamais révéler dans
     la phrase qui précède la table prévoyant 500.'
   document: docs/specification/NEGOCIATION-DE-CLE-V5.md
