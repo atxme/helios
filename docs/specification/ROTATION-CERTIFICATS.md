@@ -3502,7 +3502,8 @@ réussit. Une fois la première appliquée, la suivante prend le numéro suivant
 Un dépôt sans réponse peut donc prendre effet après la fin de sa campagne. Orion
 garde alors le remplaçant que la révocation nomme, et refuse de le jeter tant
 qu'Astra peut la détenir : la gateway n'en accepterait aucun autre. « Reprendre »
-l'installe une fois la révocation appliquée, sans clé. Si Astra n'avait rien reçu,
+l'installe une fois la révocation appliquée, sans clé, et avant la fin d'un
+recouvrement `CA-PQ` en cours : ensuite la gateway refuse ce remplaçant. Si Astra n'avait rien reçu,
 elle ouvre une nouvelle révocation, et c'est ce qui le prouve à Orion. Cette
 nouvelle révocation peut se faire sans le remplaçant : pendant un recouvrement
 `CA-PQ`, c'est la seule possible. Un remplaçant signé sous une `CA-PQ`

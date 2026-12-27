@@ -682,7 +682,9 @@ le remplaçant : « Avec remplaçant » (par défaut) ou « Sans remplaçant ».
 - **« Révocation sans réponse ».** Astra a peut-être reçu la révocation : elle la
   transmet alors d'elle-même à la gateway chaque minute (ROTATION-CERTIFICATS §10.2).
   Le remplaçant est gardé, car la gateway n'en acceptera aucun autre.
-  - « Reprendre », plus tard, l'installe sans clé une fois la gateway révoquée.
+  - « Reprendre », plus tard, l'installe sans clé une fois la gateway révoquée. Pendant
+    un recouvrement `CA-PQ`, le faire **avant sa fin** : ensuite la gateway refuse ce
+    remplaçant et le domaine est à reconstruire.
   - « Révoquer la gateway » signe une nouvelle révocation, avec ou sans ce
     remplaçant. Astra ne l'ouvre que si elle n'en détient aucune.
   - « Jeter la décision en attente » est refusé, sauf si Astra a ouvert une nouvelle

@@ -762,7 +762,9 @@ fn open_revocation(
             Some(refusal) if refusal.status == 403 => refused_by_door(),
             _ => before_signing(error),
         })?;
-    // Astra opens nothing while it holds a revocation the gateway has not applied.
+    // Astra opens nothing while it holds a revocation the gateway has not applied. It opens once
+    // the gateway has: read again, or this one would replace the record of the awaited replacement.
+    refuse_if_revoked(remote)?;
     if let Some(mut record) = pending_revocation(vault_path, now).map_err(internal)? {
         if record.revocation_may_be_held {
             record.revocation_may_be_held = false;

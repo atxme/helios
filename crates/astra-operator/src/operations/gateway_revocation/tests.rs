@@ -104,6 +104,8 @@ pub struct Remote<'a> {
     pub open_refusal: Cell<Option<u16>>,
     /// The gateway's view cannot be read: the network is down.
     pub gateway_unreachable: Cell<bool>,
+    /// Astra delivers a revocation it held just before it opens the next one.
+    pub revoked_before_opening: Cell<bool>,
     /// Answers to the deposits, in order; once empty, Astra accepts. A number is a
     /// refusal with that status.
     pub submit_replies: RefCell<VecDeque<Result<SigningOperationState, u16>>>,
@@ -157,6 +159,7 @@ impl<'a> Remote<'a> {
             })),
             open_refusal: Cell::new(None),
             gateway_unreachable: Cell::new(false),
+            revoked_before_opening: Cell::new(false),
             submit_replies: RefCell::default(),
             install_replies: RefCell::default(),
             publication_lost: Cell::new(false),
@@ -220,6 +223,9 @@ impl GatewayIdentityRemote for Remote<'_> {
             }
             OperatorOpenAction::GatewayRevocation => {
                 self.note("open_revocation");
+                if self.revoked_before_opening.get() {
+                    self.note("open_revocation_held");
+                }
                 if let Some(status) = self.open_refusal.get() {
                     return Err(admin_refusal(status, None));
                 }
@@ -385,7 +391,10 @@ impl GatewayIdentityRemote for Remote<'_> {
         if self.view_forbidden_once_refused.get() && self.called("publish") {
             return Err(admin_refusal(403, None));
         }
-        Ok(self.gateway.clone())
+        let mut view = self.gateway.clone();
+        view.gateway_revoked |=
+            self.revoked_before_opening.get() && self.called("open_revocation_held");
+        Ok(view)
     }
 
     fn authority_status(&self) -> Result<OperatorAuthorityStatus> {
@@ -571,6 +580,7 @@ fn revocation_with_replacement_applies_revocation_then_transition() {
             "overlap_not_after",
             "authority_status",
             "open_revocation",
+            "gateway",
             "fetch_campaign",
             "fetch_campaign",
             "submit",
@@ -1006,6 +1016,32 @@ fn a_replacement_kept_for_astra_does_not_keep_the_gateway_from_being_revoked() {
     opened.approve(&domain.keys[0], NOW).expect("approved");
     let signed = opened.sign_and_record(&domain.path, NOW).expect("signed");
     assert!(signed.replacement.is_none() && signed.revocation.is_some());
+}
+
+/// Astra delivers the revocation it held between the first look at the gateway and the opening:
+/// the gateway awaits the kept replacement, and no second revocation takes its place.
+#[test]
+fn a_held_revocation_applied_during_the_opening_keeps_its_replacement() {
+    let scenario = Scenario::new(true);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    revocation_maybe_held(&remote, domain);
+    remote.revoked_before_opening.set(true);
+    let before = record_bytes(domain);
+
+    let refusal = open_gateway_revocation(
+        &remote,
+        &domain.path,
+        RevocationReasonChoice::Compromised,
+        false,
+        NOW,
+    )
+    .err()
+    .expect("refused");
+
+    assert_eq!(refusal, GatewayRefusal::AlreadyRevoked);
+    assert!(remote.called("open_revocation"));
+    assert_eq!(record_bytes(domain), before, "the replacement is kept");
 }
 
 /// Signed under a `CA-PQ` whose overlap is over, the replacement is refused by the gateway: no
