@@ -144,6 +144,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-193, D-194 | code + contrat | `8492cb2e`, `6a20eec9`, `a67e53f0`, `b0dd5288`, `947a2e6a`, `f8c8f452` (`main` `df5e812d`) | Helios 6.11.19 / Orion 7.11.14 | B62, `DEC-22`, `DEC-26` (27 b). Outil de l’opérateur : une décision de gateway échue n’est plus jetée à la lecture. Gateway : marque `pins_refused` posée au retrait d’un pair contredit par sa fiche ; rejeu d’un abandon qui nettoie le candidat. ROTATION §6.3 et NEGOCIATION §11.1 précisés. Aucun format nouveau (champ de D-127). Relectures : `corrections/reviews/B62-vague-43.md`. |
 | D-196 (part), D-197 (part) | code + contrat | `51d51768`, `e8b644f9`, `8f3c021d` de `fix/formal-D-196` ; `dd64c136` à `cbe62961`, fusion `d2e54328`, réparation `f5bd6071` de `fix/formal-D-197` (`main` `2df45657`) | Helios 6.11.22 / Orion 7.11.16 | B62, `DEC-22`. Astra ne sert que la première des révocations de gateway de même effet. Orion : une famille couverte sans `/0` reçoit les résolveurs du tunnel et l’alerte IPv6. Réparation d’une erreur `clippy` du `main` `46f21d6f`. ROTATION §10.2 et NEGOCIATION §11.4 précisés. Aucun format ne change. Restes : question 35 ; partage couvrant la gateway. Relectures : `corrections/reviews/B62-vague-45.md`. |
 | D-198 | code + contrat | `fdba3efb`, `247c694f`, `f5599520`, `a47b4d90` (`main`, ECA-63) | Helios 6.11.23 / Orion 7.11.17 | B62, `DEC-22`, `DEC-26` (réponse 32). Faite par la session hôte : confirmation avant la publication irréversible, ordre et délai de 24 heures dits, refus d’un opérateur non admis distingué de celui d’Astra. Le `network.toml` amputé reste un comportement voulu. ROTATION §10.2 et NEGOCIATION §11.1 précisés. De bout en bout à partir d’Helios 6.11.28 (ECA-67). Aucun format ne change. Classement : `corrections/reviews/B62-classement-24.md`. |
+| D-199 | code | `8c3c57ad`, `7b637123` (commits directs, ECA-58, ECA-62) ; `04f04884`, `7cece268` (`fix/formal-D-199`, ECA-74) | Helios 6.11.30 / Orion 7.11.24 | B62, `DEC-22`. Constat F-01 de PROP-OBS (B17), fait par la session hôte : chaque refus de négociation nomme sa cause au journal, à la confirmation une ligne par cause, sans rien recopier de ce que le poste envoie. VTR-42. |
 | D-200, D-201 | code (D-200 : code + contrat) | `7b637123`, commit direct sur `main` (ECA-62) | Helios 6.11.20 / Orion 7.11.15 | B62, `DEC-22`. Constats F-02 et F-03 de PROP-OBS (B17), faits par la session hôte : le budget de négociations est celui du pair ; un pair retiré juste avant la signature reçoit `rejected`. Seul NEGOCIATION §4.5 est précisé. Aucun format ne change. D-199 (F-01) reste `classe` : le cas (2). Classement : `corrections/reviews/B62-classement-24.md`. |
 
 ## 3. Écarts examinés sans changement de code
@@ -733,6 +734,11 @@ adresse source peut ouvrir 32 négociations par minute (8 avant) et en tenir 32 
 V5 §4.5 et §13 ont changé. À recaler : ancres Rust des lots EXP, l’hypothèse HC-07 et les
 bornes qui en découlent, les lots qui citent les §11.1, §11.2 et §13. Relectures :
 [`corrections/reviews/B62-vague-8.md`](corrections/reviews/B62-vague-8.md).
+
+### D-199
+
+- Aucune entrée du référentiel ne cite D-199 (`check_corrections.py --impacts`).
+- `PROP-OBS` : F-01 corrigé en entier ; les cartes qui le citent décrivent le code de `4e66feec` et sont à réexaminer à `b18c185c`.
 
 ### D-198, D-200, D-201
 

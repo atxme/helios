@@ -238,5 +238,11 @@ faudra leur donner une autre fiche ouverte. Restent hors de ce lot : la relectur
 distincte de D-126, encore à faire d'après sa fiche, et D-111, toujours `classe`
 alors que son correctif `2c37d35b` est dans `0d737402`.
 
-Suite : B63, puis D-199 (cas 2) et D-202 à D-204, puis B16, B48,
+D-199 est fusionnée (cas 2 par `04f04884` et `7cece268`, Helios 6.11.30, VTR-42) ;
+`main` `b18c185c` est fusionnée ici. Ce changement de `server.rs` a déplacé
+l'ancre CP-06 d'EXP-05 (`handler.confirm(message)`, l. 686 → 705), recalée par
+le même suivi ; son rôle reste à B63. Sur `main` aussi : ECA-75 (RUSTSEC-2026-0724
+accepté en suivi par le responsable) et, en cours, ECA-73.
+
+Suite : B63, puis D-202 à D-204, puis B16, B48,
 B36 et B40, qui ne dépendent d'aucun lot cryptographique.

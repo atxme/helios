@@ -6286,19 +6286,38 @@ fixes:
 - id: D-199
   source: properties/prop-obs/PROP-OBS.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: hote
   rationale: >-
-    PART FAITE sur `main` par la session hôte, en commits directs : `8c3c57ad` (ECA-58) et `7b637123` (ECA-62), Helios 6.11.20 / Orion 7.11.15 ; cas (1) et (3) à (8) nommés au journal, refus au plafond de connexions compris ; tests `each_refused_confirmation_names_its_cause`, `a_floor_raised_for_a_removed_peer_is_refused_and_named`. RESTE, d’où le statut : le cas (2). Une seule ligne, « no usable confirmation in time », couvre le délai dépassé, la trame illisible et la confirmation étrangère, et « in time » est faux pour la dernière. À corriger : une ligne par cause. Gravité moyenne. Aucun texte du contrat n’a changé pour cette fiche.
+    Corrigé sur `main` par la session hôte. Cas (1) et (3) à (8) par `8c3c57ad` (ECA-58) et `7b637123` (ECA-62), Helios
+    6.11.20 / Orion 7.11.15. Cas (2) par `04f04884` et `7cece268` (ECA-74), Helios 6.11.30 / Orion 7.11.24 : chaque refus
+    à la confirmation nomme sa cause, et elle seule — délai dépassé, poste parti avant de confirmer, trame illisible, autre
+    message, confirmation d'une autre version, d'un autre challenge ou d'une autre transaction —, sans rien recopier de ce
+    que le poste a envoyé ; réponse `rejected`, retour arrière et fermeture inchangés. Relecture distincte approuvée avec
+    une réserve, levée par VTR-42. Aucun texte du contrat n'a changé pour cette fiche.
   weakens_guarantee: false
   proposition: >-
-    Constat F-01 de PROP-OBS (lot B17), par lecture à `4e66feec` : huit cas de refus de négociation dont le motif n’est pas nommé au journal.
+    Constat F-01 de PROP-OBS (lot B17), par lecture à `4e66feec` : huit cas de refus de négociation dont le motif n’est
+    pas nommé au journal.
   clauses:
   - NEGOCIATION §5.3
   adr: []
   classification_review: corrections/reviews/B62-classement-24.md
   batch: B62
+  branch: fix/formal-D-199 (cas 2) ; commits directs sur `main` pour les autres cas
+  commits:
+  - 8c3c57ad
+  - 7b637123
+  - 04f04884
+  - 7cece268
+  tests:
+  - each_refused_confirmation_names_its_cause
+  - a_floor_raised_for_a_removed_peer_is_refused_and_named
+  - each_unusable_confirmation_names_its_cause
+  version: Helios 6.11.30 / Orion 7.11.24
+  merged_in: 49bc77a8
+  reexamen: 'PROP-OBS F-01, désormais corrigé en entier ; les cartes qui citent F-01 décrivent le code de `4e66feec` et sont à réexaminer à `b18c185c`. Aucune autre entrée du référentiel ne cite D-199 (`check_corrections.py --impacts`).'
 - id: D-200
   source: properties/prop-obs/PROP-OBS.md
   nature: écart

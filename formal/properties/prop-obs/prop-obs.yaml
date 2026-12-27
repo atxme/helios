@@ -6020,7 +6020,7 @@ conforming_traces:
 findings:
 - id: F-01
   severity: moyenne
-  follow_up: 'corrigé en partie sur main par 8c3c57ad et 7b637123 (Helios 6.11.20), fiche D-199 ; reste le cas (2), une seule ligne pour trois causes ; les cartes qui citent F-01 sont à réexaminer à la nouvelle révision'
+  follow_up: 'corrigé sur main : cas (1) et (3) à (8) par 8c3c57ad et 7b637123 (Helios 6.11.20), cas (2) par 04f04884 et 7cece268 (Helios 6.11.30), fiche D-199 ; les cartes qui citent F-01 décrivent le code de 4e66feec et sont à réexaminer'
   statement: 'Le motif d''un refus de négociation n''est pas nommé au journal dans les cas suivants. Refus rejected : (1) signature de confirmation invalide ; (2) confirmation muette,
     illisible ou étrangère, qu''aucune ligne ne distingue (la ligne de rollback ne dit pas pourquoi) ; (3) transaction absente du registre, à la confirmation ou à la relecture de confiance
     ; (4) pair retiré, ou plancher relevé, juste avant la réservation ; (5) pair absent ou sans plancher à l''élévation du plancher. Refus internal : (6) transaction absente, ou génération
