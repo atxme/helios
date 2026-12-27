@@ -8,4 +8,4 @@ patch:
   path: code_path[id=CP-02].line
   value: 5
 expect_messages:
-- 'CP-02 : le symbole ''wg.configure_peer(peer)'' n''est pas à la ligne 5 (±3) de crates/heliosd/src/orchestrator/data_plane.rs'
+- 'CP-02 : le symbole ''wg.configure_peer(&peer)'' n''est pas à la ligne 5 (±3) de crates/heliosd/src/orchestrator/data_plane.rs'

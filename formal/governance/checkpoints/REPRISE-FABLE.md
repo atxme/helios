@@ -221,5 +221,15 @@ Contrôles en échec, déjà en échec avant cette reprise : `check_exp_0102`,
 `check_exp_0304`, `check_exp_05` (ancres Rust à recaler) ; `check_core` et
 `check_challenge` de `tam-00` (Tamarin absent de ce poste).
 
-Suite : recaler les ancres des lots `EXP`, puis D-202 à D-204, puis B16, B48,
+Ancres des lots `EXP` recalées sur `0d737402` (branche `formal-v5/reancrage`) :
+52 suivies par le diff depuis la dernière révision où elles étaient justes,
+4 d'après le symbole resté unique, 2 symboles réécrits à la forme actuelle du
+même appel. D-125 et D-126, fusionnées, passent aux corrections closes
+d'EXP-05 ; les cas invalides qui prenaient D-93 pour une fiche ouverte prennent
+D-204. Les empreintes d'entrée des résultats ne changent pas : ils restent
+`périmé`. Restent à relire à la main, hors validateurs : cinq renvois de ligne
+dans la prose d'EXP-01 et EXP-02 (`wireguard.rs` l. 1069 et 324,
+`protocol.rs` l. 611) ; ceux d'EXP-PLAN valent pour sa révision `c35dc041`.
+
+Suite : D-202 à D-204, puis B16, B48,
 B36 et B40, qui ne dépendent d'aucun lot cryptographique.

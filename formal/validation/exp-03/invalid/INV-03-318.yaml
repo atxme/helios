@@ -9,5 +9,5 @@ patch:
   value: rôle modifié sans régénérer le .md
 expect_messages:
 - 'le .md diffère du rendu de son fichier machine à la ligne 231 : ''| CP-01 | gateway | crates/heliosd/src/orchestrator/data_plane.rs
-  | 28'''
+  | 30'''
 expect_count: 1
