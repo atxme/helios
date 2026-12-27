@@ -564,6 +564,38 @@ fn configured_network() -> NetworkConfig {
     }
 }
 
+/// What this thread writes to the journal while the guard is held.
+#[derive(Clone, Default)]
+struct Journal(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Journal {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("journal").extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Journal {
+    fn count(&self, text: &str) -> usize {
+        String::from_utf8_lossy(&self.0.lock().expect("journal"))
+            .matches(text)
+            .count()
+    }
+}
+
+fn captured_journal() -> (Journal, tracing::subscriber::DefaultGuard) {
+    let journal = Journal::default();
+    let writer = journal.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    (journal, tracing::subscriber::set_default(subscriber))
+}
+
 /// Exercise the file watcher in a child process: its configuration path is a
 /// process-wide environment variable and must not affect concurrent tests.
 #[tokio::test(start_paused = true)]
@@ -585,6 +617,7 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
         return;
     }
 
+    let (journal, _capture) = captured_journal();
     let running = configured_network();
     running.save_redacted().expect("initial public config");
     let path = NetworkConfig::path();
@@ -606,6 +639,11 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
         received.try_recv().is_err(),
         "invalid TOML must not be applied"
     );
+    assert_eq!(
+        journal.count("network.toml changed but is unusable"),
+        1,
+        "SRS-TUN-019: the refusal is written once, with its cause"
+    );
 
     let mut incompatible = shared.read().await.duplicate();
     incompatible.wg_address_v6 = Some("fd3c:91a2:7e04::1/64".parse().expect("prefix"));
@@ -619,6 +657,11 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
     assert!(
         received.try_recv().is_err(),
         "a new tunnel prefix requires restart"
+    );
+    assert_eq!(
+        journal.count("wg_address_v6 changes from"),
+        1,
+        "SRS-TUN-019: the refusal names the field"
     );
 
     let mut updated = shared.read().await.duplicate();
@@ -2831,10 +2874,32 @@ async fn a_split_tunnel_list_the_backend_refuses_keeps_the_running_policy() {
 /// the policy nor the rest of the configuration — and the loop continues.
 #[tokio::test]
 async fn a_reload_the_firewall_refuses_keeps_the_running_configuration() {
+    // Refused by the kernel, whose transaction leaves the former rules: the
+    // state is not announced again, so nothing else is asked of it either.
     let shared_network = Arc::new(RwLock::new(configured_network()));
     let running = configured_network().firewall_policy();
     let mut policy = running.clone();
     let shared_policy = Arc::new(RwLock::new(running.clone()));
+    let mut incoming = configured_network();
+    incoming.split_tunnel_cidrs = vec!["10.0.0.0/8".into()];
+    incoming.peers[0].name = "renamed".into();
+    let (result, events) = run_command(
+        OrchestratorCmd::LoadNetworkConfig(Box::new(incoming), Default::default()),
+        &RefusingFirewall,
+        TunnelState::Up,
+        &shared_network,
+        &mut policy,
+        &shared_policy,
+    )
+    .await;
+    result.expect("the loop must continue");
+    assert_eq!(*shared_network.read().await, configured_network());
+    assert_eq!(policy, running);
+    assert_eq!(*shared_policy.read().await, running);
+    let message = single_error(&events);
+    assert!(message.contains("refused by the test backend"), "{message}");
+
+    // Refused before the kernel is asked anything.
     let mut incoming = configured_network();
     incoming.split_tunnel_cidrs = vec!["10.0.0.0/33".into()];
     incoming.peers[0].name = "renamed".into();

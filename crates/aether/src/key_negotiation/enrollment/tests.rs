@@ -377,6 +377,20 @@ fn the_wireguard_proof_verifies_with_the_ephemeral_private_key() {
     ));
 }
 
+/// The proof is another client's, made for this very invitation and name.
+#[test]
+fn a_proof_made_with_another_wireguard_key_is_refused() {
+    let operator = operator();
+    let invitation = invitation(&operator);
+    let mut client = request(&invitation, "laptop-alice");
+    let other = request(&invitation, "laptop-alice");
+    client.request.wireguard_proof = other.request.wireguard_proof;
+    assert!(matches!(
+        verify_wireguard_proof(&operator.proof_private, &invitation, &client.request),
+        Err(EnrollmentError::Proof)
+    ));
+}
+
 #[test]
 fn a_proof_for_another_name_is_refused() {
     let operator = operator();

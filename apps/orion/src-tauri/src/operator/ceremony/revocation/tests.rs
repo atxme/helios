@@ -199,6 +199,8 @@ enum Answer {
     Keys,
     /// Abandons at the first key asked.
     CancelAtKey,
+    /// Has no key that opens, and abandons once told so.
+    NoKey,
 }
 
 /// A key of the domain, connected as the window would connect it.
@@ -242,6 +244,9 @@ fn drive(
     let mut published = Vec::new();
     let connect = |_owner: isize| {
         connected.set(connected.get() + 1);
+        if matches!(answer, Answer::NoKey) {
+            return Err((Refusal::KeyDeclined, "no key".to_string()));
+        }
         Ok(key(1))
     };
     let now = || NOW;
@@ -257,7 +262,8 @@ fn drive(
             if let (GestureState::AwaitingKey { .. }, Some(sender)) = (status.gesture, &sender) {
                 let action = match answer {
                     Answer::Keys => OperatorAction::Continue,
-                    Answer::CancelAtKey => OperatorAction::Cancel,
+                    Answer::NoKey if connected.get() == 0 => OperatorAction::Continue,
+                    Answer::NoKey | Answer::CancelAtKey => OperatorAction::Cancel,
                 };
                 let _ = sender.send(Press {
                     action,
@@ -396,6 +402,33 @@ fn cut_happens_without_astra() {
         ran.keys_connected, 0,
         "no key is asked before Astra answers"
     );
+}
+
+/// No hardware key at hand: the workstation is cut all the same, before the first key is
+/// asked, and nothing is signed.
+#[test]
+fn cut_happens_without_a_hardware_key() {
+    let domain = domain();
+    let gateway = Gateway::admitting("poste-1", &peer());
+    let remote = Remote::armed(&domain, 2);
+    let ran = drive(
+        &domain,
+        revoke(&peer(), "poste-1"),
+        &target(None),
+        &gateway,
+        &remote,
+        Answer::NoKey,
+    );
+
+    assert_eq!(ran.keys_connected, 1, "a key was asked once");
+    assert_eq!(gateway.cuts.get(), 1, "the admission is withdrawn");
+    let asked = ran
+        .published
+        .iter()
+        .find(|status| matches!(status.gesture, GestureState::AwaitingKey { .. }))
+        .expect("a key is asked");
+    assert!(asked.peer_cut, "the cut came first");
+    assert!(remote.authority.borrow().revoked_peers.is_empty());
 }
 
 /// The outgoing `CA-PQ` may sign only until the margin: inside it, the cut stands and the
@@ -620,7 +653,7 @@ fn opened_is_erased_on_every_exit() {
             if let (GestureState::AwaitingKey { .. }, Some(sender)) = (status.gesture, &sender) {
                 let action = match answer {
                     Answer::Keys => OperatorAction::Continue,
-                    Answer::CancelAtKey => OperatorAction::Cancel,
+                    Answer::NoKey | Answer::CancelAtKey => OperatorAction::Cancel,
                 };
                 let _ = sender.send(Press {
                     action,

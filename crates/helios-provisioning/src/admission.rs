@@ -624,13 +624,10 @@ mod tests {
     fn the_same_public_key_is_refused() {
         let mut config = config();
         admit(&mut config, "first", &key(3), false).expect("admission");
-        let refusal = admit(&mut config, "second", &key(3), false);
+        let before = config.duplicate();
+        let refusal = admit(&mut config, "second", &key(3), true);
         assert!(matches!(refusal, Err(AdmissionError::KeyTaken(name)) if name == "first"));
-        assert_eq!(
-            config.peers.len(),
-            1,
-            "a refusal does not modify the config"
-        );
+        assert_eq!(config, before, "a refusal does not modify the config");
     }
 
     #[test]

@@ -309,7 +309,9 @@ fn the_captive_portal_opens_http_and_https_and_nothing_else() {
                 udp(53),
             ] {
                 let web = matches!(payload, Payload::Tcp { dest: 80 | 443, .. });
-                for (addresses, portal) in [(V4, true), ([V4[0], "203.0.113.10"], false)] {
+                for (addresses, portal) in
+                    [(V4, true), ([V4[0], "203.0.113.10"], false), (V6, false)]
+                {
                     let expected = web && (portal || !known);
                     for packet in [
                         leaving(wan, addresses, payload),
@@ -525,15 +527,15 @@ fn an_invalid_packet_is_refused_where_a_new_one_passes() {
             if chain_of(&packet) != ChainKind::Forward || state == TunnelState::Up {
                 assert!(passes(&rs, &packet), "{state:?}: {packet:?}");
             }
-            let invalid = Packet {
-                state: ConnectionState::Invalid,
-                ..packet
-            };
-            assert_eq!(
-                verdict(&rs, &invalid),
-                Verdict::Drop,
-                "{state:?}: {invalid:?}"
-            );
+            for [source, dest] in [V4, V6] {
+                let invalid = Packet {
+                    state: ConnectionState::Invalid,
+                    source: source.parse().expect("an address"),
+                    dest: dest.parse().expect("an address"),
+                    ..packet
+                };
+                assert!(!passes(&rs, &invalid), "{state:?}: {invalid:?}");
+            }
         }
     }
 }
