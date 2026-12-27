@@ -30,7 +30,6 @@ est au §3.
 | --- | --- | --- | --- | --- | --- |
 | ECA-73 | P2 | Une source SSH prise dans le tunnel est acceptée quand la clé de la gateway est scellée | SRS-FW-022 | si cette source passe par le tunnel, l'accès SSH qu'elle ouvre tombe avec lui ; les interfaces d'administration restent ouvertes | à décider |
 
-
 ## 3. Détail
 
 ECA-24 à ECA-34, ECA-41 et ECA-44 à ECA-57, ECA-60, ECA-61 et ECA-63 viennent de la campagne formelle, qui suit aussi ECA-04 :
