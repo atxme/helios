@@ -636,27 +636,46 @@ async fn handle_connection(
         read_frame::<ClientMessage>(&mut recv),
     )
     .await;
-    let message = match confirmation {
+    // Each refusal names its cause (§5.3), and only its cause: what the peer
+    // sent is never repeated, a frame that does not read included.
+    let unusable = match confirmation {
         Ok(Ok(ClientMessage::Confirmation { confirmation }))
             if confirmation.confirmation.protocol_version == KEY_NEGOTIATION_VERSION
                 && confirmation.confirmation.transaction_id == transaction_id
                 && confirmation.confirmation.server_challenge == server_challenge =>
         {
-            confirmation
+            Ok(confirmation)
         }
-        // Timed out, unreadable, or not the transaction we are holding.
-        //
+        Ok(Ok(ClientMessage::Confirmation { confirmation })) => {
+            let confirmation = &confirmation.confirmation;
+            Err(
+                if confirmation.protocol_version != KEY_NEGOTIATION_VERSION {
+                    "the confirmation is of another protocol version"
+                } else if confirmation.transaction_id != transaction_id {
+                    "the confirmation is for another transaction"
+                } else {
+                    "the confirmation answers another challenge"
+                },
+            )
+        }
+        Ok(Ok(_)) => Err("a message other than the confirmation came"),
+        Ok(Err(TransportError::Read(_))) => Err("the peer closed before confirming"),
+        Ok(Err(_)) => Err("the confirmation could not be read"),
+        Err(_) => Err("no confirmation came before the deadline"),
+    };
+    let message = match unusable {
+        Ok(confirmation) => confirmation,
         // Rolled back, then refused and closed like every other `rejected`
         // (§5.3). Returning bare left the client with no answer and an
         // implicit close (AUD-08 D-29). Both writes are best effort: a peer
         // that went silent or closed its stream reads nothing, and the
         // drain is bounded.
-        _ => {
+        Err(cause) => {
             tracing::warn!(
                 %remote,
                 transaction = %hex::encode(transaction_id),
                 peer = %admitted_peer,
-                "key negotiation refused: no usable confirmation in time"
+                "key negotiation refused: {cause}"
             );
             guard.roll_back().await;
             let _ = write_frame(
