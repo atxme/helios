@@ -466,6 +466,7 @@ mod tests {
         let mut config = config();
         let peer = admit(&mut config, "workstation", &key(1), false).expect("admission");
 
+        assert_eq!(peer.public_key, key(1));
         assert_eq!(
             peer.key_negotiation_certificate_sha256,
             Some(tls_fingerprint(&key(1)))

@@ -279,9 +279,13 @@ fn admin_ifaces_refuse_the_tunnel_and_the_wan() {
             "#
         );
         let cfg: NetworkConfig = toml::from_str(&toml).unwrap();
+        let refusal = cfg
+            .validate()
+            .expect_err("not an out-of-band administration interface")
+            .to_string();
         assert!(
-            cfg.validate().is_err(),
-            "{value} must not be usable as an out-of-band administration interface"
+            refusal.contains("admin_ifaces[0]") && refusal.contains(value),
+            "the refusal must name the interface: {refusal}"
         );
     }
 }

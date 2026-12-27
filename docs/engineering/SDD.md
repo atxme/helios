@@ -402,6 +402,11 @@ Le choix se fait une fois, au lancement, par la seule option `--dev`. Aucun
 chemin d'erreur et aucune détection de plateforme ne passe de la réalisation
 réelle à la simulation.
 
+Une troisième réalisation du pare-feu retire la table Helios et n'en pose aucune.
+Seule l'option `--unsafe-disable-firewall` la choisit. `firewall_enforced` vaut
+alors `false` dans le témoin de disponibilité, `GET /api/status` et
+`GET /api/firewall/rules` : sans lui, la politique publiée passerait pour appliquée.
+
 ### SDD-MEC-03 — Conteneur HVLT
 
 AES-256-GCM, avec tout l'en-tête authentifié. Le contexte écrit dans le coffre

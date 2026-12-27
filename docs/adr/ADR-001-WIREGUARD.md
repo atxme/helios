@@ -375,8 +375,8 @@ Ce mode est une dérogation opérateur, jamais un repli. Une erreur du backend
 Netlink normal reste fatale et ne peut pas l'activer. Le choix vit dans un
 drop-in systemd séparé de l'unité signée, survit donc à une mise à jour
 applicative et apparaît dans les journaux ainsi que dans le témoin de
-disponibilité (`firewall_enforced=false`). La commande `--avec-firewall` retire
-explicitement le drop-in ; un déploiement sans l'une de ces deux options
+disponibilité, l'API et la console (`firewall_enforced=false`). La commande
+`--avec-firewall` retire explicitement le drop-in ; un déploiement sans l'une de ces deux options
 préserve l'état existant.
 
 `--sans-firewall` saute Astra : une opération de maintenance destinée à

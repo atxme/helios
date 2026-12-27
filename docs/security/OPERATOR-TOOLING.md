@@ -329,10 +329,11 @@ sudo heliosd init-key-negotiation \
 
 Récupérer les deux certificats publics indiqués par la commande. Le certificat
 PQ JSON est épinglé dans le profil Orion. Émettre ensuite les deux certificats
-du client, liés à sa même clé publique WireGuard :
+du client, liés à sa même clé publique WireGuard. Cette commande est absente des
+binaires livrés : seule la feature `laboratory` la construit.
 
 ```sh
-helios key-nego issue-client \
+cargo run -p helios --features laboratory -- key-nego issue-client \
   --name portable \
   --wireguard-public-key <clé publique WireGuard> \
   --ca-certificate ./orion-client-ca/orion-client-ca.der \

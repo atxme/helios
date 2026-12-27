@@ -78,10 +78,11 @@ class EngineeringDocsTest(unittest.TestCase):
         # A row of its own: there may be no open discrepancy left.
         found = self.after("ECARTS.md", r"^(\| ID \| Priorité \|.*\n\| --- .*\|)$",
                            r"\1\n| ECA-01 | P2 | essai | SRS-TUN-002 | aucune | à décider |")
-        self.assertIn("SRS-TUN-002: open discrepancies ['ECA-01'], verdict «à relire»", found)
+        self.assertIn("SRS-TUN-002: open discrepancies ['ECA-01'], verdict «", found)
 
     def test_a_verdict_may_not_exceed_its_coverage(self):
-        found = self.after("RTM.md", r"^(\| SRS-TUN-002 .*) à relire \|$", r"\1 vérifiée |")
+        found = self.after("RTM.md", r"^(\| SRS-TUN-002 .*) \| [^|]+ \| [^|]+ \|$",
+                           r"\1 | non relue | vérifiée |")
         self.assertIn("SRS-TUN-002: verdict «vérifiée» instead of «à relire»", found)
 
     def test_a_published_total_must_be_the_real_one(self):

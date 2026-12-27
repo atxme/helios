@@ -2838,10 +2838,14 @@ async fn a_reload_the_firewall_refuses_keeps_the_running_configuration() {
     let mut incoming = configured_network();
     incoming.split_tunnel_cidrs = vec!["10.0.0.0/33".into()];
     incoming.peers[0].name = "renamed".into();
+    let firewall = TransitionFirewall {
+        states: std::sync::Mutex::new(Vec::new()),
+        refuse_state: None,
+    };
 
     let (result, events) = run_command(
         OrchestratorCmd::LoadNetworkConfig(Box::new(incoming), Default::default()),
-        &DryRunBackend,
+        &firewall,
         TunnelState::Down,
         &shared_network,
         &mut policy,
@@ -2853,8 +2857,17 @@ async fn a_reload_the_firewall_refuses_keeps_the_running_configuration() {
     assert_eq!(*shared_network.read().await, configured_network());
     assert_eq!(policy, running);
     assert_eq!(*shared_policy.read().await, running);
+    // The only event: a state change would be another one.
     let message = single_error(&events);
     assert!(message.contains("split_tunnel_cidrs[0]"), "{message}");
+    assert!(
+        firewall
+            .states
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty(),
+        "the kernel was given rules for a refused configuration"
+    );
 }
 
 #[tokio::test]

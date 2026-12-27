@@ -90,3 +90,43 @@ fn no_uplink_emits_no_wan_rule() {
     );
     assert!(rs.masquerade_out.is_empty());
 }
+
+/// Every option that names an uplink is on: exchanging the two names leaves the
+/// rules of each chain, and the masquerades, the same set. A rule written for
+/// the first uplink only would have no counterpart.
+#[test]
+fn each_wan_rule_has_its_counterpart_on_the_other_uplink() {
+    let mut p = policy();
+    p.wan_ifaces = vec!["enp3s0".into(), "wlo1".into()];
+    p.allow_gateway_egress = true;
+    p.allow_client_internet = true;
+    p.allow_dhcp_on_wan = true;
+    p.nordvpn_meshnet = Some(aether::NordvpnMeshnetPolicy {
+        iface: "nordlynx".into(),
+        fwmark: 0xe1f1,
+        peer_cidrs: vec!["100.113.254.10/32".into()],
+        traffic_routing_peer_cidrs: vec!["100.113.254.10/32".into()],
+        local_network_peer_cidrs: Vec::new(),
+        inbound_tcp_ports: vec![22],
+        inbound_udp_ports: Vec::new(),
+        allow_icmp: true,
+    });
+    for state in super::support::every_state() {
+        let rs = render(&p, state);
+        let named = |iface: &str| {
+            let quoted = format!("\"{iface}\"");
+            let mut rules: Vec<String> = rs
+                .rules
+                .iter()
+                .map(|rule| format!("{} {rule}", rule.chain.as_str()))
+                .chain(rs.masquerade_rules().map(|rule| format!("nat {rule}")))
+                .filter(|rule| rule.contains(&quoted))
+                .map(|rule| rule.replace(&quoted, "<wan>"))
+                .collect();
+            rules.sort();
+            rules
+        };
+        assert!(!named("enp3s0").is_empty(), "{state:?}");
+        assert_eq!(named("enp3s0"), named("wlo1"), "{state:?}");
+    }
+}
