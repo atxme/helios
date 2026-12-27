@@ -1242,7 +1242,7 @@ Les statuts HTTP sont bornés et ne révèlent jamais l'état du slot :
 
 | Statut | Cas |
 | --- | --- |
-| `204` | commande authentifiée, qu'elle ait retiré le propriétaire courant, produit un no-op ou échoué à écrire le plan de données (l'échec est journalisé) ; sans service de négociation, tout corps lisible de la bonne version |
+| `204` | commande authentifiée, qu'elle ait retiré le propriétaire courant, produit un no-op ou échoué sur une panne qui dépend du slot — écriture du plan de données, génération du pair épuisée (§11.1) — ; l'échec est journalisé ; sans service de négociation, tout corps lisible de la bonne version |
 | `400` | JSON ou version de protocole invalide |
 | `401` | source non résolue vers un pair admis |
 | `403` | identité du corps, certificat ou signature refusés |

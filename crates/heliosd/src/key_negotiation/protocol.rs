@@ -1000,17 +1000,17 @@ impl helios_api::key_negotiation::PskReleaseHandler for GatewayHandler {
                 );
                 Ok(())
             }
-            // §7.5 (D-202): a failure here is only reached for the committed
-            // owner, so a status of its own would tell the caller what the
-            // slot holds. It answers as every no-op does; the failure is
-            // logged, the slot keeps its record, and Orion
+            // §7.5 (D-202): every failure here depends on the slot (its owner,
+            // its generation, its admission), so a status of its own would
+            // tell the caller what the slot holds. It answers as every no-op
+            // does; the failure is logged, and Orion
             // decides nothing on the answer.
             Err(error) => {
                 tracing::warn!(
                     peer = %caller_wg_public_key,
                     ?error,
-                    "could not apply the signed release to the PSK slot; the slot is left as it \
-                     was, and the caller is answered as for a no-op"
+                    "could not apply the signed release to the PSK slot; the caller is answered \
+                     as for a no-op"
                 );
                 Ok(())
             }
