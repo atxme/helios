@@ -329,8 +329,16 @@ fn answering(gateway: &Arc<std::sync::Mutex<Option<WGApi<Kernel>>>>) -> PoseSlot
             api.create_interface().expect("the gateway's interface");
             api
         });
-        api.configure_interface(&gateway_interface(slot.gateway_private_key, vec![peer]))
-            .expect("the gateway's slot");
+        // The driver of Windows may still refuse an adapter it has just made
+        // ("Access is denied"). This gateway is scaffolding: it asks again, for
+        // two seconds at most. What is on trial, the client, gets no such grace.
+        let configuration = gateway_interface(slot.gateway_private_key, vec![peer]);
+        let mut attempts = 1;
+        while let Err(error) = api.configure_interface(&configuration) {
+            assert!(attempts < 10, "the gateway's slot: {error}");
+            attempts += 1;
+            std::thread::sleep(Duration::from_millis(200));
+        }
     })
 }
 
