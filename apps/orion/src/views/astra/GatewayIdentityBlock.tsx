@@ -20,7 +20,7 @@ import type {
 } from '../../types'
 import { MotifChoice } from './RotationSteps'
 import { PrerequisiteLine } from './PrerequisiteLine'
-import { GATEWAY_LABELS, gatewayRow, replacementNeverPublished } from './gatewayRows'
+import { GATEWAY_LABELS, gatewayRow, replacementNeverPublished, revocationMaybeHeld } from './gatewayRows'
 import type { GatewayAction } from './gatewayRows'
 import { allGreen, prerequisites } from './rotationRows'
 
@@ -225,8 +225,11 @@ export function GatewayIdentityBlock({
   // then left to the operator, and « sans remplaçant » is never taken for them.
   const noReplacement = row.replacementReason !== null
   const mode: Mode | null = noReplacement && chosenMode === 'with' ? null : chosenMode
-  const withReplacement = toSign || mode === 'with'
-  const decided = toSign || mode !== null
+  // With a revocation Astra may hold, the replacement may be impossible to name (a CA-PQ overlap)
+  // and is not discarded: revoking without it stays offered.
+  const modeFixed = toSign && !revocationMaybeHeld(waiting)
+  const withReplacement = modeFixed || mode === 'with'
+  const decided = modeFixed || mode !== null
   const touches =
     mode === 'with' && !toSign
       ? 'Deux séries de touches : le remplaçant, puis la révocation.'
@@ -371,7 +374,7 @@ export function GatewayIdentityBlock({
           disabled={busy}
           onChoose={setMotif}
         />
-        {motif && !toSign && (
+        {motif && !modeFixed && (
           <MotifChoice
             legend="Remplaçant"
             choices={MODES}

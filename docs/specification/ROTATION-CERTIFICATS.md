@@ -3481,7 +3481,7 @@ que la gateway annonce (`gateway_revocation_epoch`, route privée
 sont deux axes (§4.2). Une gateway trop ancienne pour l'annoncer ne peut pas
 être révoquée : Astra refuse l'ouverture, avant toute signature. Sa console
 demande de mettre `heliosd` à jour ; par le tunnel, le refus arrive sans sa cause,
-et Orion nomme les deux possibles. Un Orion d'une version antérieure à cette règle
+et Orion nomme les plus probables. Un Orion d'une version antérieure à cette règle
 ne peut plus signer la révocation **avec** remplaçant : le mettre à jour.
 
 **Une révocation de gateway déposée est définitive** (décision du 27 décembre
@@ -3503,7 +3503,11 @@ Un dépôt sans réponse peut donc prendre effet après la fin de sa campagne. O
 garde alors le remplaçant que la révocation nomme, et refuse de le jeter tant
 qu'Astra peut la détenir : la gateway n'en accepterait aucun autre. « Reprendre »
 l'installe une fois la révocation appliquée, sans clé. Si Astra n'avait rien reçu,
-elle ouvre une nouvelle révocation, et c'est ce qui le prouve à Orion.
+elle ouvre une nouvelle révocation, et c'est ce qui le prouve à Orion. Cette
+nouvelle révocation peut se faire sans le remplaçant : pendant un recouvrement
+`CA-PQ`, c'est la seule possible. Un remplaçant signé sous une `CA-PQ`
+retirée n'est plus accepté par la gateway : Orion ne signe aucune révocation qui le
+nomme, et permet de le jeter.
 
 **Limites connues :** après une rotation `CA-PQ`, une révocation signée sous
 l'ancienne ancre et jamais appliquée ne réserve plus son numéro : le réserver

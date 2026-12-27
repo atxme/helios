@@ -1491,7 +1491,7 @@ attendu.
 95. **Reprise sans clé après une réponse perdue.** **[cible]** (Astra arrêté, gateway
     cible). Campagne de révocation expirée sans réponse. « Reprendre ». Attendu : sans
     clé, le remplaçant est installé si la gateway a appliqué la révocation ; sinon la
-    ligne repasse « Révocation à signer ».
+    ligne passe « Révocation sans réponse » et le remplaçant ne se jette pas.
 96. **Jeter un remplaçant seul.** **[cible]** (clés réelles, gateway cible). Dans
     « Révocation à signer » avec son remplaçant déposé, « Jeter la décision en attente »,
     puis la confirmation « La décision signée sera perdue. L'époque reste consommée. ».
@@ -1595,7 +1595,7 @@ prérequis que la section I. Chaque étape : action, puis état attendu.
     - révoquée avec le remplaçant du registre : le remplaçant s'installe, sans clé ;
     - révoquée avec un autre remplaçant : la ligne passe à l'impasse A, avec « Abandonner la
       décision » (étape 108) ;
-    - non révoquée : la ligne repasse « Révocation à signer » ;
+    - non révoquée : la ligne passe « Révocation sans réponse » ;
     - gateway injoignable : le registre est gardé, la ligne ne change pas.
 113. **Jet ordinaire inchangé.** Sur une décision installée et non publiée (étape 97),
     « Jeter la décision en attente » reste refusé avec « Rien n'a été jeté. ». « Abandonner la

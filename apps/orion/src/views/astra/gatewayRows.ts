@@ -70,6 +70,17 @@ const RESTART_REFUSED = 'a restart would refuse'
 export const REVOCATION_TO_SIGN =
   "Le remplaçant est déposé ; la révocation reste à signer. Rien n'a été révoqué."
 
+/** The same record after a signed revocation went unanswered: Astra applies by itself what it holds. */
+export const REVOCATION_MAYBE_HELD =
+  "Le remplaçant est déposé. Astra détient peut-être déjà la révocation, et l'applique alors d'elle-même."
+
+/** Whether Astra may hold a revocation that this machine no longer records. */
+export function revocationMaybeHeld(waiting: GatewayPendingView | null): boolean {
+  return (
+    waiting?.kind === 'revocation' && waiting.revocation_to_sign && waiting.revocation_may_be_held
+  )
+}
+
 /** What a revoked gateway that awaits a replacement not on this poste says. */
 const REPLACEMENT_NOT_HERE = "Le remplaçant nommé par la révocation n'est pas sur ce poste."
 
@@ -132,12 +143,14 @@ export function gatewayRow(o: RotationsOverview, local: number): GatewayRow {
 
   if (waiting?.kind === 'revocation') {
     const toSign = waiting.revocation_to_sign
+    const maybeHeld = revocationMaybeHeld(waiting)
     // The record ends with the publication: until then a restart would serve a leaf that no
     // workstation expects. A publication refused for good will never come: nothing to wait for.
     const neverPublished = replacementNeverPublished(waiting)
     const unpublished = waiting.revocation_applied && waiting.installed && !neverPublished
     let state = 'Révocation à reprendre'
-    if (toSign) state = 'Révocation à signer'
+    if (maybeHeld) state = 'Révocation sans réponse'
+    else if (toSign) state = 'Révocation à signer'
     else if (unpublished) state = 'Remplaçant installé, à publier'
     else if (neverPublished) state = 'Remplaçant installé, publication refusée'
     else if (waiting.revocation_applied) state = 'Révocation appliquée, reprise à faire'
@@ -149,11 +162,15 @@ export function gatewayRow(o: RotationsOverview, local: number): GatewayRow {
     return {
       state,
       due: true,
-      actions: toSign ? ['revoke', 'discard'] : ['resume', 'discard'],
+      actions: maybeHeld
+        ? ['resume', 'revoke', 'discard']
+        : toSign
+          ? ['revoke', 'discard']
+          : ['resume', 'discard'],
       restart: step,
       restartMotif,
       renewReason: null,
-      detail: toSign ? REVOCATION_TO_SIGN : null,
+      detail: maybeHeld ? REVOCATION_MAYBE_HELD : toSign ? REVOCATION_TO_SIGN : null,
       replacementReason: null,
       forceKind: null,
     }

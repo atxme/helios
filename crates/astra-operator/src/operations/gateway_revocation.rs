@@ -181,6 +181,17 @@ pub fn open_gateway_revocation(
             let reused = record.replacement_reused;
             open_revocation(remote, vault_path, reason, Some((replacement, reused)), now)
         }
+        // The replacement cannot be named (a `CA-PQ` overlap refuses it) nor discarded while Astra
+        // may hold a revocation: the gateway stays revocable without it. The door opens only if
+        // Astra holds none, and the signed record then takes this one's place.
+        Some(_)
+            if !with_replacement
+                && record.revocation.is_none()
+                && !record.revocation_applied
+                && record.revocation_may_be_held =>
+        {
+            open_revocation(remote, vault_path, reason, None, now)
+        }
         _ => Err(GatewayRefusal::RevocationAlreadyOpen),
     }
 }
@@ -319,7 +330,9 @@ pub fn carry_revocation(
     if signed.revocation.is_none() {
         // Not signed here, so nothing can be deposited. The view decides, and the record is kept
         // as it is unless the gateway awaits exactly the recorded replacement.
-        if !awaits_recorded_replacement(remote, &signed)? {
+        let probe = probe_revocation(remote, &signed)?;
+        ensure_awaited(probe)?;
+        if probe != RevocationProbe::AppliedWithThisReplacement {
             return Err(to_sign(&signed));
         }
         signed.revocation_applied = true;
@@ -334,6 +347,18 @@ pub fn carry_revocation(
         if now >= revocation.expires_at {
             return probe_expired_revocation(remote, vault_path, signed);
         }
+        // Recorded before the send: Astra may take it and this process stop before the answer.
+        let sent_before = signed.revocation_may_be_held;
+        if !sent_before {
+            save(
+                &record_path(vault_path),
+                &SignedGatewayRevocation {
+                    revocation_may_be_held: true,
+                    ..signed.clone()
+                },
+            )
+            .map_err(internal)?;
+        }
         match deposit_result(
             remote,
             &revocation.operation_id,
@@ -347,14 +372,14 @@ pub fn carry_revocation(
             }
             Err(refusal) => {
                 if !matches!(refusal, GatewayRefusal::GatewayRefused(_)) {
-                    signed.revocation_may_be_held = true;
-                    save(&record_path(vault_path), &signed).map_err(internal)?;
                     return Err(refusal);
                 }
                 // A definitive refusal proves the revocation did not apply only if the gateway
                 // agrees. Otherwise the record is kept, and so is the revocation.
                 let probe = probe_revocation(remote, &signed)?;
                 if probe == RevocationProbe::NotApplied {
+                    // Astra stores before it relays, and refuses for good only before it stores:
+                    // it holds this one only if an earlier send went unanswered.
                     signed.revocation = None;
                     keep(vault_path, &signed).map_err(internal)?;
                     return Err(refusal);
@@ -413,18 +438,6 @@ fn publish_replacement(
         }
     }
     clear(vault_path).map_err(internal)
-}
-
-/// Whether the gateway's view shows the record's revocation applied, and awaiting exactly the
-/// record's replacement. A record without replacement has nothing to await, and reads no view.
-fn awaits_recorded_replacement(
-    remote: &dyn GatewayIdentityRemote,
-    signed: &SignedGatewayRevocation,
-) -> Result<bool, GatewayRefusal> {
-    if signed.replacement.is_none() {
-        return Ok(false);
-    }
-    Ok(probe_revocation(remote, signed)? == RevocationProbe::AppliedWithThisReplacement)
 }
 
 /// What the gateway's view says of the record's revocation. The one place that compares the
@@ -581,8 +594,11 @@ pub fn discard_pending_revocation(vault_path: &Path) -> Result<(), GatewayRefusa
     let signed: SignedGatewayRevocation = serde_json::from_slice(&bytes).map_err(|error| {
         internal(anyhow::Error::from(error).context("lecture de la révocation à jeter"))
     })?;
-    let work_left = if signed.replacement.is_some() {
-        (signed.revocation.is_some() || signed.revocation_applied || signed.revocation_may_be_held)
+    let work_left = if let Some(replacement) = signed.replacement.as_ref() {
+        (signed.revocation.is_some()
+            || signed.revocation_applied
+            || (signed.revocation_may_be_held
+                && !signed_under_a_retired_anchor(vault_path, replacement)?))
             && !signed.replacement_published
             && !(signed.replacement_installed && signed.publication_refused.is_some())
     } else {
@@ -595,6 +611,19 @@ pub fn discard_pending_revocation(vault_path: &Path) -> Result<(), GatewayRefusa
         ));
     }
     clear(vault_path).map_err(internal)
+}
+
+/// Whether the replacement was signed under a `CA-PQ` whose overlap is over. The gateway takes it no
+/// more, and Astra no longer relays the revocation that names it: nothing is left to keep it for.
+fn signed_under_a_retired_anchor(
+    vault_path: &Path,
+    replacement: &SignedGatewayDecision,
+) -> Result<bool, GatewayRefusal> {
+    let vault = crate::store::load(vault_path).map_err(internal)?;
+    let relay = DomainHandoff::beside(vault_path, &vault).map_err(internal)?;
+    let identity = handoff::identity_of(&relay).map_err(internal)?;
+    Ok(vault.retained_outgoing_ca_pq_public.is_none()
+        && transition_of(replacement)?.ca_epoch != identity.ca_epoch)
 }
 
 /// The sentence of a forced discard while the gateway awaits the record's own replacement: it
@@ -708,6 +737,14 @@ fn open_revocation(
         // The replacement is signed under the current anchor: an overlap started since refuses it.
         if let Some(refusal) = replacement_overlap(vault, overlap, now)? {
             return Err(refusal);
+        }
+        // Signed before a `CA-PQ` rotation, it would be refused by the gateway once revoked, and
+        // the gateway would take no other.
+        if transition.ca_epoch != identity.ca_epoch {
+            return Err(GatewayRefusal::Guidance(
+                "le remplaçant déposé est signé sous l'ancienne CA-PQ : la gateway le refuserait. Jeter la décision en attente, puis recommencer. Rien n'a été signé."
+                    .into(),
+            ));
         }
     }
     let mut authority = remote.authority_status().map_err(before_signing)?;
@@ -964,10 +1001,10 @@ fn missing_expiries() -> GatewayRefusal {
     )
 }
 
-/// A 403 on the door's open call. The tunnel carries no cause, so the sentence names both.
+/// A 403 on the door's open call. The tunnel carries no cause, so the sentence names the likely ones.
 fn refused_by_door() -> GatewayRefusal {
     GatewayRefusal::Guidance(
-        "Astra a refusé d'ouvrir la révocation de la gateway. Si elle en détient déjà une, elle la transmet d'elle-même chaque minute : relire l'état de la gateway, puis reprendre. Sinon, vérifier que la gateway est à jour. Rien n'a été signé."
+        "Astra a refusé d'ouvrir la révocation de la gateway. Une tentative abandonnée se ferme en cinq minutes, et une révocation qu'Astra détient déjà part d'elle-même chaque minute : relire l'état de la gateway, puis reprendre. Si le refus dure, vérifier que la gateway est à jour et que ce poste est administrateur. Cette tentative n'a rien signé."
             .into(),
     )
 }
