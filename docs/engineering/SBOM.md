@@ -67,7 +67,7 @@ livrée : `rustables` et `rustables-macros`, sous GPL-3.0-or-later, confinées �
 
 | Contrôle | Commande | Bloque |
 | --- | --- | --- |
-| vulnérabilités Rust | `cargo audit` | toute vulnérabilité |
+| vulnérabilités Rust | `cargo audit` | toute vulnérabilité, hors avis accepté nommément ([SECURITY](../security/SECURITY.md), « Avis acceptés ») |
 | licences, sources, versions retirées | `cargo deny check` | tout écart à `deny.toml` |
 | vulnérabilités npm | `npm audit --audit-level=moderate` | à partir de « modéré » |
 | versions figées | `--locked`, `npm ci` | un verrou qui ne correspond pas |
