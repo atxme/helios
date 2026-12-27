@@ -17,7 +17,8 @@ impl AstraState {
     /// The gateway revocations this authority still answers for, by counter.
     ///
     /// One signed under another anchor than the current one is left out: the
-    /// gateway can no longer verify it. So is one whose leaves have expired.
+    /// gateway can no longer verify it, and holding its number would leave the
+    /// gateway irrevocable. So is one whose leaves have expired.
     pub fn live_gateway_revocations(
         &self,
         now_unix: u64,

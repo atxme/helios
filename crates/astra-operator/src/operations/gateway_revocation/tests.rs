@@ -72,7 +72,8 @@ fn revocation_campaign(domain: &Domain, leaf: Fingerprint) -> AstraRotationCampa
         vec![CampaignTarget {
             certificate_kind: CertificateKind::GatewayPq,
             identity_key: gateway_key(),
-            epoch: 1,
+            // The gateway's revocation counter, at 0 while its decision epoch is at 1.
+            epoch: 0,
             generation: 1,
             active_tls_certificate_fingerprint: Fingerprint::of(ACTIVE_TLS),
             active_pq_certificate_fingerprint: leaf,
@@ -730,7 +731,7 @@ fn both_halves_are_revoked_with_the_campaign_expiries() {
     assert_eq!(object.scope, RevocationScope::Gateway);
     assert_eq!(object.server_name.as_deref(), Some(SERVER_NAME));
     assert_eq!(object.identity_key, gateway_key());
-    assert_eq!(object.revocation_epoch, 2, "the gateway's epoch plus one");
+    assert_eq!(object.revocation_epoch, 1, "the gateway's counter plus one");
     assert_eq!(
         object.revoked_tls_fingerprint,
         Some(Fingerprint::of(ACTIVE_TLS))
@@ -903,7 +904,10 @@ fn a_refused_probe_returns_to_sign_and_keeps_the_replacement() {
     let refusal = carry_revocation(&remote, &domain.path, at_expiry, EXPIRES)
         .expect_err("the revocation is to sign again");
 
-    assert_eq!(refusal, GatewayRefusal::RevocationToSign);
+    assert!(
+        matches!(&refusal, GatewayRefusal::Guidance(said) if said.contains("Le remplaçant est gardé")),
+        "{refusal:?}"
+    );
     let kept = pending_revocation(&domain.path, EXPIRES)
         .expect("read")
         .expect("the replacement waits");
@@ -912,6 +916,28 @@ fn a_refused_probe_returns_to_sign_and_keeps_the_replacement() {
         "the expired revocation is dropped"
     );
     assert!(kept.replacement.as_ref().expect("replacement").deposited);
+    // Astra may hold the revocation and apply it later: the only replacement the gateway would
+    // then take is not thrown away.
+    assert_eq!(
+        discard_pending_revocation(&domain.path).expect_err("refused"),
+        GatewayRefusal::NotDiscardable(REVOCATION_LEFT.into())
+    );
+    remote.open_refusal.set(Some(403));
+    let refusal = open_gateway_revocation(
+        &remote,
+        &domain.path,
+        RevocationReasonChoice::Compromised,
+        true,
+        NOW,
+    )
+    .err()
+    .expect("Astra holds a revocation");
+    assert!(
+        matches!(&refusal, GatewayRefusal::Guidance(said) if said.contains("puis reprendre")),
+        "{refusal:?}"
+    );
+    discard_pending_revocation(&domain.path).expect_err("still kept");
+    remote.open_refusal.set(None);
     open_gateway_revocation(
         &remote,
         &domain.path,
@@ -920,6 +946,38 @@ fn a_refused_probe_returns_to_sign_and_keeps_the_replacement() {
         NOW,
     )
     .expect("the revocation round opens again");
+    // Opened, the door says that Astra holds none.
+    discard_pending_revocation(&domain.path).expect("nothing is left at Astra");
+}
+
+/// Astra held the revocation and applied it after its campaign: the resume installs the
+/// replacement with no key.
+#[test]
+fn a_revocation_astra_applied_late_is_completed_by_its_replacement() {
+    let scenario = Scenario::new(true);
+    let mut remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    lost_revocation_answer(&remote, domain);
+    remote.install_replies.borrow_mut().push_back(409);
+    *remote.install_cause.borrow_mut() = NOT_REVOKED_CAUSE.into();
+    let at_expiry = pending_revocation(&domain.path, EXPIRES)
+        .expect("read")
+        .expect("the record still waits");
+    carry_revocation(&remote, &domain.path, at_expiry, EXPIRES).expect_err("not applied yet");
+    let kept = pending_revocation(&domain.path, EXPIRES)
+        .expect("read")
+        .expect("the replacement waits");
+    let awaited = transition_of_record(&kept)
+        .fingerprint()
+        .expect("fingerprint");
+    revoked_awaiting(&mut remote, Some(awaited));
+    let touches = domain.touches();
+
+    carry_revocation(&remote, &domain.path, kept, EXPIRES).expect("carried on");
+
+    assert_eq!(domain.touches(), touches, "no key is touched");
+    assert_eq!(remote.count("publish"), 1);
+    assert!(!record_on_disk(domain));
 }
 
 /// A refusal that does not name the emergency-replacement rule proves nothing about the
@@ -1275,7 +1333,7 @@ fn during_a_ca_pq_overlap_the_revocation_follows_the_5c_anchor() {
         .expect("identity")
         .trust_domain_id;
     object
-        .verify(&outgoing, &trust_domain, outgoing_epoch, 1)
+        .verify(&outgoing, &trust_domain, outgoing_epoch, 0)
         .expect("verifies under the outgoing anchor, which the gateway holds as current");
 }
 

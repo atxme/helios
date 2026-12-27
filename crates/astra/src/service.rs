@@ -1131,6 +1131,10 @@ pub(crate) async fn operator_signer_result(
             };
             match gateway.revoke(revocation).await {
                 Ok(()) => tracing::info!(%operation_id, "revocation applied on the gateway"),
+                Err(_) if gateway.has_revoked_itself(revocation).await => tracing::info!(
+                    %operation_id,
+                    "revocation already applied on the gateway"
+                ),
                 Err(error) => {
                     tracing::error!(
                         %operation_id,

@@ -451,8 +451,18 @@ impl Fixture {
         opened: &OperatorOpened,
         object: TrustUpdateObject,
     ) -> Result<crate::signing::SigningOperationView, crate::service::ServiceError> {
+        let result = self.signed_result(opened, object).await;
+        self.send(opened, result).await
+    }
+
+    /// The operator's approval of what `opened` opened, carrying `object`.
+    async fn signed_result(
+        &self,
+        opened: &OperatorOpened,
+        object: TrustUpdateObject,
+    ) -> AstraSignerResult {
         let campaign = campaign_of(&self.service, opened).await;
-        let result = Box::new(AstraSignerResult {
+        AstraSignerResult {
             format_version: CERTIFICATE_FORMAT_VERSION,
             approval: Box::new(CampaignApproval {
                 campaign_id: campaign.campaign_id,
@@ -468,13 +478,20 @@ impl Fixture {
             objects: vec![object],
             credential_registry: None,
             issuer_authorization: None,
-        });
+        }
+    }
+
+    async fn send(
+        &self,
+        opened: &OperatorOpened,
+        result: AstraSignerResult,
+    ) -> Result<crate::signing::SigningOperationView, crate::service::ServiceError> {
         let token = submit_token(&self.service, &opened.operation_id).await;
         crate::service::operator_signer_result(
             &self.service,
             &opened.operation_id,
             &token,
-            result,
+            Box::new(result),
             NOW,
         )
         .await
@@ -762,6 +779,34 @@ async fn a_waiting_gateway_revocation_closes_the_door_to_a_second_one() {
     let next = opened(door().await);
     let campaign = campaign_of(&fixture.service, &next).await;
     assert_eq!(campaign.targets[0].epoch, 1);
+}
+
+/// The gateway recognises a repeated revocation only as its last since it
+/// started. Its counter says the rest: a resumed deposit whose effect is there
+/// succeeds, and the operator goes on to the replacement.
+#[tokio::test]
+async fn a_repeated_deposit_the_gateway_already_applied_succeeds() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+    let round = fixture.open(OperatorOpenAction::GatewayRevocation).await;
+    let expiries = round
+        .revocation_expiries
+        .expect("both leaves carry their expiry");
+    let revocation = fixture
+        .gateway
+        .with(|state| sign_revocation(&fixture.authority, state, expiries, None));
+    let object = TrustUpdateObject::CertificateRevocation(Box::new(revocation));
+    let result = fixture.signed_result(&round, object).await;
+    fixture
+        .send(&round, result.clone())
+        .await
+        .expect("deposited and applied");
+
+    // This gateway remembers no last revocation, as after a restart: it
+    // refuses the same bytes, and its state stays as it was.
+    let applied = fixture.gateway.with(|state| state.clone());
+    fixture.send(&round, result).await.expect("the same bytes");
+    assert_eq!(fixture.gateway.with(|state| state.clone()), applied);
 }
 
 /// The publication route opens the distribution of a replacement the gateway

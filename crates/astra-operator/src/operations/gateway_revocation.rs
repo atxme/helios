@@ -107,6 +107,12 @@ pub struct SignedGatewayRevocation {
     /// Kept so the revocation's round, opened later, still reports it.
     #[serde(default)]
     pub replacement_reused: bool,
+    /// A signed revocation left for Astra and its outcome is unknown. Astra relays what it holds
+    /// to the gateway by itself (spec §10.2), even once the campaign is over: the replacement the
+    /// revocation names is then the only one the gateway will take, and it is not discarded.
+    /// Astra opening another revocation says that it holds none.
+    #[serde(default)]
+    pub revocation_may_be_held: bool,
 }
 
 /// A gateway revocation opened on its current round: the replacement's campaign, or the
@@ -264,6 +270,7 @@ impl OpenedGatewayRevocation {
                     replacement_published: false,
                     publication_refused: None,
                     replacement_reused,
+                    revocation_may_be_held: false,
                 };
                 save(&record_path(vault_path), &signed).map_err(internal)?;
                 Ok(signed)
@@ -313,7 +320,7 @@ pub fn carry_revocation(
         // Not signed here, so nothing can be deposited. The view decides, and the record is kept
         // as it is unless the gateway awaits exactly the recorded replacement.
         if !awaits_recorded_replacement(remote, &signed)? {
-            return Err(GatewayRefusal::RevocationToSign);
+            return Err(to_sign(&signed));
         }
         signed.revocation_applied = true;
         save(&record_path(vault_path), &signed).map_err(internal)?;
@@ -340,6 +347,8 @@ pub fn carry_revocation(
             }
             Err(refusal) => {
                 if !matches!(refusal, GatewayRefusal::GatewayRefused(_)) {
+                    signed.revocation_may_be_held = true;
+                    save(&record_path(vault_path), &signed).map_err(internal)?;
                     return Err(refusal);
                 }
                 // A definitive refusal proves the revocation did not apply only if the gateway
@@ -475,8 +484,8 @@ const NOT_REVOKED_CAUSE: &str = "emergency_replacement belongs to a revoked iden
 /// gateway's view is read first when it answers: a revocation it shows applied is settled, and
 /// the replacement installs only if the gateway awaits it. Otherwise the installation itself is
 /// the probe. The gateway takes the replacement only once it is revoked and names it, so a
-/// refusal by the emergency-replacement rule means the revocation did not apply: it is dropped to
-/// be signed again. Any other refusal, or an unknown outcome, keeps the record as it is.
+/// refusal by the emergency-replacement rule means the revocation has not applied: it is dropped to
+/// be signed again, and the record remembers that Astra may still apply it. Any other refusal, or an unknown outcome, keeps the record as it is.
 fn probe_expired_revocation(
     remote: &dyn GatewayIdentityRemote,
     vault_path: &Path,
@@ -486,7 +495,7 @@ fn probe_expired_revocation(
         // Without a replacement nothing tells whether the revocation applied: it is dropped.
         clear(vault_path).map_err(internal)?;
         return Err(GatewayRefusal::Guidance(
-            "la campagne de la révocation a expiré sans dépôt confirmé : la révocation est jetée. Astra a pu la recevoir. Reprendre la préparation."
+            "la campagne de la révocation a expiré sans dépôt confirmé : ce poste l'oublie. Si Astra l'a reçue, elle la transmet d'elle-même à la gateway, et les postes seront coupés. Relire l'état de la gateway avant de recommencer."
                 .into(),
         ));
     };
@@ -514,12 +523,25 @@ fn probe_expired_revocation(
             // unknown outcome keeps the record as it is.
             GatewayRefusal::GatewayRefused(cause) if cause.contains(NOT_REVOKED_CAUSE) => {
                 signed.revocation = None;
+                signed.revocation_may_be_held = true;
                 keep(vault_path, &signed).map_err(internal)?;
-                Err(GatewayRefusal::RevocationToSign)
+                Err(to_sign(&signed))
             }
             other => Err(other),
         },
     }
+}
+
+/// The revocation is not applied on the gateway and has to be signed, unless Astra holds one
+/// already: it then applies without the operator, and signing is refused at the door.
+fn to_sign(signed: &SignedGatewayRevocation) -> GatewayRefusal {
+    if signed.revocation_may_be_held {
+        return GatewayRefusal::Guidance(
+            "la révocation n'est pas appliquée sur la gateway. Si Astra l'a reçue, elle la transmet d'elle-même chaque minute : reprendre plus tard installera le remplaçant. Sinon, la signer de nouveau. Le remplaçant est gardé."
+                .into(),
+        );
+    }
+    GatewayRefusal::RevocationToSign
 }
 
 /// The recorded gateway revocation, if one waits, whatever its age. Reading drops no decision:
@@ -560,7 +582,7 @@ pub fn discard_pending_revocation(vault_path: &Path) -> Result<(), GatewayRefusa
         internal(anyhow::Error::from(error).context("lecture de la révocation à jeter"))
     })?;
     let work_left = if signed.replacement.is_some() {
-        (signed.revocation.is_some() || signed.revocation_applied)
+        (signed.revocation.is_some() || signed.revocation_applied || signed.revocation_may_be_held)
             && !signed.replacement_published
             && !(signed.replacement_installed && signed.publication_refused.is_some())
     } else {
@@ -700,9 +722,16 @@ fn open_revocation(
             window_secs: CAMPAIGN_WINDOW_SECS,
         })
         .map_err(|error| match error.downcast_ref::<TunnelRefusal>() {
-            Some(refusal) if refusal.status == 403 => refused_by_door(vault_path, now),
+            Some(refusal) if refusal.status == 403 => refused_by_door(),
             _ => before_signing(error),
         })?;
+    // Astra opens nothing while it holds a revocation the gateway has not applied.
+    if let Some(mut record) = pending_revocation(vault_path, now).map_err(internal)? {
+        if record.revocation_may_be_held {
+            record.revocation_may_be_held = false;
+            save(&record_path(vault_path), &record).map_err(internal)?;
+        }
+    }
     // Both leaves are withdrawn with their own expiries: a missing one refuses before a key.
     let expiries = opened.revocation_expiries.ok_or_else(missing_expiries)?;
     let (Some(tls_not_after), Some(pq_not_after)) = (expiries.tls_not_after, expiries.pq_not_after)
@@ -731,7 +760,9 @@ fn open_revocation(
     {
         return Err(GatewayRefusal::CampaignMismatch);
     }
-    // The revocation withdraws the leaves the replacement replaces, at the epoch it names.
+    // The revocation withdraws the leaves the replacement replaces. Their epochs are not
+    // compared: the target carries the gateway's revocation counter, the transition its decision
+    // epoch, and the two are independent (spec §4.2).
     if let Some(transition) = transition {
         let same_leaves = target
             .active_tls_certificate_fingerprint
@@ -739,7 +770,7 @@ fn open_revocation(
             && target
                 .active_pq_certificate_fingerprint
                 .matches(&transition.active_gateway_certificate_fingerprint);
-        if !same_leaves || target.epoch.checked_add(1) != Some(transition.gateway_identity_epoch) {
+        if !same_leaves {
             return Err(GatewayRefusal::CampaignMismatch);
         }
     }
@@ -870,6 +901,7 @@ fn sign_revocation_round(
         replacement_published: false,
         publication_refused: None,
         replacement_reused: reused,
+        revocation_may_be_held: false,
     };
     save(&record_path(vault_path), &signed).map_err(internal)?;
     Ok(signed)
@@ -932,15 +964,12 @@ fn missing_expiries() -> GatewayRefusal {
     )
 }
 
-/// A 403 on the door's open call: the record decides, as the renewal's does.
-fn refused_by_door(vault_path: &Path, now: u64) -> GatewayRefusal {
-    match pending_revocation(vault_path, now) {
-        Ok(Some(_)) => GatewayRefusal::RevocationAlreadyOpen,
-        Ok(None) => {
-            GatewayRefusal::Guidance("Astra a refusé d'ouvrir la révocation de la gateway.".into())
-        }
-        Err(error) => internal(error),
-    }
+/// A 403 on the door's open call. The tunnel carries no cause, so the sentence names both.
+fn refused_by_door() -> GatewayRefusal {
+    GatewayRefusal::Guidance(
+        "Astra a refusé d'ouvrir la révocation de la gateway. Si elle en détient déjà une, elle la transmet d'elle-même chaque minute : relire l'état de la gateway, puis reprendre. Sinon, vérifier que la gateway est à jour. Rien n'a été signé."
+            .into(),
+    )
 }
 
 fn record_path(vault_path: &Path) -> std::path::PathBuf {

@@ -3479,8 +3479,10 @@ Astra numérote la révocation d'une gateway d'après le compteur de révocation
 que la gateway annonce (`gateway_revocation_epoch`, route privée
 `gateway-identity`), jamais d'après son compteur de décisions d'identité : ce
 sont deux axes (§4.2). Une gateway trop ancienne pour l'annoncer ne peut pas
-être révoquée : Astra refuse l'ouverture, avant toute signature, et demande de
-mettre `heliosd` à jour.
+être révoquée : Astra refuse l'ouverture, avant toute signature. Sa console
+demande de mettre `heliosd` à jour ; par le tunnel, le refus arrive sans sa cause,
+et Orion nomme les deux possibles. Un Orion d'une version antérieure à cette règle
+ne peut plus signer la révocation **avec** remplaçant : le mettre à jour.
 
 **Une révocation de gateway déposée est définitive** (décision du 27 décembre
 2026, question 35). Astra garde la première et la renvoie elle-même à la gateway,
@@ -3494,8 +3496,22 @@ Tant que la gateway ne l'a pas appliquée, Astra n'ouvre pas d'autre révocation
 de gateway. Elle refuse aussi le dépôt d'une révocation différente au même
 compteur ou à un compteur inférieur, sans rien changer à son registre : un poste
 refuserait tout lot portant les deux. Le même dépôt, aux octets identiques, reste
-accepté et relayé. Une fois la première appliquée, la suivante prend le numéro
-suivant.
+accepté et relayé ; si la gateway l'a déjà appliqué, son compteur le dit et le dépôt
+réussit. Une fois la première appliquée, la suivante prend le numéro suivant.
+
+Un dépôt sans réponse peut donc prendre effet après la fin de sa campagne. Orion
+garde alors le remplaçant que la révocation nomme, et refuse de le jeter tant
+qu'Astra peut la détenir : la gateway n'en accepterait aucun autre. « Reprendre »
+l'installe une fois la révocation appliquée, sans clé. Si Astra n'avait rien reçu,
+elle ouvre une nouvelle révocation, et c'est ce qui le prouve à Orion.
+
+**Limites connues :** après une rotation `CA-PQ`, une révocation signée sous
+l'ancienne ancre et jamais appliquée ne réserve plus son numéro : le réserver
+rendrait la gateway irrévocable. Un poste qui l'avait reçue refuse alors la
+suivante, au même numéro, et doit être réenrôlé ; il tient déjà la gateway pour
+révoquée. Et une gateway restaurée, à qui il manque une révocation expirée ou
+signée sous une ancienne ancre, refuse les suivantes comme un saut (§4.2) : elle
+est à réinstaller.
 
 Un registre d'Astra écrit avant cette règle peut tenir deux révocations de
 gateway au même compteur. De celles de même effet, Astra ne sert que la première
@@ -3509,7 +3525,7 @@ d'effets différents y sont servies ensemble, et un poste refuse le lot entier.
 compteur de décisions, et la gateway la refusait (ECA-67). Une révocation de
 gateway déposée alors porte un numéro que la gateway n'acceptera pas : les postes
 l'ont apprise, la gateway non, et Astra n'en prend pas d'autre avant l'expiration
-des feuilles nommées. Un tel domaine est à reconstruire.
+des feuilles nommées ou une rotation `CA-PQ`. Un tel domaine est à reconstruire.
 
 Le remplacement d'urgence d'une gateway (`emergency_replacement`) n'est offert
 par Astra qu'une fois publié, avant `activation_at`, et toujours seul : un
