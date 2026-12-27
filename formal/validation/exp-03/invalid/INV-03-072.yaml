@@ -8,5 +8,5 @@ patch:
   path: code_path[0].symbol
   value: symbole_absent_du_fichier
 expect_messages:
-- 'CP-01 : le symbole ''symbole_absent_du_fichier'' n''est pas à la ligne 283 (±3) de crates/heliosd/src/orchestrator/data_plane.rs'
+- 'CP-01 : le symbole ''symbole_absent_du_fichier'' n''est pas à la ligne 301 (±3) de crates/heliosd/src/orchestrator/data_plane.rs'
 expect_count: 1

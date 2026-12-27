@@ -14,9 +14,15 @@ depends_on:
 - EXP-02
 baseline:
   repo_sha: 8b55c431acbc8e702c95da3c6c570b643f4efd6b
-  note: 'Tête de formal-v5/B47 à l''ouverture de la tâche 2 (8b55c431, Helios 6.7.16, Orion 7.7.12), après le réexamen d''EXP-01 et d''EXP-02 par la tâche 1 de B47.
-    Le code sous crates/ est identique à celui de 66eac551 (git diff vide) : corrections de B61 comprises (D-56, D-08, D-12, D-16, D-17). Les cartes du code d''AUD-08
-    (fced071d) ne sont pas reprises : chaque point du chemin du code est relu ici au fichier et à la ligne. EXP-PLAN, EXP-01 et EXP-02 sont lus, jamais modifiés.'
+  note: 'Tête de formal-v5/B47 à l''ouverture de la tâche 2 (8b55c431, Helios 6.7.16, Orion 7.7.12), après le réexamen d''EXP-01 et
+      d''EXP-02 par la tâche 1 de B47. Le code sous crates/ est identique à celui de 66eac551 (git diff vide) : corrections de
+      B61 comprises (D-56, D-08, D-12, D-16, D-17). Les cartes du code d''AUD-08 (fced071d) ne sont pas reprises : chaque point
+      du chemin du code est relu ici au fichier et à la ligne. EXP-PLAN, EXP-01 et EXP-02 sont lus, jamais modifiés. Lignes du
+      chemin du code recalées le 2026-12-27 sur `0d737402` (Helios 6.11.29), par suivi du diff, sans réexamen : les rôles, les
+      attendus et les renvois « l. N » du texte restent ceux de la lecture à la base ci-dessus. Relecture : formal/governance/gov-review/reancrage-2026-12-27.md.
+      Faux connus à `0d737402`, à réexaminer : CP-22 (pose d''Orion : hold_traffic, puis replace_peer ou replace_peer_only ; D-111,
+      ECA-59, D-190) ; CP-07, le silence de récupération se mesure en temps monotone depuis le dernier changement du handshake
+      (D-58), pas par .min(age) ; CP-06 ne nomme pas la cause Owed.'
 obligations:
 - ETAT-03
 - VIE-06
@@ -501,19 +507,19 @@ code_path:
 - id: CP-05
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 236
+  line: 324
   symbol: pub(super) fn age(
   role: 'âge d''un PSK posé : le plus grand de l''horloge monotone, de l''horloge murale et de l''horloge qui compte la veille (CLOCK_BOOTTIME) ; une horloge murale en retard sur la pose ne compte pour rien'
 - id: CP-06
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 262
+  line: 350
   symbol: pub(super) fn due_reclamation
   role: 'règle de récupération d''un PSK négocié : durée de vie, compteurs, puis silence du handshake'
 - id: CP-07
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 296
+  line: 387
   symbol: .duration_since(last_handshake)
   role: silence mesuré sur l'horloge murale et borné par l'âge du PSK (.min(age)) ; une valeur datée du futur ne compte pas (aucune récupération)
 - id: CP-08
@@ -525,88 +531,88 @@ code_path:
 - id: CP-09
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 791
+  line: 1030
   symbol: pub(super) async fn observe_handshake
   role: lecture de la valeur du pair pour la transaction de renouvellement
 - id: CP-10
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 1033
+  line: 1333
   symbol: let handshake_at_pose
   role: valeur de référence lue après la pose ; le commentaire dit que tout handshake rapporté dès lors a été fait avec le candidat (prémisse sur le noyau, éprouvée
     par CE-03)
 - id: CP-11
   side: gateway
   file: crates/heliosd/src/key_negotiation/protocol.rs
-  line: 609
+  line: 641
   symbol: let proven = match
   role: 'preuve de handshake de la gateway : (aucune valeur) refuse, (aucune référence, une valeur) prouve, (référence, valeur) prouve seulement si strictement supérieure
     : une valeur plus ancienne ne prouve jamais'
 - id: CP-12
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 1246
+  line: 1632
   symbol: pub(super) async fn reclaimable
   role: 'récupération : lecture du pair prise sur un instantané vieux de 10 s au plus'
 - id: CP-13
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 1507
+  line: 1949
   symbol: async fn apply(self, public_key
   role: récupération appliquée juste après un rollback (D-16), sur une lecture directe
 - id: CP-14
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 1297
+  line: 2159
   symbol: async fn last_handshake_age
   role: âge du dernier handshake lu pour Orion, sur l'horloge murale
 - id: CP-15
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 1307
+  line: 2169
   symbol: handshake_age(last, SystemTime::now())
   role: 'âge rendu par handshake_age : maintenant moins la valeur lue ; une valeur datée d''au plus 150 s après maintenant donne un âge nul, au-delà aucun âge (D-109)'
 - id: CP-16
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 1310
+  line: 2172
   symbol: async fn last_handshake
   role: lecture de la valeur du pair par Orion (get_config sous Windows, netlink sous Linux), valeur brute
 - id: CP-17
   side: orion
   file: crates/orion-core/src/backend/controller.rs
-  line: 842
+  line: 1299
   symbol: pub async fn poll_handshake
   role: 'état du tunnel publié par Orion : frais si handshake_age rend un âge inférieur à HANDSHAKE_STALE_AFTER ; un handshake daté d''au plus 150 s après maintenant (saut en arrière) compte comme récent, au-delà il ne prouve aucune présence (D-109) ; un handshake ne fait pas passer à Up pendant qu''une négociation est en cours, et un reçu échu ne compte plus comme reçu retenu (D-114)'
 - id: CP-18
   side: orion
   file: crates/orion-core/src/backend/controller.rs
-  line: 867
+  line: 1341
   symbol: handshake_age(last, std::time::SystemTime::now())
   role: 'l''horloge murale locale de l''âge d''Orion, passée à handshake_age (mod.rs) : une avance d''au plus 150 s est tolérée et lue comme un âge nul ; au-delà, aucun âge'
 - id: CP-19
   side: orion
   file: crates/orion-core/src/backend/mod.rs
-  line: 59
+  line: 64
   symbol: pub const HANDSHAKE_STALE_AFTER
   role: seuil d'obsolescence de 150 s côté Orion
 - id: CP-20
   side: orion
   file: crates/orion-core/src/backend/negotiation.rs
-  line: 713
+  line: 878
   symbol: pub(super) async fn wait_for_new_handshake
   role: 'preuve d''Orion : référence Never, toute valeur non nulle prouve ; At(précédente), valeur strictement supérieure ; Unknown échoue (D-56) ; la logique elle-même
     n''est pas mise à l''épreuve ici'
 - id: CP-21
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 1231
+  line: 2090
   symbol: '*self.pose_reference() = Some(HandshakeReading::Never)'
   role: 'réinscription du pair : la référence est Never (un pair neuf n''a aucun handshake) ; prémisse du noyau ou du pilote (PV-04, CE-03)'
 - id: CP-22
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 1112
+  line: 1877
   symbol: '*self.pose_reference() = Some(HandshakeReading::Never)'
   role: up enregistre Never après configure_interface, sans lecture (D-56) ; même prémisse sur le chemin de up
 - id: CP-23

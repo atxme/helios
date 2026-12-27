@@ -10,20 +10,20 @@ patch:
   - id: CP-01
     side: gateway
     file: crates/heliosd/src/orchestrator/data_plane.rs
-    line: 283
+    line: 301
     symbol: pub(super) async fn install_peer_psk
     role: 'écriture du PSK d''un pair sur place : met à jour la configuration en mémoire, puis écrit ce seul pair ; sert la
       pose du candidat, la restauration du slot précédent et l''effacement (psk absent)'
   - id: CP-02
     side: gateway
     file: crates/heliosd/src/orchestrator/data_plane.rs
-    line: 394
-    symbol: wg.configure_peer(peer)
+    line: 412
+    symbol: wg.configure_peer(&peer)
     role: 'l''appel backend unique : configure_peer (jamais sync_peers depuis 320e328e, jamais ReplacePeers) ; un refus remet le PSK précédent en mémoire, sauf pour une restauration'
   - id: CP-03
     side: gateway
     file: crates/heliosd/src/orchestrator/data_plane.rs
-    line: 412
+    line: 430
     symbol: peer PSK slot {action}
     role: journal info de l'acquittement (Q-03), émis après le retour de configure_peer
   - id: CP-04
@@ -59,21 +59,21 @@ patch:
   - id: CP-08
     side: gateway
     file: crates/heliosd/src/key_negotiation/transaction.rs
-    line: 171
+    line: 177
     symbol: The gateway never re-registers a peer for a new PSK
     role: 'affirmation du code : les compteurs du pair courent d''un PSK à l''autre côté gateway ; octets reçus et émis lus
       au commit (D-15)'
   - id: CP-09
     side: gateway
     file: crates/heliosd/src/key_negotiation/transaction.rs
-    line: 311
+    line: 402
     symbol: pub(super) fn charge_transfer
     role: 'un compteur inférieur à la base vaut « pair recréé » : la gateway repart de la valeur courante ; hypothèse du code
       sur le noyau (non lue)'
   - id: CP-10
     side: gateway
     file: crates/heliosd/src/key_negotiation/transaction.rs
-    line: 1033
+    line: 1333
     symbol: let handshake_at_pose
     role: lecture de référence après l'écriture sur place ; le commentaire précédent dit que tout handshake rapporté dès lors
       a été fait avec le candidat (prémisse sur le noyau)
@@ -86,7 +86,7 @@ patch:
   - id: CP-25
     side: gateway
     file: crates/heliosd/src/key_negotiation/transaction.rs
-    line: 1136
+    line: 1436
     symbol: pub(super) async fn clear_slot
     role: 'effacement d''un slot (release, récupération, échéance) : écriture sur place d''un PSK absent par la même demande
       d''installation (write_then_record, l. 764) ; aucun retrait du pair'

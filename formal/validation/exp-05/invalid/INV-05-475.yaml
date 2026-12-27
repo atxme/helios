@@ -9,8 +9,8 @@ patch:
 - op: set
   path: open_corrections
   value:
-  - id: D-93
-    status: escalade
+  - id: D-170
+    status: classe
     text: cas d'essai
 expect_messages:
 - 'closed_corrections : liste à déclarer'

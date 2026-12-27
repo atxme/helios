@@ -233,6 +233,7 @@ reprises au registre en `fusionne`.
 | **B62** | `FIX-03` : D-57 cas 1, D-58, D-59, D-61, D-63, D-64, D-67, D-68, D-69, D-71, D-72 | **in_progress** (2026-12-23) ; classement relu ([B62-classement.md](../corrections/reviews/B62-classement.md)) ; **fusionnées sur `main` `475c033c`** (Helios 6.8.2 / Orion 7.8.3, régression complète verte, poussé) : D-59, D-67, D-75, D-57 cas 1 avec D-72 (3) ; **D-63 corrigée et relue, retenue** (branche `fix/formal-D-63`) en attente de la réponse du responsable sur D-74 ; restent D-58, D-72 (1), D-68, D-69, D-64, D-61, D-71 ; D-73 et D-74 à classer ; D-65, D-66, D-70 et D-57 cas 2 chez le responsable (dix questions, [PASSE.md](../gov-review/HEBDO-2026-12-23/PASSE.md) §3) | |
 | **B15** | `PROP-FRA`, `PROP-IDE` | **clos** (2026-12-23) : 148 propriétés élémentaires, 44 atteignabilités ; revue d’ensemble approuvée avec réserves ; fusion `7bb73680` | [B15.md](B15.md) |
 | B19 | `TAM-00` (noyau Tamarin, Codex) | clos ; relu par Fable le 2026-12-23 (validé avec réserves, [R5-B19.md](../gov-review/HEBDO-2026-12-23/R5-B19.md)) et intégré à la branche dédiée ; aucune obligation prouvée | [B19.md](B19.md) |
+| B63 | `EXP-REEX` : rôles et attendus d'`EXP-01` à `EXP-05` à `0d737402` | planifié (2026-12-27) ; lignes recalées, rôles non réexaminés ; aucun lot ne s'appuie sur ces rôles avant ce réexamen | [reancrage-2026-12-27.md](../gov-review/reancrage-2026-12-27.md) |
 | B16 et suivants | | non ouverts | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).

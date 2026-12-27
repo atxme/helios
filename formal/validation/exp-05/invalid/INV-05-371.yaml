@@ -8,5 +8,5 @@ patch:
   path: code_path[id=CP-12].symbol
   value: fn install_peer_psk
 expect_messages:
-- le chemin du code ne contient pas le point exigé 'wg.configure_peer(peer)'
+- le chemin du code ne contient pas le point exigé 'wg.configure_peer(&peer)'
 expect_count: 1

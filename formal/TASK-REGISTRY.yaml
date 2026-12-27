@@ -1282,6 +1282,18 @@ tasks:
   - ETAT-05
   write_scope: formal/validation/exp-05/
   status: accepted
+- id: EXP-REEX
+  phase: '09'
+  title: Réexamen des lots EXP-01 à EXP-05 au code de 0d737402
+  depends_on:
+  - EXP-01
+  - EXP-02
+  - EXP-03
+  - EXP-04
+  - EXP-05
+  deliverable: Rôles, attendus et renvois de ligne relus au code courant ; faux connus de gov-review/reancrage-2026-12-27.md corrigés
+  obligations: []
+  write_scope: formal/validation/
 - id: EXP-06
   phase: '09'
   title: Persistance après crash
