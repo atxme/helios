@@ -1323,6 +1323,7 @@ tasks:
   - VIE-01
   - VIE-04
   - VIE-09
+  - OBS-05
   write_scope: formal/validation/exp-09/
 - id: EXP-10
   phase: '09'
