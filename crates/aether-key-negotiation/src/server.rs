@@ -646,10 +646,20 @@ async fn handle_connection(
         {
             Ok(confirmation)
         }
-        Ok(Ok(ClientMessage::Confirmation { .. })) => {
-            Err("the confirmation is for another transaction")
+        Ok(Ok(ClientMessage::Confirmation { confirmation })) => {
+            let confirmation = &confirmation.confirmation;
+            Err(
+                if confirmation.protocol_version != KEY_NEGOTIATION_VERSION {
+                    "the confirmation is of another protocol version"
+                } else if confirmation.transaction_id != transaction_id {
+                    "the confirmation is for another transaction"
+                } else {
+                    "the confirmation answers another challenge"
+                },
+            )
         }
         Ok(Ok(_)) => Err("a message other than the confirmation came"),
+        Ok(Err(TransportError::Read(_))) => Err("the peer closed before confirming"),
         Ok(Err(_)) => Err("the confirmation could not be read"),
         Err(_) => Err("no confirmation came before the deadline"),
     };

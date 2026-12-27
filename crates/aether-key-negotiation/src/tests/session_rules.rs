@@ -711,9 +711,9 @@ async fn each_refusal_of_a_session_names_the_peer_and_its_cause() {
     task.abort();
 }
 
-/// Spec §5.3: a confirmation the gateway cannot use is refused with its cause
-/// in the journal, one per cause: none in time, unreadable, another message,
-/// or the confirmation of another transaction.
+/// Spec §5.3: a confirmation the gateway cannot use is answered `rejected`
+/// and closed as before; the journal names its cause, one per cause, and
+/// repeats nothing the peer sent.
 #[tokio::test]
 async fn each_unusable_confirmation_names_its_cause() {
     if !in_child("tests::session_rules::each_unusable_confirmation_names_its_cause") {
@@ -723,19 +723,24 @@ async fn each_unusable_confirmation_names_its_cause() {
     let (_handler, task, client, server) = bench(&pki);
     let journal = Journal::default();
     let _capture = journal.capture();
+    let stranger = [0x65; KEY_NEGOTIATION_NONCE_LEN];
 
-    let cases: [(u8, &str); 4] = [
+    let cases: [(u8, &str); 7] = [
         (0x61, "no confirmation came before the deadline"),
         (0x62, "the confirmation could not be read"),
         (0x63, "a message other than the confirmation came"),
         (0x64, "the confirmation is for another transaction"),
+        (0x66, "the confirmation is of another protocol version"),
+        (0x67, "the confirmation answers another challenge"),
+        (0x68, "the peer closed before confirming"),
     ];
     for (nonce, cause) in cases {
         let mut pending = request_challenge(&client, server, "localhost", GATEWAY_WG_KEY)
             .await
             .expect("a challenge");
         let challenge = pending.server_challenge();
-        let mut request = simple_request([nonce; KEY_NEGOTIATION_NONCE_LEN]);
+        let transaction = [nonce; KEY_NEGOTIATION_NONCE_LEN];
+        let mut request = simple_request(transaction);
         request.server_challenge = challenge;
         request.server_name = "localhost".into();
         let request = authenticate_request(
@@ -757,8 +762,31 @@ async fn each_unusable_confirmation_names_its_cause() {
             matches!(response, Ok(ServerMessage::Response { .. })),
             "{response:?}"
         );
-        match nonce {
-            0x62 => {
+        let confirm = |challenge, transaction| {
+            authenticate_confirmation(challenge, transaction, &pki.client_pq_private_key)
+                .expect("a signed confirmation")
+        };
+        let confirmation = match nonce {
+            0x64 => Some(confirm(challenge, stranger)),
+            0x66 => {
+                let mut confirmation = confirm(challenge, transaction);
+                confirmation.confirmation.protocol_version =
+                    KEY_NEGOTIATION_VERSION.wrapping_add(1);
+                Some(confirmation)
+            }
+            0x67 => Some(confirm([0x77; SERVER_CHALLENGE_LEN], transaction)),
+            _ => None,
+        };
+        match (nonce, confirmation) {
+            (_, Some(confirmation)) => {
+                write_frame(
+                    &mut pending.send,
+                    &ClientMessage::Confirmation { confirmation },
+                )
+                .await
+                .expect("a confirmation sent");
+            }
+            (0x62, None) => {
                 let garbage = b"{{{";
                 let length = u32::try_from(garbage.len()).expect("a short frame");
                 pending
@@ -768,7 +796,7 @@ async fn each_unusable_confirmation_names_its_cause() {
                     .expect("a length");
                 pending.send.write_all(garbage).await.expect("a body");
             }
-            0x63 => write_frame(
+            (0x63, None) => write_frame(
                 &mut pending.send,
                 &ClientMessage::ChallengeRequest {
                     protocol_version: KEY_NEGOTIATION_VERSION,
@@ -776,27 +804,29 @@ async fn each_unusable_confirmation_names_its_cause() {
             )
             .await
             .expect("a message sent"),
-            0x64 => {
-                let confirmation = authenticate_confirmation(
-                    challenge,
-                    [0x65; KEY_NEGOTIATION_NONCE_LEN],
-                    &pki.client_pq_private_key,
-                )
-                .expect("a signed confirmation");
-                write_frame(
-                    &mut pending.send,
-                    &ClientMessage::Confirmation { confirmation },
-                )
-                .await
-                .expect("a confirmation sent");
-            }
+            (0x68, None) => pending.send.finish().expect("the stream finished"),
             _ => {}
         }
-        while read_frame::<ServerMessage>(&mut pending.recv).await.is_ok() {}
+        let answer = read_frame::<ServerMessage>(&mut pending.recv).await;
+        assert!(
+            matches!(
+                answer,
+                Ok(ServerMessage::Error {
+                    error: PublicError::Rejected
+                })
+            ),
+            "{cause}: {answer:?}"
+        );
+        match tokio::time::timeout(PATIENCE, pending.connection.closed()).await {
+            Ok(ConnectionError::ApplicationClosed(close)) => {
+                assert_eq!(&close.reason[..], b"confirmation rejected", "{cause}");
+            }
+            other => panic!("{cause}: {other:?}"),
+        }
         let line = journal.line(cause).await;
         assert!(line.contains(CLIENT_WG_KEY), "{line}");
-        assert!(!line.contains("in time"), "{line}");
-        pending.connection.close(0u32.into(), b"test complete");
+        assert!(!line.contains("{{{"), "{line}");
+        assert!(!line.contains(&hex::encode(stranger)), "{line}");
     }
 
     client.close(0u32.into(), b"test complete");
