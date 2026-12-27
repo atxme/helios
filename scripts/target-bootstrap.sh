@@ -285,8 +285,9 @@ if [ -z "$ADMIN_IFACES" ] && [ "$SSH_ARRIVAL_IFACE" != "$WAN_IFACE" ]; then
 fi
 # ECA-73: an address of the tunnel network (100.64.0.0/10, which Tailscale and
 # the Meshnet use too) is not pinned in allow_ssh_from. heliosd sets such a
-# source aside at its start, as it only matches while the tunnel is up; the
-# interface this session arrives on, kept in admin_ifaces, is the way back in.
+# source aside at its start: through the tunnel it only matches while the
+# tunnel is up, and an overlay address moves. The interface this session
+# arrives on, kept in admin_ifaces, is the way back in.
 SSH_ALLOWED="$SSH_CIDR"
 # 0 : dans le réseau du tunnel ; 1 : hors de lui ; autre : non jugé, et le
 # déploiement s'arrête plutôt que d'épingler sans savoir.

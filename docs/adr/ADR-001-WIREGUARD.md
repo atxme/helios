@@ -433,7 +433,9 @@ refusée par l'API et à la relecture du fichier. Une source déjà écrite ne b
 pas le démarrage : elle est écartée et nommée au journal, puis quitte le fichier
 à sa prochaine écriture. Elle est gardée, et nommée, quand elle est la seule
 voie SSH, sans autre source ni `admin_ifaces`, et seulement tant qu'elle le
-reste : une gateway distante n'est jamais fermée par sa mise à jour. Une
+reste : une gateway distante dont c'est la seule voie SSH n'est pas fermée par
+sa mise à jour. Écartée, une adresse d'overlay qui arrivait par une autre
+interface que celles d'`admin_ifaces` ne donne plus accès. Une
 adresse de Tailscale ou du Meshnet tombe aussi dans ce réseau ; elle passe par
 `admin_ifaces`, que `target-bootstrap.sh` retient, et le script ne l'épingle
 plus.
