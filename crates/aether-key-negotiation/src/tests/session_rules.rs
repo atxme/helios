@@ -710,3 +710,95 @@ async fn each_refusal_of_a_session_names_the_peer_and_its_cause() {
     client.close(0u32.into(), b"test complete");
     task.abort();
 }
+
+/// Spec §5.3: a confirmation the gateway cannot use is refused with its cause
+/// in the journal, one per cause: none in time, unreadable, another message,
+/// or the confirmation of another transaction.
+#[tokio::test]
+async fn each_unusable_confirmation_names_its_cause() {
+    if !in_child("tests::session_rules::each_unusable_confirmation_names_its_cause") {
+        return;
+    }
+    let pki = test_pki();
+    let (_handler, task, client, server) = bench(&pki);
+    let journal = Journal::default();
+    let _capture = journal.capture();
+
+    let cases: [(u8, &str); 4] = [
+        (0x61, "no confirmation came before the deadline"),
+        (0x62, "the confirmation could not be read"),
+        (0x63, "a message other than the confirmation came"),
+        (0x64, "the confirmation is for another transaction"),
+    ];
+    for (nonce, cause) in cases {
+        let mut pending = request_challenge(&client, server, "localhost", GATEWAY_WG_KEY)
+            .await
+            .expect("a challenge");
+        let challenge = pending.server_challenge();
+        let mut request = simple_request([nonce; KEY_NEGOTIATION_NONCE_LEN]);
+        request.server_challenge = challenge;
+        request.server_name = "localhost".into();
+        let request = authenticate_request(
+            request,
+            pki.client_pq_certificate.clone(),
+            &pki.client_pq_private_key,
+        )
+        .expect("a signed request");
+        write_frame(
+            &mut pending.send,
+            &ClientMessage::Request {
+                request: Box::new(request),
+            },
+        )
+        .await
+        .expect("the request sent");
+        let response = read_frame::<ServerMessage>(&mut pending.recv).await;
+        assert!(
+            matches!(response, Ok(ServerMessage::Response { .. })),
+            "{response:?}"
+        );
+        match nonce {
+            0x62 => {
+                let garbage = b"{{{";
+                let length = u32::try_from(garbage.len()).expect("a short frame");
+                pending
+                    .send
+                    .write_all(&length.to_be_bytes())
+                    .await
+                    .expect("a length");
+                pending.send.write_all(garbage).await.expect("a body");
+            }
+            0x63 => write_frame(
+                &mut pending.send,
+                &ClientMessage::ChallengeRequest {
+                    protocol_version: KEY_NEGOTIATION_VERSION,
+                },
+            )
+            .await
+            .expect("a message sent"),
+            0x64 => {
+                let confirmation = authenticate_confirmation(
+                    challenge,
+                    [0x65; KEY_NEGOTIATION_NONCE_LEN],
+                    &pki.client_pq_private_key,
+                )
+                .expect("a signed confirmation");
+                write_frame(
+                    &mut pending.send,
+                    &ClientMessage::Confirmation { confirmation },
+                )
+                .await
+                .expect("a confirmation sent");
+            }
+            _ => {}
+        }
+        while read_frame::<ServerMessage>(&mut pending.recv).await.is_ok() {}
+        let line = journal.line(cause).await;
+        assert!(line.contains(CLIENT_WG_KEY), "{line}");
+        assert!(!line.contains("in time"), "{line}");
+        pending.connection.close(0u32.into(), b"test complete");
+    }
+
+    client.close(0u32.into(), b"test complete");
+    task.abort();
+}
