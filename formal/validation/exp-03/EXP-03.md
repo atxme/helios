@@ -95,6 +95,7 @@ Obligations : ETAT-03 (un commit signé implique un handshake avec le candidat ;
 - Hypothèses : HYP-08, HYP-09, HYP-18, HC-01, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk.
 - Plateformes : PLT-LINUX, PLT-WGNT (la gateway est Linux dans les deux cas).
 - Base de code : 8b55c431acbc8e702c95da3c6c570b643f4efd6b ; Tête de formal-v5/B47 à l'ouverture de la tâche 2 (8b55c431, Helios 6.7.16, Orion 7.7.12), après le réexamen d'EXP-01 et d'EXP-02 par la tâche 1 de B47. Le code sous crates/ est identique à celui de 66eac551 (git diff vide) : corrections de B61 comprises (D-56, D-08, D-12, D-16, D-17). Les cartes du code d'AUD-08 (fced071d) ne sont pas reprises : chaque point du chemin du code est relu ici au fichier et à la ligne. EXP-PLAN, EXP-01 et EXP-02 sont lus, jamais modifiés.
+ Lignes du chemin du code recalées le 2026-12-27 sur `0d737402` (Helios 6.11.29), par suivi du diff, sans réexamen : les rôles, les attendus et les renvois « l. N » du texte restent ceux de la lecture à la base ci-dessus. Relecture : formal/governance/gov-review/reancrage-2026-12-27.md. Faux connus à `0d737402`, à réexaminer : CP-21 et CP-24 (pose d'Orion : hold_traffic, puis replace_peer ou replace_peer_only ; D-111, ECA-59, D-190) ; CP-01 et CP-25, un pair ml_kem sans PSK est posé sous une clé tirée au hasard, pas sans PSK (d2c80941).
 
 ## 2. Contrat d'observation
 

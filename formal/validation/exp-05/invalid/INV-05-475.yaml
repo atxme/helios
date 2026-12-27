@@ -9,7 +9,7 @@ patch:
 - op: set
   path: open_corrections
   value:
-  - id: D-204
+  - id: D-170
     status: classe
     text: cas d'essai
 expect_messages:

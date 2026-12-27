@@ -18,6 +18,7 @@ baseline:
     corrections de B61 comprises (D-56, D-08, D-12, D-16, D-17). Les cartes du code d'AUD-08 (fced071d) ne sont pas
     reprises : chaque point du chemin du code est relu ici au fichier et à la ligne. EXP-PLAN, EXP-01 et EXP-02 sont lus,
     jamais modifiés.
+     Lignes du chemin du code recalées le 2026-12-27 sur `0d737402` (Helios 6.11.29), par suivi du diff, sans réexamen : les rôles, les attendus et les renvois « l. N » du texte restent ceux de la lecture à la base ci-dessus. Relecture : formal/governance/gov-review/reancrage-2026-12-27.md. Faux connus à `0d737402`, à réexaminer : CP-21 et CP-24 (pose d'Orion : hold_traffic, puis replace_peer ou replace_peer_only ; D-111, ECA-59, D-190) ; CP-01 et CP-25, un pair ml_kem sans PSK est posé sous une clé tirée au hasard, pas sans PSK (d2c80941).
 
 # ---------------------------------------------------------------------------------------------------------------
 # Rattachement à EXP-PLAN et au référentiel (égal à la ligne du lot dans exp-plan.yaml)

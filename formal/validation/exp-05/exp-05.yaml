@@ -12,12 +12,15 @@ target_real: false
 depends_on: [EXP-PLAN]
 baseline:
   repo_sha: 97de5da06873c97fc5d131a00e8a29cafe5871d8
-  note: >-
-    Tête de formal-v5/B47 à l'ouverture de la tâche 3 (97de5da0, Helios 6.7.16, Orion 7.7.12), après la fusion de B61
-    (42ab5f0e). Le code sous crates/ est identique à celui de 66eac551 (git diff vide) : D-08, D-12, D-16 et D-17 sont dans
-    le code lu ; D-27 et D-26 le sont aussi (D-27 corrigée sur main avant la campagne, D-26 par le contrat). Le plan commun est
-    formal/validation/exp-plan/ (EXP-PLAN, relu, non modifié). Les cartes du code d'AUD-08 (fced071d) ne sont pas reprises :
-    chaque point du chemin du code est relu ici au fichier et à la ligne.
+  note: 'Tête de formal-v5/B47 à l''ouverture de la tâche 3 (97de5da0, Helios 6.7.16, Orion 7.7.12), après la fusion de B61 (42ab5f0e).
+      Le code sous crates/ est identique à celui de 66eac551 (git diff vide) : D-08, D-12, D-16 et D-17 sont dans le code lu ;
+      D-27 et D-26 le sont aussi (D-27 corrigée sur main avant la campagne, D-26 par le contrat). Le plan commun est formal/validation/exp-plan/
+      (EXP-PLAN, relu, non modifié). Les cartes du code d''AUD-08 (fced071d) ne sont pas reprises : chaque point du chemin du
+      code est relu ici au fichier et à la ligne. Lignes du chemin du code recalées le 2026-12-27 sur `0d737402` (Helios 6.11.29),
+      par suivi du diff, sans réexamen : les rôles, les attendus et les renvois « l. N » du texte restent ceux de la lecture à
+      la base ci-dessus. Relecture : formal/governance/gov-review/reancrage-2026-12-27.md. Faux connus à `0d737402`, à réexaminer
+      : CP-19, SC-06 et LQ-05-06 (une restauration refusée est redemandée à chaque sondage, D-112 : « rien ne reprend » est faux,
+      LQ-05-06 cite l''ancien libellé du journal) ; CP-12 renvoie à l. 412 pour le journal d''acquittement, désormais l. 430.'
 
 # ---------------------------------------------------------------------------------------------------------------
 # Rattachement à EXP-PLAN et au référentiel (égal à la ligne du lot dans exp-plan.yaml)
@@ -407,7 +410,7 @@ closed_corrections:
 - {id: D-125, status: fusionne, merged_in: c831e1e0, text: "corrigée : une révocation ne republie que les clés que le fichier déclare encore, et le §11.2 est corrigé ; deux révocations rapprochées ne réadmettent plus le premier pair retiré. Non joué par le protocole (PC-06)"}
 - {id: D-126, status: fusionne, merged_in: c95cd7f2, text: "corrigée par décision du responsable (DEC-25) : GET /api/network rend un jeton de version que POST exige ; un corps préparé avant un retrait est refusé. Non joué par le protocole (PC-06 et PC-10)"}
 revisions:
-- {date: "2026-12-27", motive: "D-125 et D-126 fusionnées ; ancres recalées sur main 0d737402", text: "D-125 et D-126 passent aux corrections closes ; lignes du chemin du code recalées par suivi du diff, deux symboles réécrits à la forme actuelle du même appel (wg.configure_peer(&peer), replace_peer_on_adapter(&self.ifname, peer)). Aucune trace antérieure à la révision."}
+- {date: "2026-12-27", motive: "D-125 et D-126 fusionnées ; ancres recalées sur main 0d737402", text: "D-125 et D-126 passent aux corrections closes ; lignes du chemin du code recalées par suivi du diff, un symbole réécrit à la forme actuelle du même appel (wg.configure_peer(&peer)) ; rôles et attendus non réexaminés (voir baseline). Aucune trace antérieure à la révision."}
 - {date: "2026-12-24", motive: "D-57, D-73, D-91, D-102 fusionnées", text: "E-27 confronte corrections ouvertes et closes au registre ; attendu de SC-07 et rôle de CP-12 récrits d'après le code de main 6a45cdee ; préconditions PC-10 et PC-11 ajoutées. Aucune trace antérieure à la révision."}
 - {date: "2026-12-24", motive: "D-81, D-107, D-110 fusionnées", text: "D-81 déclarée close et ses restes D-125 et D-126 ouverts ; PC-11 cite le libellé actuel du journal ; libellé de réclamation corrigé (reclaimed). Aucune trace antérieure à la révision."}
 

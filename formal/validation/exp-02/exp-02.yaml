@@ -19,6 +19,7 @@ baseline:
     D-56 (référence d'Orion établie à la pose) et par D-08, D-16, D-17, D-12 (fixes.yaml, point de reprise B61). Le dépôt n'a pas de gateway Windows : sous
     Windows, seul le client Orion emploie WireGuard-NT ; la gateway d'un essai reste Linux (PLT-LINUX), donc commune avec
     EXP-01. Ce lot mesure la lecture et la pose d'Orion sous WireGuard-NT.
+     Lignes du chemin du code recalées le 2026-12-27 sur `0d737402` (Helios 6.11.29), par suivi du diff, sans réexamen : les rôles, les attendus et les renvois « l. N » du texte restent ceux de la lecture à la base ci-dessus. Relecture : formal/governance/gov-review/reancrage-2026-12-27.md. Faux connus à `0d737402`, à réexaminer : CP-06, CP-10 et CP-15 (même pose d'Orion : hold_traffic, puis replace_peer ou replace_peer_only ; D-111, ECA-59, D-190) ; CP-11, replace_peer_on_adapter est sur le chemin de négociation sous Windows.
 
 obligations: [AUT-03, ETAT-03]
 contracts: [IFC-04]

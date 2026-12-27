@@ -226,10 +226,12 @@ Ancres des lots `EXP` recalées sur `0d737402` (branche `formal-v5/reancrage`) :
 4 d'après le symbole resté unique, 2 symboles réécrits à la forme actuelle du
 même appel. D-125 et D-126, fusionnées, passent aux corrections closes
 d'EXP-05 ; les cas invalides qui prenaient D-93 pour une fiche ouverte prennent
-D-204. Les empreintes d'entrée des résultats ne changent pas : ils restent
-`périmé`. Restent à relire à la main, hors validateurs : cinq renvois de ligne
-dans la prose d'EXP-01 et EXP-02 (`wireguard.rs` l. 1069 et 324,
-`protocol.rs` l. 611) ; ceux d'EXP-PLAN valent pour sa révision `c35dc041`.
+D-170. Les empreintes d'entrée des résultats ne changent pas : ils restent
+`périmé`. Les rôles, les attendus et les renvois « l. N » du texte **ne sont pas
+réexaminés** : la relecture distincte (`gov-review/reancrage-2026-12-27.md`) en a
+trouvé une quinzaine de faux à `0d737402`, listés dans la `baseline` de chaque
+lot.
 
-Suite : D-202 à D-204, puis B16, B48,
+Suite : réexaminer les rôles et attendus des lots `EXP` à `0d737402`, puis
+D-202 à D-204, puis B16, B48,
 B36 et B40, qui ne dépendent d'aucun lot cryptographique.

@@ -190,6 +190,8 @@ Conversions d'unité :
 
 Lu au SHA de baseline `66eac551d6ee4f4933dc7bbb74f1e8fdbccaa7d3` (réexamen de B47 ; livré par B46 à `2e6ebf2e`) ; chaque ligne est revérifiée par le validateur (fichier, ligne, symbole à ±3 lignes).
 
+**Recalage du 2026-12-27.** Lignes du chemin du code recalées le 2026-12-27 sur `0d737402` (Helios 6.11.29), par suivi du diff, sans réexamen : les rôles, les attendus et les renvois « l. N » du texte restent ceux de la lecture à la base ci-dessus. Relecture : formal/governance/gov-review/reancrage-2026-12-27.md. Faux connus à `0d737402`, à réexaminer : CP-11, CP-16 et CP-19 (la pose d'Orion passe d'abord par hold_traffic, puis le up négocié ne remplace que le pair, par replace_peer ou replace_peer_only : D-111, ECA-59, D-190).
+
 | Point | Côté | Fichier et ligne | Symbole | Rôle |
 | --- | --- | --- | --- | --- |
 | `CP-01` | gateway | `crates/heliosd/src/orchestrator/data_plane.rs` l. 301 | `pub(super) async fn install_peer_psk` | pose : met le PSK du pair à jour en mémoire puis écrit ce seul pair |
