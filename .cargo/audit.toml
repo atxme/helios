@@ -1,0 +1,10 @@
+# Avis RustSec acceptés par le responsable : chacun nomme son écart
+# (docs/engineering/ECARTS.md) et la condition qui le lève. Aucun autre avis
+# n'est ignoré.
+[advisories]
+ignore = [
+    # ECA-75 : zbus 5, tiré par tauri-plugin-single-instance 2.5.2 (Orion sous
+    # Linux). Aucune version stable du plugin ne passe à zbus >= 6.9. À retirer
+    # dès qu'il en existe une.
+    "RUSTSEC-2026-0724",
+]

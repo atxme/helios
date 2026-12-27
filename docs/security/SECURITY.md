@@ -5,7 +5,8 @@ audit externe.
 
 ## Contrôles automatisés
 
-- RustSec via `cargo audit` ; toute vulnérabilité fait échouer la CI ;
+- RustSec via `cargo audit` ; toute vulnérabilité fait échouer la CI, sauf
+  un avis accepté par le responsable (« Avis acceptés » ci-dessous) ;
 - politique des dépendances via `cargo deny check` (`deny.toml`, workspace
   principal et `fuzz/`, en CI et dans `scripts/regression.sh`) : crates
   retirées (yanked), dépendances directes non maintenues ou unsound, licences
@@ -41,6 +42,21 @@ Mesures :
 
 Les avis `unmaintained` de `paste`, `proc-macro-error` et `unic-*` sont également
 transitifs. Ils restent surveillés par la même campagne.
+
+## Avis acceptés
+
+Un avis accepté est ignoré nommément par `.cargo/audit.toml` et par `deny.toml`,
+qui donnent sa raison. Chacun a son écart dans
+[ECARTS](../engineering/ECARTS.md), levé dès que la condition est remplie.
+
+- **RUSTSEC-2026-0724** (`zbus` 5.19, gravité moyenne), ECA-75, accepté le
+  2026-12-27. Un message D-Bus portant un champ d'en-tête inconnu fait cesser
+  la lecture de la connexion. Seul `tauri-plugin-single-instance` 2.5.2 le tire,
+  pour Orion sous Linux, et aucune version stable du plugin ne passe à
+  `zbus` 6.9, qui corrige l'avis. Un programme de la session de l'utilisateur
+  peut couper Orion du bus : un profil ouvert pendant qu'Orion tourne ne lui
+  parvient plus. Le tunnel n'en dépend pas. À lever dès qu'une version stable
+  du plugin passe à `zbus` 6.9 ou plus.
 
 ## Licences
 
