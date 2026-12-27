@@ -125,11 +125,11 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 
 | Verdict | Nombre |
 | --- | --- |
-| vérifiée | 83 |
-| à jouer sur cible | 34 |
+| vérifiée | 82 |
+| à jouer sur cible | 33 |
 | à inspecter | 14 |
 | à relire | 247 |
-| partielle | 36 |
+| partielle | 38 |
 | non vérifiée | 0 |
 | non conforme | 0 |
 | **total** | **414** |

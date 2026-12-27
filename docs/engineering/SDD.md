@@ -36,7 +36,10 @@ stateDiagram-v2
 ```
 
 Deux événements sont acceptés depuis tout état : une déconnexion mène à `down`,
-une erreur mène à `failed`. Toute autre transition est refusée. Une question
+une erreur mène à `failed`. Toute autre transition est refusée. Un démarrage
+demandé dans un autre état que `down` et `failed` vaut une déconnexion, puis un
+démarrage. Un handshake observé ne compte que s'il l'a été sur l'interface en
+place : l'observation est rejugée au moment de l'appliquer. Une question
 unique, « le trafic est-il autorisé ? », ne répond oui que pour `up`.
 
 | État | Relais LAN et WAN | Ports du tunnel | Administration |
@@ -605,7 +608,7 @@ Les règles sont évaluées dans cet ordre ; la première qui correspond décide
 | 10 | sortie | DNS, HTTP, HTTPS et NTP de la gateway, si déclaré | tous |
 | 11 | entrée, sortie | contrôle IPv6 du lien | tous |
 | 12 | entrée, relais, sortie | overlay Meshnet déclaré | tous |
-| 13 | entrée, sortie | ICMP, SSH et mesure de débit dans le tunnel | tous |
+| 13 | entrée, sortie | ICMP (en IPv6, la demande d'écho seule), SSH et mesure de débit dans le tunnel | tous |
 | 14 | entrée | SSH par source, puis par interface hors bande | tous |
 | 15 | sortie, relais | portail HTTP/HTTPS, pour la gateway et les LAN | `captive_portal` |
 | 16 | relais | LAN vers les réseaux hors tunnel et vers les WAN ; clients IPv4 vers les WAN, si activé | `up` |
