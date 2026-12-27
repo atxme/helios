@@ -149,6 +149,25 @@ pub(super) fn spawn_network_config_watcher(
                 }
             };
 
+            // ECA-73: the start set aside, or kept, the SSH sources inside the
+            // tunnel network the file held. A new one is refused.
+            let added: Vec<String> = shared_network
+                .read()
+                .await
+                .finds_new_ssh_sources_in_tunnel(&from_disk)
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
+            if !added.is_empty() {
+                warn!(
+                    sources = ?added,
+                    "network.toml changed but adds an allow_ssh_from source inside the Helios \
+                     tunnel network, which only matches while the tunnel is up; keeping the \
+                     running configuration. Use admin_ifaces for the way back in"
+                );
+                continue;
+            }
+
             let mut merged = from_disk.duplicate();
             let basis = {
                 let running = shared_network.read().await;

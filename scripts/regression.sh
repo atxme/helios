@@ -75,6 +75,8 @@ PYTHONDONTWRITEBYTECODE=1 \
   python3 -m unittest discover -s scripts/tests -p 'test_tunnel_profile.py'
 PYTHONDONTWRITEBYTECODE=1 \
   python3 -m unittest discover -s scripts/tests -p 'test_network_toml_lock.py'
+PYTHONDONTWRITEBYTECODE=1 \
+  python3 -m unittest discover -s scripts/tests -p 'test_network_bootstrap_ssh_source.py'
 
 echo '==> Audit des dépendances Rust'
 if ! command -v cargo-audit >/dev/null 2>&1; then

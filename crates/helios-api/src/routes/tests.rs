@@ -1425,6 +1425,41 @@ async fn a_network_post_without_another_identity_is_accepted() {
     }
 }
 
+/// ECA-73: an SSH source inside the tunnel network that the start kept, as the
+/// only SSH way in, may be posted back. A new one, or one the start set aside,
+/// is refused, named, and nothing is written.
+#[tokio::test]
+async fn a_network_post_refuses_a_new_ssh_source_inside_the_tunnel() {
+    const KEPT: &str = "100.102.179.1/32";
+    const SET_ASIDE: &str = "100.102.179.2/32";
+    for (source, accepted) in [(KEPT, true), ("100.70.0.9/32", false), (SET_ASIDE, false)] {
+        let (_lock, path) = crate::security_tests::isolated_config().await;
+        let (state, _commands) = negotiating_state().await;
+        {
+            let mut running = state.network.write().await;
+            running.allow_ssh_from = vec![KEPT.into()];
+            running.ssh_sources_kept_in_tunnel = vec![KEPT.into()];
+            running.ssh_sources_set_aside = vec![SET_ASIDE.into()];
+        }
+        let mut body = posted_network(&state, None).await;
+        body.allow_ssh_from = vec![source.into()];
+        let mut headers = axum::http::HeaderMap::new();
+        let version = network::version_of(&*state.network.read().await).expect("version");
+        headers.insert(axum::http::header::IF_MATCH, version.parse().unwrap());
+        let outcome = network::network_set(State(state.clone()), headers, SafeJson(body))
+            .await
+            .map(|_| ());
+        if accepted {
+            outcome.unwrap_or_else(|(status, message)| panic!("{source}: {status} {message}"));
+        } else {
+            let (status, message) = outcome.expect_err(source);
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{message}");
+            assert!(message.contains(source), "{message}");
+            assert!(!path.exists(), "{source}: written");
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_network_post_provisions_a_first_identity() {
     let (_lock, _path) = crate::security_tests::isolated_config().await;

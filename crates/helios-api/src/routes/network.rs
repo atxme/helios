@@ -313,6 +313,12 @@ async fn replace_network(
             };
         }
         new_config.adopt_runtime_secrets_from(&running);
+        // ECA-73: an SSH source inside the tunnel network that the start kept,
+        // as the only SSH way in, may be posted back. One it set aside, or a
+        // new one, is refused by the validation below.
+        new_config
+            .ssh_sources_kept_in_tunnel
+            .clone_from(&running.ssh_sources_kept_in_tunnel);
         // Under the same read, before anything is written. The orchestrator
         // checks again, for a write that lands in between.
         if let Some((index, peer)) = new_config.peers.iter().enumerate().find(|(_, peer)| {

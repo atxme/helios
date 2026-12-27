@@ -19,7 +19,7 @@ MESHNET_LOCAL_NETWORK_PEER_CIDRS=""
 
 usage() {
     cat >&2 <<'EOF'
-Usage: network-bootstrap.sh --wan IFACE --ssh-cidr CIDR --escrow-public-key KEY [options]
+Usage: network-bootstrap.sh --wan IFACE --ssh-cidr CIDR|none --escrow-public-key KEY [options]
 
   --config PATH
   --wg-port PORT
@@ -231,7 +231,9 @@ BEGIN {
 
     desired["wan_iface"] = "\"" wan_iface "\""
     desired["lan_ifaces"] = "[]"
-    desired["allow_ssh_from"] = "[\"" ssh_cidr "\"]"
+    # `none`: the source is reached through admin_ifaces, and an address of
+    # the tunnel network would be set aside by heliosd (ECA-73).
+    desired["allow_ssh_from"] = ssh_cidr == "none" ? "[]" : "[\"" ssh_cidr "\"]"
     desired["allow_dhcp_on_wan"] = dynamic_wan == "1" ? "true" : "false"
     desired["allow_client_internet"] = "true"
     desired["admin_iface"] = "\"helios0\""

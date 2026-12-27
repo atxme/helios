@@ -283,6 +283,25 @@ if [ -z "$ADMIN_IFACES" ] && [ "$SSH_ARRIVAL_IFACE" != "$WAN_IFACE" ]; then
     echo "    heliosd, seule allow_ssh_from ($SSH_CIDR) restera. Vérifier que cette" >&2
     echo "    source survit à une coupure du tunnel." >&2
 fi
+# ECA-73: an address of the tunnel network (100.64.0.0/10, which Tailscale and
+# the Meshnet use too) is not pinned in allow_ssh_from. heliosd sets such a
+# source aside at its start, as it only matches while the tunnel is up; the
+# interface this session arrives on, kept in admin_ifaces, is the way back in.
+SSH_ALLOWED="$SSH_CIDR"
+if python3 -I -c 'import ipaddress, sys
+address = ipaddress.ip_address(sys.argv[1])
+sys.exit(0 if address in ipaddress.ip_network("100.64.0.0/10") else 1)' "$SSH_SOURCE" 2>/dev/null; then
+    case " $ADMIN_IFACES " in
+        *" $SSH_ARRIVAL_IFACE "*) SSH_ALLOWED="none" ;;
+        *)
+            echo "    $SSH_SOURCE est une adresse du réseau du tunnel Helios : heliosd" >&2
+            echo "    l'écarterait comme source SSH. Ajoutez $SSH_ARRIVAL_IFACE à" >&2
+            echo "    HELIOS_ADMIN_IFACES, ou relancez depuis le LAN." >&2
+            exit 1
+            ;;
+    esac
+    echo "    Source SSH $SSH_SOURCE non épinglée : l'accès passe par $SSH_ARRIVAL_IFACE"
+fi
 for iface in $ADMIN_IFACES; do
     case "$iface" in
         *[!A-Za-z0-9_.:-]*) echo "unsafe administration interface name: $iface" >&2; exit 1 ;;
@@ -366,7 +385,11 @@ fi
 
 {
     printf 'wan_iface = "auto"\n'
-    printf 'allow_ssh_from = ["%s"]\n' "$SSH_CIDR"
+    if [ "$SSH_ALLOWED" = "none" ]; then
+        printf 'allow_ssh_from = []\n'
+    else
+        printf 'allow_ssh_from = ["%s"]\n' "$SSH_ALLOWED"
+    fi
     if [ -n "$ADMIN_IFACES" ]; then
         printf 'admin_ifaces = [%s]\n' \
             "$(printf '%s\n' $ADMIN_IFACES | sed 's/.*/"&"/' | paste -sd, -)"
@@ -388,7 +411,7 @@ scp -q scripts/network-bootstrap.sh "$TARGET:/tmp/helios-network-bootstrap.sh"
 helios_ssh_sudo "$TARGET" "sh /tmp/helios-network-bootstrap.sh \
     --config '$REMOTE_NETWORK' \
     --wan 'auto' \
-    --ssh-cidr '$SSH_CIDR' \
+    --ssh-cidr '$SSH_ALLOWED' \
     --wg-port '$WG_PORT' \
     --key-negotiation-port '$KEY_PORT' \
     --escrow-public-key '$ESCROW_PUBLIC_KEY' \
