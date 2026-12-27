@@ -187,22 +187,9 @@ pub(crate) async fn run(
     // Before the TPM unseal below, which is where the first key appears.
     forbid_core_dumps(dry_run)?;
 
-    // ECA-73: a source written before the rule, inside the tunnel network,
-    // matches only while the tunnel is up. Said once, at the start.
-    for source in &network.ssh_sources_set_aside {
-        warn!(
-            source,
-            "allow_ssh_from: a source inside the Helios tunnel network is set aside; it only \
-             matches while the tunnel is up. admin_ifaces is the way back in"
-        );
-    }
-    for source in &network.ssh_sources_kept_in_tunnel {
-        warn!(
-            source,
-            "allow_ssh_from: a source inside the Helios tunnel network is kept, as the only SSH \
-             way in; it only matches while the tunnel is up. Declare admin_ifaces"
-        );
-    }
+    // ECA-73: what the load did with the SSH sources inside the tunnel
+    // network, said once, at the start.
+    orchestrator::journal_tunnel_ssh_sources(&network, None);
 
     // The uplink, before any ruleset is built: every egress rule and the
     // masquerade are bound to this name, and resolving it later would mean

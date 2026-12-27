@@ -1426,13 +1426,19 @@ async fn a_network_post_without_another_identity_is_accepted() {
 }
 
 /// ECA-73: an SSH source inside the tunnel network that the start kept, as the
-/// only SSH way in, may be posted back. A new one, or one the start set aside,
-/// is refused, named, and nothing is written.
+/// only SSH way in, may be posted back while it stays the only one. A new one,
+/// one the start set aside, or the kept one beside another way in, is refused,
+/// named, and nothing is written.
 #[tokio::test]
 async fn a_network_post_refuses_a_new_ssh_source_inside_the_tunnel() {
     const KEPT: &str = "100.102.179.1/32";
     const SET_ASIDE: &str = "100.102.179.2/32";
-    for (source, accepted) in [(KEPT, true), ("100.70.0.9/32", false), (SET_ASIDE, false)] {
+    for (source, overlay, accepted) in [
+        (KEPT, false, true),
+        (KEPT, true, false),
+        ("100.70.0.9/32", false, false),
+        (SET_ASIDE, false, false),
+    ] {
         let (_lock, path) = crate::security_tests::isolated_config().await;
         let (state, _commands) = negotiating_state().await;
         {
@@ -1443,6 +1449,9 @@ async fn a_network_post_refuses_a_new_ssh_source_inside_the_tunnel() {
         }
         let mut body = posted_network(&state, None).await;
         body.allow_ssh_from = vec![source.into()];
+        if overlay {
+            body.admin_ifaces = vec!["ts0".into()];
+        }
         let mut headers = axum::http::HeaderMap::new();
         let version = network::version_of(&*state.network.read().await).expect("version");
         headers.insert(axum::http::header::IF_MATCH, version.parse().unwrap());

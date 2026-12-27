@@ -27,6 +27,40 @@ pub(crate) fn behind_stamp<T>(load: impl FnOnce() -> T) -> (ConfigStamp, T) {
     (stamp, load())
 }
 
+/// Names the SSH sources inside the tunnel network that the load of `network`
+/// set aside or kept (ECA-73), those whose fate changed since `running` only.
+///
+/// Such a source matches on its address alone: through the tunnel, only while
+/// the tunnel is up; through an overlay, as long as the overlay holds that
+/// address. `admin_ifaces` is the shape that survives both.
+pub(crate) fn journal_tunnel_ssh_sources(network: &NetworkConfig, running: Option<&NetworkConfig>) {
+    let new = |source: &&String, before: fn(&NetworkConfig) -> &Vec<String>| {
+        running.is_none_or(|running| !before(running).contains(source))
+    };
+    for source in network
+        .ssh_sources_set_aside
+        .iter()
+        .filter(|source| new(source, |config| &config.ssh_sources_set_aside))
+    {
+        warn!(
+            source = source.as_str(),
+            "allow_ssh_from: a source inside the Helios tunnel network is set aside, and leaves \
+             network.toml at its next write. admin_ifaces is the way back in"
+        );
+    }
+    for source in network
+        .ssh_sources_kept_in_tunnel
+        .iter()
+        .filter(|source| new(source, |config| &config.ssh_sources_kept_in_tunnel))
+    {
+        warn!(
+            source = source.as_str(),
+            "allow_ssh_from: a source inside the Helios tunnel network is kept, as the only SSH \
+             way in; declare admin_ifaces, which is the way back in"
+        );
+    }
+}
+
 /// Applies `network.toml` to the running gateway when it changes on disk.
 ///
 /// # Why watch a file rather than take an order
@@ -167,6 +201,7 @@ pub(super) fn spawn_network_config_watcher(
                 );
                 continue;
             }
+            journal_tunnel_ssh_sources(&from_disk, Some(&*shared_network.read().await));
 
             let mut merged = from_disk.duplicate();
             let basis = {

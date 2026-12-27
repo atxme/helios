@@ -1705,6 +1705,12 @@ fn the_load_sets_aside_an_ssh_source_inside_the_tunnel_or_keeps_the_only_way_in(
                 assert!(ssh, "{raw}");
             }
             loaded.validate().expect("what the load kept stays valid");
+            if !set_aside {
+                // Spared only while it is the only way in.
+                let mut beside = loaded.duplicate();
+                beside.admin_ifaces = vec!["ts0".into()];
+                assert!(beside.validate().is_err(), "{raw}");
+            }
         }
     }
 }

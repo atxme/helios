@@ -1203,7 +1203,9 @@ impl NetworkConfig {
     /// One rule: nothing is opened that a valid file could not open. Each
     /// opening passes the check [`Self::validate`] applies to it, and one that
     /// fails it, or whose check depends on a value that cannot be read, is
-    /// dropped. Everything else keeps its closed default: no LAN, no tunnel
+    /// dropped. One exception, as at load (ECA-73): SSH sources the tunnel
+    /// rule refuses, or that it cannot check, are kept when no other SSH way
+    /// in survives. Everything else keeps its closed default: no LAN, no tunnel
     /// peer, no client egress, and of the Meshnet only its transport. A file
     /// that is not TOML yields the default.
     ///
@@ -2021,8 +2023,15 @@ impl NetworkConfig {
         for (index, iface) in self.admin_ifaces.iter().enumerate() {
             self.check_admin_iface(index, iface, &self.wan_ifaces)?;
         }
+        // A source the load kept is spared only while it is still the only SSH
+        // way in: beside another one, the load would set it aside (ECA-73).
+        let only_way_in = self.admin_ifaces.is_empty()
+            && self
+                .allow_ssh_from
+                .iter()
+                .all(|source| self.ssh_sources_kept_in_tunnel.contains(source));
         for source in &self.allow_ssh_from {
-            if !self.ssh_sources_kept_in_tunnel.contains(source) {
+            if !(only_way_in && self.ssh_sources_kept_in_tunnel.contains(source)) {
                 self.check_ssh_source(self.tunnel_network_known(), source)?;
             }
         }

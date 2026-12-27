@@ -555,7 +555,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ADM-039 | Certificats uniques au chargement | le contrôle est essayé seul ; ni un démarrage ni un rechargement ne sont joués |
 | SRS-API-006 | JSON obligatoire | une seule route est essayée |
 | SRS-FW-017 | Maintenance sans pare-feu | l'option de commande et le déploiement sont essayés ; une erreur du noyau ou l'absence du module ne sont pas provoquées |
-| SRS-FW-022 | Source SSH | la ligne du journal au démarrage n'est pas observée ; de l'installation, seule la fusion du fichier est essayée, pas le choix fait par `target-bootstrap.sh` |
+| SRS-FW-022 | Source SSH | les lignes du journal, au démarrage et quand une relecture change le sort d'une source, ne sont pas observées ; de l'installation, seule la fusion du fichier est essayée, pas le choix fait par `target-bootstrap.sh`, qui ne compare que le réseau IPv4 du tunnel |
 | SRS-NEG-012 | Taille d'un message | une trame trop grande n'est pas présentée |
 | SRS-NEG-013 | Erreurs publiques | un seul des trois codes est observé |
 | SRS-NEG-038 | Mode vérifié par Orion | le refus est vérifié sur le message ; l'absence de pose du PSK dans le plan de données ne l'est pas |

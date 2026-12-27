@@ -288,20 +288,40 @@ fi
 # source aside at its start, as it only matches while the tunnel is up; the
 # interface this session arrives on, kept in admin_ifaces, is the way back in.
 SSH_ALLOWED="$SSH_CIDR"
-if python3 -I -c 'import ipaddress, sys
+# 0 : dans le réseau du tunnel ; 1 : hors de lui ; autre : non jugé, et le
+# déploiement s'arrête plutôt que d'épingler sans savoir.
+set +e
+python3 -I -c 'import ipaddress, sys
 address = ipaddress.ip_address(sys.argv[1])
-sys.exit(0 if address in ipaddress.ip_network("100.64.0.0/10") else 1)' "$SSH_SOURCE" 2>/dev/null; then
-    case " $ADMIN_IFACES " in
-        *" $SSH_ARRIVAL_IFACE "*) SSH_ALLOWED="none" ;;
-        *)
-            echo "    $SSH_SOURCE est une adresse du réseau du tunnel Helios : heliosd" >&2
-            echo "    l'écarterait comme source SSH. Ajoutez $SSH_ARRIVAL_IFACE à" >&2
-            echo "    HELIOS_ADMIN_IFACES, ou relancez depuis le LAN." >&2
+sys.exit(0 if address in ipaddress.ip_network("100.64.0.0/10") else 1)' "$SSH_SOURCE" 2>/dev/null
+SSH_IN_TUNNEL=$?
+set -e
+case "$SSH_IN_TUNNEL" in
+    0)
+        if [ -z "$SSH_ARRIVAL_IFACE" ]; then
+            echo "    $SSH_SOURCE est une adresse du réseau du tunnel Helios, et l'interface" >&2
+            echo "    par laquelle cette session arrive est inconnue : rien ne garantit" >&2
+            echo "    l'accès après le redémarrage de heliosd. Relancez depuis le LAN." >&2
             exit 1
-            ;;
-    esac
-    echo "    Source SSH $SSH_SOURCE non épinglée : l'accès passe par $SSH_ARRIVAL_IFACE"
-fi
+        fi
+        case " $ADMIN_IFACES " in
+            *" $SSH_ARRIVAL_IFACE "*) SSH_ALLOWED="none" ;;
+            *)
+                echo "    $SSH_SOURCE est une adresse du réseau du tunnel Helios : heliosd" >&2
+                echo "    l'écarterait comme source SSH. Ajoutez $SSH_ARRIVAL_IFACE à" >&2
+                echo "    HELIOS_ADMIN_IFACES, ou relancez depuis le LAN." >&2
+                exit 1
+                ;;
+        esac
+        echo "    Source SSH $SSH_SOURCE non épinglée : l'accès passe par $SSH_ARRIVAL_IFACE"
+        ;;
+    1) ;;
+    *)
+        echo "    Impossible de situer $SSH_SOURCE par rapport au réseau du tunnel" >&2
+        echo "    (python3 requis) : rien n'est épinglé sans ce contrôle." >&2
+        exit 1
+        ;;
+esac
 for iface in $ADMIN_IFACES; do
     case "$iface" in
         *[!A-Za-z0-9_.:-]*) echo "unsafe administration interface name: $iface" >&2; exit 1 ;;
