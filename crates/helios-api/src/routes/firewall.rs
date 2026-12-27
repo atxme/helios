@@ -7,6 +7,9 @@ pub struct FirewallRulesResponse {
     pub rules: String,
     pub default_verdict: String,
     pub dry_run: bool,
+    /// `false`: `rules` is what the policy would give, and the kernel holds none
+    /// of it. See [`AppState::firewall_enforced`].
+    pub firewall_enforced: bool,
 }
 
 #[derive(Deserialize)]
@@ -95,6 +98,7 @@ pub async fn firewall_rules_get(
         rules: lines.join("\n"),
         default_verdict: verdict_str.to_string(),
         dry_run: s.dry_run,
+        firewall_enforced: s.firewall_enforced,
     }))
 }
 

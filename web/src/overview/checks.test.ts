@@ -53,6 +53,7 @@ function status(overrides: Partial<Status> = {}): Status {
     wg_listen_port: 51820,
     key_negotiation_port: 51821,
     dry_run: false,
+    firewall_enforced: true,
     split_tunnel_cidrs: [],
     mss_clamp: 1380,
     captive_portal_gateway: null,
@@ -67,6 +68,7 @@ function firewall(overrides: Partial<FirewallRules> = {}): FirewallRules {
     rules: 'table inet helios {\n  chain input {\n    type filter hook input priority 0; policy drop;\n    iif lo accept\n    tcp dport 22 accept\n  }\n}\n',
     default_verdict: 'drop',
     dry_run: false,
+    firewall_enforced: true,
     ...overrides,
   }
 }
@@ -360,8 +362,17 @@ describe('overview checks', () => {
     })
   })
 
+  it('shows a gateway run without its firewall as a fault, not as its rules', () => {
+    const off = buildChecks(healthy({ firewall: firewall({ firewall_enforced: false }) }))
+    expect(find(off, 'filtering')).toMatchObject({
+      value: 'Désactivé',
+      tone: 'bad',
+      detail: 'nftables · aucune règle Helios',
+    })
+  })
+
   it('shows dry-run filtering as amber and counts the rules otherwise', () => {
-    const dry = buildChecks(healthy({ firewall: firewall({ dry_run: true }) }))
+    const dry = buildChecks(healthy({ firewall: firewall({ dry_run: true, firewall_enforced: false }) }))
     expect(find(dry, 'filtering')).toMatchObject({ value: 'Dry-run', tone: 'warn', target: 'network' })
 
     const live = buildChecks(healthy())

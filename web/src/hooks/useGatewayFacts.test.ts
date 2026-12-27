@@ -29,7 +29,7 @@ vi.mock('../api', () => ({
 
 const { FACTS_REFRESH_MS, useGatewayFacts } = await import('./useGatewayFacts')
 
-const firewall = { rules: 'accept', default_verdict: 'drop', dry_run: false }
+const firewall = { rules: 'accept', default_verdict: 'drop', dry_run: false, firewall_enforced: true }
 const domain = { trust_domain_id: 'td-1' }
 const health = { uptime_seconds: 42 }
 const network = {

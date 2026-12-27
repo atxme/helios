@@ -63,7 +63,7 @@ pub(crate) enum FirewallMode {
 }
 
 impl FirewallMode {
-    fn enforced(self) -> bool {
+    pub(crate) fn enforced(self) -> bool {
         self == Self::Enforced
     }
 }

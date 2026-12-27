@@ -143,6 +143,9 @@ function filteringCheck(firewall: FirewallRules | null): Check {
   }
   const detail = `nftables · politique ${firewall.default_verdict}`
   if (firewall.dry_run) return { ...base, detail, value: 'Dry-run', tone: 'warn' }
+  if (!firewall.firewall_enforced) {
+    return { ...base, detail: 'nftables · aucune règle Helios', value: 'Désactivé', tone: 'bad' }
+  }
   const rules = countRules(firewall.rules)
   // A default that lets traffic through is a choice the operator should see, not a norm.
   const tone = firewall.default_verdict === 'accept' ? 'warn' : 'ok'

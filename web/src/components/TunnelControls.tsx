@@ -25,6 +25,8 @@ import type { TunnelState } from '../types'
 interface Props {
   state: TunnelState
   daemonError: boolean
+  /** Whether the firewall is applied; without it, no state blocks traffic. */
+  firewallEnforced: boolean
   captiveGateway: string | null
   onConnect: () => Promise<void>
   onDisconnect: () => Promise<void>
@@ -34,6 +36,7 @@ interface Props {
 export function TunnelControls({
   state,
   daemonError,
+  firewallEnforced,
   captiveGateway,
   onConnect,
   onDisconnect,
@@ -120,13 +123,13 @@ export function TunnelControls({
         }}
       >
         <Box sx={{ color: 'text.secondary', display: 'flex' }}>
-          {semantics.killSwitchEngaged ? <Lock size={15} strokeWidth={1.8} /> : <LockOpen size={15} strokeWidth={1.8} />}
+          {firewallEnforced && semantics.killSwitchEngaged ? <Lock size={15} strokeWidth={1.8} /> : <LockOpen size={15} strokeWidth={1.8} />}
         </Box>
         <Typography variant="overline" sx={{ color: 'text.secondary' }}>
           Kill-switch
         </Typography>
-        <Typography variant="overline" sx={{ ml: 'auto', color: tone.main }}>
-          {semantics.trafficLabel}
+        <Typography variant="overline" sx={{ ml: 'auto', color: firewallEnforced ? tone.main : 'state.failed.main' }}>
+          {firewallEnforced ? semantics.trafficLabel : 'Pare-feu non appliqué'}
         </Typography>
       </Stack>
     </Stack>

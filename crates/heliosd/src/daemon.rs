@@ -367,6 +367,9 @@ pub(crate) async fn run(
         psk_tx.clone(),
         Arc::clone(&shared_policy),
     );
+    if !firewall_mode.enforced() {
+        state = state.with_firewall_disabled();
+    }
     // The sealing posture, as two non-secret facts. `boot` itself is moved
     // into the orchestrator below — it holds the unlock secret, and only the
     // orchestrator may seal.

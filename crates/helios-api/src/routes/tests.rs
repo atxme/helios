@@ -59,6 +59,32 @@ fn app_state(state: TunnelState) -> (AppState, mpsc::Receiver<OrchestratorCmd>) 
     )
 }
 
+/// SRS-FW-028: without its firewall, the gateway must not let its policy pass
+/// for applied. Simulation is not enforcement either.
+#[tokio::test]
+async fn the_status_and_the_rules_say_whether_the_firewall_is_enforced() {
+    for (dry_run, disabled, enforced) in [
+        (false, false, true),
+        (false, true, false),
+        (true, false, false),
+    ] {
+        let (mut app, _rx) = app_state(TunnelState::Up);
+        app.dry_run = dry_run;
+        app.firewall_enforced = !dry_run;
+        if disabled {
+            app = app.with_firewall_disabled();
+        }
+        let status = serde_json::to_value(status(State(app.clone())).await.0).unwrap();
+        assert_eq!(
+            status["firewall_enforced"], enforced,
+            "{dry_run} {disabled}"
+        );
+        let rules = firewall_rules_get(State(app)).await.unwrap().0;
+        let rules = serde_json::to_value(rules).unwrap();
+        assert_eq!(rules["firewall_enforced"], enforced, "{dry_run} {disabled}");
+    }
+}
+
 /// A data-plane observation, keyed like the peer the fixture configures.
 fn observed(public_key_b64: &str, age: Duration) -> PeerStatus {
     use base64::Engine as _;
@@ -987,7 +1013,7 @@ async fn a_revocation_is_applied_past_a_kept_file_lock() {
     assert!(
         body["warning"]
             .as_str()
-            .is_some_and(|warning| warning.contains("without its lock")),
+            .is_some_and(|warning| warning.contains("network.toml was written without its lock")),
         "{body}"
     );
     assert!(NetworkConfig::load()

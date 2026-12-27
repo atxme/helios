@@ -484,6 +484,11 @@ pub struct AppState {
     pub network: Arc<RwLock<NetworkConfig>>,
     /// `true` = daemon running in simulation mode (`--dev`).
     pub dry_run: bool,
+    /// `false` when the kernel holds no Helios rule: simulation, or the
+    /// operator's `--unsafe-disable-firewall`. The same value as
+    /// `firewall_enforced` in the readiness marker. Without it, the policy and
+    /// the kill-switch read here would pass for applied.
+    pub firewall_enforced: bool,
     /// Current firewall policy (updated by the orchestrator).
     pub policy: Arc<RwLock<FirewallPolicy>>,
     /// Signed application update staging. Privileged installation stays
@@ -606,6 +611,7 @@ impl AppState {
             psk_tx,
             network,
             dry_run,
+            firewall_enforced: !dry_run,
             policy,
             updates: helios_update::UpdateStore::new(helios_update::UpdateLayout::for_daemon(
                 dry_run,
@@ -637,6 +643,12 @@ impl AppState {
     /// Names the daemon release that `/api/status` reports.
     pub fn with_daemon_version(mut self, version: &'static str) -> Self {
         self.daemon_version = version;
+        self
+    }
+
+    /// Publishes that the operator runs this gateway without its firewall.
+    pub fn with_firewall_disabled(mut self) -> Self {
+        self.firewall_enforced = false;
         self
     }
 

@@ -15,11 +15,14 @@ import type { TunnelState } from '../types'
  * simply stopped, and left no way to tell a deliberate shutdown from a
  * fail-closed after an error — the one distinction that decides whether
  * anybody needs to be woken up.
+ *
+ * Without the firewall there is no kill-switch, whatever the state: the card
+ * says so instead of deducing one from the tunnel.
  */
-export function KillSwitchCard({ state }: { state: TunnelState }) {
+export function KillSwitchCard({ state, enforced }: { state: TunnelState; enforced: boolean }) {
   const semantics = TUNNEL_STATE[state]
-  const tone = toneColors(semantics.tone)
-  const engaged = semantics.killSwitchEngaged
+  const tone = toneColors(enforced ? semantics.tone : 'failed')
+  const engaged = enforced && semantics.killSwitchEngaged
 
   return (
     <Paper
@@ -61,14 +64,20 @@ export function KillSwitchCard({ state }: { state: TunnelState }) {
         </Box>
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="h4">
-            {engaged ? 'Kill-switch engagé' : 'Kill-switch levé'}
+            {!enforced
+              ? 'Pare-feu non appliqué'
+              : engaged
+                ? 'Kill-switch engagé'
+                : 'Kill-switch levé'}
           </Typography>
           <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
-            {engaged
-              ? state === 'captive_portal'
-                ? 'HTTP/HTTPS limité à la passerelle du portail captif.'
-                : 'Trafic LAN bloqué. Seuls WireGuard et les exceptions d’administration passent.'
-              : 'Trafic LAN autorisé à travers l’interface WireGuard.'}
+            {!enforced
+              ? 'Helios ne bloque ni ne filtre aucun trafic.'
+              : !engaged
+                ? 'Trafic LAN autorisé à travers l’interface WireGuard.'
+                : state === 'captive_portal'
+                  ? 'HTTP/HTTPS limité à la passerelle du portail captif.'
+                  : 'Trafic LAN bloqué. Seuls WireGuard et les exceptions d’administration passent.'}
           </Typography>
         </Box>
       </Stack>

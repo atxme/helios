@@ -72,6 +72,7 @@ const STATUS: Status = {
   wg_listen_port: 51820,
   key_negotiation_port: 51821,
   dry_run: false,
+  firewall_enforced: true,
   split_tunnel_cidrs: ['10.0.0.0/8'],
   mss_clamp: 1380,
   captive_portal_gateway: null,
@@ -738,7 +739,7 @@ tunnelUpSince={null}
   it('shows the default verdict the firewall applies, not a fixed claim', () => {
     const dropFacts: GatewayFacts = {
       ...FACTS,
-      firewall: { rules: '', default_verdict: 'drop', dry_run: false },
+      firewall: { rules: '', default_verdict: 'drop', dry_run: false, firewall_enforced: true },
     }
     mount(<NetworkView status={STATUS} facts={dropFacts} checks={checksOf(STATUS, dropFacts)} currentState="up" onSplitTunnelChange={noop} />)
     expect(screen.getByText('DROP')).toBeTruthy()
@@ -749,7 +750,7 @@ tunnelUpSince={null}
   it('drops the fail-closed claim when the default verdict is accept', () => {
     const acceptFacts: GatewayFacts = {
       ...FACTS,
-      firewall: { rules: '', default_verdict: 'accept', dry_run: false },
+      firewall: { rules: '', default_verdict: 'accept', dry_run: false, firewall_enforced: true },
     }
     mount(<NetworkView status={STATUS} facts={acceptFacts} checks={checksOf(STATUS, acceptFacts)} currentState="up" onSplitTunnelChange={noop} />)
     expect(screen.getByText('ACCEPT')).toBeTruthy()
@@ -760,19 +761,31 @@ tunnelUpSince={null}
   it('says when the rules are only simulated, in the policy card', () => {
     const dryFacts: GatewayFacts = {
       ...FACTS,
-      firewall: { rules: '', default_verdict: 'drop', dry_run: true },
+      firewall: { rules: '', default_verdict: 'drop', dry_run: true, firewall_enforced: false },
     }
     mount(<NetworkView status={STATUS} facts={dryFacts} checks={checksOf(STATUS, dryFacts)} currentState="up" onSplitTunnelChange={noop} />)
     expect(screen.getByText('Mode')).toBeTruthy()
     expect(screen.getByText('Dry-run (règles non appliquées)')).toBeTruthy()
   })
 
+  it('claims no kill-switch on a gateway run without its firewall', () => {
+    for (const state of ['down', 'up'] as const) {
+      const status = { ...STATUS, state, firewall_enforced: false }
+      mount(<NetworkView status={status} facts={FACTS} checks={checksOf(status, FACTS)} currentState={state} onSplitTunnelChange={noop} />)
+      expect(screen.getByText('Pare-feu non appliqué')).toBeTruthy()
+      expect(screen.getByText('Sans pare-feu (maintenance)')).toBeTruthy()
+      expect(screen.queryByText(/Kill-switch (engagé|levé)/)).toBeNull()
+      expect(document.body.innerHTML).not.toContain('fail-closed')
+      cleanup()
+    }
+  })
+
   it('reads the gateway dry-run flag as well as the firewall one', () => {
     mount(
       <NetworkView
-        status={{ ...STATUS, dry_run: true }}
+        status={{ ...STATUS, dry_run: true, firewall_enforced: false }}
         facts={FACTS}
-        checks={checksOf({ ...STATUS, dry_run: true }, FACTS)}
+        checks={checksOf({ ...STATUS, dry_run: true, firewall_enforced: false }, FACTS)}
         currentState="up"
         onSplitTunnelChange={noop}
       />,
