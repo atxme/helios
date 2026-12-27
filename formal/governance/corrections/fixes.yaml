@@ -6244,10 +6244,10 @@ fixes:
   source: corrections/reviews/B62-vague-44.md
   nature: écart
   status: fusionne
-  disposition: code
+  disposition: code+contrat
   decided_by: hote
   rationale: >-
-    Pris par la session hôte à la demande du responsable, sous ECA-63 (`docs/engineering/ECARTS.md`). Points (1) à (5) corrigés : Orion exige une confirmation avant la publication irréversible ; Orion et la console ne disent plus de redémarrer `heliosd` avant la publication du remplaçant ; le délai de 24 heures est dit, et signalé une fois dépassé, sans coupure d’office (réponse 32) ; le journal de la révocation donne l’ordre à suivre ; un refus d’un opérateur non admis n’est plus pris pour celui d’Astra. Point (6) : comportement voulu, écrit au §11.1 de NEGOCIATION. ROTATION §10.2 précisé. Aucun format ne change.
+    Pris par la session hôte à la demande du responsable, sous ECA-63 (`docs/engineering/ECARTS.md`). Points (1) à (5) corrigés : Orion exige une confirmation avant la publication irréversible ; Orion et la console ne disent plus de redémarrer `heliosd` avant la publication du remplaçant ; le délai de 24 heures est dit, et signalé une fois dépassé, sans coupure d’office (réponse 32) ; le journal de la révocation donne l’ordre à suivre ; un refus d’un opérateur non admis n’est plus pris pour celui d’Astra. Point (6) : comportement voulu, écrit au §11.1 de NEGOCIATION. ROTATION §10.2 et NEGOCIATION §11.1 précisés. Aucun format ne change. Le parcours ne fonctionne de bout en bout qu’à partir d’Helios 6.11.28 : jusque-là, la gateway refusait toute révocation de sa propre identité (ECA-67), ce que les doublures des tests de D-198 ne voyaient pas.
   weakens_guarantee: false
   proposition: >-
     Par lecture de `main` `46f21d6f`, rien d’exécuté. Restes des corrections du responsable
@@ -6271,22 +6271,26 @@ fixes:
   branch: fix/gateway-revocation-notices
   commits:
   - fdba3efb
-  - 007c519f
+  - 247c694f
+  - f5599520
+  - a47b4d90
   tests:
   - a_replacement_whose_publication_is_not_confirmed_opens_nothing
   - a_revoked_identity_is_said_with_its_order_and_its_delay
   - a_publication_refused_for_good_can_be_discarded_and_a_passing_one_cannot
-  version: Helios 6.11.25 / Orion 7.11.19
+  - an_unpublished_replacement_asks_for_no_restart
+  - a_revoked_leaf_gives_the_delay_then_its_end
+  version: Helios 6.11.23 / Orion 7.11.17
   merged_in: 2a39c7c0
-  reexamen: Entrées de D-185 et D-189 (CORRECTIONS.md §4) ; aucune entrée de la campagne ne cite D-198.
+  reexamen: Entrées de D-185 et D-189 (CORRECTIONS.md §4) ; aucune entrée de la campagne ne cite D-198. ECA-67 (`ce581f0c`, `16f01c50`, `cf247051`, `045edb8d`, Helios 6.11.28) est la condition du parcours de bout en bout.
 - id: D-199
   source: properties/prop-obs/PROP-OBS.md
   nature: écart
-  status: fusionne
+  status: classe
   disposition: code
   decided_by: hote
   rationale: >-
-    Corrigé sur `main` par la session hôte sous ECA-62 : chaque refus de confirmation nomme sa cause au journal, refus au plafond de connexions compris. V5 §5.3 précisé.
+    PART FAITE sur `main` par la session hôte, en commits directs : `8c3c57ad` (ECA-58) et `7b637123` (ECA-62), Helios 6.11.20 / Orion 7.11.15 ; cas (1) et (3) à (8) nommés au journal, refus au plafond de connexions compris ; tests `each_refused_confirmation_names_its_cause`, `a_floor_raised_for_a_removed_peer_is_refused_and_named`. RESTE, d’où le statut : le cas (2). Une seule ligne, « no usable confirmation in time », couvre le délai dépassé, la trame illisible et la confirmation étrangère, et « in time » est faux pour la dernière. À corriger : une ligne par cause. Gravité moyenne. Aucun texte du contrat n’a changé pour cette fiche.
   weakens_guarantee: false
   proposition: >-
     Constat F-01 de PROP-OBS (lot B17), par lecture à `4e66feec` : huit cas de refus de négociation dont le motif n’est pas nommé au journal.
@@ -6295,20 +6299,11 @@ fixes:
   adr: []
   classification_review: corrections/reviews/B62-classement-24.md
   batch: B62
-  branch: fix/gateway-negotiation-refusals
-  commits:
-  - 7b637123
-  tests:
-  - each_refused_confirmation_names_its_cause
-  - a_floor_raised_for_a_removed_peer_is_refused_and_named
-  version: Helios 6.11.20 / Orion 7.11.15
-  merged_in: 2a39c7c0
-  reexamen: 'Cartes de PROP-OBS qui citent F-01 (OBS-01-P09 et ses contre-traces CT-OBS-09, CT-OBS-31) : à réexaminer à la nouvelle révision.'
 - id: D-200
   source: properties/prop-obs/PROP-OBS.md
   nature: écart
   status: fusionne
-  disposition: code
+  disposition: code+contrat
   decided_by: hote
   rationale: >-
     Corrigé sur `main` par la session hôte sous ECA-62 : le budget de négociations est celui du pair, et les deux certificats d’un renouvellement le partagent. V5 §4.5 précisé.
@@ -6320,7 +6315,7 @@ fixes:
   adr: []
   classification_review: corrections/reviews/B62-classement-24.md
   batch: B62
-  branch: fix/gateway-negotiation-refusals
+  branch: aucune, commit direct sur `main`
   commits:
   - 7b637123
   tests:
@@ -6335,31 +6330,32 @@ fixes:
   disposition: code
   decided_by: hote
   rationale: >-
-    Corrigé sur `main` par la session hôte sous ECA-62 : un pair retiré juste avant la signature reçoit `rejected`. V5 §11.2 précisé.
+    Corrigé sur `main` par la session hôte sous ECA-62 : un pair retiré juste avant la signature reçoit `rejected`. Aucun texte du contrat n’a changé pour cette fiche.
   weakens_guarantee: false
   proposition: >-
     Constat F-03 de PROP-OBS (lot B17), par lecture à `4e66feec` : le retrait d’une admission reçoit `rejected` au premier contrôle du commit et `internal` au second.
   clauses:
   - NEGOCIATION §11.2
+  - NEGOCIATION §5.3
   adr: []
   classification_review: corrections/reviews/B62-classement-24.md
   batch: B62
-  branch: fix/gateway-negotiation-refusals
+  branch: aucune, commit direct sur `main`
   commits:
   - 7b637123
   tests:
   - a_peer_removed_at_the_signature_is_refused_and_named
   version: Helios 6.11.20 / Orion 7.11.15
   merged_in: 2a39c7c0
-  reexamen: 'Cartes de PROP-OBS qui citent F-03 : à réexaminer à la nouvelle révision.'
+  reexamen: 'Cartes de PROP-OBS qui citent F-03, dont OBS-01-P01 et CT-OBS-01 : à réexaminer à la nouvelle révision.'
 - id: D-202
   source: properties/prop-obs/PROP-OBS.md
   nature: écart
   status: classe
-  disposition: contrat
+  disposition: code
   decided_by: hote
   rationale: >-
-    Le comportement est connu (CT-37) et sans secret : le §7.5 doit nommer cette exception plutôt que dire que le statut ne révèle jamais l’état du slot. Gravité faible.
+    Option la plus sûre (DEC-25) : le code, qui tient le « jamais » du §7.5 et la réponse uniforme d’OBS-02. Répondre 204 aussi quand l’écriture échoue, la panne restant au journal : Orion ne fonde aucune décision sur cette réponse, l’option ne coûte donc rien. Écartée : restreindre la phrase du §7.5, qui affaiblirait OBS-02. Gravité faible : la réponse ne va qu’à l’appelant authentifié et ne porte que sur son propre slot.
   weakens_guarantee: false
   proposition: >-
     Constat F-04 de PROP-OBS : le statut 500 de l’écriture en échec n’est atteint que si la commande nomme le propriétaire committé, et révèle donc l’état du slot.
@@ -6397,6 +6393,7 @@ fixes:
     Constat F-06 de PROP-OBS : pendant prepare, puis pendant l’attente du handshake dans confirm, aucune branche n’observe la fermeture de la connexion ; le permis global et la place de la source restent tenus.
   clauses:
   - NEGOCIATION §4.5
+  - NEGOCIATION §11.3
   adr: []
   classification_review: corrections/reviews/B62-classement-24.md
   batch: B62

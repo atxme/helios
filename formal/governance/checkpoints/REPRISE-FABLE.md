@@ -213,13 +213,14 @@ Fait :
 - `main` `0d737402` (Helios 6.11.29 / Orion 7.11.23) fusionnée ici, puis
   `formal-v5/B17` (`PROP-OBS`) ; aucun conflit.
 - D-198 : faite sur `main` par la session hôte sous ECA-63 ; fiche `fusionne`.
-- D-199 à D-204 ouvertes pour F-01 à F-06 de `PROP-OBS` ; les trois premières
-  sont corrigées sur `main` par `7b637123`.
+- D-199 à D-204 ouvertes pour F-01 à F-06 de `PROP-OBS`. D-200 et D-201 sont
+  corrigées sur `main` par `7b637123` ; D-199 l'est en partie, reste son cas (2).
+  Classement relu par un agent distinct : `B62-classement-24.md`.
 - `IND-01` régénéré.
 
 Contrôles en échec, déjà en échec avant cette reprise : `check_exp_0102`,
 `check_exp_0304`, `check_exp_05` (ancres Rust à recaler) ; `check_core` et
 `check_challenge` de `tam-00` (Tamarin absent de ce poste).
 
-Suite : recaler les ancres des lots `EXP`, puis D-202 à D-204, puis B16, B48,
+Suite : recaler les ancres des lots `EXP`, puis D-199 (cas 2) et D-202 à D-204, puis B16, B48,
 B36 et B40, qui ne dépendent d'aucun lot cryptographique.
