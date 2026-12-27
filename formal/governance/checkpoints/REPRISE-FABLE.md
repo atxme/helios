@@ -230,8 +230,13 @@ D-170. Les empreintes d'entrée des résultats ne changent pas : ils restent
 `périmé`. Les rôles, les attendus et les renvois « l. N » du texte **ne sont pas
 réexaminés** : la relecture distincte (`gov-review/reancrage-2026-12-27.md`) en a
 trouvé une quinzaine de faux à `0d737402`, listés dans la `baseline` de chaque
-lot.
+lot. Ce réexamen est le batch B63 (`EXP-REEX`) ; aucun lot ne s'appuie sur ces
+rôles, ces attendus ni sur SC-06 avant lui. D-170 est classée avec une disposition
+code : sa fusion fera échouer les cinq cas invalides, comme celle de D-93, et il
+faudra leur donner une autre fiche ouverte. Restent hors de ce lot : la relecture
+distincte de D-126, encore à faire d'après sa fiche, et D-111, toujours `classe`
+alors que son correctif `2c37d35b` est dans `0d737402`.
 
-Suite : réexaminer les rôles et attendus des lots `EXP` à `0d737402`, puis
+Suite : B63, puis
 D-202 à D-204, puis B16, B48,
 B36 et B40, qui ne dépendent d'aucun lot cryptographique.
