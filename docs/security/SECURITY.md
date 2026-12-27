@@ -51,11 +51,14 @@ qui donnent sa raison. Chacun a son écart dans
 
 - **RUSTSEC-2026-0724** (`zbus` 5.19, gravité moyenne), ECA-75, accepté le
   2026-12-27. Un message D-Bus portant un champ d'en-tête inconnu fait cesser
-  la lecture de la connexion. Seul `tauri-plugin-single-instance` 2.5.2 le tire,
-  pour Orion sous Linux, et aucune version stable du plugin ne passe à
-  `zbus` 6.9, qui corrige l'avis. Un programme de la session de l'utilisateur
-  peut couper Orion du bus : un profil ouvert pendant qu'Orion tourne ne lui
-  parvient plus. Le tunnel n'en dépend pas. À lever dès qu'une version stable
+  la lecture de la connexion ; avant `zbus` 6.0, un drapeau inconnu suffit
+  aussi, quel que soit le bus. Seul `tauri-plugin-single-instance`, épinglé en
+  2.5.2, le tire, pour Orion sous Linux, et aucune de ses versions publiées,
+  jusqu'à 2.5.5 et 3.0.0-alpha.3, ne passe à `zbus` 6.9, qui corrige l'avis.
+  Un programme de la session de l'utilisateur peut couper Orion du bus : un
+  profil ouvert pendant qu'Orion tourne ne lui parvient plus, et une relance ne
+  ramène plus sa fenêtre et reste probablement bloquée. Le tunnel n'en dépend
+  pas. À lever dès qu'une version stable
   du plugin passe à `zbus` 6.9 ou plus.
 
 ## Licences

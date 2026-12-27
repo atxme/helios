@@ -23,12 +23,13 @@ que le logiciel ne tient pas encore ; les textes à changer sont dans
 ## 2. Vue d'ensemble
 
 État : `à décider` ; `correction annoncée` quand la campagne formelle en propose une ;
-`décidé, à corriger` ou `décidé en partie` quand le responsable a tranché. La décision
-est au §3.
+`décidé, à corriger` ou `décidé en partie` quand le responsable a tranché ; `décidé,
+accepté en suivi` quand il accepte l'écart jusqu'à une condition, nommée au §3. La
+décision est au §3.
 
 | ID | Priorité | Écart | Exigences | Conséquence | État |
 | --- | --- | --- | --- | --- | --- |
-| ECA-75 | P2 | Orion sous Linux tire `zbus` 5.19, concerné par RUSTSEC-2026-0724 | SBOM §5 | un programme de la session de l'utilisateur peut couper Orion du bus D-Bus ; un profil ouvert pendant qu'Orion tourne ne lui parvient plus | décidé, accepté en suivi |
+| ECA-75 | P2 | Orion sous Linux tire `zbus` 5.19, concerné par RUSTSEC-2026-0724 | SBOM §5 | un programme de la session de l'utilisateur peut couper Orion du bus D-Bus : un profil ouvert pendant qu'Orion tourne ne lui parvient plus, et une relance ne ramène plus sa fenêtre et reste probablement bloquée ; le tunnel n'en dépend pas | décidé, accepté en suivi |
 | ECA-73 | P2 | Une source SSH prise dans le tunnel est acceptée quand la clé de la gateway est scellée | SRS-FW-022 | si cette source passe par le tunnel, l'accès SSH qu'elle ouvre tombe avec lui ; les interfaces d'administration restent ouvertes | à décider |
 
 ## 3. Détail
@@ -41,7 +42,7 @@ identifiants, et qui corrige quoi, sont dans
 
 | ID | Constat | Choix à faire | Preuve attendue |
 | --- | --- | --- | --- |
-| ECA-75 | (audit du 27 décembre 2026) RUSTSEC-2026-0724, publié le 26 décembre : `zbus` avant 6.9 cesse de lire sa connexion au premier message dont l'en-tête porte un champ inconnu. `tauri-plugin-single-instance` 2.5.2, dernière version stable, impose `zbus` 5 ; seule une préversion pour Tauri 3 en sort. | **décision du responsable du 27 décembre 2026 :** accepter en suivi. L'avis est ignoré nommément par `.cargo/audit.toml` et `deny.toml`, avec sa raison ; écarté : un mécanisme d'instance unique propre à Orion, ou une copie corrigée du plugin à maintenir | une version stable du plugin sur `zbus` 6.9 ou plus, adoptée ; l'avis retiré des deux fichiers ; `cargo audit` et `cargo deny check` sans lui |
+| ECA-75 | (audit du 27 décembre 2026) RUSTSEC-2026-0724, publié le 26 décembre : `zbus` avant 6.9 cesse de lire sa connexion au premier message dont l'en-tête porte un champ inconnu ; avant 6.0, un drapeau inconnu suffit aussi, que `dbus-daemon` transmet encore, si bien que le bus ne protège pas. `tauri-plugin-single-instance`, épinglé en 2.5.2, est seul à le tirer ; aucune de ses versions publiées, jusqu'à 2.5.5 et 3.0.0-alpha.3, ne passe à `zbus` 6.9. | **décision du responsable du 27 décembre 2026 :** accepter en suivi. L'avis est ignoré nommément par `.cargo/audit.toml` et `deny.toml`, avec sa raison ; écarté : un mécanisme d'instance unique propre à Orion, ou une copie corrigée du plugin à maintenir | une version stable du plugin sur `zbus` 6.9 ou plus, adoptée ; l'avis retiré des deux fichiers ; `cargo audit` et `cargo deny check` sans lui |
 | ECA-73 | (relecture de la RTM, par lecture) Le chargement ne compare la source SSH au réseau du tunnel que si le fichier contient la clé WireGuard. Une clé scellée n'y est pas : le démarrage et la relecture du fichier acceptent la source. L'API, qui a repris la clé, refuse la même configuration : elle refuserait alors toute modification faite depuis la console. Le réseau du tunnel recouvre aussi les adresses de Tailscale et du Meshnet, et `target-bootstrap.sh` écrit l'adresse d'où l'installation est faite : une gateway installée par ces réseaux porte une telle source, alors qu'elle ne passe pas par le tunnel. | refuser strictement au démarrage arrêterait ces gateways à leur mise à jour. **Recommandation :** au démarrage, écarter cette source, le dire au journal et démarrer ; la refuser à la relecture du fichier et par l'API, si elle est nouvelle ; ne plus l'écrire à l'installation, où l'interface d'administration suffit. Le critère de SRS-FW-022 serait précisé en conséquence | un essai sans clé dans le fichier, au démarrage, à la relecture et par l'API ; un essai du script d'installation depuis une adresse du Meshnet |
 
 ## 4. Écarts soldés

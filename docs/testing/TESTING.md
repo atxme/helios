@@ -87,7 +87,7 @@ Le développeur reste responsable de la campagne complète avant fusion/livraiso
 | Couche | Contrôles |
 |---|---|
 | Rust | `fmt`, Clippy `--all-targets --all-features`, tests workspace `--all-features`, doc-tests |
-| Dépendances Rust | `cargo audit` : vulnérabilités bloquantes, avis informatifs suivis ; `cargo deny check` (workspace principal et `fuzz/`) : crates retirées, licences, sources, versions joker |
+| Dépendances Rust | `cargo audit` : vulnérabilités bloquantes, hors avis accepté nommément ([SECURITY.md](../security/SECURITY.md)), avis informatifs suivis ; `cargo deny check` (workspace principal et `fuzz/`) : crates retirées, licences, sources, versions joker |
 | Helios/Orion web | `npm ci`, `npm audit --audit-level=moderate`, Vitest, TypeScript et build Vite |
 | Outils de fuzzing web | Lockfile audité à chaque modification et par la campagne planifiée, niveau `high` bloquant |
 | Signatures | hybride AND, anti-downgrade, époque signée, domaines, JSON strict, Ed25519 faible/non canonique |
@@ -137,7 +137,8 @@ cargo install cargo-deny --locked
 ```
 
 La CI installe les deux explicitement, à version épinglée. Les vulnérabilités RustSec font échouer la
-campagne. Les avis informatifs `unmaintained`/`unsound` transitifs sont affichés
+campagne, sauf un avis accepté nommément, avec son écart (« Avis acceptés » de
+[SECURITY.md](../security/SECURITY.md)). Les avis informatifs `unmaintained`/`unsound` transitifs sont affichés
 et suivis dans [SECURITY.md](../security/SECURITY.md), car `--deny warnings` rendrait la CI
 inexécutable tant que Tauri Linux dépend de GTK3. Les audits ne détectent pas une
 erreur de conception ; les tests d’invariants restent obligatoires.

@@ -3,8 +3,8 @@
 # n'est ignoré.
 [advisories]
 ignore = [
-    # ECA-75 : zbus 5, tiré par tauri-plugin-single-instance 2.5.2 (Orion sous
-    # Linux). Aucune version stable du plugin ne passe à zbus >= 6.9. À retirer
-    # dès qu'il en existe une.
+    # ECA-75 : zbus 5, tiré par tauri-plugin-single-instance (Orion sous Linux).
+    # Aucune version publiée du plugin, jusqu'à 2.5.5 et 3.0.0-alpha.3, ne passe
+    # à zbus >= 6.9. À retirer dès qu'une version stable le fait.
     "RUSTSEC-2026-0724",
 ]

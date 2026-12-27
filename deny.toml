@@ -17,7 +17,7 @@ unsound = "workspace"
 # Avis acceptés par le responsable, chacun avec son écart ; les mêmes sont
 # ignorés par `cargo audit` (.cargo/audit.toml).
 ignore = [
-    { id = "RUSTSEC-2026-0724", reason = "ECA-75 : zbus 5 via tauri-plugin-single-instance 2.5.2 (Orion sous Linux), sans version stable du plugin sur zbus >= 6.9" },
+    { id = "RUSTSEC-2026-0724", reason = "ECA-75 : zbus 5 via tauri-plugin-single-instance (Orion sous Linux), aucune version publiée du plugin sur zbus >= 6.9" },
 ]
 
 [licenses]
