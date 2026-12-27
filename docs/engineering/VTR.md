@@ -125,16 +125,16 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 
 | Verdict | Nombre |
 | --- | --- |
-| vérifiée | 82 |
+| vérifiée | 81 |
 | à jouer sur cible | 33 |
 | à inspecter | 14 |
 | à relire | 247 |
 | partielle | 38 |
 | non vérifiée | 0 |
-| non conforme | 0 |
+| non conforme | 1 |
 | **total** | **414** |
 
-- **Non conformes** : aucune. Écarts soldés : [ECARTS §4](ECARTS.md#4-écarts-soldés).
+- **Non conformes** : SRS-FW-022 ([ECA-73](ECARTS.md#3-détail)). Écarts soldés : [ECARTS §4](ECARTS.md#4-écarts-soldés).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
   remplace VTR-05 et VTR-06. Tests verts ne veut pas dire exigence vérifiée : le
   corps de la plupart des tests reste à comparer au critère d'acceptation.
