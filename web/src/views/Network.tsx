@@ -127,7 +127,8 @@ export function NetworkView({ status, facts, checks, currentState, onSplitTunnel
 
   return (
     <Stack spacing={2.5}>
-      <KillSwitchCard state={currentState} enforced={enforced} />
+      {/* Before the gateway has answered, nothing says what it blocks. */}
+      {status && <KillSwitchCard state={currentState} enforced={enforced} />}
 
       <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' } }}>
         <SectionCard title="Politique appliquée" icon={ShieldCheck} accent="state.up.main">

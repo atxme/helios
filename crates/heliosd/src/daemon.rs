@@ -584,8 +584,7 @@ pub(crate) async fn run(
     result
 }
 
-/// Hands the API what only the start learned: where the identity is held
-/// (D-140) and which peers it posed under a blocking key (D-141).
+/// Tells the API when the operator runs the gateway without its firewall.
 fn publish_firewall_mode(state: AppState, mode: orchestrator::FirewallMode) -> AppState {
     if mode.enforced() {
         state
@@ -594,6 +593,8 @@ fn publish_firewall_mode(state: AppState, mode: orchestrator::FirewallMode) -> A
     }
 }
 
+/// Hands the API what only the start learned: where the identity is held
+/// (D-140) and which peers it posed under a blocking key (D-141).
 fn publish_start_findings(
     feeds: &mut helios_api::ConsoleFeeds,
     identity_custody: helios_api::IdentityCustody,

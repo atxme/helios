@@ -768,6 +768,11 @@ tunnelUpSince={null}
     expect(screen.getByText('Dry-run (règles non appliquées)')).toBeTruthy()
   })
 
+  it('claims no kill-switch before the gateway has answered', () => {
+    mount(<NetworkView status={null} facts={FACTS} checks={[]} currentState="down" onSplitTunnelChange={noop} />)
+    expect(screen.queryByText(/Kill-switch|Pare-feu non appliqué/)).toBeNull()
+  })
+
   it('claims no kill-switch on a gateway run without its firewall', () => {
     for (const state of ['down', 'up'] as const) {
       const status = { ...STATUS, state, firewall_enforced: false }

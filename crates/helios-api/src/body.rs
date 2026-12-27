@@ -33,8 +33,8 @@ where
 }
 
 /// Writes to the journal, before it is answered, the refusal of what `subject`
-/// asked for (SRS-TUN-019). The answer quotes no value of the body, so neither
-/// does the line.
+/// asked for (SRS-TUN-019). The line holds what the answer holds: no
+/// secret of the body, at most an address or a name of the expected shape.
 pub(crate) fn journalled(
     subject: &str,
 ) -> impl Fn((StatusCode, String)) -> (StatusCode, String) + '_ {
