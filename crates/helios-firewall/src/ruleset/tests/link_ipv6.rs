@@ -281,7 +281,7 @@ fn no_echo_and_no_other_icmp_is_opened_on_the_wan() {
                 continue;
             }
             assert!(
-                !rule.matches.iter().any(|m| matches!(m, Match::Icmp(_))),
+                !rule.matches.contains(&Match::Icmpv4),
                 "{mode:?}/{state:?}: `{rule}` opens ICMP by protocol on a WAN"
             );
             assert!(

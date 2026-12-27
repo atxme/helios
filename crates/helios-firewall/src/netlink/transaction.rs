@@ -310,7 +310,7 @@ mod tests {
 
     use super::*;
     use crate::ruleset::{
-        Action, AddressFamily, Counter, LogAction, RateLimit, RateLimitMode, RateUnit, Verdict, L4,
+        Action, Counter, Icmpv6Type, LogAction, RateLimit, RateLimitMode, RateUnit, Verdict, L4,
     };
 
     fn network(value: &str) -> ipnetwork::IpNetwork {
@@ -655,7 +655,7 @@ mod tests {
                     chain: ChainKind::Input,
                     matches: vec![
                         Match::InIface("helios0".into()),
-                        Match::Icmp(AddressFamily::Ipv6),
+                        Match::Icmpv6Type(Icmpv6Type::EchoRequest),
                     ],
                     actions: Vec::new(),
                     verdict: Verdict::Accept,

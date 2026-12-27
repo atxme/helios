@@ -320,7 +320,7 @@ output oifname \"eth1\" meta nfproto ipv6 icmpv6 type mld-listener-report accept
 output oifname \"eth1\" meta nfproto ipv6 icmpv6 type mld-listener-done accept
 output oifname \"eth1\" meta nfproto ipv6 icmpv6 type mld2-listener-report accept
 input iifname \"helios0\" meta l4proto icmp accept
-input iifname \"helios0\" meta l4proto ipv6-icmp accept
+input iifname \"helios0\" icmpv6 type echo-request accept
 input iifname \"helios0\" tcp dport 22 accept
 input iifname \"helios0\" tcp dport 55182 accept
 input iifname \"helios0\" udp dport 55182 accept

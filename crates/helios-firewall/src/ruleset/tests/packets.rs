@@ -127,8 +127,7 @@ fn holds(criterion: &Match, packet: &Packet) -> bool {
         Match::DestNet(network) => network.contains(packet.dest),
         Match::SourceNet(network) => network.contains(packet.source),
         Match::Family(wanted) => family(*wanted),
-        Match::Icmp(AddressFamily::Ipv4) | Match::Icmpv4Type(_) => false,
-        Match::Icmp(AddressFamily::Ipv6) => matches!(packet.payload, Payload::Icmpv6 { .. }),
+        Match::Icmpv4 | Match::Icmpv4Type(_) => false,
         Match::Icmpv6Type(wanted) => {
             matches!(packet.payload, Payload::Icmpv6 { kind } if kind == wanted.number())
         }
@@ -451,6 +450,55 @@ fn discovery_is_accepted_from_the_link_and_a_router_from_a_wan_only() {
                         open && hop_limit == 255,
                         "{state:?}: {packet:?}"
                     );
+                }
+            }
+        }
+    }
+}
+
+/// Whatever is opened and whatever the state, a redirect is accepted nowhere,
+/// and a router advertisement by a WAN alone. The tunnel and the Meshnet, which
+/// answer `ping`, take the echo request and nothing else.
+#[test]
+fn redirects_are_refused_everywhere_and_the_overlays_only_take_an_echo_request() {
+    const REDIRECT: u8 = 137;
+    const ROUTER_ADVERT: u8 = 134;
+    const ECHO_REQUEST: u8 = 128;
+    const MESHNET: &str = "nordlynx";
+    let mut p = gateway();
+    p.allow_tunnel_icmp = true;
+    p.allow_gateway_egress = true;
+    p.allow_client_internet = true;
+    p.nordvpn_meshnet = Some(NordvpnMeshnetPolicy {
+        iface: MESHNET.into(),
+        fwmark: 0xe1f1,
+        peer_cidrs: vec![format!("{}/128", V6[0])],
+        traffic_routing_peer_cidrs: Vec::new(),
+        local_network_peer_cidrs: Vec::new(),
+        inbound_tcp_ports: Vec::new(),
+        inbound_udp_ports: Vec::new(),
+        allow_icmp: true,
+    });
+    for state in every_state() {
+        let rs = render(&p, state);
+        for iface in EVERY_IFACE.into_iter().chain([MESHNET]) {
+            for hop_limit in [255, 64] {
+                let accepted = |kind| {
+                    let packet = Packet {
+                        hop_limit,
+                        ..arriving(iface, V6, Payload::Icmpv6 { kind })
+                    };
+                    passes(&rs, &packet)
+                };
+                assert!(!accepted(REDIRECT), "{state:?}: {iface}");
+                assert_eq!(
+                    accepted(ROUTER_ADVERT),
+                    WANS.contains(&iface) && hop_limit == 255,
+                    "{state:?}: {iface}"
+                );
+                if iface == TUNNEL || iface == MESHNET {
+                    let open: Vec<u8> = (0..=u8::MAX).filter(|kind| accepted(*kind)).collect();
+                    assert_eq!(open, [ECHO_REQUEST], "{state:?}: {iface}");
                 }
             }
         }

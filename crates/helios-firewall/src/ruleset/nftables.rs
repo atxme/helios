@@ -62,6 +62,8 @@ impl Icmpv4Type {
 /// ICMPv4 uses [`Icmpv4Type`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icmpv6Type {
+    /// Echo Request (128, RFC 4443). The reply is `established`.
+    EchoRequest,
     /// Multicast Listener Query (130, RFC 2710 / RFC 3810).
     MldListenerQuery,
     /// MLDv1 Multicast Listener Report (131, RFC 2710).
@@ -84,6 +86,7 @@ impl Icmpv6Type {
     /// The value of the ICMPv6 `type` octet.
     pub const fn number(self) -> u8 {
         match self {
+            Self::EchoRequest => 128,
             Self::MldListenerQuery => 130,
             Self::MldListenerReport => 131,
             Self::MldListenerDone => 132,
@@ -98,6 +101,7 @@ impl Icmpv6Type {
     /// The keyword `nft` uses for this type.
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::EchoRequest => "echo-request",
             Self::MldListenerQuery => "mld-listener-query",
             Self::MldListenerReport => "mld-listener-report",
             Self::MldListenerDone => "mld-listener-done",
@@ -348,10 +352,12 @@ pub enum Match {
     DestNet(IpNetwork),
     /// `ip saddr <addr>` — IP or CIDR.
     SourceNet(IpNetwork),
-    /// `meta l4proto icmp` or `meta l4proto ipv6-icmp`.
+    /// `meta l4proto icmp`.
     ///
-    /// Both families also have explicit typed message matches.
-    Icmp(AddressFamily),
+    /// There is no such match for ICMPv6, whose protocol also carries what
+    /// configures the link: a rule names its message with
+    /// [`Match::Icmpv6Type`].
+    Icmpv4,
     /// `icmp type <type>`, guarded by the IPv4 family and ICMP protocol.
     Icmpv4Type(Icmpv4Type),
     /// `fib saddr . [mark .] iif oif exists/missing`.
@@ -423,8 +429,7 @@ impl fmt::Display for Match {
                 "{} saddr {network}",
                 if network.is_ipv4() { "ip" } else { "ip6" }
             ),
-            Match::Icmp(AddressFamily::Ipv4) => write!(f, "meta l4proto icmp"),
-            Match::Icmp(AddressFamily::Ipv6) => write!(f, "meta l4proto ipv6-icmp"),
+            Match::Icmpv4 => write!(f, "meta l4proto icmp"),
             Match::Icmpv4Type(icmp_type) => write!(f, "icmp type {}", icmp_type.as_str()),
             Match::FibSourceRoute { use_mark, present } => write!(
                 f,
@@ -747,6 +752,7 @@ mod tests {
     #[test]
     fn icmpv6_type_matches_render_the_nft_keyword_of_their_number() {
         let expected = [
+            (Icmpv6Type::EchoRequest, 128, "echo-request"),
             (Icmpv6Type::MldListenerQuery, 130, "mld-listener-query"),
             (Icmpv6Type::MldListenerReport, 131, "mld-listener-report"),
             (Icmpv6Type::MldListenerDone, 132, "mld-listener-done"),

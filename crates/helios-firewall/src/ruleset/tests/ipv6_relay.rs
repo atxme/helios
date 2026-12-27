@@ -298,7 +298,7 @@ fn no_relay_accepts_ipv6() {
 /// Whether a match can only be satisfied by an IPv4 packet.
 fn selects_ipv4(m: &Match) -> bool {
     match m {
-        Match::Family(AddressFamily::Ipv4) | Match::Icmp(AddressFamily::Ipv4) => true,
+        Match::Family(AddressFamily::Ipv4) | Match::Icmpv4 => true,
         Match::DestNet(network) | Match::SourceNet(network) => network.is_ipv4(),
         _ => false,
     }
@@ -458,10 +458,10 @@ fn ipv6_to_the_gateway_itself_is_left_to_input() {
             r.ruleset.chain(ChainKind::Input).any(|rule| rule.matches
                 == [
                     Match::InIface("helios0".into()),
-                    Match::Icmp(AddressFamily::Ipv6)
+                    Match::Icmpv6Type(Icmpv6Type::EchoRequest)
                 ]
                 && rule.verdict == Verdict::Accept),
-            "{r}: the tunnel ICMPv6 opening must be unchanged"
+            "{r}: the tunnel ICMPv6 opening is an `input` rule"
         );
     }
 }
@@ -488,9 +488,10 @@ fn no_rejection_without_a_tunnel_interface() {
 
 /// The rules that select IPv6 are the gateway's own link control, in
 /// `input` or `output` and scoped to one of its WAN or LAN interfaces, the
-/// tunnel clients' egress rejection in `forward`, and the operator's IPv6
-/// split-tunnel bypass, scoped to the LAN interface. A rule selecting IPv6
-/// anywhere else — on the tunnel, an overlay, or unscoped — fails here.
+/// tunnel clients' egress rejection in `forward`, the operator's IPv6
+/// split-tunnel bypass, scoped to the LAN interface, and the `ping` of the
+/// gateway by a tunnel client. A rule selecting IPv6 anywhere else — another
+/// one on the tunnel, on an overlay, or unscoped — fails here.
 #[test]
 fn rules_selecting_ipv6_are_link_control_or_the_egress_rejection() {
     let links: Vec<&str> = UPLINKS.iter().copied().chain(["eth1"]).collect();
@@ -500,6 +501,10 @@ fn rules_selecting_ipv6_are_link_control_or_the_egress_rejection() {
         .chain(UPLINKS.map(prerouting_ipv6_rejection))
         .collect();
     let bypass = ipv6_split_tunnel_bypass();
+    let tunnel_ping = [
+        Match::InIface("helios0".into()),
+        Match::Icmpv6Type(Icmpv6Type::EchoRequest),
+    ];
     for r in every_rendering() {
         let mut link_control = 0;
         for rule in r
@@ -508,7 +513,10 @@ fn rules_selecting_ipv6_are_link_control_or_the_egress_rejection() {
             .iter()
             .filter(|rule| rule.matches.iter().any(selects_ipv6))
         {
-            if rejections.contains(rule) || *rule == bypass {
+            let ping = rule.chain == ChainKind::Input
+                && rule.verdict == Verdict::Accept
+                && rule.matches == tunnel_ping;
+            if rejections.contains(rule) || *rule == bypass || ping {
                 continue;
             }
             link_control += 1;
