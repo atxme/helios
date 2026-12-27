@@ -6243,7 +6243,12 @@ fixes:
 - id: D-198
   source: corrections/reviews/B62-vague-44.md
   nature: écart
-  status: a_classer
+  status: fusionne
+  disposition: code
+  decided_by: hote
+  rationale: >-
+    Pris par la session hôte à la demande du responsable, sous ECA-63 (`docs/engineering/ECARTS.md`). Points (1) à (5) corrigés : Orion exige une confirmation avant la publication irréversible ; Orion et la console ne disent plus de redémarrer `heliosd` avant la publication du remplaçant ; le délai de 24 heures est dit, et signalé une fois dépassé, sans coupure d’office (réponse 32) ; le journal de la révocation donne l’ordre à suivre ; un refus d’un opérateur non admis n’est plus pris pour celui d’Astra. Point (6) : comportement voulu, écrit au §11.1 de NEGOCIATION. ROTATION §10.2 précisé. Aucun format ne change.
+  weakens_guarantee: false
   proposition: >-
     Par lecture de `main` `46f21d6f`, rien d’exécuté. Restes des corrections du responsable
     pour D-185 et D-189 : (1) aucune annonce d’irréversibilité ni confirmation de la
@@ -6259,5 +6264,139 @@ fixes:
     Non lancée : attendre que le responsable dise qui la prend.
   clauses:
   - ROTATION §10.2
+  - NEGOCIATION §11.1
   adr: []
+  classification_review: corrections/reviews/B62-classement-24.md
+  batch: B62
+  branch: fix/gateway-revocation-notices
+  commits:
+  - fdba3efb
+  - 007c519f
+  tests:
+  - a_replacement_whose_publication_is_not_confirmed_opens_nothing
+  - a_revoked_identity_is_said_with_its_order_and_its_delay
+  - a_publication_refused_for_good_can_be_discarded_and_a_passing_one_cannot
+  version: Helios 6.11.25 / Orion 7.11.19
+  merged_in: 2a39c7c0
+  reexamen: Entrées de D-185 et D-189 (CORRECTIONS.md §4) ; aucune entrée de la campagne ne cite D-198.
+- id: D-199
+  source: properties/prop-obs/PROP-OBS.md
+  nature: écart
+  status: fusionne
+  disposition: code
+  decided_by: hote
+  rationale: >-
+    Corrigé sur `main` par la session hôte sous ECA-62 : chaque refus de confirmation nomme sa cause au journal, refus au plafond de connexions compris. V5 §5.3 précisé.
+  weakens_guarantee: false
+  proposition: >-
+    Constat F-01 de PROP-OBS (lot B17), par lecture à `4e66feec` : huit cas de refus de négociation dont le motif n’est pas nommé au journal.
+  clauses:
+  - NEGOCIATION §5.3
+  adr: []
+  classification_review: corrections/reviews/B62-classement-24.md
+  batch: B62
+  branch: fix/gateway-negotiation-refusals
+  commits:
+  - 7b637123
+  tests:
+  - each_refused_confirmation_names_its_cause
+  - a_floor_raised_for_a_removed_peer_is_refused_and_named
+  version: Helios 6.11.20 / Orion 7.11.15
+  merged_in: 2a39c7c0
+  reexamen: 'Cartes de PROP-OBS qui citent F-01 (OBS-01-P09 et ses contre-traces CT-OBS-09, CT-OBS-31) : à réexaminer à la nouvelle révision.'
+- id: D-200
+  source: properties/prop-obs/PROP-OBS.md
+  nature: écart
+  status: fusionne
+  disposition: code
+  decided_by: hote
+  rationale: >-
+    Corrigé sur `main` par la session hôte sous ECA-62 : le budget de négociations est celui du pair, et les deux certificats d’un renouvellement le partagent. V5 §4.5 précisé.
+  weakens_guarantee: false
+  proposition: >-
+    Constat F-02 de PROP-OBS (lot B17), par lecture à `4e66feec` : budget de 8 négociations par minute compté par empreinte, donc jusqu’à 16 pendant un recouvrement.
+  clauses:
+  - NEGOCIATION §4.5
+  adr: []
+  classification_review: corrections/reviews/B62-classement-24.md
+  batch: B62
+  branch: fix/gateway-negotiation-refusals
+  commits:
+  - 7b637123
+  tests:
+  - the_two_certificates_of_a_renewal_share_one_budget
+  version: Helios 6.11.20 / Orion 7.11.15
+  merged_in: 2a39c7c0
+  reexamen: OBS-03-P06 réexaminée à `0d737402` (correspondance et ancres) ; CT-OBS-21 reste le contre-exemple attendu de la mutation.
+- id: D-201
+  source: properties/prop-obs/PROP-OBS.md
+  nature: écart
+  status: fusionne
+  disposition: code
+  decided_by: hote
+  rationale: >-
+    Corrigé sur `main` par la session hôte sous ECA-62 : un pair retiré juste avant la signature reçoit `rejected`. V5 §11.2 précisé.
+  weakens_guarantee: false
+  proposition: >-
+    Constat F-03 de PROP-OBS (lot B17), par lecture à `4e66feec` : le retrait d’une admission reçoit `rejected` au premier contrôle du commit et `internal` au second.
+  clauses:
+  - NEGOCIATION §11.2
+  adr: []
+  classification_review: corrections/reviews/B62-classement-24.md
+  batch: B62
+  branch: fix/gateway-negotiation-refusals
+  commits:
+  - 7b637123
+  tests:
+  - a_peer_removed_at_the_signature_is_refused_and_named
+  version: Helios 6.11.20 / Orion 7.11.15
+  merged_in: 2a39c7c0
+  reexamen: 'Cartes de PROP-OBS qui citent F-03 : à réexaminer à la nouvelle révision.'
+- id: D-202
+  source: properties/prop-obs/PROP-OBS.md
+  nature: écart
+  status: classe
+  disposition: contrat
+  decided_by: hote
+  rationale: >-
+    Le comportement est connu (CT-37) et sans secret : le §7.5 doit nommer cette exception plutôt que dire que le statut ne révèle jamais l’état du slot. Gravité faible.
+  weakens_guarantee: false
+  proposition: >-
+    Constat F-04 de PROP-OBS : le statut 500 de l’écriture en échec n’est atteint que si la commande nomme le propriétaire committé, et révèle donc l’état du slot.
+  clauses:
+  - NEGOCIATION §7.5
+  adr: []
+  classification_review: corrections/reviews/B62-classement-24.md
+  batch: B62
+- id: D-203
+  source: properties/prop-obs/PROP-OBS.md
+  nature: écart
+  status: classe
+  disposition: contrat
+  decided_by: hote
+  rationale: >-
+    Comportement voulu, dit par un commentaire du code : le §7.5 doit décrire une gateway sans service de négociation. Gravité faible.
+  weakens_guarantee: false
+  proposition: >-
+    Constat F-05 de PROP-OBS : sans service de négociation configuré, l’API répond 204 à tout corps lisible de la bonne version, avant de comparer la clé nommée.
+  clauses:
+  - NEGOCIATION §7.5
+  adr: []
+  classification_review: corrections/reviews/B62-classement-24.md
+  batch: B62
+- id: D-204
+  source: properties/prop-obs/PROP-OBS.md
+  nature: écart
+  status: classe
+  disposition: code
+  decided_by: hote
+  rationale: >-
+    Gravité faible : une seule transaction est en vol par pair, et la place est rendue en 45 secondes au plus. À corriger sans relâcher l’échéance : observer la fermeture pendant prepare et pendant l’attente du handshake. Essai d’abord.
+  weakens_guarantee: false
+  proposition: >-
+    Constat F-06 de PROP-OBS : pendant prepare, puis pendant l’attente du handshake dans confirm, aucune branche n’observe la fermeture de la connexion ; le permis global et la place de la source restent tenus.
+  clauses:
+  - NEGOCIATION §4.5
+  adr: []
+  classification_review: corrections/reviews/B62-classement-24.md
   batch: B62

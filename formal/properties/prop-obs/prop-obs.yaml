@@ -2575,7 +2575,7 @@ properties:
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §4.5
-    clause: seconde limite porte sur l'empreinte admise et donc sur le pair, indépendamment des adresses qu'il utilise
+    clause: seconde limite porte sur le pair que désigne l'empreinte admise, indépendamment des adresses qu'il utilise et du certificat présenté
   threats:
   - MEN-23
   obligation:
@@ -2632,17 +2632,18 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 4e66feec6c81f0b8c57d687652fa66038fd55304
-    correspondence: Le compteur est indexé par l'empreinte du certificat TLS, pas par le pair.
+    revision: 0d73740206c3c147f3384af43945b54ba10cc8e9
+    correspondence: Le compteur est indexé par le pair que désigne l'empreinte admise ; les deux certificats d'un renouvellement partagent son budget.
     anchors:
     - file: crates/aether-key-negotiation/src/lib.rs
       line: 116
       contains: 'pub const MAX_NEGOTIATIONS_PER_IDENTITY: u32 = 8;'
     - file: crates/aether-key-negotiation/src/server.rs
-      line: 395
-      contains: limiter.admit(fingerprint.clone(), Instant::now())
-    tests: []
-    gaps: 'Constat F-02 : pendant un recouvrement de certificats, deux empreintes du même pair ont chacune leur budget.'
+      line: 397
+      contains: limiter.admit(admitted_peer.clone(), Instant::now())
+    tests:
+    - the_two_certificates_of_a_renewal_share_one_budget
+    gaps: 'Constat F-02, relevé à 4e66feec, corrigé par 7b637123 (D-200) : aucun écart connu à cette révision.'
     validations_remaining: RUST-08 (émission des événements).
   adversary:
     profiles:
@@ -6019,7 +6020,7 @@ conforming_traces:
 findings:
 - id: F-01
   severity: moyenne
-  follow_up: 'classé : code'
+  follow_up: 'corrigé sur main par 7b637123 (Helios 6.11.20), fiche D-199 ; les cartes qui citent F-01 sont à réexaminer à la nouvelle révision'
   statement: 'Le motif d''un refus de négociation n''est pas nommé au journal dans les cas suivants. Refus rejected : (1) signature de confirmation invalide ; (2) confirmation muette,
     illisible ou étrangère, qu''aucune ligne ne distingue (la ligne de rollback ne dit pas pourquoi) ; (3) transaction absente du registre, à la confirmation ou à la relecture de confiance
     ; (4) pair retiré, ou plancher relevé, juste avant la réservation ; (5) pair absent ou sans plancher à l''élévation du plancher. Refus internal : (6) transaction absente, ou génération
@@ -6070,12 +6071,12 @@ findings:
   counter_trace: CT-OBS-09
 - id: F-02
   severity: faible
-  follow_up: 'classé : code'
+  follow_up: 'corrigé sur main par 7b637123 (Helios 6.11.20), fiche D-200 ; OBS-03-P06 réexaminée à 0d737402'
   statement: 'Le budget de 8 négociations par minute est compté par empreinte de certificat, non par pair. Pendant un recouvrement, l''empreinte active et la suivante se résolvent vers
     le même pair et ont chacune leur budget : jusqu''à 16 par fenêtre.'
   document: docs/specification/NEGOCIATION-DE-CLE-V5.md
   section: §4.5
-  quote: seconde limite porte sur l'empreinte admise et donc sur le pair, indépendamment des adresses qu'il utilise
+  quote: seconde limite porte sur le pair que désigne l'empreinte admise, indépendamment des adresses qu'il utilise et du certificat présenté
   revision: 4e66feec6c81f0b8c57d687652fa66038fd55304
   anchors:
   - file: crates/aether-key-negotiation/src/server.rs
@@ -6088,7 +6089,7 @@ findings:
   counter_trace: CT-OBS-21
 - id: F-03
   severity: faible
-  follow_up: 'classé : code'
+  follow_up: 'corrigé sur main par 7b637123 (Helios 6.11.20), fiche D-201 ; les cartes qui citent F-03 sont à réexaminer à la nouvelle révision'
   statement: 'Le retrait d''une admission reçoit rejected au premier contrôle du commit et internal au second (fenêtre entre les deux verrous) : une même cause privée donne deux codes,
     et un refus reçoit le code réservé aux pannes.'
   document: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -6106,7 +6107,7 @@ findings:
   counter_trace: CT-OBS-01
 - id: F-04
   severity: faible
-  follow_up: 'classé : contrat ; connu, CT-37 : §7.5 doit nommer l''exception'
+  follow_up: 'fiche D-202, classé : contrat ; connu, CT-37 : §7.5 doit nommer l''exception'
   statement: 'Le statut 500 n''est atteint, pour l''écriture en échec, que si la commande nomme le propriétaire committé : il révèle l''état du slot, que §7.5 dit ne jamais révéler dans
     la phrase qui précède la table prévoyant 500.'
   document: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -6121,7 +6122,7 @@ findings:
   counter_trace: CT-OBS-12
 - id: F-05
   severity: faible
-  follow_up: 'classé : contrat ; §7.5 doit décrire une gateway sans service de négociation'
+  follow_up: 'fiche D-203, classé : contrat ; §7.5 doit décrire une gateway sans service de négociation'
   statement: Sans service de négociation configuré, l'API répond 204 (comportement voulu, dit par un commentaire du code) à tout corps lisible de la bonne version, avant de comparer
     la clé nommée et de vérifier la signature ; §7.5 réserve 204 à une commande authentifiée et prévoit 403.
   document: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -6136,7 +6137,7 @@ findings:
   counter_trace: CT-OBS-29
 - id: F-06
   severity: faible
-  follow_up: 'classé : code ; faible, car une seule transaction est en vol par pair : un pair admis retient une place dans confirm, 45 secondes au plus ; sa reconnexion est refusée pendant
+  follow_up: 'fiche D-204, classé : code ; faible, car une seule transaction est en vol par pair : un pair admis retient une place dans confirm, 45 secondes au plus ; sa reconnexion est refusée pendant
     ce temps'
   statement: 'Pendant prepare, puis pendant l''attente du handshake dans confirm (45 secondes au plus), aucune branche n''observe la fermeture de la connexion : le permis global et la
     place de la source restent tenus après elle, jusqu''à la preuve, au délai ou aux 90 secondes. La fermeture, que §11.3 compte parmi les causes de rollback, n''en déclenche donc aucun
