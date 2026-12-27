@@ -105,7 +105,7 @@ use aether::certificates::{
 use async_trait::async_trait;
 use axum::{
     body::Bytes,
-    extract::{DefaultBodyLimit, Path, State},
+    extract::{DefaultBodyLimit, Path, RawQuery, State},
     http::{StatusCode, Uri},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -158,6 +158,12 @@ pub const DISTRIBUTION_PATH: &str = "/internal/v1/certificates/distribution";
 /// the class of deployment error `deploy.sh` exists to remove. Nothing secret
 /// crosses: the leaf is the public object every client already pins.
 pub const GATEWAY_IDENTITY_PATH: &str = "/internal/v1/certificates/gateway-identity";
+/// The query that asks the same route for the revocation counter too.
+///
+/// Asked for rather than always sent: an Astra older than the field refuses a
+/// view that carries it, and could then verify no receipt until its update. An
+/// older gateway ignores the query.
+pub const REVOCATION_EPOCH_QUERY: &str = "revocation-epoch";
 /// Every peer the gateway holds a certificate record for, admitted or cut.
 ///
 /// Astra needs the whole set to know every admitted workstation, and a peer

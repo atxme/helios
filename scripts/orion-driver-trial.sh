@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 binary=${1:-}
 if [ -z "$binary" ]; then
-    binary=$(${CARGO:-cargo} test --locked -p orion-core --all-features --lib --no-run 2>&1 |
+    binary=$(${CARGO:-scripts/wsl-cargo} test --locked -p orion-core --all-features --lib --no-run 2>&1 |
         tee /dev/stderr | sed -n 's/.*Executable unittests [^(]*(\(.*\)).*/\1/p' | tail -n 1)
 fi
 [ -x "$binary" ] || { echo "no test binary: $binary" >&2; exit 1; }

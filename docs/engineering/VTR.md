@@ -83,6 +83,7 @@ la campagne précédente.
 | VTR-37 | reconfiguration sans arrêt de l'adaptateur sous Windows (D-190, ECA-61), commit `4ff0b487` | CI « Régression », dont sept essais avec le vrai pilote WireGuard de Windows et de vraies connexions vers Internet ; sur ce poste, `clippy`, `cargo test --workspace --all-features`, `cargo test -p heliosd`, tests des scripts, au commit `9f0e015b` (seule la mesure d'un essai a changé ensuite) | CI : réussie, sept essais sur sept. 6 069 tests Rust passés, 0 échec ; `heliosd` : 947. Sans la correction, `a_mounted_adapter_configured_again_lets_nothing_out` échoue. Un essai échouait par intermittence, correction ou non : il comptait comme fuites des connexions passées après l'abandon, pendant le retrait de l'adaptateur ; sa mesure s'arrête maintenant à l'abandon |
 | VTR-38 | retrait de l'interface quand le moteur meurt sous Linux (D-191, ECA-60), à partir du commit `7d3e8b31` | comme VTR-36, sans le banc réseau, la campagne ni la console web, avec dix essais sur le vrai pilote WireGuard de Linux (`scripts/orion-driver-trial.sh`) ; puis le binaire `orion --adapter-guard` seul, dans un espace réseau isolé, avec la seule capacité `cap_net_admin` sur le fichier et un faux `resolvectl` | 6 069 tests Rust passés, 0 échec, 12 ignorés, dont ces dix essais, joués à part et réussis ; `cargo test -p heliosd` : 947 ; interface d'Orion : 691. Les dix essais passent ; sans le gardien, `the_driver_gives_the_access_back_when_the_engine_dies` échoue. Le binaire seul garde l'interface tant que son tube est ouvert, même après `SIGTERM`, puis la retire avec ses règles et la route de garde en 0,2 s, sans appeler `resolvectl` |
 | VTR-39 | changement de profil sans déconnexion (ECA-65), commit `3c1d0d17` | comme VTR-37, avec huit essais sur le vrai pilote WireGuard de Windows dans la CI et 13 sur celui de Linux (`scripts/orion-driver-trial.sh`) | 6 072 tests Rust passés, 0 échec, 15 ignorés, dont les essais de pilote, joués à part et réussis ; `cargo test -p heliosd` : 947 ; interface d'Orion : 691. Sans la correction, `another_profile_on_a_mounted_adapter_replaces_the_former_one` échoue sous Windows (le poste émet depuis l'ancienne adresse) et sous Linux (l'IPv6 reste capté). Un essai s'arrêtait quand Windows refusait un instant un socket : il échoue maintenant si plus de 100 ms n'ont pas été surveillées |
+| VTR-40 | révocation de la gateway relayée et numérotée par son compteur (ECA-67, question 35), commit `045edb8d` | `scripts/regression.sh` sur ce poste, tests des scripts locaux ; CI « Régression », Windows compris | 7 531 tests Rust passés, 0 échec, 15 ignorés ; interfaces : 261 et 693 ; scripts locaux : 76 ; politique des dépendances respectée. Avec le compteur de décisions à la place du compteur de révocations, cinq tests d'Astra échouent. Non essayé avec une vraie gateway |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
 tous été exécutés et sont passés. La RTM en nomme 599 au 25
@@ -124,14 +125,14 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 
 | Verdict | Nombre |
 | --- | --- |
-| vérifiée | 81 |
+| vérifiée | 83 |
 | à jouer sur cible | 34 |
 | à inspecter | 14 |
 | à relire | 247 |
 | partielle | 36 |
 | non vérifiée | 0 |
 | non conforme | 0 |
-| **total** | **412** |
+| **total** | **414** |
 
 - **Non conformes** : aucune. Écarts soldés : [ECARTS §4](ECARTS.md#4-écarts-soldés).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle

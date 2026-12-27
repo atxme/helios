@@ -251,6 +251,13 @@ pub struct GatewayIdentityView {
     pub tls_certificate_not_after: u64,
     pub active_gateway_identity_epoch: u64,
     pub gateway_decision_epoch: u64,
+    /// The gateway's revocation counter, an axis of its own (spec §4.2): its
+    /// next revocation is numbered from this one, not from the decision epoch.
+    ///
+    /// Absent from a gateway older than this field. Such a gateway is never
+    /// revoked on a guess.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway_revocation_epoch: Option<u64>,
 }
 
 /// One staged transition, named exactly (spec §6.3).
@@ -407,9 +414,20 @@ async fn peer_keys(State(handler): State<Arc<dyn AstraChannelHandler>>) -> Respo
 }
 
 /// `GET /internal/v1/certificates/gateway-identity`.
-async fn gateway_identity(State(handler): State<Arc<dyn AstraChannelHandler>>) -> Response {
+///
+/// The revocation counter leaves only when asked for: see
+/// [`REVOCATION_EPOCH_QUERY`].
+async fn gateway_identity(
+    State(handler): State<Arc<dyn AstraChannelHandler>>,
+    RawQuery(query): RawQuery,
+) -> Response {
     match handler.gateway_identity().await {
-        Ok(view) => (StatusCode::OK, Json(view)).into_response(),
+        Ok(mut view) => {
+            if query.as_deref() != Some(REVOCATION_EPOCH_QUERY) {
+                view.gateway_revocation_epoch = None;
+            }
+            (StatusCode::OK, Json(view)).into_response()
+        }
         Err(refusal) => InternalRefusal::from(refusal).into_response(),
     }
 }

@@ -24,6 +24,7 @@ const pending = (extra: Partial<GatewayPendingView> = {}): GatewayPendingView =>
   revocation_applied: false,
   decision_kind: 'renewal',
   revocation_to_sign: false,
+  revocation_may_be_held: false,
   publication_refused: false,
   replacement_fingerprint: null,
   ...extra,
@@ -252,6 +253,33 @@ describe('GatewayIdentityBlock', () => {
         reason: 'replaced',
         with_replacement: true,
         publication_confirmed: true,
+      }),
+    )
+  })
+
+  it('a_revocation_astra_may_hold_leaves_the_choice_of_the_replacement', async () => {
+    renderBlock(
+      withDomain({}, {
+        gatewayPending: pending({
+          kind: 'revocation',
+          decision_kind: null,
+          revocation_to_sign: true,
+          revocation_may_be_held: true,
+        }),
+      }),
+    )
+    fireEvent.click(block().getByRole('button', { name: 'Révoquer la gateway' }))
+    fireEvent.click(block().getByRole('button', { name: 'Compromis' }))
+    expect(screen.getByText('Une série de touches : la révocation.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Sans remplaçant' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Je confirme la révocation sans remplaçant' }))
+    fireEvent.click(confirmation().getByRole('button', { name: 'Révoquer la gateway' }))
+    await waitFor(() =>
+      expect(api.beginGatewayCeremony).toHaveBeenCalledWith({
+        gesture: 'revoke',
+        reason: 'compromised',
+        with_replacement: false,
+        publication_confirmed: false,
       }),
     )
   })

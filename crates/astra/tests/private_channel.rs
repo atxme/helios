@@ -159,6 +159,7 @@ impl AstraChannelHandler for Recorder {
             tls_certificate_not_after: 100_000,
             active_gateway_identity_epoch: 3,
             gateway_decision_epoch: 7,
+            gateway_revocation_epoch: Some(2),
         })
     }
 
@@ -266,6 +267,20 @@ async fn a_pinned_astra_reaches_the_lifecycle_and_nothing_else() {
         handler.seen.lock().unwrap().as_slice(),
         [format!("state {identity}")]
     );
+}
+
+/// Astra asks for the revocation counter, and the gateway gives it.
+#[tokio::test]
+async fn astra_reads_the_revocation_counter_of_the_gateway() {
+    let state_dir = tempfile::tempdir().expect("state dir");
+    let astra_certificate = astra_identity(state_dir.path());
+    let (gateway, gateway_certificate) = gateway_identity();
+    let address = listen(&gateway, &astra_certificate, recorder()).await;
+    let channel = GatewayChannel::open(state_dir.path(), address, &gateway_certificate)
+        .expect("channel opens");
+
+    let view = channel.gateway_identity().await.expect("the view");
+    assert_eq!(view.gateway_revocation_epoch, Some(2));
 }
 
 /// An identity the gateway does not pin never reaches a handler: the

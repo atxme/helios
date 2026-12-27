@@ -12,6 +12,7 @@ const pending = (extra: Partial<GatewayPendingView> = {}): GatewayPendingView =>
   revocation_applied: false,
   decision_kind: 'renewal',
   revocation_to_sign: false,
+  revocation_may_be_held: false,
   publication_refused: false,
   replacement_fingerprint: null,
   ...extra,
@@ -191,6 +192,26 @@ describe('gatewayRow', () => {
     expect(row.detail).toBe(
       "Le remplaçant est déposé ; la révocation reste à signer. Rien n'a été révoqué.",
     )
+  })
+
+  it('a_revocation_astra_may_hold_is_resumed_first_and_never_said_not_revoked', () => {
+    const row = gatewayRow(
+      withGateway(
+        {},
+        {
+          gatewayPending: pending({
+            kind: 'revocation',
+            decision_kind: null,
+            revocation_to_sign: true,
+            revocation_may_be_held: true,
+          }),
+        },
+      ),
+      NOW,
+    )
+    expect(row.state).toBe('Révocation sans réponse')
+    expect(row.actions).toEqual(['resume', 'revoke', 'discard'])
+    expect(row.detail).not.toContain("Rien n'a été révoqué")
   })
 
   it('an_unread_domain_leaves_no_gateway_action_but_a_waiting_record', () => {

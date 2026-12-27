@@ -661,7 +661,9 @@ Répétition d'une décision au compteur courant :
 | révocation reçue par la gateway | succès sans effet si c'est la dernière appliquée depuis le démarrage ; refus sinon, sans changer l'état | refus : conflit |
 
 Ce refus restant ne bloque pas le rattrapage d'Astra : avant de renvoyer une
-révocation, elle lit l'état de la gateway et n'envoie que celle qui manque.
+révocation, elle lit l'état de la gateway et n'envoie que celle qui manque. Pour la
+révocation de la gateway elle-même, c'est le compteur que celle-ci annonce qui le dit
+(SRS-PKI-066, SRS-PKI-067) : il est distinct de son compteur de décisions d'identité.
 
 Une époque annulée reste consommée. Un retour de service choisit l'identité à
 présenter sans toucher aux compteurs.

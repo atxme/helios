@@ -101,10 +101,8 @@ impl GatewayLifecycleClient {
     }
 
     pub async fn gateway_identity(&self) -> Result<GatewayIdentityView, ChannelError> {
-        let answer = self
-            .http
-            .request("GET", GATEWAY_IDENTITY_PATH, None, None)
-            .await?;
+        let path = format!("{GATEWAY_IDENTITY_PATH}?{REVOCATION_EPOCH_QUERY}");
+        let answer = self.http.request("GET", &path, None, None).await?;
         serde_json::from_slice(&answer).map_err(|error| ChannelError::Body(error.to_string()))
     }
 

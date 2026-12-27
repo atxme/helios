@@ -1291,8 +1291,10 @@ export interface GatewayPendingView {
   revocation_applied: boolean
   /** `renewal` ou `abort` pour une décision ; `null` pour une révocation. */
   decision_kind: 'renewal' | 'abort' | null
-  /** Le remplaçant est déposé et la révocation n'est pas encore signée : rien n'est révoqué. */
+  /** Le remplaçant est déposé et le registre n'a pas de révocation : elle est à signer. */
   revocation_to_sign: boolean
+  /** Astra détient peut-être une révocation déjà signée ici, et l'applique d'elle-même. */
+  revocation_may_be_held: boolean
   /** La publication de la décision, ou du remplaçant, est refusée pour de bon. Le motif reste côté Rust. */
   publication_refused: boolean
   /** Hex de la transition de remplacement d'une révocation ; `null` pour une décision, et pour une révocation sans remplaçant. */

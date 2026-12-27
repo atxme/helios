@@ -145,8 +145,9 @@ pub(crate) fn client_revocation(
 /// that motivated it. A campaign built from anything but the leaf the daemon
 /// presents would freeze a state no client has ever pinned.
 ///
-/// The counter is the gateway's own axis (§4.2): the decision epoch the
-/// daemon reports, which a revocation or a rotation then advances by one.
+/// The counter is the decision epoch the daemon reports, which a transition or
+/// an abort then advances by one. A revocation has its own (§4.2):
+/// [`gateway_revocation`] replaces it.
 pub(crate) fn gateway_row(state: &AstraState, identity: &GatewayIdentityView) -> CampaignTarget {
     CampaignTarget {
         certificate_kind: CertificateKind::GatewayPq,
@@ -168,21 +169,47 @@ pub(crate) fn gateway_identity(state: &AstraState, identity: &GatewayIdentityVie
 }
 
 /// The gateway revocation: the row, and the two leaves' own expiries.
-pub(crate) fn gateway_revocation(state: &AstraState, identity: &GatewayIdentityView) -> Resolved {
-    Resolved {
-        targets: vec![gateway_row(state, identity)],
+///
+/// The row carries the gateway's **revocation** counter: the gateway accepts
+/// exactly the next one, and its decision epoch is another axis (§4.2).
+///
+/// Refused while this authority still relays an earlier revocation the gateway
+/// has not applied: the next signature would take the same number, and the
+/// deposit would then be refused after the operator's touch.
+pub(crate) fn gateway_revocation(
+    state: &AstraState,
+    identity: &GatewayIdentityView,
+    now_unix: u64,
+) -> Result<Resolved, DoorRefusal> {
+    let counter = identity
+        .gateway_revocation_epoch
+        .ok_or(DoorRefusal::GatewayRevocationCounterMissing)?;
+    if let Some(waiting) = state
+        .live_gateway_revocations(now_unix)
+        .into_iter()
+        .find(|held| held.revocation_epoch > counter)
+    {
+        return Err(DoorRefusal::GatewayRevocationWaiting {
+            revocation_epoch: waiting.revocation_epoch,
+        });
+    }
+    let mut row = gateway_row(state, identity);
+    row.epoch = counter;
+    Ok(Resolved {
+        targets: vec![row],
         revocation_expiries: Some(RevocationExpiries {
             tls_not_after: Some(identity.tls_certificate_not_after),
             pq_not_after: Some(identity.pq_certificate.not_after_unix),
         }),
         subject: gateway_subject(identity),
-    }
+    })
 }
 
 /// What the console names about the gateway: the leaves the daemon serves.
 fn gateway_subject(identity: &GatewayIdentityView) -> OpenedSubject {
     OpenedSubject::Gateway {
         decision_epoch: identity.gateway_decision_epoch,
+        revocation_epoch: identity.gateway_revocation_epoch,
         tls_certificate_fingerprint: identity.tls_certificate_fingerprint,
         pq_certificate_fingerprint: identity.pq_certificate_fingerprint,
     }

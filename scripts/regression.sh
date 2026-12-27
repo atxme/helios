@@ -12,6 +12,7 @@ fi
 # shellcheck source=scripts/cargo-budget.sh
 source scripts/cargo-budget.sh
 helios_budget_enter "$PWD"
+helios_budget_lock
 
 echo '==> Vérifications rapides communes'
 bash "$repo_root/scripts/check.sh"

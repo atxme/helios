@@ -299,7 +299,7 @@ par D-182 : l'abandon reste possible tant qu'Astra n'a pas publié la transition
    démarrage. Les modèles qui prennent les deux épingles pour toute l'identité
    d'admission sont à reprendre. La correction touche `static_psk.rs`, comme D-107.
 
-**Réponses du responsable, 25 décembre 2026, et 26 décembre pour les questions 27 à 32.** Les numéros sont ceux de
+**Réponses du responsable, 25 décembre 2026, 26 décembre pour les questions 27 à 34, et 27 décembre pour la question 35.** Les numéros sont ceux de
 `gov-review/HEBDO-2026-12-23/PASSE.md` §3.
 
 Consigne générale : entre plusieurs solutions, la campagne choisit **la plus fiable pour la
@@ -332,6 +332,7 @@ relâche une garantie, change un format ou coupe un parc déployé.
 | 32 | non au refus d'office (D-189, ECA-57) : la gateway révoquée continue de négocier jusqu'à son redémarrage, pour distribuer le remplaçant. Les journaux et l'alerte doivent le dire, un délai maximal de redémarrage est écrit, et l'opérateur a une option explicite « couper maintenant » | faite, à part : délai de 24 heures |
 | 33 | acceptée (D-191) : sous Linux, si le moteur d'Orion meurt pendant une connexion, les routes de garde restent jusqu'à son prochain démarrage | depuis, un gardien les retire avec l'interface (ECA-60) ; la limite ne vaut plus que sans lui |
 | 34 | oui (D-182) : Astra et l'outil opérateur acceptent aussi l'abandon tardif | déjà faite, à part |
+| 35 | oui (D-196) : Astra garde la première révocation de gateway, refuse une seconde différente au même numéro, et relaie elle-même la première jusqu'à ce que la gateway l'applique, même si cela coupe le parc plus tard | faite, à part, le 27 décembre 2026, avec ECA-67 : la révocation prenait son numéro dans le mauvais compteur, et la gateway la refusait. Un modèle où la gateway accepte le numéro tiré du compteur de décisions est à reprendre |
 | décision du 26 décembre | une identité préparée, jamais publiée, date passée : `heliosd` redémarre avec son identité actuelle (ROTATION §6.3) | faite, à part |
 | décision du 26 décembre | la gateway garde la trace de ses propres certificats révoqués ; liste pleine, elle révoque quand même, avec une erreur au journal (ECA-64, ROTATION §10.2) | faite, à part |
 | décision du 26 décembre | la propriété `PROP-CLE` reste à la campagne | campagne |
