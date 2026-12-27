@@ -400,3 +400,56 @@ pub(super) fn spawn_handshake_poller(
         }
     });
 }
+
+/// Applies a state [`spawn_handshake_poller`] inferred: the main loop's half.
+/// `false` when the inference is set aside and nothing changed.
+///
+/// The poller reads the state, then its command waits behind whatever the main
+/// loop is handling. A disconnection handled in between leaves an inference
+/// about a tunnel that is gone: applied as it stands, it would open the relay
+/// with no interface left for the poller to observe, hence nothing to close it
+/// again. So the state machine judges it from the state of now, and a promotion
+/// also needs a handshake on the interface of now: after a disconnection and a
+/// new connection, the state is `Connecting` again but nobody has spoken.
+///
+/// An inference set aside is not lost, the poller makes it again if it still
+/// holds.
+pub(super) async fn apply_inferred_state(
+    inferred: TunnelState,
+    wg: &dyn WireguardBackend,
+    shared: &Arc<RwLock<TunnelState>>,
+    event_tx: &broadcast::Sender<HeliosEvent>,
+    fw: &dyn FirewallBackend,
+    policy: &FirewallPolicy,
+) -> anyhow::Result<bool> {
+    let event = match inferred {
+        TunnelState::Up => TunnelEvent::HandshakeEstablished,
+        TunnelState::Connecting => TunnelEvent::HandshakeExpired,
+        TunnelState::Down | TunnelState::Failed | TunnelState::CaptivePortal => return Ok(false),
+    };
+    let current = *shared.read().await;
+    let Ok(next) = current.on(event) else {
+        info!(
+            "inferred state {} set aside: the tunnel is {} by now",
+            inferred.as_str(),
+            current.as_str()
+        );
+        return Ok(false);
+    };
+    if next.traffic_allowed() && !has_a_handshake(wg).await {
+        info!("inferred state up set aside: no handshake on the current interface");
+        return Ok(false);
+    }
+    transition(shared, event_tx, next, fw, policy).await?;
+    Ok(true)
+}
+
+/// Whether a peer has spoken since the interface was brought up. What cannot be
+/// read counts as silence.
+async fn has_a_handshake(wg: &dyn WireguardBackend) -> bool {
+    wg.is_up()
+        && wg
+            .peers()
+            .await
+            .is_ok_and(|peers| peers.iter().any(|peer| peer.last_handshake.is_some()))
+}
