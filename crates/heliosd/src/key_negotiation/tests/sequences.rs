@@ -984,7 +984,7 @@ impl Harness {
             Ok(()) => self.count("release.accepted"),
             Err(refusal) => self.count(format!("release.refused.{refusal:?}")),
         }
-        if result.is_err() && self.tracker.writes_failing {
+        if self.tracker.writes_failing && before == Seen::Committed(transaction) {
             self.count("release.failed_write");
         }
         if before == Seen::Committed(transaction) && after == Seen::Empty {

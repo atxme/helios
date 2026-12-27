@@ -47,7 +47,7 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | non conforme | 1 |
 | **total** | **414** |
 
-La matrice cite 695 tests distincts, passés du 24 au 27 décembre 2026
+La matrice cite 696 tests distincts, passés du 24 au 27 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -270,7 +270,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PSK-060 | MEC-12 | [`heliosd/src/key_negotiation/protocol.rs`](../../crates/heliosd/src/key_negotiation/protocol.rs) | sans objet | — | à jouer sur cible |
 | SRS-PSK-061 | SEQ-05 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::starting_a_same_profile_renegotiation_keeps_the_previous_receipt`<br>`crates/orion-core/src/backend/tests.rs::a_receipt_follows_the_candidate_whose_confirmation_left` | partielle | partielle |
 | SRS-PSK-062 | MEC-11 | [`heliosd/src/key_negotiation/protocol.rs`](../../crates/heliosd/src/key_negotiation/protocol.rs) | `crates/heliosd/src/key_negotiation/tests/transaction_cancellation.rs::failed_restore_keeps_preparing_ownership_and_can_be_retried`<br>`crates/aether-key-negotiation/src/tests/rollback.rs::closing_an_unconfirmed_session_requests_rollback` | partielle | partielle |
-| SRS-PSK-063 | SEQ-05 | [`helios-api/src/key_negotiation.rs`](../../crates/helios-api/src/key_negotiation.rs) | `crates/helios-api/src/key_negotiation.rs::an_accepted_release_forwards_the_source_resolved_key`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::a_release_arriving_during_preparation_touches_nothing` | partielle | partielle |
+| SRS-PSK-063 | SEQ-05 | [`helios-api/src/key_negotiation.rs`](../../crates/helios-api/src/key_negotiation.rs) | `crates/helios-api/src/key_negotiation.rs::an_accepted_release_forwards_the_source_resolved_key`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::a_release_arriving_during_preparation_touches_nothing`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::a_release_that_fails_to_clear_answers_as_a_no_op` | partielle | partielle |
 | SRS-PSK-064 | SEQ-11 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | `crates/orion-core/src/backend/tests/failed_repair.rs::repair_attempts_are_spaced_and_the_exhaustion_is_said` | non relue | à relire |
 | SRS-PSK-065 | SEQ-11 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | `crates/orion-core/src/backend/tests/lifecycle.rs::a_disconnection_cancels_the_repair_it_interrupts`<br>`crates/orion-core/src/backend/tests/lifecycle.rs::a_connection_to_another_profile_replaces_the_repair` | non relue | à relire |
 | SRS-PSK-066 | SEQ-05 | [`orion-core/src/backend/renewal.rs`](../../crates/orion-core/src/backend/renewal.rs) | `crates/orion-core/src/backend/tests/orphaned_psk.rs::a_candidate_without_a_receipt_is_withdrawn_at_its_deadline`<br>`crates/orion-core/src/backend/tests/orphaned_psk.rs::a_failed_switch_withdraws_the_previous_psk_from_an_adapter_that_stays`<br>`crates/orion-core/src/backend/tests/expired_certificate.rs::an_expired_receipt_is_withdrawn_past_its_certificate` | non relue | à relire |

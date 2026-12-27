@@ -117,10 +117,11 @@ async fn clear_and_signed_release_at_max_refuse_without_clearing() {
         tokio::spawn(
             async move { release_in_tunnel(&release_handler, &fixture, transaction_id).await },
         );
-    assert!(matches!(
+    // Answered as a no-op, like every release that clears nothing (D-202).
+    assert_eq!(
         finish_without_panic(release, "signed release at generation MAX").await,
-        Err(PskReleaseRefusal::Internal)
-    ));
+        Ok(())
+    );
     assert_eq!(
         plane.writes().await.len(),
         writes_before,
