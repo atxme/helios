@@ -126,6 +126,15 @@ pub async fn split_tunnel_set(
     State(s): State<AppState>,
     SafeJson(body): SafeJson<SplitTunnelRequest>,
 ) -> Result<Json<CmdResponse>, (StatusCode, String)> {
+    replace_split_tunnel(s, body)
+        .await
+        .map_err(journalled("split tunnel"))
+}
+
+async fn replace_split_tunnel(
+    s: AppState,
+    body: SplitTunnelRequest,
+) -> Result<Json<CmdResponse>, (StatusCode, String)> {
     for (index, cidr) in body.cidrs.iter().enumerate() {
         ruleset::parse_network(cidr).map_err(|error| {
             (

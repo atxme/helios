@@ -68,11 +68,46 @@ async fn send(router: Router, state: &AppState, path: &str, body: &str) -> (Stat
     (status, String::from_utf8(bytes.to_vec()).expect("UTF-8"))
 }
 
+/// What the gateway writes to its journal while a request is handled.
+#[derive(Clone, Default)]
+struct Journal(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Journal {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("journal").extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Journal {
+    fn text(&self) -> String {
+        String::from_utf8(self.0.lock().expect("journal").clone()).expect("UTF-8")
+    }
+}
+
 /// Sends `body`, expects `status`, and returns the refusal once it is known
 /// not to hold the witness.
+///
+/// The journal says the same thing, once, and holds the witness no more than
+/// the answer does (SRS-TUN-019).
 async fn refusal(path: &str, body: &str, status: StatusCode) -> String {
     let (router, state, mut commands) = app();
+    let journal = Journal::default();
+    let writer = journal.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let capture = tracing::subscriber::set_default(subscriber);
     let (answered, text) = send(router, &state, path, body).await;
+    drop(capture);
+    let written = journal.text();
+    assert_eq!(written.matches(&text).count(), 1, "{body}: {written}");
+    assert!(written.contains(" WARN "), "{body}: {written}");
+    assert!(!written.contains("SecretKeyMaterial"), "{body}: {written}");
     assert_eq!(answered, status, "{body}: {text}");
     assert!(!text.contains("SecretKeyMaterial"), "{body}: {text}");
     assert!(commands.try_recv().is_err(), "{body}: nothing may be sent");

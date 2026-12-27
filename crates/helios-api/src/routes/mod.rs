@@ -12,7 +12,7 @@ use helios_provisioning::AdmissionOutcome;
 use helios_wireguard::PeerStatus;
 use serde::{Deserialize, Serialize};
 
-use crate::body::SafeJson;
+use crate::body::{journalled, SafeJson};
 use crate::certificates::TrustUpdateRefusalStatus;
 use crate::AppState;
 

@@ -22,10 +22,25 @@ where
     type Rejection = (StatusCode, String);
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let path = request.uri().path().to_owned();
         Json::<T>::from_request(request, state)
             .await
             .map(|Json(value)| Self(value))
-            .map_err(|rejection| (rejection.status(), without_values(&rejection)))
+            .map_err(|rejection| {
+                journalled(&path)((rejection.status(), without_values(&rejection)))
+            })
+    }
+}
+
+/// Writes to the journal, before it is answered, the refusal of what `subject`
+/// asked for (SRS-TUN-019). The answer quotes no value of the body, so neither
+/// does the line.
+pub(crate) fn journalled(
+    subject: &str,
+) -> impl Fn((StatusCode, String)) -> (StatusCode, String) + '_ {
+    move |(status, reason)| {
+        tracing::warn!(%status, "{subject} refused: {reason}");
+        (status, reason)
     }
 }
 
