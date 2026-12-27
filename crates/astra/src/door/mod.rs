@@ -288,6 +288,9 @@ pub enum OpenedSubject {
         /// The decision epoch the daemon reports; a decision advances it by
         /// one.
         decision_epoch: u64,
+        /// The revocation counter it reports; a revocation advances it by one.
+        /// Absent from a daemon too old to report it.
+        revocation_epoch: Option<u64>,
         tls_certificate_fingerprint: Fingerprint,
         pq_certificate_fingerprint: Fingerprint,
     },
@@ -440,6 +443,16 @@ pub enum DoorRefusal {
     )]
     GatewayChannelUnavailable,
     #[error(
+        "la gateway ne donne pas son compteur de révocations : mettre heliosd à jour sur la \
+         gateway, puis recommencer ; rien n'a été ouvert"
+    )]
+    GatewayRevocationCounterMissing,
+    #[error(
+        "la révocation n° {revocation_epoch} de la gateway est déjà déposée : elle lui est \
+         renvoyée chaque minute jusqu'à ce qu'elle l'accepte, et rien n'a été ouvert"
+    )]
+    GatewayRevocationWaiting { revocation_epoch: u64 },
+    #[error(
         "une chaîne de certificats est déjà ouverte, avec {remaining} étape(s) restante(s) : la \
          terminer par `chain next`, ou l'abandonner par `chain abandon`"
     )]
@@ -564,6 +577,8 @@ impl DoorRefusal {
             | Self::NoVault
             | Self::PeerUnknown
             | Self::PeerRevoked
+            | Self::GatewayRevocationCounterMissing
+            | Self::GatewayRevocationWaiting { .. }
             | Self::ChainAlreadyOpen { .. }
             | Self::NoChain
             | Self::ChainFinished
@@ -798,7 +813,7 @@ impl AstraService {
                     connector,
                     CampaignScope::EmergencyRevocation,
                     text,
-                    |state| Ok(resolve::gateway_revocation(state, &identity)),
+                    |state| resolve::gateway_revocation(state, &identity, now_unix),
                     now_unix,
                 )
                 .await

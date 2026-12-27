@@ -241,6 +241,81 @@ fn a_gateway_revocation_replaying_a_counter_is_refused() {
         .is_err());
 }
 
+/// Decision of 27 December 2026 (spec §10.2): the first gateway revocation at a
+/// counter stands. A different one at that counter or below is refused and
+/// changes nothing; the same bytes are taken again, and the next counter is
+/// free.
+#[test]
+fn a_second_gateway_revocation_at_a_held_counter_is_refused() {
+    let mut anchored = anchored();
+    let tls = Fingerprint::of(b"gateway tls in service");
+    let pq = Fingerprint::of(b"gateway pq in service");
+    let first = gateway_revocation(&anchored, 5, tls, pq, 2_000);
+    let campaign = gateway_revocation_campaign(4, tls, pq);
+    let mut accept = |campaign: &_, object: &TrustUpdateObject| {
+        anchored
+            .registry
+            .accept_transitions(campaign, std::slice::from_ref(object), None, 2_500)
+    };
+    assert_eq!(accept(&campaign, &first).expect("the first"), 1);
+
+    // Signed again: only its date differs.
+    let again = gateway_revocation(&anchored, 5, tls, pq, 2_400);
+    let below = gateway_revocation(&anchored, 4, tls, pq, 2_400);
+    let next = gateway_revocation(&anchored, 6, tls, pq, 2_400);
+    let before = anchored.registry.state().clone();
+    let mut accept = |campaign: &_, object: &TrustUpdateObject| {
+        anchored
+            .registry
+            .accept_transitions(campaign, std::slice::from_ref(object), None, 2_500)
+    };
+    assert!(matches!(
+        accept(&campaign, &again),
+        Err(RegistryError::GatewayRevocationHeld {
+            held: 5,
+            offered: 5
+        })
+    ));
+    assert!(matches!(
+        accept(&gateway_revocation_campaign(3, tls, pq), &below),
+        Err(RegistryError::GatewayRevocationHeld {
+            held: 5,
+            offered: 4
+        })
+    ));
+    assert_eq!(accept(&campaign, &first).expect("the same bytes"), 0);
+    assert_eq!(anchored.registry.state(), &before);
+
+    let following = gateway_revocation_campaign(5, tls, pq);
+    let accepted = anchored
+        .registry
+        .accept_transitions(&following, &[next], None, 2_500)
+        .expect("the next counter");
+    assert_eq!(accepted, 1);
+}
+
+/// Two decisions at one counter in the same deposit: neither is kept.
+#[test]
+fn two_gateway_revocations_of_one_counter_in_a_deposit_are_refused() {
+    let mut anchored = anchored();
+    let tls = Fingerprint::of(b"gateway tls in service");
+    let pq = Fingerprint::of(b"gateway pq in service");
+    let batch = [
+        gateway_revocation(&anchored, 5, tls, pq, 2_000),
+        gateway_revocation(&anchored, 5, tls, pq, 2_400),
+    ];
+    assert!(matches!(
+        anchored.registry.accept_transitions(
+            &gateway_revocation_campaign(4, tls, pq),
+            &batch,
+            None,
+            2_500
+        ),
+        Err(RegistryError::GatewayRevocationHeld { .. })
+    ));
+    assert!(anchored.registry.state().transitions.is_empty());
+}
+
 /// A decision dated in the future is not this authority's to hold.
 #[test]
 fn a_gateway_revocation_that_is_not_yet_effective_is_refused() {

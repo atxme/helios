@@ -48,7 +48,7 @@ const MAX_VAULT_BYTES: u64 = 4 * 1024 * 1024;
 /// share a loop with.
 const TRANSITION_SWEEP_INTERVAL_SECS: u64 = 2;
 /// How often the gateway is read for the peers it admitted, and how often a
-/// recorded client revocation it does not report as applied is sent again.
+/// recorded revocation it does not report as applied is sent again.
 ///
 /// One minute: a workstation the gateway admitted is known here within a
 /// minute, and a revocation the gateway missed is replayed within one. The
@@ -357,8 +357,8 @@ fn spawn_transition_sweep(service: Arc<AstraService>) {
 pub(crate) struct SweepReport {
     /// Admitted peers this authority did not hold, and holds now.
     pub(crate) transcribed: usize,
-    /// Recorded client revocations the gateway did not report as applied, and
-    /// that were sent to it again.
+    /// Recorded revocations the gateway did not report as applied, that were
+    /// sent to it again and that it accepted.
     pub(crate) relayed: usize,
 }
 
@@ -429,8 +429,11 @@ pub(crate) async fn sweep_peers(service: &Arc<AstraService>, now_unix: u64) -> S
         ),
     }
 
-    // Client revocations only: a gateway revocation is relayed by its own
-    // door opening, and nothing here re-signs anything.
+    report.relayed = report
+        .relayed
+        .saturating_add(relay_gateway_revocations(service, gateway, now_unix).await);
+
+    // Nothing here re-signs anything.
     let revocations: Vec<Box<EmergencyCertificateRevocation>> = {
         let registry = service.registry.lock().await;
         registry
@@ -476,6 +479,75 @@ pub(crate) async fn sweep_peers(service: &Arc<AstraService>, now_unix: u64) -> S
         }
     }
     report
+}
+
+/// Sends the gateway the revocations of its own identity it has not applied,
+/// in counter order (spec §10.2). Returns how many it accepted.
+///
+/// The gateway's own counter says what it lacks, so a gateway restored from an
+/// older copy of its registry is sent them again. A revocation it accepts here
+/// cuts the clients without a new gesture from the operator, who already
+/// signed it.
+async fn relay_gateway_revocations(
+    service: &Arc<AstraService>,
+    gateway: &astra::gateway::GatewayChannel,
+    now_unix: u64,
+) -> usize {
+    let held: Vec<EmergencyCertificateRevocation> = {
+        let registry = service.registry.lock().await;
+        registry
+            .state()
+            .live_gateway_revocations(now_unix)
+            .into_iter()
+            .cloned()
+            .collect()
+    };
+    if held.is_empty() {
+        return 0;
+    }
+    let mut applied = match bounded(gateway.gateway_identity()).await {
+        Ok(view) => match view.gateway_revocation_epoch {
+            Some(applied) => applied,
+            None => {
+                tracing::warn!(
+                    "peer sweep: the gateway does not report its revocation counter: update \
+                     heliosd on it, a recorded gateway revocation may be waiting"
+                );
+                return 0;
+            }
+        },
+        Err(reason) => {
+            tracing::warn!(
+                %reason,
+                "peer sweep: the gateway's own state could not be read; the next pass retries it"
+            );
+            return 0;
+        }
+    };
+    let mut relayed = 0_usize;
+    for revocation in &held {
+        if revocation.revocation_epoch <= applied {
+            continue;
+        }
+        if let Err(reason) = bounded(gateway.revoke(revocation)).await {
+            // The gateway takes them one counter at a time: the next one would
+            // only be refused as a gap.
+            tracing::error!(
+                revocation_epoch = revocation.revocation_epoch,
+                %reason,
+                "peer sweep: the gateway has not applied the revocation of its own identity; \
+                 the next pass retries it"
+            );
+            break;
+        }
+        applied = revocation.revocation_epoch;
+        relayed = relayed.saturating_add(1);
+        tracing::warn!(
+            revocation_epoch = revocation.revocation_epoch,
+            "peer sweep: the gateway applied the recorded revocation of its own identity"
+        );
+    }
+    relayed
 }
 
 /// Cuts one gateway call short at the door's own bound, and reads its answer
@@ -1056,6 +1128,9 @@ mod tests {
         revocations: AtomicUsize,
         /// Revocations still to be refused as unavailable, before one applies.
         refusals: AtomicUsize,
+        /// The gateway's own identity, when the test gives it one. Its view
+        /// carries the counter its revocations advance.
+        identity: tokio::sync::Mutex<Option<GatewayIdentityView>>,
     }
 
     impl Ledger {
@@ -1064,7 +1139,30 @@ mod tests {
                 peers: tokio::sync::Mutex::new(peers),
                 revocations: AtomicUsize::new(0),
                 refusals: AtomicUsize::new(0),
+                identity: tokio::sync::Mutex::default(),
             }
+        }
+
+        /// A gateway that has applied `applied` revocations of its own
+        /// identity, or is too old to say so.
+        async fn serve_identity(&self, applied: Option<u64>) {
+            let (_, peer) = admitted("gateway", 1);
+            *self.identity.lock().await = Some(GatewayIdentityView {
+                pq_certificate_fingerprint: peer.state.active.pq_certificate_fingerprint,
+                pq_certificate: peer.active_pq_certificate,
+                tls_certificate_fingerprint: Fingerprint::of(b"gateway tls"),
+                tls_certificate_not_after: NOW * 2,
+                active_gateway_identity_epoch: 1,
+                gateway_decision_epoch: 1,
+                gateway_revocation_epoch: applied,
+            });
+        }
+
+        async fn applied(&self) -> Option<u64> {
+            let identity = self.identity.lock().await;
+            identity
+                .as_ref()
+                .and_then(|view| view.gateway_revocation_epoch)
         }
 
         fn revocations(&self) -> usize {
@@ -1099,6 +1197,19 @@ mod tests {
             if self.refusals.load(Ordering::SeqCst) > 0 {
                 self.refusals.fetch_sub(1, Ordering::SeqCst);
                 return Err(TrustUpdateRefusal::Unavailable);
+            }
+            if revocation.scope == RevocationScope::Gateway {
+                // As `heliosd` does: exactly the next counter, or a refusal.
+                let mut identity = self.identity.lock().await;
+                let applied = identity
+                    .as_mut()
+                    .and_then(|view| view.gateway_revocation_epoch.as_mut())
+                    .ok_or(TrustUpdateRefusal::Rejected)?;
+                if revocation.revocation_epoch != *applied + 1 {
+                    return Err(TrustUpdateRefusal::Rejected);
+                }
+                *applied = revocation.revocation_epoch;
+                return Ok(());
             }
             let mut peers = self.peers.lock().await;
             let (_, view) = peers
@@ -1141,7 +1252,11 @@ mod tests {
         }
 
         async fn gateway_identity(&self) -> Result<GatewayIdentityView, TrustUpdateRefusal> {
-            Err(TrustUpdateRefusal::Rejected)
+            self.identity
+                .lock()
+                .await
+                .clone()
+                .ok_or(TrustUpdateRefusal::Rejected)
         }
 
         async fn peer_state(
@@ -1345,34 +1460,108 @@ mod tests {
         assert!(registry.peer(&unknown_key).is_some());
     }
 
-    /// A gateway-scope revocation is not the peer sweep's to relay: the door
-    /// opens it and the gateway is asked once, there.
-    #[tokio::test]
-    async fn the_sweep_never_relays_a_gateway_revocation() {
-        let directory = tempfile::tempdir().expect("temp dir");
-        let mut service = authority(directory.path());
-        let (key, peer) = admitted("workstation", 2);
-        service
-            .registry
-            .get_mut()
-            .admit(record_of(&peer, key), NOW)
-            .expect("admitted");
-        let mut revocation = client_revocation(2);
+    /// The revocation of the gateway's own identity, at `counter`.
+    fn gateway_revocation(counter: u64) -> EmergencyCertificateRevocation {
+        let mut revocation = client_revocation(1);
         revocation.scope = RevocationScope::Gateway;
         revocation.server_name = Some("gateway.example".into());
-        record_revocation(&mut service, revocation);
-        let ledger = Arc::new(Ledger::new(vec![(key, peer)]));
-        let (channel, _server) = ledger_channel(directory.path(), ledger.clone()).await;
-        service.gateway = Some(channel);
-        let service = Arc::new(service);
+        revocation.revocation_epoch = counter;
+        revocation
+    }
 
-        assert_eq!(
-            sweep_peers(&service, NOW).await,
-            SweepReport {
-                transcribed: 0,
-                relayed: 0
-            }
-        );
+    /// An authority that holds `recorded`, connected to `ledger`.
+    async fn relaying(
+        directory: &Path,
+        recorded: Vec<EmergencyCertificateRevocation>,
+        ledger: Arc<Ledger>,
+    ) -> Arc<AstraService> {
+        let mut service = authority(directory);
+        for revocation in recorded {
+            record_revocation(&mut service, revocation);
+        }
+        let (channel, _server) = ledger_channel(directory, ledger).await;
+        service.gateway = Some(channel);
+        Arc::new(service)
+    }
+
+    /// Decision of 27 December 2026 (spec §10.2): Astra relays the recorded
+    /// revocation of the gateway until it is accepted, and then stops.
+    #[tokio::test]
+    async fn the_sweep_relays_a_gateway_revocation_until_it_is_accepted() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let ledger = Arc::new(Ledger::new(Vec::new()));
+        ledger.serve_identity(Some(0)).await;
+        ledger.refuse_next_revocations(1);
+        let service = relaying(
+            directory.path(),
+            vec![gateway_revocation(1)],
+            ledger.clone(),
+        )
+        .await;
+
+        assert_eq!(sweep_peers(&service, NOW).await.relayed, 0);
+        assert_eq!(ledger.applied().await, Some(0));
+
+        assert_eq!(sweep_peers(&service, NOW + 60).await.relayed, 1);
+        assert_eq!(ledger.applied().await, Some(1));
+
+        assert_eq!(sweep_peers(&service, NOW + 120).await.relayed, 0);
+        assert_eq!(ledger.revocations(), 2, "an applied revocation is not sent");
+    }
+
+    /// The gateway accepts one counter at a time: they leave in order, however
+    /// they are stored.
+    #[tokio::test]
+    async fn gateway_revocations_are_relayed_in_counter_order() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let ledger = Arc::new(Ledger::new(Vec::new()));
+        ledger.serve_identity(Some(1)).await;
+        let recorded = vec![
+            gateway_revocation(3),
+            gateway_revocation(1),
+            gateway_revocation(2),
+        ];
+        let service = relaying(directory.path(), recorded, ledger.clone()).await;
+
+        assert_eq!(sweep_peers(&service, NOW).await.relayed, 2);
+        assert_eq!(ledger.applied().await, Some(3));
+        assert_eq!(ledger.revocations(), 2);
+    }
+
+    /// Nothing is sent on a guess: the gateway's own state cannot be read, or
+    /// it does not report its counter.
+    #[tokio::test]
+    async fn a_gateway_of_unknown_counter_is_not_sent_its_revocation() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let ledger = Arc::new(Ledger::new(Vec::new()));
+        let service = relaying(
+            directory.path(),
+            vec![gateway_revocation(1)],
+            ledger.clone(),
+        )
+        .await;
+
+        assert_eq!(sweep_peers(&service, NOW).await.relayed, 0);
+        ledger.serve_identity(None).await;
+        assert_eq!(sweep_peers(&service, NOW).await.relayed, 0);
+        assert_eq!(ledger.revocations(), 0);
+    }
+
+    /// The gateway can no longer verify a revocation signed under a retired
+    /// anchor, and one whose leaves have expired withdraws nothing.
+    #[tokio::test]
+    async fn a_gateway_revocation_nobody_can_apply_is_not_relayed() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let ledger = Arc::new(Ledger::new(Vec::new()));
+        ledger.serve_identity(Some(0)).await;
+        let mut retired = gateway_revocation(1);
+        retired.ca_epoch = 7;
+        let mut expired = gateway_revocation(1);
+        expired.revoked_tls_not_after = Some(NOW);
+        expired.revoked_pq_not_after = Some(NOW);
+        let service = relaying(directory.path(), vec![retired, expired], ledger.clone()).await;
+
+        assert_eq!(sweep_peers(&service, NOW).await.relayed, 0);
         assert_eq!(ledger.revocations(), 0);
     }
 

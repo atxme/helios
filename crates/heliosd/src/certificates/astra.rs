@@ -161,6 +161,7 @@ impl ::astra_channel::AstraChannelHandler for CertificateService {
             .not_after,
             active_gateway_identity_epoch: state.gateway.active_gateway_identity_epoch,
             gateway_decision_epoch: state.gateway.gateway_decision_epoch,
+            gateway_revocation_epoch: Some(state.gateway.revocation_epoch),
         })
     }
 

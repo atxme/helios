@@ -1455,6 +1455,49 @@ async fn gateway_revocation_is_authenticated_scoped_and_terminal() {
     assert!(registry.state().gateway.awaited_replacement.is_none());
 }
 
+/// The view Astra numbers a revocation from is the counter this gateway checks
+/// it with. Its decision epoch is another axis (spec §4.2), and a revocation
+/// numbered from that one is refused.
+#[tokio::test]
+async fn the_identity_view_gives_the_counter_a_revocation_is_checked_with() {
+    use ::astra_channel::AstraChannelHandler;
+
+    let mut registry_state = state();
+    let (ca_private, ca_public) = generate_ml_dsa_87_keypair().expect("CA keypair");
+    registry_state.gateway.current_ca_public_key = ca_public;
+    registry_state.gateway.active_gateway_tls_certificate =
+        aether::certificates::test_x509::client_material("gateway").leaf;
+    let leaf = aether::certificates::gateway::pq_certificate_fingerprint(
+        &registry_state.gateway.active_gateway_certificate,
+    )
+    .expect("active PQ fingerprint");
+    let signed = |epoch| {
+        Box::new(gateway_revocation(
+            &registry_state,
+            &ca_private,
+            epoch,
+            leaf,
+        ))
+    };
+    let (service, _directory) = service(registry_state.clone());
+
+    let view = service.gateway_identity().await.expect("the view");
+    let applied = view.gateway_revocation_epoch.expect("the counter");
+    assert_ne!(applied, view.gateway_decision_epoch);
+
+    assert!(matches!(
+        service
+            .revoke(signed(view.gateway_decision_epoch + 1))
+            .await,
+        Err(TrustUpdateRefusal::Rejected)
+    ));
+    assert!(!service.registry.lock().await.state().gateway.revoked);
+    service.revoke(signed(applied + 1)).await.expect("accepted");
+    assert!(service.registry.lock().await.state().gateway.revoked);
+    let after = service.gateway_identity().await.expect("the view");
+    assert_eq!(after.gateway_revocation_epoch, Some(applied + 1));
+}
+
 /// Spec §10.2: with no room left to remember it, the revocation of the gateway
 /// still applies, and the journal carries an error; otherwise it carries none.
 #[tokio::test]

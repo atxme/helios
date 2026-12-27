@@ -107,7 +107,7 @@ impl astra_channel::AstraChannelHandler for AetherGateway {
                     &state.current_ca_public_key,
                     &state.trust_domain_id,
                     state.ca_epoch,
-                    state.gateway_decision_epoch,
+                    state.revocation_epoch,
                 )
                 .map_err(|_| TrustUpdateRefusal::Rejected)?;
             state
@@ -173,6 +173,7 @@ impl astra_channel::AstraChannelHandler for AetherGateway {
                 tls_certificate_not_after: LEAF_NOT_AFTER,
                 active_gateway_identity_epoch: state.active_gateway_identity_epoch,
                 gateway_decision_epoch: state.gateway_decision_epoch,
+                gateway_revocation_epoch: Some(state.revocation_epoch),
             })
         })
     }
@@ -325,7 +326,7 @@ fn sign_revocation(
         scope: RevocationScope::Gateway,
         identity_key: state.gateway_wg_public_key,
         server_name: Some(state.server_name.clone()),
-        revocation_epoch: state.gateway_decision_epoch + 1,
+        revocation_epoch: state.revocation_epoch + 1,
         revoked_tls_fingerprint: Some(state.active_tls_fingerprint()),
         revoked_tls_not_after: expiries.tls_not_after,
         revoked_pq_fingerprint: Some(state.active_pq_fingerprint().expect("active leaf")),
@@ -342,7 +343,7 @@ fn sign_revocation(
             &authority.public,
             &state.trust_domain_id,
             state.ca_epoch,
-            state.gateway_decision_epoch,
+            state.revocation_epoch,
         )
         .expect("verified under the anchor");
     revocation
@@ -711,6 +712,56 @@ async fn a_gateway_revocation_with_replacement_lands_in_order() {
         .expect("a successor leaf");
     assert_eq!(fixture.in_service(), replaced);
     assert!(fixture.gateway.with(|state| !state.revoked));
+}
+
+/// A revocation Astra holds and the gateway has not applied keeps the door
+/// closed to another one: it would take the same number. Applied, it frees the
+/// next number.
+#[tokio::test]
+async fn a_waiting_gateway_revocation_closes_the_door_to_a_second_one() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+    let round = fixture.open(OperatorOpenAction::GatewayRevocation).await;
+    let expiries = round
+        .revocation_expiries
+        .expect("both leaves carry their expiry");
+    let sound = fixture.gateway.with(|state| state.clone());
+    let revocation = fixture
+        .gateway
+        .with(|state| sign_revocation(&fixture.authority, state, expiries, None));
+    fixture
+        .deposit(
+            &round,
+            TrustUpdateObject::CertificateRevocation(Box::new(revocation)),
+        )
+        .await
+        .expect("the revocation is deposited and relayed");
+    let door = || async {
+        fixture
+            .service
+            .door(
+                console(),
+                DoorRequest::GatewayRevocation { text: text() },
+                NOW,
+            )
+            .await
+    };
+
+    // The gateway as it was: the relay never reached it.
+    let revoked = fixture
+        .gateway
+        .with(|state| std::mem::replace(state, sound));
+    assert!(matches!(
+        door().await,
+        Err(DoorRefusal::GatewayRevocationWaiting {
+            revocation_epoch: 1
+        })
+    ));
+
+    fixture.gateway.with(|state| *state = revoked);
+    let next = opened(door().await);
+    let campaign = campaign_of(&fixture.service, &next).await;
+    assert_eq!(campaign.targets[0].epoch, 1);
 }
 
 /// The publication route opens the distribution of a replacement the gateway

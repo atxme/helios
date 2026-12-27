@@ -272,7 +272,8 @@ async fn an_abort_and_a_replacement_take_turns_behind_the_revocation() {
 
 /// The operator's second round, past the first campaign: a revocation of the
 /// same gateway at the same counter, signed anew. `change` is what differs from
-/// the one already stored.
+/// the one already stored. Astra refuses it (spec §10.2); it is then written as
+/// a registry older than that rule may hold it.
 async fn revoke_again(world: &World, change: impl FnOnce(&mut EmergencyCertificateRevocation)) {
     let mut again = world
         .service
@@ -290,19 +291,31 @@ async fn revoke_again(world: &World, change: impl FnOnce(&mut EmergencyCertifica
     again.effective_at = 2_100;
     change(&mut again);
     let again = again.sign(&world.anchored.ca_private).expect("signing");
-    let accepted = world
-        .service
-        .registry
-        .lock()
-        .await
-        .accept_transitions(
-            &gateway_revocation_campaign(0, world.gateway_tls.fingerprint(), world.pq()),
-            &[TrustUpdateObject::CertificateRevocation(Box::new(again))],
-            None,
-            2_200,
-        )
-        .expect("the second revocation is accepted");
-    assert_eq!(accepted, 1, "stored beside the first");
+    let again = TrustUpdateObject::CertificateRevocation(Box::new(again));
+    let mut registry = world.service.registry.lock().await;
+    let refused = registry.accept_transitions(
+        &gateway_revocation_campaign(0, world.gateway_tls.fingerprint(), world.pq()),
+        std::slice::from_ref(&again),
+        None,
+        2_200,
+    );
+    assert!(
+        matches!(
+            refused,
+            Err(RegistryError::GatewayRevocationHeld {
+                held: 1,
+                offered: 1
+            })
+        ),
+        "{refused:?}"
+    );
+    registry.state.transitions.push(StoredTransition {
+        campaign_id: Id16::new([9; 16]).expect("campaign"),
+        accepted_at: 2_200,
+        published: true,
+        object: again,
+        credential_registry: None,
+    });
 }
 
 /// Two revocations of the same effect, as a registry may already hold them:

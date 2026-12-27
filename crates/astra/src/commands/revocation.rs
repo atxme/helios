@@ -78,7 +78,8 @@ fn gateway_revocation_open(state_dir: &Path, text: OpeningText) -> Result<()> {
         DoorRequest::GatewayRevocation { text },
     )?)?;
     let OpenedSubject::Gateway {
-        decision_epoch,
+        decision_epoch: _,
+        revocation_epoch,
         tls_certificate_fingerprint,
         pq_certificate_fingerprint,
     } = &opening.subject
@@ -95,9 +96,9 @@ fn gateway_revocation_open(state_dir: &Path, text: OpeningText) -> Result<()> {
     let tls_not_after = expiries.tls_not_after.context(
         "la porte a répondu à la révocation de la gateway sans l'échéance de la feuille TLS",
     )?;
-    // The counter is the gateway's own axis (§4.2): the decision epoch the
-    // daemon reports, advanced by one.
-    let next_epoch = decision_epoch
+    // The gateway's revocation counter (§4.2), advanced by one.
+    let next_epoch = revocation_epoch
+        .context("la porte a répondu à la révocation de la gateway sans son compteur")?
         .checked_add(1)
         .context("gateway revocation counter overflow")?;
     let operation_id = opening.opened.operation_id;
