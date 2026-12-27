@@ -23,11 +23,13 @@ que le logiciel ne tient pas encore ; les textes à changer sont dans
 ## 2. Vue d'ensemble
 
 État : `à décider` ; `correction annoncée` quand la campagne formelle en propose une ;
-`décidé, à corriger` ou `décidé en partie` quand le responsable a tranché. La décision
-est au §3.
+`décidé, à corriger` ou `décidé en partie` quand le responsable a tranché ; `décidé,
+accepté en suivi` quand il accepte l'écart jusqu'à une condition, nommée au §3. La
+décision est au §3.
 
 | ID | Priorité | Écart | Exigences | Conséquence | État |
 | --- | --- | --- | --- | --- | --- |
+| ECA-75 | P2 | Orion sous Linux tire `zbus` 5.19, concerné par RUSTSEC-2026-0724 | SBOM §5 | un programme de la session de l'utilisateur peut couper Orion du bus D-Bus : un profil ouvert pendant qu'Orion tourne ne lui parvient plus, et une relance ne ramène plus sa fenêtre et reste probablement bloquée ; le tunnel n'en dépend pas | décidé, accepté en suivi |
 
 ## 3. Détail
 
@@ -39,6 +41,7 @@ identifiants, et qui corrige quoi, sont dans
 
 | ID | Constat | Choix à faire | Preuve attendue |
 | --- | --- | --- | --- |
+| ECA-75 | (audit du 27 décembre 2026) RUSTSEC-2026-0724, publié le 26 décembre : `zbus` avant 6.9 cesse de lire sa connexion au premier message dont l'en-tête porte un champ inconnu ; avant 6.0, un drapeau inconnu suffit aussi, que `dbus-daemon` transmet encore, si bien que le bus ne protège pas. `tauri-plugin-single-instance`, épinglé en 2.5.2, est seul à le tirer ; aucune de ses versions publiées, jusqu'à 2.5.5 et 3.0.0-alpha.3, ne passe à `zbus` 6.9. | **décision du responsable du 27 décembre 2026 :** accepter en suivi. L'avis est ignoré nommément par `.cargo/audit.toml` et `deny.toml`, avec sa raison ; écarté : un mécanisme d'instance unique propre à Orion, ou une copie corrigée du plugin à maintenir | une version stable du plugin sur `zbus` 6.9 ou plus, adoptée ; l'avis retiré des deux fichiers ; `cargo audit` et `cargo deny check` sans lui |
 
 ## 4. Écarts soldés
 
