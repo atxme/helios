@@ -238,9 +238,12 @@ fn translate(verdict: &str, words: &[&str], comment: &str) -> Rule {
                 index = index.saturating_add(1);
                 rule.what.push(match value(&mut index).as_str() {
                     "icmp" => "ICMP".to_owned(),
-                    "ipv6-icmp" => "ICMPv6".to_owned(),
                     other => other.to_uppercase(),
                 });
+            }
+            ("icmpv6", Some("type")) => {
+                index = index.saturating_add(1);
+                rule.what.push(format!("ICMPv6 {}", value(&mut index)));
             }
             ("meta", Some("mark")) => {
                 index = index.saturating_add(1);
@@ -341,7 +344,11 @@ fn chain_title(name: &str) -> &str {
 
 pub fn render_firewall(ui: &Ui, view: &FirewallView) -> String {
     let chains = parse(&view.rules);
-    let mode = if view.dry_run { " · dry-run" } else { "" };
+    let mode = match (view.dry_run, view.firewall_enforced) {
+        (true, _) => " · dry-run",
+        (false, true) => "",
+        (false, false) => " · not enforced, nothing is filtered",
+    };
     let mut out = ui.title(
         "Firewall",
         &format!(
@@ -441,7 +448,7 @@ mod tests {
     iifname \"enp3s0\" udp dport 51820 accept  # WireGuard listener
     iifname \"wlo1\" udp dport 51820 accept  # WireGuard listener
     iifname \"helios0\" meta l4proto icmp accept  # ping on the tunnel
-    iifname \"helios0\" meta l4proto ipv6-icmp accept  # ping on the tunnel
+    iifname \"helios0\" icmpv6 type echo-request accept  # ping on the tunnel
     iifname \"helios0\" tcp dport 5202 accept  # iperf3 server
     iifname \"helios0\" udp dport 5202 accept  # iperf3 server
   }
@@ -466,7 +473,22 @@ mod tests {
             rules: RULESET.into(),
             default_verdict: "drop".into(),
             dry_run: false,
+            firewall_enforced: true,
         }
+    }
+
+    #[test]
+    fn a_firewall_that_is_not_enforced_is_not_shown_as_a_protection() {
+        let title = |view: &FirewallView| {
+            let text = render_firewall(&Ui::plain(None), view);
+            text.lines().take(3).collect::<Vec<_>>().join("\n")
+        };
+        assert!(!title(&view()).contains("not enforced"));
+        let disabled = FirewallView {
+            firewall_enforced: false,
+            ..view()
+        };
+        assert!(title(&disabled).contains("not enforced, nothing is filtered"));
     }
 
     #[test]
@@ -482,7 +504,7 @@ mod tests {
             "    drop   TCP 8080\n",
             "    allow  loopback\n",
             "    allow  UDP 51820 on enp3s0, wlo1\n           WireGuard listener\n",
-            "    allow  ICMP, ICMPv6 on helios0\n           ping on the tunnel\n",
+            "    allow  ICMP, ICMPv6 echo-request on helios0\n           ping on the tunnel\n",
             "    allow  TCP/UDP 5202 on helios0\n           iperf3 server\n",
             "    drop   traffic from 100.113.254.10 to 10.0.0.0/8, 192.168.0.0/16 on nordlynx\n",
             "    allow  UDP 53 via enp3s0, wlo1\n           DNS\n",
@@ -512,6 +534,7 @@ mod tests {
                 rules: rules.into(),
                 default_verdict: "drop".into(),
                 dry_run: false,
+                firewall_enforced: true,
             },
         );
         assert!(
@@ -529,6 +552,7 @@ mod tests {
                 rules: rules.into(),
                 default_verdict: "drop".into(),
                 dry_run: false,
+                firewall_enforced: true,
             },
         );
 
@@ -548,6 +572,7 @@ mod tests {
                 rules: rules.into(),
                 default_verdict: "drop".into(),
                 dry_run: false,
+                firewall_enforced: true,
             },
         );
 

@@ -25,8 +25,11 @@ import type { TunnelState } from '../types'
 interface Props {
   state: TunnelState
   daemonError: boolean
-  /** Whether the firewall is applied; without it, no state blocks traffic. */
-  firewallEnforced: boolean
+  /**
+   * Whether the firewall is applied; without it, no state blocks traffic.
+   * `null` while the gateway has not said: nothing is claimed.
+   */
+  firewallEnforced: boolean | null
   captiveGateway: string | null
   onConnect: () => Promise<void>
   onDisconnect: () => Promise<void>
@@ -45,6 +48,12 @@ export function TunnelControls({
   const [busy, setBusy] = useState(false)
   const semantics = TUNNEL_STATE[state]
   const tone = toneColors(semantics.tone)
+  const [trafficLabel, trafficColor] =
+    firewallEnforced === null
+      ? ['Inconnu', 'text.secondary']
+      : firewallEnforced
+        ? [semantics.trafficLabel, tone.main]
+        : ['Pare-feu non appliqué', 'state.failed.main']
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true)
@@ -128,8 +137,8 @@ export function TunnelControls({
         <Typography variant="overline" sx={{ color: 'text.secondary' }}>
           Kill-switch
         </Typography>
-        <Typography variant="overline" sx={{ ml: 'auto', color: firewallEnforced ? tone.main : 'state.failed.main' }}>
-          {firewallEnforced ? semantics.trafficLabel : 'Pare-feu non appliqué'}
+        <Typography variant="overline" sx={{ ml: 'auto', color: trafficColor }}>
+          {trafficLabel}
         </Typography>
       </Stack>
     </Stack>

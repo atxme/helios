@@ -134,7 +134,7 @@ local.
 | POST | `/api/peers`, `/api/peers/revoke` | admettre, révoquer |
 | POST | `/api/gateway/wireguard-key` | remplacer l'identité WireGuard de la gateway ; le corps porte la clé **privée**, que `heliosd` rescelle |
 | POST | `/api/tunnel/start`, `/api/tunnel/stop` | piloter le tunnel |
-| GET | `/api/firewall/rules` | règles calculées depuis la configuration, en lecture seule |
+| GET | `/api/firewall/rules` | règles calculées depuis la configuration, en lecture seule ; `firewall_enforced` dit si le noyau les applique, comme dans `/api/status` |
 | POST | `/api/captive-portal/release`, `/api/split-tunnel` | portail, contournements |
 | GET | `/api/update` | état des mises à jour |
 | POST | `/api/update/stage`, `/chunk`, `/finalize`, `/activate` | déposer puis activer |

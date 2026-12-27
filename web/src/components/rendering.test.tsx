@@ -100,6 +100,7 @@ describe('TunnelControls', () => {
     for (const [enforced, shown, hidden] of [
       [true, 'Trafic bloqué', 'Pare-feu non appliqué'],
       [false, 'Pare-feu non appliqué', 'Trafic bloqué'],
+      [null, 'Inconnu', 'Trafic bloqué'],
     ] as const) {
       mount(
         <TunnelControls
