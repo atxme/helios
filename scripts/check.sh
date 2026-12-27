@@ -78,3 +78,9 @@ if includes_package heliosd; then
   # les exécute avec le simulateur ; le matériel est couvert par la suite matériel.
   "$repo_root/scripts/wsl-cargo" test -p heliosd
 fi
+
+if includes_package helios; then
+  echo '==> Commandes livrées de helios, features par défaut'
+  # La feature `laboratory` ajoute une commande interdite dans un binaire livré.
+  "$repo_root/scripts/wsl-cargo" test -p helios --test shipped_cli
+fi

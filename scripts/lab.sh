@@ -115,7 +115,7 @@ echo "==> Certificats de négociation du client"
 # $TMP and disappears with the bench — it is never the operator's CA.
 cargo run --quiet -p helios -- key-nego init-client-ca \
     --name lab-ca --output-dir "$TMP/client-ca" > /dev/null
-cargo run --quiet -p helios -- key-nego issue-client --name lab \
+cargo run --quiet -p helios --features laboratory -- key-nego issue-client --name lab \
     --ca-certificate "$TMP/client-ca/orion-client-ca.der" \
     --ca-private-key "$TMP/client-ca/orion-client-ca-key.der" \
     --ca-pq-private-key "$TMP/client-ca/orion-client-pq-ca-private.bin" \
