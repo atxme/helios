@@ -70,7 +70,8 @@ if [ "${1:-}" != "--inner" ]; then
         export HELIOS_PUBLISHER_KEYRING_PATH="$KEYS/keys/publisher-keyring.json"
     fi
     echo "==> Construction $profile (heliosd netlink + wireguard, helios)"
-    cargo build "${build_flags[@]}" -p heliosd --features netlink,wireguard -p helios
+    cargo build "${build_flags[@]}" -p heliosd -p helios \
+        --features netlink,wireguard,helios/laboratory
     if [ -n "${HELIOS_BENCH_THROUGHPUT:-}" ]; then
         echo "==> Construction $profile (speedtest brut d'Orion)"
         cargo build "${build_flags[@]}" -p orion-core --example raw_speedtest

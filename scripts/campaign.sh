@@ -77,8 +77,8 @@ done
 # disparaissent avec le répertoire temporaire. `--generate-keys` n'écrit que des
 # lignes CLÉ=valeur sur stdout ; l'aide part sur stderr, d'où le 2>/dev/null.
 echo "==> Clés de campagne"
-cargo run --quiet -p helios -- campaign --generate-keys 2>/dev/null > "$TMP/client.env"
-cargo run --quiet -p helios -- campaign --generate-keys 2>/dev/null > "$TMP/gateway.env"
+cargo run --quiet -p helios --features laboratory -- campaign --generate-keys 2>/dev/null > "$TMP/client.env"
+cargo run --quiet -p helios --features laboratory -- campaign --generate-keys 2>/dev/null > "$TMP/gateway.env"
 CLIENT_PRIV="$(sed -n 's/^WG_PRIVATE_KEY=//p' "$TMP/client.env")"
 CLIENT_PUB="$(sed -n 's/^WG_PUBLIC_KEY=//p' "$TMP/client.env")"
 GW_PRIV="$(sed -n 's/^WG_PRIVATE_KEY=//p' "$TMP/gateway.env")"

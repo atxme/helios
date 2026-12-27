@@ -334,8 +334,9 @@ sudo /opt/helios/current/heliosd init-identity
 n'est jamais affichée.
 
 Sans TPM, `provision-tpm` échoue. Repli hérité, dégradé mais fonctionnel :
-générer une paire avec `cargo run -p helios -- campaign --generate-keys` sur
-le poste de développement et poser la privée dans `wg_private_key` de
+générer une paire avec
+`cargo run -p helios --features laboratory -- campaign --generate-keys` sur le
+poste de développement et poser la privée dans `wg_private_key` de
 `network.toml`. Elle sera alors en clair sur le disque de la gateway.
 
 ## Étape 6 — Premier démarrage, surveillé

@@ -224,7 +224,9 @@ enum Cmd {
         /// Number of passes (endurance campaign beyond 1).
         #[arg(long, default_value_t = 1)]
         repeat: u32,
-        /// Generates a key pair to declare, then exits.
+        /// Generates a key pair to declare, then exits. Laboratory builds only:
+        /// a client's private key is made on its own machine (SRS-ADM-007).
+        #[cfg(any(test, feature = "laboratory"))]
         #[arg(long)]
         generate_keys: bool,
         /// Orion profile of this workstation, for the key-negotiation
@@ -267,7 +269,7 @@ enum PeerCmd {
         /// both are given.
         #[arg(long)]
         key_negotiation_pq_certificate_sha256: Option<String>,
-        /// The client's TLS leaf, DER — the file `key-nego issue-client` wrote.
+        /// The client's TLS leaf, DER.
         ///
         /// A gateway holding a trust domain records the leaves themselves, not
         /// their digests, and refuses an admission without them: a peer with
@@ -877,10 +879,12 @@ async fn execute_command(api: &transport::Api, command: Cmd) -> Result<()> {
             wg_iface,
             only,
             repeat,
+            #[cfg(any(test, feature = "laboratory"))]
             generate_keys,
             profile,
             soak,
         } => {
+            #[cfg(any(test, feature = "laboratory"))]
             if generate_keys {
                 campaign::generate_keys();
                 return Ok(());

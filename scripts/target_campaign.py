@@ -661,10 +661,14 @@ def _build_orion(ctx: Contexte):
 def _generer_cles(ctx: Contexte) -> None:
     """Deux paires WireGuard jetables, jamais persistées hors du répertoire
     temporaire de la campagne."""
-    if not ctx.cible.executer("test -x target/release/helios").ok:
-        raise RuntimeError("target/release/helios absent : jouer la catégorie build")
+    # Une construction de laboratoire, hors de `target/release` : l'outil livré
+    # ne crée pas de clé (SRS-ADM-007).
     for role in ("client", "gateway"):
-        s = ctx.cible.executer("./target/release/helios campaign --generate-keys 2>/dev/null")
+        s = ctx.cible.executer(
+            "cargo run --quiet -p helios --features laboratory -- "
+            "campaign --generate-keys 2>/dev/null",
+            timeout=1800,
+        )
         if not s.ok:
             raise RuntimeError(
                 f"génération de clés {role} impossible (code {s.code}) : "

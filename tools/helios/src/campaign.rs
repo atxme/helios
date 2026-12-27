@@ -125,6 +125,7 @@ impl Outcome {
 /// by `eval` without fragile parsing; all the formatting goes to standard
 /// error. Mixing the two would make a script depend on the punctuation of
 /// help text — which breaks at the first reformatting.
+#[cfg(any(test, feature = "laboratory"))]
 #[expect(
     clippy::expect_used,
     reason = "the approved DRBG is the only entropy source for a private key; if it fails, no key may be emitted, so the process stops"
@@ -167,7 +168,7 @@ fn public_from_private(private_b64: &str) -> Result<String> {
 /// configuration.
 #[expect(
     clippy::expect_used,
-    reason = "same as generate_keys: the approved DRBG failing means no private key can be produced, so the campaign stops"
+    reason = "the approved DRBG failing means no private key can be produced, so the campaign stops"
 )]
 fn ephemeral_profile() -> ClientProfile {
     let engine = base64::engine::general_purpose::STANDARD;

@@ -198,6 +198,8 @@ jobs:
         run: cargo test --locked -p aether --lib
       - name: Tests heliosd sans la feature tpm (TPM simulé)
         run: cargo test --locked -p heliosd
+      - name: Commandes livrées de helios (sans la feature laboratory)
+        run: cargo test --locked -p helios --test shipped_cli
 
   orion-windows:
     name: Orion et Astra — sécurité Windows

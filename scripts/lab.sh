@@ -68,11 +68,11 @@ echo "==> Identité de la gateway"
 # pour le développement et les campagnes. Ne pas « corriger » cette incohérence
 # apparente avec le chemin de production : elle est la conséquence de l'absence
 # de TPM, pas un oubli.
-cargo run --quiet -p helios -- campaign --generate-keys 2>/dev/null > "$TMP/gateway.env"
+cargo run --quiet -p helios --features laboratory -- campaign --generate-keys 2>/dev/null > "$TMP/gateway.env"
 GW_PRIV="$(sed -n 's/^WG_PRIVATE_KEY=//p' "$TMP/gateway.env")"
 GW_PUB="$(sed -n 's/^WG_PUBLIC_KEY=//p' "$TMP/gateway.env")"
 
-cargo run --quiet -p helios -- campaign --generate-keys 2>/dev/null > "$TMP/client.env"
+cargo run --quiet -p helios --features laboratory -- campaign --generate-keys 2>/dev/null > "$TMP/client.env"
 CLIENT_PRIV="$(sed -n 's/^WG_PRIVATE_KEY=//p' "$TMP/client.env")"
 CLIENT_PUB="$(sed -n 's/^WG_PUBLIC_KEY=//p' "$TMP/client.env")"
 
