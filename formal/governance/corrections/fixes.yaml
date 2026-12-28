@@ -5458,7 +5458,7 @@ fixes:
 - id: D-170
   source: corrections/reviews/B62-vague-24.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -5474,6 +5474,16 @@ fixes:
   - ROTATION §6.3
   adr: []
   batch: B62
+  branch: fix/formal-D-184
+  commits:
+  - dd02cdef
+  - 44160905
+  tests:
+  - 'orion-engine : tests/trust_poll.rs::an_applied_batch_is_followed_by_the_next_request_at_once'
+  - 'orion-engine : tests/trust_poll.rs::at_most_four_requests_follow_at_once'
+  version: 'Helios 6.11.10 / Orion 7.11.7'
+  merged_in: 2cd9aee2
+  reexamen: 'Constaté le 2026-12-28 par lecture, sans nouveau code. La redemande immédiate a été livrée par D-184 (relecture : corrections/reviews/B62-vague-34.md) ; un abandon servi seul arrive donc à la demande suivante. La limite est écrite dans ROTATION §6.3 depuis D-139 : un poste absent au-delà, après deux avortements ou une rotation CA-PQ, ne peut plus suivre.'
 - id: D-171
   source: corrections/reviews/B62-vague-24.md
   nature: écart

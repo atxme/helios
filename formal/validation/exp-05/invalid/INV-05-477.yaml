@@ -7,10 +7,10 @@ patch:
 - op: set
   path: open_corrections
   value:
-  - id: D-170
+  - id: D-185
     status: escalade
     text: cas d'essai
 expect_messages:
-- 'correction ouverte ''D-170'' : statut différent de la fiche'
+- 'correction ouverte ''D-185'' : statut différent de la fiche'
 expect_count: 1
 expect_only: true
