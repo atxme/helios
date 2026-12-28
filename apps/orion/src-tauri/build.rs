@@ -32,6 +32,7 @@ fn main() {
     watch_icons();
     let npm = ensure_npm_available();
     ensure_npm_dependencies(&orion, &npm);
+    #[cfg(feature = "wireguard")]
     ensure_windows_dependencies();
 
     // Debug charge `devUrl` : Vite sert les sources, et
@@ -54,6 +55,7 @@ fn main() {
 /// from a Cargo build script. The latter can deadlock on Cargo's target lock;
 /// direct invocation keeps `cargo build -p orion --features wireguard` a single
 /// coherent build operation.
+#[cfg(feature = "wireguard")]
 fn ensure_windows_dependencies() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
@@ -62,6 +64,7 @@ fn ensure_windows_dependencies() {
         .expect("unable to download and prepare Orion's Windows dependencies");
 }
 
+#[cfg(feature = "wireguard")]
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()

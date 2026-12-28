@@ -1,6 +1,6 @@
 [package]
 name = "orion"
-version = "7.11.26"
+version = "7.11.27"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
-xtask = { path = "../../../tools/xtask" }
+xtask = { path = "../../../tools/xtask", default-features = false, optional = true }
 
 [dependencies]
 tauri = { version = "2", features = [] }
@@ -80,7 +80,7 @@ astra-operator = { workspace = true, features = ["test-fixtures"] }
 [features]
 default = []
 # Relais de la feature du backend WireGuard réel vers orion-core (target-only).
-wireguard = ["orion-core/wireguard"]
+wireguard = ["orion-core/wireguard", "dep:xtask"]
 # Mode `orion --headless` : moteur sur stdin/stdout pour les campagnes d'essai.
 # Linux seulement : main.rs refuse la feature sous Windows (compile_error!).
 headless = ["orion-engine/headless"]
