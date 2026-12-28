@@ -832,3 +832,118 @@ async fn each_unusable_confirmation_names_its_cause() {
     client.close(0u32.into(), b"test complete");
     task.abort();
 }
+
+/// What a peer writes to forge a line of the journal.
+const FORGED: &str = "x\nforged line";
+
+/// Refuses every gateway, and says why in a text of the test's choosing, which
+/// QUIC then carries to the gateway.
+#[derive(Debug)]
+struct RefusesWithAText;
+
+impl rustls::client::danger::ServerCertVerifier for RefusesWithAText {
+    fn verify_server_cert(
+        &self,
+        _end_entity: &CertificateDer<'_>,
+        _intermediates: &[CertificateDer<'_>],
+        _server_name: &rustls::pki_types::ServerName<'_>,
+        _ocsp_response: &[u8],
+        _now: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        Err(rustls::Error::General(FORGED.into()))
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Err(rustls::Error::General(FORGED.into()))
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        _message: &[u8],
+        _cert: &CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Err(rustls::Error::General(FORGED.into()))
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        rustls::crypto::aws_lc_rs::default_provider()
+            .signature_verification_algorithms
+            .supported_schemes()
+    }
+}
+
+/// The text a peer closes with, or puts in a frame, stays out of the journal:
+/// written as it came, it would add lines of the peer's choosing, and the
+/// first case needs no admitted certificate.
+#[tokio::test]
+async fn no_text_of_the_peer_reaches_the_journal() {
+    if !in_child("tests::session_rules::no_text_of_the_peer_reaches_the_journal") {
+        return;
+    }
+    let pki = test_pki();
+    let (_handler, task, client, server) = bench(&pki);
+    let stranger = client_with(&pki, |tls| {
+        *tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .expect("TLS 1.3")
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(RefusesWithAText))
+        .with_no_client_auth();
+        tls.alpn_protocols = vec![KEY_NEGOTIATION_ALPN.to_vec()];
+    });
+    let mut repeated = Vec::new();
+
+    for case in ["handshake", "no stream", "after the challenge", "frame"] {
+        let journal = Journal::default();
+        let _capture = journal.capture();
+        if case == "handshake" {
+            connect(&stranger, server).await.expect_err("a refusal");
+        } else {
+            let connection = connect(&client, server).await.expect("a connection");
+            if case == "no stream" {
+                // Closed only once the gateway has admitted the connection.
+                journal.line("client handshake accepted").await;
+            } else {
+                let (mut send, mut recv) = connection.open_bi().await.expect("a stream");
+                if case == "frame" {
+                    let body = serde_json::json!({ "type": FORGED }).to_string();
+                    let length = u32::try_from(body.len()).expect("a short frame");
+                    send.write_all(&length.to_be_bytes())
+                        .await
+                        .expect("a length");
+                    send.write_all(body.as_bytes()).await.expect("a body");
+                    connection.closed().await;
+                } else {
+                    let ask = ClientMessage::ChallengeRequest {
+                        protocol_version: KEY_NEGOTIATION_VERSION,
+                    };
+                    write_frame(&mut send, &ask).await.expect("a request sent");
+                    read_frame::<ServerMessage>(&mut recv)
+                        .await
+                        .expect("a challenge");
+                }
+            }
+            connection.close(7u32.into(), FORGED.as_bytes());
+        }
+        let line = journal.line("connection rejected").await;
+        let text = String::from_utf8(journal.0.lock().expect("the journal").clone())
+            .expect("a UTF-8 journal");
+        assert!(line.contains("error="), "{case}: {line}");
+        if text.contains("forged") {
+            repeated.push(format!("{case}: {text}"));
+        }
+    }
+    assert!(repeated.is_empty(), "{}", repeated.join("\n"));
+
+    client.close(0u32.into(), b"test complete");
+    stranger.close(0u32.into(), b"test complete");
+    task.abort();
+}

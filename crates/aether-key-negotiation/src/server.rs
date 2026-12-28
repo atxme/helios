@@ -343,10 +343,10 @@ pub(crate) async fn serve_with_source_limit(
             .await
             .unwrap_or_else(|_| Err(TransportError::Protocol(absolute_lifetime_reached())));
             if let Err(error) = served {
-                // `aborted by peer` means the **client** hung up, and the text
-                // that follows is its own error crossing the wire. Naming the
+                // `aborted by peer` means the **client** hung up. Naming the
                 // direction stops an operator reading a client-side refusal as
-                // a gateway fault.
+                // a gateway fault; the client's own text is left out.
+                let error = error.without_peer_text();
                 tracing::warn!(
                     %remote,
                     error = %error,
@@ -766,6 +766,7 @@ async fn handle_connection(
     guard.disarm();
 
     if let Err(error) = write_frame(&mut send, &ServerMessage::Committed { commit }).await {
+        let error = error.without_peer_text();
         tracing::warn!(
             %remote,
             transaction = %hex::encode(transaction_id),
@@ -825,7 +826,10 @@ async fn drain_then_close(connection: &Connection, send: &mut SendStream, reason
     }
     match tokio::time::timeout(crate::endpoint::COMMIT_DELIVERY_TIMEOUT, send.stopped()).await {
         Ok(Ok(_)) => {}
-        Ok(Err(error)) => tracing::debug!(%error, "peer reset the stream before acknowledging it"),
+        Ok(Err(error)) => {
+            let error = TransportError::Stopped(error).without_peer_text();
+            tracing::debug!(%error, "peer reset the stream before acknowledging it");
+        }
         Err(_) => tracing::warn!(
             timeout_s = crate::endpoint::COMMIT_DELIVERY_TIMEOUT.as_secs(),
             "peer never acknowledged the final frame"

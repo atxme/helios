@@ -73,7 +73,9 @@ impl NegotiationHandler for GatewayHandler {
                     %transaction,
                     peer = %peer_key,
                     named_gateway = %request.gateway_wg_public_key,
-                    named_server = %request.server_name,
+                    // Free text of the peer: compared here, never written.
+                    names_this_server =
+                        request.server_name == self.gateway_pq_certificate.subject,
                     served_gateway = %self.gateway_public_key,
                     served_server = %self.gateway_pq_certificate.subject,
                     "key negotiation refused: this request names another gateway"

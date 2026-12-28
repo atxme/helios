@@ -965,6 +965,10 @@ ne dit donc rien à un attaquant non admis.
 Le motif réel est journalisé côté gateway, en clair et nommé, dans le journal
 protégé du service — jamais sur le réseau. Un opérateur qui diagnostique lit
 `journalctl --namespace=helios -u heliosd` ; un attaquant qui sonde lit `rejected`.
+Ce journal ne reprend aucun texte libre du pair : ni sa raison de fermeture QUIC,
+qui peut arriver avant toute authentification, ni le contenu d'une trame
+illisible, ni le nom de gateway qu'il demande. Il en garde le code de fermeture,
+la position de l'erreur et le résultat de la comparaison.
 
 L'uniformité du code ne prétend pas rendre des chemins cryptographiques de
 coûts différents strictement constants. La gateway ferme la connexion après

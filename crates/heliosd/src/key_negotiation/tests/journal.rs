@@ -103,6 +103,31 @@ async fn each_refused_preparation_names_the_peer_and_its_cause() {
     names_the_peer(&journal.line("already seen (replay)"));
 }
 
+/// The name a request gives the gateway is free text: written as it came, it
+/// would add lines of the peer's choosing to the journal.
+#[tokio::test]
+async fn the_server_name_a_peer_asks_for_is_not_repeated() {
+    if !in_child("key_negotiation::tests::journal::the_server_name_a_peer_asks_for_is_not_repeated")
+    {
+        return;
+    }
+    let journal = Journal::default();
+    let _capture = journal.capture();
+    let fixture = pq_fixture();
+    let (handler, _plane) = gateway_with(&fixture, &psk(), ProtectionMode::MlKem);
+    let mut asked = request([46; 16], &fixture);
+    asked.request.server_name = "x\nforged line".into();
+    refused(&handler, CERTIFICATE_FINGERPRINT, asked).await;
+    let text = journal.taken();
+    assert!(!text.contains("forged"), "{text}");
+    let line = text
+        .lines()
+        .find(|line| line.contains("names another gateway"))
+        .expect("the refusal in the journal");
+    names_the_peer(line);
+    assert!(line.contains("names_this_server=false"), "{line}");
+}
+
 /// The configuration may change between the identity and the reservation. The
 /// slot lock is held here, so the change always lands between the two.
 #[tokio::test]

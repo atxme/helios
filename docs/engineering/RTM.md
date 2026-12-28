@@ -47,7 +47,7 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | non conforme | 0 |
 | **total** | **414** |
 
-La matrice cite 706 tests distincts, passés du 24 au 28 décembre 2026
+La matrice cite 708 tests distincts, passés du 24 au 28 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -526,7 +526,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 
 | Exigence | Conception | Code | Tests | Couverture | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| SRS-OPS-001 | MEC-09 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | `crates/heliosd/src/key_negotiation/tests/journal.rs::each_refused_preparation_names_the_peer_and_its_cause`<br>`crates/heliosd/src/key_negotiation/tests/journal.rs::a_change_during_the_preparation_is_refused_and_named`<br>`crates/aether-key-negotiation/src/tests/session_rules.rs::each_refusal_of_a_session_names_the_peer_and_its_cause` | partielle | partielle |
+| SRS-OPS-001 | MEC-09 | [`heliosd/src/key_negotiation/server.rs`](../../crates/heliosd/src/key_negotiation/server.rs) | `crates/heliosd/src/key_negotiation/tests/journal.rs::each_refused_preparation_names_the_peer_and_its_cause`<br>`crates/heliosd/src/key_negotiation/tests/journal.rs::a_change_during_the_preparation_is_refused_and_named`<br>`crates/aether-key-negotiation/src/tests/session_rules.rs::each_refusal_of_a_session_names_the_peer_and_its_cause`<br>`crates/aether-key-negotiation/src/tests/session_rules.rs::no_text_of_the_peer_reaches_the_journal`<br>`crates/heliosd/src/key_negotiation/tests/journal.rs::the_server_name_a_peer_asks_for_is_not_repeated` | partielle | partielle |
 | SRS-OPS-002 | SEQ-01 | [`heliosd/src/orchestrator/mod.rs`](../../crates/heliosd/src/orchestrator/mod.rs) | `crates/heliosd/src/orchestrator/tests.rs::readiness_marker_reports_real_dry_run_and_maintenance_modes`<br>`crates/helios-api/src/routes/tests.rs::status_exposes_an_unavailable_ipv6_with_its_reason`<br>`crates/helios-api/src/routes/tests.rs::status_publishes_an_unread_static_psk_table_and_the_peers_it_blocks`<br>`crates/helios-api/src/routes/tests.rs::a_peer_cut_at_its_ceiling_is_served_as_blocked` | non relue | à relire |
 | SRS-OPS-003 | CMP-12 | [`helios-api/src/routes/peers.rs`](../../crates/helios-api/src/routes/peers.rs) | `crates/helios-api/src/routes/tests.rs::status_exposes_useful_data_without_the_psk` | non relue | à relire |
 | SRS-OPS-004 | PRO-01 | [`deploy/systemd/heliosd.service`](../../deploy/systemd/heliosd.service) | sans objet | — | à jouer sur cible |

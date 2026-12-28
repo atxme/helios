@@ -522,7 +522,7 @@ certificat PQ.
 
 | ID | Exigence | Critère d'acceptation | Source | Vérif. |
 | --- | --- | --- | --- | --- |
-| SRS-OPS-001 | **Refus expliqué.** Le journal de la gateway doit nommer le pair et la cause de chaque refus de négociation. | Une ligne par refus ; le pair n'est nommé qu'après son authentification. | V5 §5.3 | T I |
+| SRS-OPS-001 | **Refus expliqué.** Le journal de la gateway doit nommer le pair et la cause de chaque refus de négociation. | Une ligne par refus ; le pair n'est nommé qu'après son authentification ; aucun texte libre du pair n'est repris. | V5 §5.3 | T I |
 | SRS-OPS-002 | **Mode dégradé visible.** Tout mode dégradé doit être visible dans l'état publié de la gateway. | Modes : sans pare-feu, sans IPv6, simulation, pair posé sous une clé aléatoire ou coupé au plafond. | ARC, ADR-001 §3 ter | T |
 | SRS-OPS-003 | **Plancher lisible.** L'opérateur doit pouvoir lire le plancher de mode de chaque pair. | La route de négociation de l'API le donne, sans aucun PSK. | V5 §11.5 | T |
 | SRS-OPS-004 | **Privilèges de `heliosd`.** `heliosd` ne doit disposer que des privilèges listés à l'ICD §2.1. | L'unité installée porte exactement cette liste. | ADR-006 §6 | I C |
