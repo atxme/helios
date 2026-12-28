@@ -292,8 +292,10 @@ tous les états du tunnel. Adapter les noms à ce que porte la machine
 `allow_ssh_from` ne convient que si un poste opérateur est réellement sur le
 LAN de la gateway et va y rester. Il filtre sur l'adresse source seule, donc il
 ne vaut rien pour un overlay — dont l'adresse change et qui en porte plusieurs —
-et Helios refuse désormais toute entrée située dans le réseau du tunnel : une
-règle qui disparaît avec le tunnel n'est pas un accès de secours. Voir
+et Helios refuse désormais toute nouvelle entrée située dans le réseau du
+tunnel : une règle qui disparaît avec le tunnel n'est pas un accès de secours.
+Une entrée déjà écrite est écartée au démarrage, et nommée au journal ; elle
+n'est gardée que si elle est la seule voie SSH de la gateway. Voir
 [Par où la gateway s'administre](#par-où-la-gateway-sadministre).
 
 ### Si l'adresse du WAN vient d'un bail

@@ -91,7 +91,7 @@ use self::{
     uplinks::*,
 };
 
-pub(crate) use self::reload::{behind_stamp, ConfigStamp};
+pub(crate) use self::reload::{behind_stamp, journal_tunnel_ssh_sources, ConfigStamp};
 pub(crate) use self::startup::{guard_startup, recovery_config, DataPlane, KillSwitch};
 
 /// Context of an error the daemon stopped on while running, after its own

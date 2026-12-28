@@ -187,6 +187,10 @@ pub(crate) async fn run(
     // Before the TPM unseal below, which is where the first key appears.
     forbid_core_dumps(dry_run)?;
 
+    // ECA-73: what the load did with the SSH sources inside the tunnel
+    // network, said once, at the start.
+    orchestrator::journal_tunnel_ssh_sources(&network, None);
+
     // The uplink, before any ruleset is built: every egress rule and the
     // masquerade are bound to this name, and resolving it later would mean
     // building the kill-switch around an interface we had not chosen yet.

@@ -2223,6 +2223,122 @@ async fn a_reload_warns_of_a_key_it_does_not_apply() {
     }
 }
 
+/// ECA-73: a reload of the file the start read applies, its SSH source inside
+/// the tunnel network still set aside; a file adding one is not applied, and
+/// the source is named.
+#[tokio::test(start_paused = true)]
+async fn a_reload_refuses_a_new_ssh_source_inside_the_tunnel() {
+    const CHILD: &str = "HELIOS_TEST_TUNNEL_SSH_SOURCE_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::a_reload_refuses_a_new_ssh_source_inside_the_tunnel",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .output()
+            .expect("isolated watcher test starts");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("running 1 test"),
+            "isolated watcher test failed:\n{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    #[derive(Clone, Default)]
+    struct Journal(Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Journal {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("journal").extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    async fn poll() {
+        time::advance(Duration::from_secs(3)).await;
+        tokio::task::yield_now().await;
+    }
+    const SET_ASIDE: &str = "100.102.179.1/32";
+    const ADDED: &str = "100.70.0.9/32";
+
+    let journal = Journal::default();
+    let writer = journal.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .finish();
+    let _capture = tracing::subscriber::set_default(subscriber);
+
+    // Written by hand, as a file from before the rule: no save writes it.
+    let write = |file: &NetworkConfig, sources: &[&str]| {
+        file.save_redacted().expect("network.toml");
+        let path = NetworkConfig::path();
+        let written: String = std::fs::read_to_string(&path)
+            .expect("network.toml")
+            .lines()
+            .filter(|line| !line.starts_with("allow_ssh_from"))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        let sources = sources
+            .iter()
+            .map(|source| format!("\"{source}\""))
+            .collect::<Vec<_>>();
+        std::fs::write(
+            &path,
+            format!("allow_ssh_from = [{}]\n{written}", sources.join(", ")),
+        )
+        .expect("network.toml");
+    };
+    let mut file = configured_network();
+    file.admin_ifaces = vec!["nordlynx".into()];
+    write(&file, &[SET_ASIDE]);
+    let mut running = configured_network();
+    running.admin_ifaces = vec!["nordlynx".into()];
+    running.ssh_sources_set_aside = vec![SET_ASIDE.into()];
+    let shared = Arc::new(RwLock::new(running));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender, config_stamp());
+    tokio::task::yield_now().await;
+
+    file.peers[0].name = "renamed".into();
+    write(&file, &[SET_ASIDE]);
+    poll().await;
+    let Ok(OrchestratorCmd::LoadNetworkConfig(config, basis)) = received.try_recv() else {
+        panic!("the edit is published");
+    };
+    assert!(
+        config.allow_ssh_from.is_empty(),
+        "{:?}",
+        config.allow_ssh_from
+    );
+    assert_eq!(config.ssh_sources_set_aside, [SET_ASIDE]);
+    apply(&wireguard, (*config, basis), &shared, &epochs, None).await;
+
+    file.peers[0].name = "renamed again".into();
+    write(&file, &[SET_ASIDE, ADDED]);
+    for _ in 0..3 {
+        poll().await;
+    }
+    assert!(received.try_recv().is_err(), "a new source is applied");
+    let text = String::from_utf8_lossy(&journal.0.lock().expect("journal")).into_owned();
+    assert!(
+        text.contains(ADDED) && text.contains("keeping the running configuration"),
+        "{text}"
+    );
+    assert_eq!(shared.read().await.peers[0].name, "renamed");
+}
+
 const SECOND_PEER_KEY: &str = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=";
 
 /// Removes the only peer by one publication, then publishes `peer` again.

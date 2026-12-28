@@ -344,8 +344,9 @@ fn allow_ssh_from_refuses_an_ipv6_address_inside_the_tunnel() {
             error.contains(source) && error.contains("fd00:1234:5678::1/64"),
             "the refusal must name the source and the tunnel network: {error}"
         );
+        let beside_an_overlay = format!("{}admin_ifaces = [\"ts0\"]\n", file(source));
         assert!(
-            NetworkConfig::recovery_from_toml(&file(source), &[], None)
+            NetworkConfig::recovery_from_toml(&beside_an_overlay, &[], None)
                 .allow_ssh_from
                 .is_empty(),
             "{source}: kept for the recovery policy"
@@ -356,10 +357,12 @@ fn allow_ssh_from_refuses_an_ipv6_address_inside_the_tunnel() {
     cfg.validate().expect("another network is a way back in");
     let kept = |raw: &str| NetworkConfig::recovery_from_toml(raw, &[], None).allow_ssh_from;
     assert_eq!(kept(&outside), ["fd00:1234:5678:1::2"]);
-    // A prefix nobody can read leaves the rule without its data.
+    // A prefix nobody can read leaves the rule without its data: no source
+    // passes it, and the only SSH way in is kept, as the load keeps it.
     let unread = outside.replace("5678::1/64", "5678::1/x");
     assert_ne!(unread, outside);
-    assert!(kept(&unread).is_empty());
+    assert_eq!(kept(&unread), ["fd00:1234:5678:1::2"]);
+    assert!(kept(&format!("{unread}admin_ifaces = [\"ts0\"]\n")).is_empty());
 }
 
 /// Containment, both directions, so the refusal cannot be stepped around.
@@ -1571,7 +1574,6 @@ fn openings(config: &NetworkConfig) -> std::collections::BTreeSet<String> {
 #[test]
 fn recovery_opens_nothing_a_valid_file_with_the_same_keys_could_not() {
     let base = "wan_iface = \"eth0\"\n";
-    let tunnel = "wg_private_key = \"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\"\nwg_address = \"100.64.0.1/10\"\n";
     let port = "wg_listen_port";
     let mesh = "allow_gateway_egress = true\n[nordvpn_meshnet]\n";
     for (refused, valid) in [
@@ -1586,14 +1588,6 @@ fn recovery_opens_nothing_a_valid_file_with_the_same_keys_could_not() {
         (
             "admin_ifaces = [\" \", \"ts0\"]\n".to_string(),
             "admin_ifaces = [\"ts0\"]\n".to_string(),
-        ),
-        (
-            format!("{tunnel}allow_ssh_from = [\"100.64.1.2\", \"192.0.2.1\"]\n"),
-            format!("{tunnel}allow_ssh_from = [\"192.0.2.1\"]\n"),
-        ),
-        (
-            format!("{tunnel}allow_ssh_from = [\"100.64.1.2\"]\n"),
-            format!("{tunnel}allow_ssh_from = []\n"),
         ),
         (
             format!("allow_dhcp_on_wan = true\n{port} = \"x\"\n"),
@@ -1635,30 +1629,120 @@ fn check_included(refused: &str, valid: &str) {
     assert!(extra.is_empty(), "{refused} opens {extra:?}");
 }
 
+/// ECA-73: the recovery opens the SSH sources the load would open, key in the
+/// file or not: those inside the tunnel are set aside beside another way in,
+/// and kept when they are the only one.
 #[test]
 fn recovery_applies_the_tunnel_rule_to_ssh_sources() {
-    let probe = "wan_iface = \"eth0\"\nwg_private_key = \"k\"\nwg_address = \"100.64.0.1/10\"\n\
-                 allow_ssh_from = [\"100.64.1.2\"]\n";
-    assert!(NetworkConfig::from_toml(probe).is_err());
-    assert!(recovery(probe).allow_ssh_from.is_empty());
-
+    let tunnel = "wan_iface = \"eth0\"\nwg_address = \"100.64.0.1/10\"\n";
+    for key in [
+        "",
+        "wg_private_key = \"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\"\n",
+    ] {
+        for (sources, expected) in [
+            (
+                "allow_ssh_from = [\"100.64.1.2\", \"192.0.2.1\"]\n",
+                vec!["192.0.2.1"],
+            ),
+            (
+                "allow_ssh_from = [\"100.64.1.2\"]\nadmin_ifaces = [\"ts0\"]\n",
+                vec![],
+            ),
+            ("allow_ssh_from = [\"100.64.1.2\"]\n", vec!["100.64.1.2"]),
+        ] {
+            let raw = format!("{tunnel}{key}{sources}");
+            let loaded = NetworkConfig::from_toml(&raw).expect(&raw);
+            assert_eq!(loaded.allow_ssh_from, expected, "{raw}");
+            assert_eq!(recovery(&raw).allow_ssh_from, expected, "{raw}");
+            let extra: Vec<_> = openings(&recovery(&raw))
+                .difference(&openings(&loaded))
+                .cloned()
+                .collect();
+            assert!(extra.is_empty(), "{raw} opens {extra:?}");
+        }
+    }
     // The default tunnel address applies to a file that names none.
-    let defaulted = "wg_private_key = \"k\"\nallow_ssh_from = [\"100.64.1.2\", \"192.0.2.1\"]\n";
+    let defaulted = "allow_ssh_from = [\"100.64.1.2\", \"192.0.2.1\"]\n";
     assert_eq!(recovery(defaulted).allow_ssh_from, ["192.0.2.1"]);
-    // A key and an address that cannot be read: nothing can be checked.
+    // An address that cannot be read: nothing can be checked, and the only
+    // way in is kept.
     for raw in [
-        "wg_private_key = \"k\"\nwg_address = 5\nallow_ssh_from = [\"192.0.2.1\"]\n",
+        "wg_address = 5\nallow_ssh_from = [\"192.0.2.1\"]\n",
         "wg_private_key = 7\nwg_address = 5\nallow_ssh_from = [\"192.0.2.1\"]\n",
     ] {
-        assert!(recovery(raw).allow_ssh_from.is_empty(), "{raw}");
+        assert_eq!(recovery(raw).allow_ssh_from, ["192.0.2.1"], "{raw}");
+        let beside = format!("{raw}admin_ifaces = [\"ts0\"]\n");
+        assert!(recovery(&beside).allow_ssh_from.is_empty(), "{beside}");
     }
-    // Without a key in the file, the rule does not apply, as at load.
-    for raw in [
-        "allow_ssh_from = [\"100.64.1.2\"]\n",
-        "wg_private_key = \"\"\nallow_ssh_from = [\"100.64.1.2\"]\n",
+}
+
+/// ECA-73: a file written before the rule, its key sealed and so absent from
+/// it, still loads. Its source inside the tunnel is set aside beside another
+/// SSH way in, kept as the only one, and named either way.
+#[test]
+fn the_load_sets_aside_an_ssh_source_inside_the_tunnel_or_keeps_the_only_way_in() {
+    let tunnel = "wan_iface = \"eth0\"\nwg_address = \"100.64.0.1/10\"\n";
+    let inside = "100.102.179.1/32";
+    for key in [
+        "",
+        "wg_private_key = \"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\"\n",
     ] {
-        assert_eq!(recovery(raw).allow_ssh_from, ["100.64.1.2"], "{raw}");
+        for (other, set_aside) in [("admin_ifaces = [\"nordlynx\"]\n", true), ("", false)] {
+            let raw = format!("{tunnel}{key}{other}allow_ssh_from = [\"{inside}\"]\n");
+            let loaded = NetworkConfig::from_toml(&raw).expect(&raw);
+            let ssh = openings(&loaded)
+                .iter()
+                .any(|opening| opening.contains(inside));
+            if set_aside {
+                assert!(loaded.allow_ssh_from.is_empty(), "{raw}");
+                assert_eq!(loaded.ssh_sources_set_aside, [inside], "{raw}");
+                assert!(loaded.ssh_sources_kept_in_tunnel.is_empty(), "{raw}");
+                assert!(!ssh, "{raw}");
+            } else {
+                assert_eq!(loaded.allow_ssh_from, [inside], "{raw}");
+                assert_eq!(loaded.ssh_sources_kept_in_tunnel, [inside], "{raw}");
+                assert!(loaded.ssh_sources_set_aside.is_empty(), "{raw}");
+                assert!(ssh, "{raw}");
+            }
+            loaded.validate().expect("what the load kept stays valid");
+            if !set_aside {
+                // Spared only while it is the only way in.
+                let mut beside = loaded.duplicate();
+                beside.admin_ifaces = vec!["ts0".into()];
+                assert!(beside.validate().is_err(), "{raw}");
+            }
+        }
     }
+}
+
+/// ECA-73: a source inside the tunnel that the load did not keep is refused,
+/// key in the file or not, and named: the API and the reload take this path.
+#[test]
+fn a_new_ssh_source_inside_the_tunnel_is_refused_without_a_key_in_the_file() {
+    let raw = "wan_iface = \"eth0\"\nwg_address = \"100.64.0.1/10\"\n\
+               allow_ssh_from = [\"100.102.179.1/32\"]\n";
+    let posted: NetworkConfig = toml::from_str(raw).unwrap();
+    let error = posted.validate().expect_err("a new source").to_string();
+    assert!(error.contains("100.102.179.1/32"), "{error}");
+
+    // Neither one the load set aside, put back.
+    let beside = format!("{raw}admin_ifaces = [\"nordlynx\"]\n");
+    let mut loaded = NetworkConfig::from_toml(&beside).expect("loads");
+    loaded.allow_ssh_from.push("100.102.179.1/32".into());
+    assert!(loaded.validate().is_err());
+    // A reload finds it new only if the start did not find it.
+    let again = NetworkConfig::from_toml(&beside).expect("loads");
+    assert!(again.finds_new_ssh_sources_in_tunnel(&again).is_empty());
+    let added = beside.replace(
+        "[\"100.102.179.1/32\"]",
+        "[\"100.102.179.1/32\", \"100.70.0.9/32\"]",
+    );
+    let added = NetworkConfig::from_toml(&added).expect("loads");
+    assert_eq!(
+        again.finds_new_ssh_sources_in_tunnel(&added),
+        ["100.70.0.9/32"]
+    );
+    assert!(added.finds_new_ssh_sources_in_tunnel(&again).is_empty());
 }
 
 /// An address that does not read as one keeps the sources the file declares:

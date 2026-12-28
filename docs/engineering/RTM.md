@@ -42,12 +42,12 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | à jouer sur cible | 33 |
 | à inspecter | 14 |
 | à relire | 247 |
-| partielle | 38 |
+| partielle | 39 |
 | non vérifiée | 0 |
-| non conforme | 1 |
+| non conforme | 0 |
 | **total** | **414** |
 
-La matrice cite 696 tests distincts, passés du 24 au 27 décembre 2026
+La matrice cite 701 tests distincts, passés du 24 au 27 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -114,7 +114,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-FW-019 | MEC-01 | [`helios-firewall/src/ruleset/meshnet.rs`](../../crates/helios-firewall/src/ruleset/meshnet.rs) | `crates/helios-firewall/src/ruleset/tests/packets.rs::an_overlay_peer_reaches_local_networks_with_its_permission_only`<br>`crates/helios-firewall/src/ruleset/tests/meshnet_ipv6.rs::an_ipv6_routing_peer_is_denied_local_ipv6_networks_before_any_accept` | relue | vérifiée |
 | SRS-FW-020 | MEC-13 | [`helios-firewall/src/ruleset/link_ipv6.rs`](../../crates/helios-firewall/src/ruleset/link_ipv6.rs) | `crates/helios-firewall/src/ruleset/tests/packets.rs::discovery_is_accepted_from_the_link_and_a_router_from_a_wan_only`<br>`crates/helios-firewall/src/netlink/expressions.rs::a_neighbor_solicitation_match_emits_the_exact_expression_sequence` | relue | à jouer sur cible |
 | SRS-FW-021 | MEC-01 | [`helios-firewall/src/netlink/transaction.rs`](../../crates/helios-firewall/src/netlink/transaction.rs) | `crates/helios-firewall/src/netlink/transaction.rs::a_policy_the_kernel_cannot_be_given_opens_no_transaction`<br>`crates/helios-firewall/src/netlink/transaction.rs::two_port_sets_are_refused_instead_of_becoming_a_partial_rule` | relue | vérifiée |
-| SRS-FW-022 | MEC-01 | [`aether/src/config.rs`](../../crates/aether/src/config.rs) | `crates/aether/src/config/tests.rs::allow_ssh_from_refuses_an_address_inside_the_tunnel`<br>`crates/aether/src/config/tests.rs::allow_ssh_from_refuses_an_ipv6_address_inside_the_tunnel` | partielle | **non conforme** (ECA-73) |
+| SRS-FW-022 | MEC-01 | [`aether/src/config.rs`](../../crates/aether/src/config.rs) | `crates/aether/src/config/tests.rs::allow_ssh_from_refuses_an_address_inside_the_tunnel`<br>`crates/aether/src/config/tests.rs::allow_ssh_from_refuses_an_ipv6_address_inside_the_tunnel`<br>`crates/aether/src/config/tests.rs::the_load_sets_aside_an_ssh_source_inside_the_tunnel_or_keeps_the_only_way_in`<br>`crates/aether/src/config/tests.rs::a_new_ssh_source_inside_the_tunnel_is_refused_without_a_key_in_the_file`<br>`crates/aether/src/config/tests.rs::recovery_applies_the_tunnel_rule_to_ssh_sources`<br>`crates/helios-api/src/routes/tests.rs::a_network_post_refuses_a_new_ssh_source_inside_the_tunnel`<br>`crates/heliosd/src/orchestrator/tests/publication.rs::a_reload_refuses_a_new_ssh_source_inside_the_tunnel` | partielle | partielle |
 | SRS-FW-023 | MEC-01 | [`helios-firewall/src/ruleset/gateway_wan.rs`](../../crates/helios-firewall/src/ruleset/gateway_wan.rs) | `crates/helios-firewall/src/ruleset/tests/egress.rs::client_internet_egress_follows_tunnel_state_exactly`<br>`crates/helios-firewall/src/ruleset/tests/ipv6_relay.rs::the_masquerade_is_ipv4_only_whenever_present`<br>`crates/helios-firewall/src/ruleset/tests/ipv6_relay.rs::tunnel_client_forwarding_to_a_wan_accepts_ipv4_and_rejects_ipv6_in_every_state` | relue | à jouer sur cible |
 | SRS-FW-024 | MEC-01 | [`helios-firewall/src/ruleset/link_ipv6.rs`](../../crates/helios-firewall/src/ruleset/link_ipv6.rs) | `crates/helios-firewall/src/ruleset/tests/packets.rs::discovery_is_accepted_from_the_link_and_a_router_from_a_wan_only`<br>`crates/helios-firewall/src/ruleset/tests/link_ipv6.rs::router_discovery_exists_on_wans_only`<br>`crates/helios-firewall/src/ruleset/tests/packets.rs::redirects_are_refused_everywhere_and_the_overlays_only_take_an_echo_request` | relue | à jouer sur cible |
 | SRS-FW-025 | MEC-01 | [`helios-firewall/src/ruleset/link_ipv6.rs`](../../crates/helios-firewall/src/ruleset/link_ipv6.rs) | `crates/helios-firewall/src/ruleset/tests/link_ipv6.rs::redirects_are_never_accepted`<br>`crates/helios-firewall/src/ruleset/tests/packets.rs::redirects_are_refused_everywhere_and_the_overlays_only_take_an_echo_request` | relue | à jouer sur cible |
@@ -555,7 +555,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ADM-039 | Certificats uniques au chargement | le contrôle est essayé seul ; ni un démarrage ni un rechargement ne sont joués |
 | SRS-API-006 | JSON obligatoire | une seule route est essayée |
 | SRS-FW-017 | Maintenance sans pare-feu | l'option de commande et le déploiement sont essayés ; une erreur du noyau ou l'absence du module ne sont pas provoquées |
-| SRS-FW-022 | Source SSH | le refus n'est essayé qu'avec la clé dans le fichier ; sans elle, la source est acceptée (ECA-73) |
+| SRS-FW-022 | Source SSH | les lignes du journal, au démarrage et quand une relecture change le sort d'une source, ne sont pas observées ; de l'installation, seule la fusion du fichier est essayée, pas le choix fait par `target-bootstrap.sh`, qui ne compare que le réseau IPv4 du tunnel |
 | SRS-NEG-012 | Taille d'un message | une trame trop grande n'est pas présentée |
 | SRS-NEG-013 | Erreurs publiques | un seul des trois codes est observé |
 | SRS-NEG-038 | Mode vérifié par Orion | le refus est vérifié sur le message ; l'absence de pose du PSK dans le plan de données ne l'est pas |
