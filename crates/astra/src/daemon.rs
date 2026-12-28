@@ -540,8 +540,7 @@ async fn relay_gateway_revocations(
         }
         applied = revocation.revocation_epoch;
         relayed = relayed.saturating_add(1);
-        astra::gateway::RevocationEffect::on_gateway(revocation, &view)
-            .journal_accepted(revocation.revocation_epoch);
+        astra::gateway::journal_accepted_revocation(revocation, Some(&view));
     }
     relayed
 }

@@ -48,9 +48,10 @@ impl AstraState {
         held
     }
 
-    /// The highest counter among the gateway revocations kept here, expired or
+    /// The highest counter among the gateway revocations still kept here, one
     /// signed under a retired anchor included; `0` for none. What a gateway
-    /// that applied them all announces.
+    /// that applied them all announces, until the last one expires and is
+    /// forgotten.
     pub fn last_gateway_revocation_epoch(&self) -> u64 {
         use aether::certificates::revocation::RevocationScope;
         use aether::certificates::transport::TrustUpdateObject;

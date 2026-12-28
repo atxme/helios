@@ -322,9 +322,10 @@ async fn open(
     let Json(relayed) = match relayed {
         Ok(relayed) => relayed,
         Err(rejection) => {
+            // The status alone: the full text quotes the body.
             tracing::warn!(
                 route = "open",
-                %rejection,
+                status = %rejection.status(),
                 "private operator route refused an unreadable opening"
             );
             return ServiceError::Protocol.into_response();

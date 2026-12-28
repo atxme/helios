@@ -73,55 +73,42 @@ pub struct GatewayChannel {
     client: GatewayLifecycleClient,
 }
 
-/// What an accepted revocation withdraws from the gateway (spec §10.2).
+/// How long the read that only informs the journal may hold a revocation back.
+const REVOCATION_VIEW_BOUND: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Journals a revocation of its own identity the gateway has just accepted.
 ///
-/// The gateway accepts one that names a leaf it no longer holds, and only its
-/// counter moves: a relay that comes after the end of an overlap revokes
-/// nothing. Its answer does not say so.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RevocationEffect {
-    /// It names the identity in service.
-    InService,
-    /// It names another identity than the one in service.
-    AnotherIdentity,
-    /// The gateway's state could not be read.
-    Unknown,
-}
-
-impl RevocationEffect {
-    /// Compares the TLS leaf. The PQ one the gateway reports is the one its
-    /// process serves, which stays the previous one from a promotion to the
-    /// next restart.
-    pub fn on_gateway(
-        revocation: &EmergencyCertificateRevocation,
-        view: &GatewayIdentityView,
-    ) -> Self {
-        if revocation.revoked_tls_fingerprint == Some(view.tls_certificate_fingerprint) {
-            Self::InService
-        } else {
-            Self::AnotherIdentity
-        }
-    }
-
-    /// Journals a revocation of its own identity the gateway has just accepted.
-    pub fn journal_accepted(self, revocation_epoch: u64) {
-        match self {
-            Self::InService => tracing::warn!(
+/// The gateway also accepts one that names a leaf it no longer holds: only its
+/// counter moves, and its answer does not say so (spec §10.2). `before` is its
+/// state read before the sending, `None` when it could not be read. A
+/// revocation that names the active TLS leaf revokes. For any other this state
+/// does not decide: after a promotion the PQ leaf in it is the former one,
+/// until `heliosd` restarts.
+pub fn journal_accepted_revocation(
+    revocation: &EmergencyCertificateRevocation,
+    before: Option<&GatewayIdentityView>,
+) {
+    let revocation_epoch = revocation.revocation_epoch;
+    match before {
+        Some(view)
+            if revocation.revoked_tls_fingerprint == Some(view.tls_certificate_fingerprint) =>
+        {
+            tracing::warn!(
                 revocation_epoch,
                 "the gateway applied the recorded revocation of its own identity"
-            ),
-            Self::AnotherIdentity => tracing::error!(
-                revocation_epoch,
-                "the gateway counted a revocation that names another identity than the one it \
-                 serves, which may not be revoked: read its state, and open another revocation \
-                 if that identity is compromised"
-            ),
-            Self::Unknown => tracing::warn!(
-                revocation_epoch,
-                "the gateway counted a revocation, but its state could not be read: whether the \
-                 identity in service is revoked is not known"
-            ),
+            );
         }
+        Some(_) => tracing::error!(
+            revocation_epoch,
+            "the gateway counted a revocation that does not name its active TLS leaf: its \
+             identity may not be revoked. Its own journal says which, to read before opening \
+             another revocation"
+        ),
+        None => tracing::warn!(
+            revocation_epoch,
+            "the gateway counted a revocation, and its state could not be read before: its own \
+             journal says whether its identity is revoked"
+        ),
     }
 }
 
@@ -185,20 +172,13 @@ impl GatewayChannel {
         self.client.revoke(revocation).await
     }
 
-    /// What this revocation of the gateway does to it, as far as its own state
-    /// says; `None` for a client's. To ask before sending it: a replacement may
-    /// change the leaf the gateway serves right after.
-    pub(crate) async fn effect_of(
-        &self,
-        revocation: &EmergencyCertificateRevocation,
-    ) -> Option<RevocationEffect> {
-        if revocation.scope != RevocationScope::Gateway {
-            return None;
-        }
-        Some(match self.gateway_identity().await {
-            Ok(view) => RevocationEffect::on_gateway(revocation, &view),
-            Err(_) => RevocationEffect::Unknown,
-        })
+    /// The gateway's state, for [`journal_accepted_revocation`]. To read before
+    /// the sending: a replacement may change its leaf right after.
+    pub(crate) async fn view_before_revocation(&self) -> Option<GatewayIdentityView> {
+        tokio::time::timeout(REVOCATION_VIEW_BOUND, self.gateway_identity())
+            .await
+            .ok()?
+            .ok()
     }
 
     /// Whether the gateway reports this revocation of its own identity as

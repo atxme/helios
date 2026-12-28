@@ -452,10 +452,15 @@ pub enum DoorRefusal {
     )]
     GatewayRevocationCounterMissing,
     #[error(
+        "la gateway annonce le dernier numéro de révocation possible : aucune révocation ne peut \
+         plus la viser, et rien n'a été ouvert ; le domaine est à reconstruire (ROTATION §10.2)"
+    )]
+    GatewayRevocationCounterExhausted,
+    #[error(
         "la révocation n° {revocation_epoch} de la gateway est déjà déposée et lui est renvoyée \
          chaque minute : rien n'a été ouvert. Si cela dure, la gateway ne la reçoit pas, elle a \
          été restaurée, ou elle annonce un compteur faux ; déposée avant Helios 6.11.28, cette \
-         révocation ne sera jamais acceptée (ROTATION §10.2)"
+         révocation peut ne jamais être acceptée (ROTATION §10.2)"
     )]
     GatewayRevocationWaiting { revocation_epoch: u64 },
     #[error(
@@ -584,6 +589,7 @@ impl DoorRefusal {
             | Self::PeerUnknown
             | Self::PeerRevoked
             | Self::GatewayRevocationCounterMissing
+            | Self::GatewayRevocationCounterExhausted
             | Self::GatewayRevocationWaiting { .. }
             | Self::ChainAlreadyOpen { .. }
             | Self::NoChain

@@ -3486,7 +3486,7 @@ ne peut plus signer la révocation **avec** remplaçant : le mettre à jour.
 
 **Ce compteur vient de la gateway qu'on révoque : elle peut mentir** (décision du
 28 décembre 2026, ECA-80). Quand il ne suit pas la dernière révocation qu'Astra
-garde, expirée ou d'une ancienne ancre comprise, Astra le signale dans son journal
+garde encore, d'une ancienne ancre comprise, Astra le signale dans son journal
 et sur sa console, avant la signature, et ouvre quand même. Par le tunnel, seul le
 journal d'Astra le dit. Le cas est honnête si une révocation a expiré, si la
 `CA-PQ` a changé, ou si Astra ou la gateway a été restaurée. Refuser donnerait à
@@ -3494,13 +3494,17 @@ une gateway compromise le moyen d'empêcher sa propre révocation. Une gateway q
 ment peut :
 
 - annoncer un compteur trop haut : la révocation part avec ce numéro, les postes
-  l'acceptent (§4.2) et refusent la gateway ;
+  l'acceptent (§4.2) et refusent la gateway. Ils gardent ce numéro : une gateway
+  réinstallée, qui repart plus bas, refuse cette révocation, et Astra n'en ouvre
+  pas d'autre avant l'expiration des feuilles nommées. Près de la valeur maximale,
+  il ne reste presque plus de numéro pour une révocation suivante ;
 - annoncer un compteur plus bas qu'une révocation encore en attente : Astra
   n'ouvre rien, comme pour une révocation non reçue, et son refus nomme les causes
   possibles ;
 - n'annoncer aucun compteur, ou la valeur maximale : aucune révocation ne s'ouvre.
 
-Dans les deux derniers cas, le remède est de reconstruire le domaine.
+Dans les deux derniers cas, et après un compteur trop haut dès qu'il faut révoquer
+de nouveau, le remède est de reconstruire le domaine.
 
 **Une révocation de gateway déposée est définitive** (décision du 27 décembre
 2026, question 35). Astra garde la première et la renvoie elle-même à la gateway,
@@ -3517,11 +3521,13 @@ refuserait tout lot portant les deux. Le même dépôt, aux octets identiques, r
 accepté et relayé ; si la gateway l'a déjà appliqué, son compteur le dit et le dépôt
 réussit. Une fois la première appliquée, la suivante prend le numéro suivant.
 
-Une révocation qui arrive tard peut nommer une identité que la gateway ne sert
-plus. La gateway en consomme le numéro et ne révoque pas l'identité en service.
-Astra lit donc l'empreinte TLS servie avant l'envoi : elle n'écrit « appliquée » que
-si la révocation la nomme. Sinon son journal porte une erreur : lire l'état de la
-gateway, et ouvrir une autre révocation si l'identité en service est compromise.
+Une révocation qui arrive tard peut nommer des feuilles que la gateway ne tient
+plus. La gateway en consomme alors le numéro sans révoquer son identité active.
+Astra lit donc l'empreinte de la feuille TLS active avant l'envoi : elle n'écrit
+« appliquée » que si la révocation la nomme. Sinon elle ne peut pas trancher, car
+la révocation peut encore nommer la feuille PQ active, et son journal porte une
+erreur. Celui de la gateway dit si elle est révoquée : le lire avant d'ouvrir une
+autre révocation, qui remplacerait le remplaçant attendu.
 
 Un dépôt sans réponse peut donc prendre effet après la fin de sa campagne. Orion
 garde alors le remplaçant que la révocation nomme, et refuse de le jeter tant

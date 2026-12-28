@@ -184,6 +184,10 @@ pub(crate) fn gateway_revocation(
     let counter = identity
         .gateway_revocation_epoch
         .ok_or(DoorRefusal::GatewayRevocationCounterMissing)?;
+    // No number is left to sign.
+    if counter == u64::MAX {
+        return Err(DoorRefusal::GatewayRevocationCounterExhausted);
+    }
     if let Some(waiting) = state
         .live_gateway_revocations(now_unix)
         .into_iter()

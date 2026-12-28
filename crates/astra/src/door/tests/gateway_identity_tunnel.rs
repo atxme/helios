@@ -47,7 +47,8 @@ use base64::Engine as _;
 use zeroize::Zeroizing;
 
 use super::tunnel::{
-    approving_credential, assertion_for, listen, post_to, submit_token, wall_clock, PrivateListener,
+    approving_credential, assertion_for, listen, post_to, serve, submit_token, wall_clock,
+    PrivateListener,
 };
 use super::*;
 use crate::service::ApprovalCredentials;
@@ -811,11 +812,84 @@ async fn kept_at_the_console(fixture: &Fixture) -> Option<u64> {
 /// the refusal would be the gateway's veto.
 #[tokio::test]
 async fn an_unexpected_gateway_counter_is_told_and_opens() {
+    if !in_child(
+        "door::tests::gateway_identity_tunnel::an_unexpected_gateway_counter_is_told_and_opens",
+    ) {
+        return;
+    }
+    let journal = Journal::default();
+    let _capture = journal.capture();
     let dir = tempfile::tempdir().expect("temp dir");
     let fixture = fixture(dir.path()).await;
     fixture.gateway.with(|state| state.revocation_epoch = 7);
 
     assert_eq!(kept_at_the_console(&fixture).await, Some(0));
+    let told = journal.lines("does not follow the revocations");
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("announced=7 kept=0"), "{told:?}");
+}
+
+/// No number is left above it: nothing opens that nobody could sign.
+#[tokio::test]
+async fn a_gateway_announcing_the_last_counter_opens_nothing() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+    fixture
+        .gateway
+        .with(|state| state.revocation_epoch = u64::MAX);
+
+    let refusal = fixture
+        .service
+        .door(
+            console(),
+            DoorRequest::GatewayRevocation { text: text() },
+            NOW,
+        )
+        .await
+        .expect_err("no number left");
+    assert!(matches!(
+        refusal,
+        DoorRefusal::GatewayRevocationCounterExhausted
+    ));
+}
+
+/// Both ends of the private channel: what a peer wrote in an unreadable request
+/// never reaches the journal.
+#[tokio::test]
+async fn an_unreadable_private_request_is_not_quoted() {
+    const PLANTED: &str = "planted-by-the-peer";
+
+    if !in_child(
+        "door::tests::gateway_identity_tunnel::an_unreadable_private_request_is_not_quoted",
+    ) {
+        return;
+    }
+    let journal = Journal::default();
+    let _capture = journal.capture();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+    let operator = serde_json::to_value(super::tunnel::administrator()).expect("operator");
+    let opening = serde_json::json!({ "operator": operator, "request": { "action": PLANTED } });
+    let (status, _) = post_to(
+        &fixture.listener,
+        OPERATOR_OPEN_ROUTE,
+        opening.to_string().as_bytes(),
+    )
+    .await;
+    assert_ne!(status, 200);
+    assert_eq!(journal.lines("unreadable opening").len(), 1);
+
+    let gateway = serve(astra_channel::router(fixture.gateway.clone())).await;
+    let revocation = serde_json::json!({ PLANTED: 1 });
+    let (status, _) = post_to(
+        &gateway,
+        astra_channel::REVOKE_PATH,
+        revocation.to_string().as_bytes(),
+    )
+    .await;
+    assert_ne!(status, 200);
+    assert_eq!(journal.lines("unreadable request").len(), 1);
+    assert!(journal.lines(PLANTED).is_empty());
 }
 
 #[tokio::test]
