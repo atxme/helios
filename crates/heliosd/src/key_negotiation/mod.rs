@@ -19,7 +19,7 @@ use aether::{
     InstallPskRequest, NetworkConfig, SecretString,
 };
 use aether_key_negotiation::{
-    dual_stack_server_endpoint, prepare_key_material, GatewayIdentity, ListenFamilies,
+    dual_stack_server_endpoint, prepare_key_material, Departure, GatewayIdentity, ListenFamilies,
     NegotiationHandler, PreparedNegotiation, PublicError, TlsIdentity,
     DEFAULT_CONFIRMATION_TIMEOUT,
 };

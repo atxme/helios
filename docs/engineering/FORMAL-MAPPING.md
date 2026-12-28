@@ -248,6 +248,7 @@ branche de la campagne à `149d1e7c`, le 26 décembre 2026.
 | D-199 | ECA-62, ECA-74 | causes des refus nommées au journal | corrigé ; le dernier cas, à la confirmation, sous ECA-74 |
 | D-202 | ECA-76 | statut d'un `release` indépendant de l'état du slot | corrigé |
 | D-203 | ECA-76 | gateway sans service de négociation décrite au §7.5 | corrigé |
+| D-204 | ECA-77 | fermeture observée pendant la préparation et l'attente du handshake | corrigé |
 | D-198 | ECA-63 | restes de D-185 et D-189 : confirmation, ordre, délai, refus de publier | corrigé, à part ; le `network.toml` amputé est un comportement voulu, écrit en V5 §11.1 |
 | D-190 | ECA-59, ECA-61 | routes retirées à chaque nouvelle pose | corrigé sous Linux : pair seul remplacé, à part (ECA-59), et routes de garde de la campagne (Orion 7.11.11) ; sous Windows, l'adaptateur n'est plus arrêté (ECA-61), essayé dans la CI |
 | D-191 | ECA-60 | textes de la retenue ; plantage sous Linux | SDD et V5 §11.4 corrigées ; sous Linux, un gardien retire l’interface quand le moteur meurt |

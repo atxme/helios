@@ -171,7 +171,7 @@ sources abrégées sont : `V5` = [négociation v5](../specification/NEGOCIATION-
 | SRS-NEG-028 | **Champs stricts.** Un message qui contient un champ inconnu ou dupliqué doit être refusé. | Le message est refusé en entier, au décodage. | V5 §5.1, §8 | T |
 | SRS-NEG-029 | **Forme canonique.** Une représentation non canonique d'une clé ou d'un identifiant doit être refusée. | Une clé en base64 dont les bits de fin ne sont pas nuls est refusée. | V5 §8 | T |
 | SRS-NEG-030 | **Quota par identité.** La gateway doit limiter les négociations d'une même identité à PAR-16. | La neuvième en 60 s est refusée, quelle que soit son adresse source. | V5 §4.5 | T |
-| SRS-NEG-031 | **Plafond de connexions.** La gateway ne doit pas servir plus de PAR-14 connexions de négociation à la fois. | Quand PAR-14 connexions sont actives, une connexion de plus est refusée, sans file d'attente. Après la libération d'une place, une nouvelle tentative est admise. | V5 §4.5 | T |
+| SRS-NEG-031 | **Plafond de connexions.** La gateway ne doit pas servir plus de PAR-14 connexions de négociation à la fois. | Quand PAR-14 connexions sont actives, une connexion de plus est refusée, sans file d'attente. Après la libération d'une place, une nouvelle tentative est admise. Une connexion fermée pendant la préparation ou l'attente du handshake rend la sienne une fois le candidat défait. | V5 §4.5 | T |
 | SRS-NEG-032 | **Échec affiché.** Orion doit afficher la dernière erreur quand il arrête ses tentatives. | L'état passe à l'échec et porte un message. | V5 §11.4 | T |
 | SRS-NEG-033 | **Message hors ordre.** Un message de négociation répété ou hors ordre doit fermer la connexion. | Le PSK candidat éventuel est défait. | V5 §20.1 | T |
 | SRS-NEG-034 | **Durée annoncée.** Orion doit refuser une réponse dont la durée de vie du PSK ne correspond pas au mode. | Seules valeurs admises : PAR-08 en `ml_kem`, 0 en `static_psk`. | V5 §13 étape 7 | T |
@@ -522,7 +522,7 @@ certificat PQ.
 
 | ID | Exigence | Critère d'acceptation | Source | Vérif. |
 | --- | --- | --- | --- | --- |
-| SRS-OPS-001 | **Refus expliqué.** Le journal de la gateway doit nommer le pair et la cause de chaque refus de négociation. | Une ligne par refus ; le pair n'est nommé qu'après son authentification. | V5 §5.3 | T I |
+| SRS-OPS-001 | **Refus expliqué.** Le journal de la gateway doit nommer le pair et la cause de chaque refus de négociation. | Une ligne par refus ; le pair n'est nommé qu'après son authentification ; aucun texte libre du pair n'est repris. | V5 §5.3 | T I |
 | SRS-OPS-002 | **Mode dégradé visible.** Tout mode dégradé doit être visible dans l'état publié de la gateway. | Modes : sans pare-feu, sans IPv6, simulation, pair posé sous une clé aléatoire ou coupé au plafond. | ARC, ADR-001 §3 ter | T |
 | SRS-OPS-003 | **Plancher lisible.** L'opérateur doit pouvoir lire le plancher de mode de chaque pair. | La route de négociation de l'API le donne, sans aucun PSK. | V5 §11.5 | T |
 | SRS-OPS-004 | **Privilèges de `heliosd`.** `heliosd` ne doit disposer que des privilèges listés à l'ICD §2.1. | L'unité installée porte exactement cette liste. | ADR-006 §6 | I C |

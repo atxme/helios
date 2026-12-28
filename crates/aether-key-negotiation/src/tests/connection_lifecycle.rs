@@ -9,7 +9,7 @@ use std::{
 
 use aether::key_negotiation::{
     authenticate_confirmation, authenticate_request, AuthenticatedKeyNegotiationRequest,
-    KEY_NEGOTIATION_NONCE_LEN, KEY_NEGOTIATION_VERSION,
+    KEY_NEGOTIATION_NONCE_LEN, KEY_NEGOTIATION_VERSION, SERVER_CHALLENGE_LEN,
 };
 use quinn::Endpoint;
 
@@ -84,6 +84,16 @@ async fn prepared_session(
     pki: &TestPki,
     transaction_id: [u8; 16],
 ) -> crate::ClientSession {
+    prepared_session_and_challenge(connection, pki, transaction_id)
+        .await
+        .0
+}
+
+async fn prepared_session_and_challenge(
+    connection: &DirectConnection,
+    pki: &TestPki,
+    transaction_id: [u8; 16],
+) -> (crate::ClientSession, [u8; SERVER_CHALLENGE_LEN]) {
     let pending = request_challenge(
         &connection.client,
         connection.address,
@@ -92,8 +102,9 @@ async fn prepared_session(
     )
     .await
     .expect("mTLS challenge from the handler task");
+    let challenge = pending.server_challenge();
     let mut request = simple_request(transaction_id);
-    request.server_challenge = pending.server_challenge();
+    request.server_challenge = challenge;
     request.server_name = "localhost".into();
     let authenticated = authenticate_request(
         request,
@@ -104,7 +115,7 @@ async fn prepared_session(
     let (_, session) = negotiate(&connection.client, pending, &authenticated)
         .await
         .expect("candidate response from the handler");
-    session
+    (session, challenge)
 }
 
 #[tokio::test]
@@ -329,6 +340,98 @@ async fn a_lost_commit_delivery_finishes_the_handler_without_rollback() {
         1,
         "a completed connection must not leave a rollback task retaining its handler"
     );
+}
+
+/// Spec §4.5 and §11.3 (D-204): a peer that leaves during the preparation
+/// gives its place back at once, and what the preparation did is undone.
+#[tokio::test]
+async fn a_peer_that_leaves_during_the_preparation_is_rolled_back_at_once() {
+    let pki = test_pki();
+    let handler = Arc::new(Handler::new(&pki));
+    handler
+        .prepare_gate
+        .forget_permits(tokio::sync::Semaphore::MAX_PERMITS);
+    let connection = direct_connection(&pki, Arc::clone(&handler));
+    let transaction_id = [0x35; KEY_NEGOTIATION_NONCE_LEN];
+    let pending = request_challenge(
+        &connection.client,
+        connection.address,
+        "localhost",
+        GATEWAY_WG_KEY,
+    )
+    .await
+    .expect("mTLS challenge");
+    let mut request = simple_request(transaction_id);
+    request.server_challenge = pending.server_challenge();
+    request.server_name = "localhost".into();
+    let authenticated = authenticate_request(
+        request,
+        pki.client_pq_certificate.clone(),
+        &pki.client_pq_private_key,
+    )
+    .expect("signed v5 request");
+    let client = connection.client.clone();
+    let negotiation =
+        tokio::spawn(async move { negotiate(&client, pending, &authenticated).await.is_err() });
+
+    wait_for(&handler.prepare_started).await;
+    connection.client.close(0u32.into(), b"gone");
+    let ended = tokio::time::timeout(Duration::from_secs(5), connection.handler_task)
+        .await
+        .expect("the place is given back without waiting for the preparation")
+        .expect("the handler task did not panic");
+    assert!(
+        matches!(&ended, Err(TransportError::Protocol(cause)) if !cause.contains("gone")),
+        "a fixed cause, without the peer's own text: {ended:?}"
+    );
+    assert_eq!(
+        *handler.rollback_events.lock().expect("rollback events"),
+        [(transaction_id, CLIENT_WG_KEY.to_string())]
+    );
+    // `prepare` never returned: the rollback names no generation.
+    assert_eq!(
+        *handler.rollback_generations.lock().expect("generations"),
+        [None]
+    );
+    assert!(negotiation.await.expect("the client task"));
+}
+
+/// Spec §4.5 and §11.3 (D-204): the same during the wait for the handshake
+/// that proves the candidate.
+#[tokio::test]
+async fn a_peer_that_leaves_before_its_handshake_is_proven_is_rolled_back_at_once() {
+    let pki = test_pki();
+    let handler = Arc::new(Handler::new(&pki));
+    handler
+        .confirm_awaits_departure
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let connection = direct_connection(&pki, Arc::clone(&handler));
+    let transaction_id = [0x36; KEY_NEGOTIATION_NONCE_LEN];
+    let (session, challenge) =
+        prepared_session_and_challenge(&connection, &pki, transaction_id).await;
+    let confirmation =
+        authenticate_confirmation(challenge, transaction_id, &pki.client_pq_private_key)
+            .expect("signed confirmation");
+    let gateway_key = pki.gateway_pq_certificate.ml_dsa_87_public_key.clone();
+    let confirming =
+        tokio::spawn(async move { session.confirm(confirmation, &gateway_key).await.is_err() });
+
+    wait_for(&handler.confirm_started).await;
+    connection.client.close(0u32.into(), b"gone");
+    let ended = tokio::time::timeout(Duration::from_secs(5), connection.handler_task)
+        .await
+        .expect("the place is given back without waiting for the proof")
+        .expect("the handler task did not panic");
+    assert!(ended.is_err());
+    assert_eq!(
+        *handler.rollback_events.lock().expect("rollback events"),
+        [(transaction_id, CLIENT_WG_KEY.to_string())]
+    );
+    assert_eq!(
+        *handler.rollback_generations.lock().expect("generations"),
+        [Some(1)]
+    );
+    assert!(confirming.await.expect("the client task"));
 }
 
 /// The reason a closed connection carries, once the gateway is done with it.

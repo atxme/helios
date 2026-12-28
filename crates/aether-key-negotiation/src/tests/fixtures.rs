@@ -25,8 +25,8 @@ use rcgen::{
 };
 
 use crate::{
-    certificate_fingerprint_der, client_endpoint, serve, server_endpoint, GatewayIdentity,
-    NegotiationHandler, PreparedNegotiation, PublicError, TlsIdentity,
+    certificate_fingerprint_der, client_endpoint, serve, server_endpoint, Departure,
+    GatewayIdentity, NegotiationHandler, PreparedNegotiation, PublicError, TlsIdentity,
 };
 
 /// Horloge des tests : les requêtes doivent être fraîches pour passer la
@@ -250,6 +250,12 @@ pub(crate) struct Handler {
     pub(crate) confirm_started: tokio::sync::Semaphore,
     pub(crate) confirm_returned: tokio::sync::Semaphore,
     pub(crate) confirm_gate: tokio::sync::Semaphore,
+    /// Whether `confirm` waits for a proof that never comes, until the peer
+    /// leaves.
+    pub(crate) confirm_awaits_departure: AtomicBool,
+    pub(crate) prepare_started: tokio::sync::Semaphore,
+    /// Open by default; a test takes its permits to park a preparation.
+    pub(crate) prepare_gate: tokio::sync::Semaphore,
     pub(super) gateway_pq_certificate: PqCertificate,
     pub(super) gateway_pq_private_key: Vec<u8>,
     /// Errors the next `prepare` / `confirm` returns instead of succeeding.
@@ -298,6 +304,9 @@ impl Handler {
             confirm_started: tokio::sync::Semaphore::new(0),
             confirm_returned: tokio::sync::Semaphore::new(0),
             confirm_gate: tokio::sync::Semaphore::new(confirm_permits),
+            confirm_awaits_departure: AtomicBool::new(false),
+            prepare_started: tokio::sync::Semaphore::new(0),
+            prepare_gate: tokio::sync::Semaphore::new(tokio::sync::Semaphore::MAX_PERMITS),
             gateway_pq_certificate: pki.gateway_pq_certificate.clone(),
             gateway_pq_private_key: pki.gateway_pq_private_key.clone(),
             prepare_calls: Default::default(),
@@ -325,6 +334,12 @@ impl NegotiationHandler for Handler {
     ) -> Result<PreparedNegotiation, PublicError> {
         self.sources.lock().unwrap().push(source);
         self.prepare_calls.fetch_add(1, Ordering::SeqCst);
+        self.prepare_started.add_permits(1);
+        let _permit = self
+            .prepare_gate
+            .acquire()
+            .await
+            .expect("prepare gate closed");
         // A wrong TLS fingerprint is `Rejected` like every other
         // pre-installation refusal: the public boundary must not let a
         // caller tell an unknown peer from a mismatched certificate.
@@ -385,6 +400,19 @@ impl NegotiationHandler for Handler {
         .map_err(|_| PublicError::Internal)?;
         self.confirm_returned.add_permits(1);
         Ok(commit)
+    }
+
+    async fn confirm_unless_departed(
+        &self,
+        confirmation: AuthenticatedKeyNegotiationConfirmation,
+        departed: Departure<'_>,
+    ) -> Result<AuthenticatedKeyNegotiationCommit, PublicError> {
+        if self.confirm_awaits_departure.load(Ordering::SeqCst) {
+            self.confirm_started.add_permits(1);
+            departed.await;
+            return Err(PublicError::Rejected);
+        }
+        self.confirm(confirmation).await
     }
 
     async fn resolve_admitted_peer(

@@ -847,8 +847,14 @@ WireGuard établis n'est plus borné par ce paramètre.
 
 Le permis global est acquis après validation de l'adresse et libéré au premier
 des événements suivants : fermeture, erreur, fin de transaction ou échéance
-absolue de 90 secondes. Aucun nouveau challenge, aucune nouvelle trame et aucun
-progrès partiel ne repoussent cette échéance. Après authentification TLS, une
+absolue de 90 secondes. La gateway observe la fermeture pendant la préparation
+et pendant l'attente du handshake ; elle défait alors le candidat, puis rend la
+place. Une fois le handshake prouvé, elle termine le commit avant de la rendre.
+Orion ferme s'il n'a pas reçu le commit cinq secondes après sa confirmation :
+une preuve plus tardive ne trouve donc plus de candidat à valider. Un client qui
+disparaît sans fermer n'est pas vu avant l'idle timeout ou l'échéance absolue.
+Aucun nouveau challenge, aucune nouvelle trame et aucun progrès partiel ne
+repoussent cette échéance absolue. Après authentification TLS, une
 seconde limite porte sur le pair que désigne l'empreinte admise, indépendamment
 des adresses qu'il utilise et du certificat présenté : pendant un
 renouvellement, ses deux certificats partagent le même budget. Un rollback survenu une fois l'installation d'un
@@ -959,6 +965,10 @@ ne dit donc rien à un attaquant non admis.
 Le motif réel est journalisé côté gateway, en clair et nommé, dans le journal
 protégé du service — jamais sur le réseau. Un opérateur qui diagnostique lit
 `journalctl --namespace=helios -u heliosd` ; un attaquant qui sonde lit `rejected`.
+Pour la négociation, il ne reprend aucun texte libre du pair : ni sa raison de fermeture QUIC,
+qui peut arriver avant toute authentification, ni le contenu d'une trame
+illisible, ni le nom de gateway qu'il demande. Il en garde le code de fermeture,
+la position de l'erreur et le résultat de la comparaison.
 
 L'uniformité du code ne prétend pas rendre des chemins cryptographiques de
 coûts différents strictement constants. La gateway ferme la connexion après
@@ -2266,7 +2276,9 @@ indicative, non limitative :
 - la préparation échoue : tirage aléatoire, dérivation du matériau, signature
   de la réponse ou pose du candidat ;
 - la réponse préparée ne peut pas être envoyée ;
-- la lecture de la confirmation échoue ou la connexion se ferme ;
+- la lecture de la confirmation échoue ou la connexion se ferme, y compris
+  pendant la préparation et pendant l'attente du handshake ; une fois le
+  handshake prouvé, une connexion fermée n'arrête plus le commit (§11.5) ;
 - la tâche de la connexion est détruite avant la signature du commit ;
 - le délai de confirmation expire ;
 - la transaction ou le challenge est invalide ;

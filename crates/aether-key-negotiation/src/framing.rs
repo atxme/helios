@@ -99,5 +99,13 @@ pub(crate) async fn read_frame<T: DeserializeOwned>(
         bytes = length,
         "quic: frame received"
     );
-    serde_json::from_slice(&bytes).map_err(|error| TransportError::Protocol(error.to_string()))
+    // The text of `serde_json` quotes the frame: only where it stopped is kept.
+    serde_json::from_slice(&bytes).map_err(|error| {
+        TransportError::Protocol(format!(
+            "unreadable frame ({:?} error at line {} column {})",
+            error.classify(),
+            error.line(),
+            error.column()
+        ))
+    })
 }

@@ -48,8 +48,8 @@ pub use identity::{certificate_fingerprint_der, TlsIdentity};
 /// pass the endpoint between its own functions.
 pub use quinn::Endpoint;
 pub use server::{
-    prepare_key_material, serve, GatewayIdentity, NegotiationHandler, PreparedKeyMaterial,
-    PreparedNegotiation,
+    prepare_key_material, serve, Departure, GatewayIdentity, NegotiationHandler,
+    PreparedKeyMaterial, PreparedNegotiation,
 };
 
 /// ALPN prevents another QUIC application on the host from accepting these

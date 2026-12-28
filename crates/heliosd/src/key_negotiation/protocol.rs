@@ -73,7 +73,9 @@ impl NegotiationHandler for GatewayHandler {
                     %transaction,
                     peer = %peer_key,
                     named_gateway = %request.gateway_wg_public_key,
-                    named_server = %request.server_name,
+                    // Free text of the peer: compared here, never written.
+                    names_this_server =
+                        request.server_name == self.gateway_pq_certificate.subject,
                     served_gateway = %self.gateway_public_key,
                     served_server = %self.gateway_pq_certificate.subject,
                     "key negotiation refused: this request names another gateway"
@@ -502,6 +504,14 @@ impl NegotiationHandler for GatewayHandler {
         })
     }
 
+    async fn confirm(
+        &self,
+        confirmation: AuthenticatedKeyNegotiationConfirmation,
+    ) -> Result<AuthenticatedKeyNegotiationCommit, PublicError> {
+        self.confirm_unless_departed(confirmation, Box::pin(std::future::pending()))
+            .await
+    }
+
     /// Point of no return.
     ///
     /// The order below is normative (spec §11.2): verify the signature,
@@ -517,9 +527,15 @@ impl NegotiationHandler for GatewayHandler {
     /// be delivered leaves the slot armed and the client renegotiates, which
     /// converges; undoing it would hand a client a valid commit against a
     /// gateway that had restored the previous state.
-    async fn confirm(
+    ///
+    /// `departed` is looked at between two reads of the data plane, and
+    /// nowhere else. A last read follows it, so that a proof already there wins
+    /// over a peer that left; from the proof on, the commit goes to its end
+    /// (§11.5).
+    async fn confirm_unless_departed(
         &self,
         confirmation: AuthenticatedKeyNegotiationConfirmation,
+        mut departed: Departure<'_>,
     ) -> Result<AuthenticatedKeyNegotiationCommit, PublicError> {
         let transaction_id = confirmation.confirmation.transaction_id;
         // §11.2, step 1: the `preparing` transaction and its generation come
@@ -629,6 +645,7 @@ impl NegotiationHandler for GatewayHandler {
         let mut pause = HANDSHAKE_PROOF_POLL_FIRST;
         // A diagnostic count of the reads made before the proof or the deadline.
         let mut reads = 0u32;
+        let mut peer_left = false;
         let (observed, handshake_proven) = loop {
             let observed = self.observe_peer(&public_key).await.inspect_err(|_| {
                 tracing::error!(
@@ -643,10 +660,13 @@ impl NegotiationHandler for GatewayHandler {
                 (None, Some(_)) => true,
                 (Some(before), Some(after)) => after > before,
             };
-            if proven || tokio::time::Instant::now() >= deadline {
+            if proven || peer_left || tokio::time::Instant::now() >= deadline {
                 break (observed, proven);
             }
-            tokio::time::sleep(pause.min(remaining)).await;
+            tokio::select! {
+                () = &mut departed => peer_left = true,
+                () = tokio::time::sleep(pause.min(remaining)) => {}
+            }
             pause = pause.saturating_mul(2).min(HANDSHAKE_PROOF_POLL_MAX);
         };
         tracing::debug!(
@@ -656,6 +676,15 @@ impl NegotiationHandler for GatewayHandler {
             proven = handshake_proven,
             "handshake proof read from the data plane"
         );
+        if !handshake_proven && peer_left {
+            tracing::warn!(
+                transaction = %hex_prefix(&transaction_id),
+                peer = %public_key,
+                "confirmation refused: the connection closed before a WireGuard handshake proved \
+                 the candidate PSK"
+            );
+            return Err(PublicError::Rejected);
+        }
         if !handshake_proven {
             tracing::warn!(
                 transaction = %hex_prefix(&transaction_id),

@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-version = "2.0.8"
+version = "2.0.9"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -11,15 +11,25 @@ publish = false
 [[bin]]
 name = "xtask"
 path = "src/main.rs"
+required-features = ["cli"]
 
 [lib]
 path = "src/lib.rs"
 
+[[test]]
+name = "preflight"
+path = "tests/preflight.rs"
+required-features = ["cli"]
+
+[features]
+default = ["cli"]
+cli = ["dep:clap", "dep:helios-update"]
+
 [dependencies]
 aether.workspace = true
 anyhow.workspace = true
-clap.workspace = true
-helios-update.workspace = true
+clap = { workspace = true, optional = true }
+helios-update = { workspace = true, optional = true }
 reqwest = { workspace = true, features = ["blocking"] }
 zip = { version = "=9.0.5", default-features = false, features = ["deflate"] }
 

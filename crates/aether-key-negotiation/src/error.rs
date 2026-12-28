@@ -80,3 +80,37 @@ pub enum TransportError {
     #[error("server rejected negotiation: {0}")]
     Rejected(PublicError),
 }
+
+impl TransportError {
+    /// The same error without the text the peer closed the connection with.
+    ///
+    /// That text is whatever the peer chose, newlines included, and QUIC
+    /// carries it before the peer has proved who it is: the gateway's journal
+    /// keeps the close code only.
+    pub(crate) fn without_peer_text(self) -> Self {
+        match self {
+            Self::Connection(error) => Self::Connection(without_close_reason(error)),
+            Self::Write(quinn::WriteError::ConnectionLost(error)) => Self::Write(
+                quinn::WriteError::ConnectionLost(without_close_reason(error)),
+            ),
+            Self::Read(quinn::ReadExactError::ReadError(quinn::ReadError::ConnectionLost(
+                error,
+            ))) => Self::Read(quinn::ReadExactError::ReadError(
+                quinn::ReadError::ConnectionLost(without_close_reason(error)),
+            )),
+            Self::Stopped(quinn::StoppedError::ConnectionLost(error)) => Self::Stopped(
+                quinn::StoppedError::ConnectionLost(without_close_reason(error)),
+            ),
+            other => other,
+        }
+    }
+}
+
+fn without_close_reason(mut error: quinn::ConnectionError) -> quinn::ConnectionError {
+    match &mut error {
+        quinn::ConnectionError::ConnectionClosed(close) => close.reason.clear(),
+        quinn::ConnectionError::ApplicationClosed(close) => close.reason.clear(),
+        _ => {}
+    }
+    error
+}
