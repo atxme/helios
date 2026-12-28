@@ -124,7 +124,11 @@ async fn open_with_challenge(
         // Everything the exchange can be blamed on lives in this error, and it
         // used to reach no log at all: the caller turned it into a UI event,
         // the file recorded three dial attempts and not one cause.
+        //
+        // Without the text of whoever closed: nobody is authenticated yet, the
+        // caller shows this error and looks for its final causes in it.
         Ok(Err(error)) => {
+            let error = TransportError::Connection(error).without_peer_text();
             tracing::warn!(
                 %remote,
                 %server_name,
@@ -133,7 +137,7 @@ async fn open_with_challenge(
                 detail = ?error,
                 "quic: handshake refused"
             );
-            return Err(TransportError::Connection(error));
+            return Err(error);
         }
         Ok(Ok(connection)) => connection,
     };
@@ -150,7 +154,7 @@ async fn open_with_challenge(
     let (mut send, mut recv) = connection
         .open_bi()
         .await
-        .map_err(TransportError::Connection)?;
+        .map_err(|error| TransportError::Connection(error).without_peer_text())?;
     write_frame(
         &mut send,
         &ClientMessage::ChallengeRequest {
@@ -193,8 +197,10 @@ pub async fn request_challenge(
         .map_err(|error| {
             tracing::warn!(
                 %remote,
-                announced_wg_public_key = %challenge.gateway_wg_public_key,
-                announced_server_name = %challenge.server_name,
+                // What it announces is free text: compared here, never written.
+                expected_key_announced =
+                    challenge.gateway_wg_public_key == expected_gateway_wg_public_key,
+                expected_name_announced = challenge.server_name == server_name,
                 expected_wg_public_key = %expected_gateway_wg_public_key,
                 expected_server_name = %server_name,
                 "quic: the gateway announces an identity the profile does not pin"
