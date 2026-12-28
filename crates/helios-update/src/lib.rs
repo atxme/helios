@@ -34,8 +34,9 @@ use aether::{
     sig::{PublisherPublicKeys, SignedBinaryRelease, PUBLISHER_KEYS},
     HeliosError, Result,
 };
-use aws_lc_rs::digest::{Context as DigestContext, SHA256};
 use serde::{Deserialize, Serialize};
+
+pub use aether::digest::sha256_file;
 
 pub mod bundle;
 
@@ -432,27 +433,6 @@ pub fn verify_elf(path: &Path, target: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn sha256_file(path: &Path) -> Result<[u8; 32]> {
-    let mut file = File::open(path)?;
-    let mut context = DigestContext::new(&SHA256);
-    let mut buffer = [0u8; 64 * 1024];
-    loop {
-        let count = file.read(&mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        let chunk = buffer
-            .get(..count)
-            .ok_or_else(|| update_error("read count exceeds the buffer"))?;
-        context.update(chunk);
-    }
-    context
-        .finish()
-        .as_ref()
-        .try_into()
-        .map_err(|_| update_error("SHA-256 of unexpected length"))
-}
-
 /// Installs the verified bytes and atomically switches the `current` link.
 /// The restart and the decision to confirm or restore belong to the
 /// privileged binary.
@@ -687,6 +667,7 @@ fn lock_error<T>(error: std::sync::PoisonError<T>) -> HeliosError {
 mod tests {
     use super::*;
     use aether::sig::{BinaryReleasePayload, PublisherSigner};
+    use aws_lc_rs::digest::SHA256;
 
     fn layout(root: &Path) -> UpdateLayout {
         UpdateLayout {

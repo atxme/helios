@@ -100,9 +100,9 @@ windows-sys = { version = "0.61", features = [
   # `GetTickCount64`, qui compte la veille : durée de vie du PSK.
   "Win32_System_SystemInformation",
 ] }
-# WMI (posture BitLocker) : `windows-sys` n'expose aucune interface COM, seul
-# le crate `windows` le fait. Il est déjà présent dans le lockfile.
-windows = { version = "0.61", features = [
+# BitLocker posture checks use the COM bindings from `windows`.
+# Use the same Windows bindings series as Tauri and Defguard.
+windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_System_Com",
   "Win32_System_Rpc",
