@@ -85,8 +85,8 @@ impl TransportError {
     /// The same error without the text the peer closed the connection with.
     ///
     /// That text is whatever the peer chose, newlines included, and QUIC
-    /// carries it before the peer has proved who it is: the gateway's journal
-    /// keeps the close code only.
+    /// carries it before the peer has proved who it is: both ends keep the
+    /// close code only, in their journal and in what the client returns.
     pub(crate) fn without_peer_text(self) -> Self {
         match self {
             Self::Connection(error) => Self::Connection(without_close_reason(error)),
