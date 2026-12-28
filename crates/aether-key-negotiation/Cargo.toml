@@ -1,6 +1,6 @@
 [package]
 name = "aether-key-negotiation"
-version = "2.6.3"
+version = "2.6.4"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
