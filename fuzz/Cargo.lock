@@ -1003,7 +1003,6 @@ name = "helios-update"
 version = "1.9.4"
 dependencies = [
  "aether",
- "aws-lc-rs",
  "base64 0.23.1",
  "hex",
  "serde",

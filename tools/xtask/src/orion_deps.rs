@@ -6,6 +6,7 @@ use std::{
     path::Path,
 };
 
+use aether::digest::sha256_file;
 use anyhow::{bail, Context, Result};
 
 /// WireGuardNT binary version shipped with Orion.
@@ -66,7 +67,7 @@ fn prepare_with(
         println!("==> WireGuardNT {WIREGUARD_NT_VERSION}: official download");
         download(&part)?;
         if !sha256_matches(&part, expected_sha256)? {
-            let actual = hex(&helios_update::sha256_file(&part)
+            let actual = hex(&sha256_file(&part)
                 .map_err(|e| anyhow::anyhow!("fingerprint of {}: {e}", part.display()))?);
             std::fs::remove_file(&part).ok();
             bail!("WireGuardNT archive rejected: SHA-256 {actual}, expected {expected_sha256}");
@@ -118,8 +119,8 @@ fn download_bounded(url: &str, destination: &Path, maximum: u64) -> Result<()> {
 }
 
 fn sha256_matches(path: &Path, expected: &str) -> Result<bool> {
-    let digest = helios_update::sha256_file(path)
-        .map_err(|e| anyhow::anyhow!("fingerprint of {}: {e}", path.display()))?;
+    let digest =
+        sha256_file(path).map_err(|e| anyhow::anyhow!("fingerprint of {}: {e}", path.display()))?;
     Ok(hex(&digest) == expected)
 }
 
@@ -230,7 +231,7 @@ mod tests {
         let cached = cached_archive(root);
         std::fs::create_dir_all(cached.parent().expect("cache parent")).expect("create cache");
         archive(&cached, &required_entries());
-        let digest = hex(&helios_update::sha256_file(&cached).expect("hash fixture"));
+        let digest = hex(&sha256_file(&cached).expect("hash fixture"));
 
         prepare_with(root, &digest, |_| panic!("verified cache should be reused"))
             .expect("install verified archive");
@@ -254,7 +255,7 @@ mod tests {
         std::fs::write(&partial, b"incomplete earlier download").expect("write partial archive");
         let fixture = root.join("fixture.zip");
         archive(&fixture, &required_entries());
-        let digest = hex(&helios_update::sha256_file(&fixture).expect("hash fixture"));
+        let digest = hex(&sha256_file(&fixture).expect("hash fixture"));
 
         prepare_with(root, &digest, |destination| {
             assert_eq!(destination, partial);

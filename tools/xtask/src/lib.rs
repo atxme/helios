@@ -18,7 +18,10 @@
     )
 )]
 
+#[cfg(feature = "cli")]
 pub mod archive;
+#[cfg(feature = "cli")]
 pub mod container;
 pub mod orion_deps;
+#[cfg(feature = "cli")]
 pub mod verify;

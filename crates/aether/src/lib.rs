@@ -29,6 +29,7 @@ pub mod certificates;
 
 pub mod client_dns;
 pub mod config;
+pub mod digest;
 pub mod display_time;
 pub mod enroll;
 pub mod error;
