@@ -17,7 +17,7 @@ baseline:
   note: 'Tête de formal-v5/B47 à l''ouverture de la tâche 2 (8b55c431, Helios 6.7.16, Orion 7.7.12), après le réexamen d''EXP-01 et
       d''EXP-02 par la tâche 1 de B47. Le code sous crates/ est identique à celui de 66eac551 (git diff vide) : corrections de
       B61 comprises (D-56, D-08, D-12, D-16, D-17). Les cartes du code d''AUD-08 (fced071d) ne sont pas reprises : chaque point
-      du chemin du code est relu ici au fichier et à la ligne. EXP-PLAN, EXP-01 et EXP-02 sont lus, jamais modifiés. Lignes du chemin du code tenues à jour par suivi du diff, en dernier sur `e53942de` (Helios 6.11.34). Réexamen de B63 (2026-12-28) à cette révision : réécrits CP-06 (cause Owed, D-112) et CP-07 (silence en temps monotone, D-58) ; les renvois « l. N » vers les fichiers du dépôt sont remplacés par le point CP ou la fonction. Le reste du texte vaut à la base ci-dessus. Relectures : formal/governance/gov-review/reancrage-2026-12-27.md et formal/governance/gov-review/exp-reex-2026-12-28.md.'
+      du chemin du code est relu ici au fichier et à la ligne. EXP-PLAN, EXP-01 et EXP-02 sont lus, jamais modifiés. Lignes du chemin du code tenues à jour par suivi du diff, en dernier sur `e53942de` (Helios 6.11.34). Réexamen de B63 (2026-12-28) à cette révision : réécrits CP-04, CP-09, CP-11, CP-22, CP-23, CP-06 (cause Owed, D-112) et CP-07 (silence en temps monotone, D-58) ; les renvois « l. N » vers les fichiers du dépôt sont remplacés par le point CP ou la fonction. Le reste du texte vaut à la base ci-dessus. Relectures : formal/governance/gov-review/reancrage-2026-12-27.md et formal/governance/gov-review/exp-reex-2026-12-28.md.'
 obligations:
 - ETAT-03
 - VIE-06
@@ -361,7 +361,7 @@ boundary_observations:
 - id: BO-02
   text: 'Gateway, HandshakeWatch::is_fresh (CP-03, CP-04) : une valeur vue changer vieillit sur l''horloge qui inclut la veille, une valeur seulement trouvée compte aussi à l''horloge murale, et une valeur datée après l''horloge murale n''est jamais fraîche, sans tolérance : relever la fraîcheur du pair au journal et l''état Up ou Connecting de la gateway (Up dès qu''un pair est frais) avant et après CI-01 et CI-02 ; l''écart avec Orion (BO-01, tolérance de 150 s) est consigné, sans verdict (EXP-12).'
 - id: BO-03
-  text: 'Gateway, due_reclamation (CP-06, CP-07, CP-08) : le silence est le plus petit de deux mesures, l''écart mural au handshake et le temps monotone depuis le dernier changement de la valeur lue (D-58). Un saut en avant n''allonge que la première ; si la valeur lue suit l''horloge (TD-01), elle change et la seconde repart de zéro. Aucun effacement pour silence n''est donc attendu pour un pair vivant, quel que soit le domaine et quel que soit J. Relever, avec un slot commité et un pair vivant (S-06), le journal « reclaimed a negotiated PSK » après CI-05, CI-01 et CI-03 : cette ligne, alors que ni l''échéance de 24 h ni le volume ne sont atteints, serait un échec de D-58.'
+  text: 'Gateway, due_reclamation (CP-06, CP-07, CP-08) : le silence est le plus petit de deux mesures, l''écart mural au handshake et le temps monotone depuis le dernier changement de la valeur lue (D-58). Un saut en avant n''allonge que la première ; si la valeur lue suit l''horloge (TD-01), elle change et la seconde repart de zéro. Aucun effacement pour silence n''est donc attendu pour un pair vivant, quel que soit le domaine et quel que soit J. Relever, avec un slot commité et un pair vivant (S-06), le journal « reclaimed a negotiated PSK » après CI-05, CI-01 et CI-03 : cette ligne, alors que ni l''échéance de 24 h, ni le volume, ni un silence réel de 300 s en temps monotone ne sont atteints, serait un échec de D-58.'
 - id: BO-04
   text: 'Orion, preuve (CP-20) et gateway, preuve (CP-11) : les comparaisons portent sur les valeurs brutes publiées (strictement supérieure) ; relever, après CI-02,
     si la commande de renouvellement refuse bien sans preuve (journal « confirmation refused » ou « no WireGuard handshake observed », G-05) ; aucune proposition
@@ -856,7 +856,7 @@ protocol:
     - Q-07
     - Q-12
     - Q-09
-    expected: 'Attendu écrit avant exécution : aucun effacement après CI-05, CI-01 ni CI-03, quels que soient le domaine de la valeur (TD-01) et l''âge s du handshake, parce que le silence est aussi borné par le temps monotone (D-58 ; CP-06, CP-07, CP-08 ; BO-03). Une ligne « reclaimed a negotiated PSK » pour ce pair vivant, hors échéance de 24 h et hors volume, est un échec à consigner. Sans slot commité ni pair vivant, aucune observation de BO-03 n''est possible et l''essai est écarté.'
+    expected: 'Attendu écrit avant exécution : aucun effacement après CI-05, CI-01 ni CI-03, quels que soient le domaine de la valeur (TD-01) et l''âge s du handshake, tant que la valeur lue a changé depuis moins de 300 s en temps monotone, parce que le silence est aussi borné par le temps monotone (D-58 ; CP-06, CP-07, CP-08 ; BO-03). Une ligne « reclaimed a negotiated PSK » pour ce pair vivant, hors échéance de 24 h, hors volume et hors silence réel de 300 s (handshakes coupés trop longtemps), est un échec à consigner. Sans slot commité ni pair vivant, aucune observation de BO-03 n''est possible et l''essai est écarté.'
     expected_written_before: true
   - id: S-07
     phase: observation

@@ -254,7 +254,9 @@ du pair (ECA-78), ni celui d'Orion de texte de la gateway (ECA-79) ; `main` `5e1
 
 B63 est écrit : rôles, attendus et contre-épreuves d'EXP-01 à EXP-05 réexaminés à
 `e53942de`. Une première relecture distincte (`gov-review/exp-reex-2026-12-28.md`) a
-rendu « à corriger » ; ses seize points sont traités, la seconde lecture est attendue.
+rendu « à corriger » en seize points, la seconde en trois points courts : tous sont
+suivis. Le relecteur n'a pas demandé d'autre passe ; ces derniers changements n'ont donc
+pas été relus.
 Le remplacement du pair par la retenue du trafic et la fermeture de connexion pendant
 `prepare` (D-204) changent la façon de jouer EXP-01, EXP-02 et EXP-05.
 
