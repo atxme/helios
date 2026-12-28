@@ -30,7 +30,7 @@ décision est au §3.
 | ID | Priorité | Écart | Exigences | Conséquence | État |
 | --- | --- | --- | --- | --- | --- |
 | ECA-75 | P2 | Orion sous Linux tire `zbus` 5.19, concerné par RUSTSEC-2026-0724 | SBOM §5 | un programme de la session de l'utilisateur peut couper Orion du bus D-Bus : un profil ouvert pendant qu'Orion tourne ne lui parvient plus, et une relance ne ramène plus sa fenêtre et reste probablement bloquée ; le tunnel n'en dépend pas | décidé, accepté en suivi |
-| ECA-79 | P2 | Orion affiche, journalise et interprète le texte de fermeture envoyé par la gateway | SRS-NEG-032 | un tiers placé sur le chemin réseau peut écrire un message de son choix à l'écran et au journal d'Orion, et lui faire arrêter ses tentatives ; aucun tunnel n'est monté pour autant | correction annoncée |
+| ECA-79 | P2 | Orion affiche, journalise et interprète le texte de fermeture envoyé par la gateway | V5 §11.4 | un tiers placé sur le chemin réseau peut écrire un message de son choix à l'écran et au journal d'Orion, et lui faire arrêter ses tentatives ; aucun tunnel n'est monté pour autant | correction annoncée |
 
 ## 3. Détail
 
