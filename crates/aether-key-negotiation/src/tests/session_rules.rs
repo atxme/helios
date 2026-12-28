@@ -1146,3 +1146,37 @@ async fn the_identity_a_gateway_announces_is_not_repeated() {
     client.close(0u32.into(), b"test complete");
     task.abort();
 }
+
+/// A gateway that refuses the client's certificate returns an error naming none
+/// of the causes Orion holds for final: those are its own findings.
+#[tokio::test]
+async fn a_refused_client_certificate_names_no_final_cause() {
+    let pki = test_pki();
+    let (_handler, task, shipped, server) = bench(&pki);
+    let stranger = test_pki();
+    let client = client_endpoint(
+        "127.0.0.1:0".parse().expect("an address"),
+        &stranger.client,
+        pki.ca_der.clone(),
+    )
+    .expect("a client endpoint");
+    let Err(error) = request_challenge(&client, server, "localhost", GATEWAY_WG_KEY).await else {
+        panic!("a challenge for a certificate of another authority");
+    };
+    let returned = format!("{error} {error:?}");
+    for cause in [
+        "invalid peer certificate",
+        "BadSignature",
+        "invalid certificate",
+        "TLS configuration failed",
+        "invalid PKCS#8 private key",
+        "peer did not present a certificate",
+    ] {
+        assert!(!returned.contains(cause), "{returned}");
+    }
+    assert!(returned.contains("ConnectionClosed"), "{returned}");
+
+    client.close(0u32.into(), b"test complete");
+    shipped.close(0u32.into(), b"test complete");
+    task.abort();
+}
