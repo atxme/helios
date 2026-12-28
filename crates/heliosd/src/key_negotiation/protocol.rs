@@ -1027,13 +1027,19 @@ impl helios_api::key_negotiation::PskReleaseHandler for GatewayHandler {
                 );
                 Ok(())
             }
+            // §7.5 (D-202): every failure here depends on the slot (its owner,
+            // its generation, its admission), so a status of its own would
+            // tell the caller what the slot holds. It answers as every no-op
+            // does; the failure is logged, and Orion
+            // decides nothing on the answer.
             Err(error) => {
                 tracing::warn!(
                     peer = %caller_wg_public_key,
                     ?error,
-                    "could not apply the signed release to the PSK slot"
+                    "could not apply the signed release to the PSK slot; the caller is answered \
+                     as for a no-op"
                 );
-                Err(PskReleaseRefusal::Internal)
+                Ok(())
             }
         }
     }

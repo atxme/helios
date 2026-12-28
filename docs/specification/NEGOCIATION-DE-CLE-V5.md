@@ -1235,19 +1235,26 @@ fonde aucune décision dessus : changer le PSK peut rendre la réponse
 intransportable sur la session WireGuard qui vient de porter la requête. Il
 attend au plus deux secondes, journalise « demandé » si la réponse se perd, puis
 zéroïse sa copie et démonte l'adaptateur dans tous les cas. La gateway
-journalise seule le retrait effectivement appliqué.
+journalise seule le retrait effectivement appliqué, et le retrait qui échoue.
+
+Une gateway sans service de négociation (`key_negotiation_port` absent) ne
+peut tenir aucun slot `ml_kem` : elle n'a rien à retirer. Après `require_peer`,
+elle répond `204` à tout corps lisible de la bonne version, sans comparer les
+clés ni vérifier le certificat et la signature, et journalise la commande
+ignorée : un client qui l'envoie est configuré pour un service qu'elle ne fait
+pas tourner.
 
 Les statuts HTTP sont bornés et ne révèlent jamais l'état du slot :
 
 | Statut | Cas |
 | --- | --- |
-| `204` | commande authentifiée, qu'elle ait retiré le propriétaire courant ou produit un no-op |
+| `204` | commande authentifiée, qu'elle ait retiré le propriétaire courant, produit un no-op ou échoué sur une panne qui dépend du slot — écriture du plan de données, génération du pair épuisée (§11.1) — ; l'échec est journalisé ; sans service de négociation, tout corps lisible de la bonne version |
 | `400` | JSON ou version de protocole invalide |
 | `401` | source non résolue vers un pair admis |
 | `403` | identité du corps, certificat ou signature refusés |
 | `413` | corps supérieur à 32 Kio |
 | `415` | mutation sans `Content-Type: application/json` |
-| `500` | écriture du plan de données ou transition interne échouée |
+| `500` | panne qui ne dépend pas de l'état du slot : horloge de la gateway illisible |
 
 Le `release` reste donc **best-effort**. Un poste qui s'éteint brutalement, un
 réseau qui tombe ou un processus tué n'en envoient aucun ; le PSK reste alors
@@ -2323,7 +2330,8 @@ les handshakes échouent jusqu'à une renégociation.
 
 Un `release`, une échéance ou une récupération dont l'écriture échoue laisse le
 slot inchangé : `committed`, sous la même transaction et la même génération. Le
-`release` est répondu `500` et la gateway ne le rejoue pas d'elle-même ; un
+`release` est répondu `204`, comme un no-op, l'échec étant journalisé
+([§7.5](#75-libération-signée-dans-le-tunnel)) ; la gateway ne le rejoue pas d'elle-même ; un
 nouveau `release` nommant la même transaction retente l'écriture. L'échéance et
 la récupération sont retentées à la période d'observation suivante
 ([§12.4](#124-récupération-dun-slot-sans-client)), tant que leur motif reste dû.
