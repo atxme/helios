@@ -58,9 +58,9 @@ pub enum PskReleaseRefusal {
     /// Authenticated transport, refused identity: the body names another
     /// peer or gateway, or the certificate or signature does not verify.
     Rejected,
-    /// The data-plane write or an internal transition failed. The only case
-    /// where the caller learns something happened on the gateway — and it is
-    /// about the gateway, not about the slot.
+    /// A failure that does not depend on the slot, such as an unreadable
+    /// clock. A failure to clear the slot is answered as a no-op instead,
+    /// since only its owner can reach it (§7.5, D-202).
     Internal,
 }
 

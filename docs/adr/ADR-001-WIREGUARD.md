@@ -427,6 +427,19 @@ règle d'accès de secours qui dépend du service qu'elle doit permettre de
 réparer n'est pas un accès de secours ; `validate` la refuse désormais, et
 `target-bootstrap.sh` refuse de l'écrire.
 
+Amendé le 27 décembre 2026 (ECA-73, décision du responsable). La règle vaut que
+la clé WireGuard soit dans le fichier ou scellée. Une source nouvelle est
+refusée par l'API et à la relecture du fichier. Une source déjà écrite ne bloque
+pas le démarrage : elle est écartée et nommée au journal, puis quitte le fichier
+à sa prochaine écriture. Elle est gardée, et nommée, quand elle est la seule
+voie SSH, sans autre source ni `admin_ifaces`, et seulement tant qu'elle le
+reste : une gateway distante dont c'est la seule voie SSH n'est pas fermée par
+sa mise à jour. Écartée, une adresse d'overlay qui arrivait par une autre
+interface que celles d'`admin_ifaces` ne donne plus accès. Une
+adresse de Tailscale ou du Meshnet tombe aussi dans ce réseau ; elle passe par
+`admin_ifaces`, que `target-bootstrap.sh` retient, et le script ne l'épingle
+plus.
+
 ### 4. Provisioning : reconstruire ce qu'IKEv2 donnait gratuitement
 
 C'est le vrai coût de la bascule, et le seul chantier réellement neuf.

@@ -80,7 +80,9 @@ error or a signal engages and removes nothing. The removal has limits:
 When the failure comes before step 2 (refused `network.toml`, unresolved
 uplink), the kill-switch opens nothing a valid file could not: each value read
 back passes the check the normal load applies to it, and is dropped if it fails
-it or cannot be checked. What is read is `admin_ifaces`, `allow_ssh_from`,
+it or cannot be checked. One exception, as at load (ECA-73): SSH sources the
+tunnel rule refuses, or cannot check, are kept when no other SSH way in
+survives. What is read is `admin_ifaces`, `allow_ssh_from`,
 `wan_iface`, `allow_dhcp_on_wan`, `allow_gateway_egress` and the transport of
 `nordvpn_meshnet` (no Meshnet peer, port or routing).
 Unless `wan_iface` names its uplinks (it is `auto`, absent or unreadable), no

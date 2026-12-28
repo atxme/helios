@@ -239,6 +239,19 @@ pub struct NetworkConfig {
     /// the wrong shape for a recovery path.
     #[serde(default)]
     pub allow_ssh_from: Vec<String>,
+    /// The sources of `allow_ssh_from` inside the tunnel network that the load
+    /// of `network.toml` set aside (ECA-73). Such a source matches only while
+    /// the tunnel is up, so it cannot be the way back in. Never read from or
+    /// written to the file.
+    #[serde(skip)]
+    pub ssh_sources_set_aside: Vec<String>,
+    /// The sources of `allow_ssh_from` inside the tunnel network that the load
+    /// kept, as the only SSH way in (ECA-73). [`Self::validate`] accepts an
+    /// in-tunnel source only when it is listed here: one the file held when
+    /// the gateway loaded it, never a new one. Never read from or written to
+    /// the file.
+    #[serde(skip)]
+    pub ssh_sources_kept_in_tunnel: Vec<String>,
     /// Out-of-band administration interfaces (`tailscale0`, `nordlynx`, …).
     ///
     /// SSH is accepted on them whatever the tunnel state, so they stay usable
@@ -1190,7 +1203,9 @@ impl NetworkConfig {
     /// One rule: nothing is opened that a valid file could not open. Each
     /// opening passes the check [`Self::validate`] applies to it, and one that
     /// fails it, or whose check depends on a value that cannot be read, is
-    /// dropped. Everything else keeps its closed default: no LAN, no tunnel
+    /// dropped. One exception, as at load (ECA-73): SSH sources the tunnel
+    /// rule refuses, or that it cannot check, are kept when no other SSH way
+    /// in survives. Everything else keeps its closed default: no LAN, no tunnel
     /// peer, no client egress, and of the Meshnet only its transport. A file
     /// that is not TOML yields the default.
     ///
@@ -1240,42 +1255,42 @@ impl NetworkConfig {
         }
         recovery.allow_dhcp_on_wan = flag("allow_dhcp_on_wan");
         recovery.allow_gateway_egress = flag("allow_gateway_egress");
-        // A key left in the file is what arms the tunnel rule on SSH sources.
-        // It is only tested for, never copied out of the document.
-        let legacy_key = document
-            .get("wg_private_key")
-            .is_some_and(|key| key.as_str() != Some(""));
         let address = match document.get("wg_address") {
             None => Some(recovery.wg_address.clone()),
             Some(address) => address.as_str().map(str::to_string),
         };
-        // With such a key, an address that cannot be read leaves the rule
-        // without its data: no source is kept.
-        if address.is_some() || !legacy_key {
-            let tunnel_ready = legacy_key
-                && address
-                    .as_deref()
-                    .is_some_and(|address| !address.trim().is_empty());
-            if let Some(address) = address {
-                recovery.wg_address = address;
-            }
-            // The same rule for the IPv6 prefix: absent, there is nothing to
-            // compare with; unreadable, no source is kept.
-            let prefix = document
-                .get("wg_address_v6")
-                .map(|prefix| prefix.as_str().and_then(|text| text.parse().ok()));
-            recovery.wg_address_v6 = prefix.flatten();
-            let unread_prefix = tunnel_ready && prefix == Some(None);
-            let declared: Vec<String> = document
-                .get("allow_ssh_from")
-                .filter(|_| !unread_prefix)
-                .and_then(|value| value.clone().try_into().ok())
-                .unwrap_or_default();
-            recovery.allow_ssh_from = declared
-                .into_iter()
-                .filter(|source| recovery.check_ssh_source(tunnel_ready, source).is_ok())
-                .collect();
+        if let Some(address) = &address {
+            recovery.wg_address = address.clone();
         }
+        let tunnel_network = address
+            .as_deref()
+            .is_some_and(|address| !address.trim().is_empty());
+        // The same rule for the IPv6 prefix: absent, there is nothing to
+        // compare with.
+        let prefix = document
+            .get("wg_address_v6")
+            .map(|prefix| prefix.as_str().and_then(|text| text.parse().ok()));
+        recovery.wg_address_v6 = prefix.flatten();
+        // An address or a prefix that cannot be read leaves the rule without
+        // its data: no source passes it.
+        let unread = address.is_none() || (tunnel_network && prefix == Some(None));
+        let declared: Vec<String> = document
+            .get("allow_ssh_from")
+            .and_then(|value| value.clone().try_into().ok())
+            .unwrap_or_default();
+        let (outside, inside): (Vec<String>, Vec<String>) =
+            declared.into_iter().partition(|source| {
+                !unread && recovery.check_ssh_source(tunnel_network, source).is_ok()
+            });
+        recovery.allow_ssh_from = outside;
+        // What the load keeps too (ECA-73): sources the rule refuses stay when
+        // no other SSH way in survives, as the only one there is.
+        let finish = |mut recovery: Self| {
+            if recovery.allow_ssh_from.is_empty() && recovery.admin_ifaces.is_empty() {
+                recovery.allow_ssh_from = inside;
+            }
+            recovery
+        };
 
         // The interfaces no administration opening may name.
         let uplinks = match uplink_like {
@@ -1284,7 +1299,7 @@ impl NetworkConfig {
             None => None,
         };
         let Some(uplinks) = uplinks.filter(|_| tunnel_known) else {
-            return recovery;
+            return finish(recovery);
         };
         // The kernel's limit on a name (`IFNAMSIZ`), and no stray spaces: a
         // rule naming anything else matches nothing anyone meant.
@@ -1318,7 +1333,7 @@ impl NetworkConfig {
                 inbound_udp_ports: Vec::new(),
                 allow_icmp: false,
             });
-        recovery
+        finish(recovery)
     }
 
     /// The interfaces a `network.toml`, however refused, names as overlays:
@@ -1382,7 +1397,8 @@ impl NetworkConfig {
                 legacy.join(", ")
             )));
         }
-        let config: Self = toml::from_str(raw).map_err(refused)?;
+        let mut config: Self = toml::from_str(raw).map_err(refused)?;
+        config.set_aside_ssh_sources_inside_tunnel();
         config.validate()?;
         config.check_static_psk_shape()?;
         Ok(config)
@@ -1665,6 +1681,8 @@ impl NetworkConfig {
             wan_ifaces: self.wan_ifaces.clone(),
             lan_ifaces: self.lan_ifaces.clone(),
             allow_ssh_from: self.allow_ssh_from.clone(),
+            ssh_sources_set_aside: self.ssh_sources_set_aside.clone(),
+            ssh_sources_kept_in_tunnel: self.ssh_sources_kept_in_tunnel.clone(),
             admin_ifaces: self.admin_ifaces.clone(),
             allow_dhcp_on_wan: self.allow_dhcp_on_wan,
             allow_client_internet: self.allow_client_internet,
@@ -2005,8 +2023,17 @@ impl NetworkConfig {
         for (index, iface) in self.admin_ifaces.iter().enumerate() {
             self.check_admin_iface(index, iface, &self.wan_ifaces)?;
         }
+        // A source the load kept is spared only while it is still the only SSH
+        // way in: beside another one, the load would set it aside (ECA-73).
+        let only_way_in = self.admin_ifaces.is_empty()
+            && self
+                .allow_ssh_from
+                .iter()
+                .all(|source| self.ssh_sources_kept_in_tunnel.contains(source));
         for source in &self.allow_ssh_from {
-            self.check_ssh_source(self.wireguard_ready(), source)?;
+            if !(only_way_in && self.ssh_sources_kept_in_tunnel.contains(source)) {
+                self.check_ssh_source(self.tunnel_network_known(), source)?;
+            }
         }
         if let Some(port) = self.key_negotiation_port {
             if port == 0 {
@@ -2237,8 +2264,8 @@ impl NetworkConfig {
     }
 
     /// The rule of one `allow_ssh_from` source, shared with
-    /// [`Self::recovery_from_toml`]. `tunnel_ready` is
-    /// [`Self::wireguard_ready`] of the file being judged.
+    /// [`Self::recovery_from_toml`]. `tunnel_ready` tells whether the file
+    /// being judged names its tunnel network.
     fn check_ssh_source(&self, tunnel_ready: bool, source: &str) -> Result<()> {
         // The lockout this catches: a deployment run *through* the Helios
         // tunnel reads its own source address — a peer VIP — and pins SSH to
@@ -2261,6 +2288,54 @@ impl NetworkConfig {
             )));
         }
         Ok(())
+    }
+
+    /// Whether the file names a tunnel network the SSH sources are compared
+    /// with. The key is not looked at: sealed, it is absent from the file and
+    /// the tunnel still comes up (ECA-73).
+    fn tunnel_network_known(&self) -> bool {
+        !self.wg_address.trim().is_empty()
+    }
+
+    /// What the load does with a source of `allow_ssh_from` inside the tunnel
+    /// network, which a file written before the rule held may carry (ECA-73).
+    ///
+    /// Each one is set aside, into [`Self::ssh_sources_set_aside`], so that
+    /// the gateway still starts. They are kept, into
+    /// [`Self::ssh_sources_kept_in_tunnel`], only when no other SSH way in is
+    /// left, no other source and no `admin_ifaces`: closing them would shut the
+    /// only door there is, which is worse than a door that may close with the
+    /// tunnel.
+    fn set_aside_ssh_sources_inside_tunnel(&mut self) {
+        let known = self.tunnel_network_known();
+        let (inside, outside): (Vec<String>, Vec<String>) =
+            std::mem::take(&mut self.allow_ssh_from)
+                .into_iter()
+                .partition(|source| self.check_ssh_source(known, source).is_err());
+        if outside.is_empty() && self.admin_ifaces.is_empty() {
+            self.allow_ssh_from = inside.clone();
+            self.ssh_sources_kept_in_tunnel = inside;
+        } else {
+            self.allow_ssh_from = outside;
+            self.ssh_sources_set_aside = inside;
+        }
+    }
+
+    /// Whether `other` holds an SSH source inside the tunnel network, set
+    /// aside or kept by its load, that this configuration's load did not find.
+    #[must_use]
+    pub fn finds_new_ssh_sources_in_tunnel<'a>(&self, other: &'a Self) -> Vec<&'a str> {
+        let known = |source: &String| {
+            self.ssh_sources_set_aside.contains(source)
+                || self.ssh_sources_kept_in_tunnel.contains(source)
+        };
+        other
+            .ssh_sources_set_aside
+            .iter()
+            .chain(&other.ssh_sources_kept_in_tunnel)
+            .filter(|source| !known(source))
+            .map(String::as_str)
+            .collect()
     }
 
     /// The rules of the Meshnet **transport** opening against the uplinks
