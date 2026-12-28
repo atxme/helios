@@ -4,7 +4,8 @@
 #
 #   sudo bash gateway-audit.sh --install        add the missing audit packages
 #   sudo bash gateway-audit.sh                  run the campaign
-#     --aide-baseline   (re)create the AIDE reference database first
+#     --aide-baseline   (re)create the AIDE reference database at the end
+#     --aide-check      compare the disk with that database at the end
 #     --syscalls        count heliosd system calls for 60 s (strace -c)
 #
 # Reports describe the whole host: keep them private, never commit them.
@@ -18,11 +19,12 @@ DOCKER_BENCH_COMMIT=ba0b402ea56aafbb9a56f09cc13ee629160c58b6 # v1.6.1
 
 [ "$(id -u)" -eq 0 ] || { echo "Run with sudo." >&2; exit 1; }
 
-install_packages=0 aide_baseline=0 syscalls=0
+install_packages=0 aide_baseline=0 aide_check=0 syscalls=0
 for arg in "$@"; do
     case $arg in
         --install) install_packages=1 ;;
         --aide-baseline) aide_baseline=1 ;;
+        --aide-check) aide_check=1 ;;
         --syscalls) syscalls=1 ;;
         *) echo "Unknown option: $arg" >&2; exit 2 ;;
     esac
@@ -46,7 +48,7 @@ trap 'rm -rf "$work"' EXIT
 step() {
     local name=$1 rc
     shift
-    echo "== $name"
+    echo "== $(date +%T) $name"
     if ! command -v "$1" >/dev/null 2>&1 && ! declare -F "$1" >/dev/null; then
         printf '%s\tSKIPPED (%s absent)\n' "$name" "$1" >>"$out/summary.tsv"
         return 0
@@ -167,13 +169,13 @@ fi
 # --- file integrity ----------------------------------------------------------
 # Last on purpose: AIDE hashes the whole disk on one core and prints nothing
 # for a long time, so it must not delay the other reports.
-echo "AIDE may run silently for a long time; do not close this terminal."
+# Opt-in: on a gateway with a desktop, one pass took 55 minutes.
 if [ "$aide_baseline" -eq 1 ]; then
     step aide-baseline aideinit -y -f
-elif [ -f /var/lib/aide/aide.db ]; then
+elif [ "$aide_check" -eq 1 ]; then
     step aide aide --check --config /etc/aide/aide.conf
 else
-    skip aide "no reference database, run once with --aide-baseline"
+    skip aide "not requested: --aide-baseline or --aide-check"
 fi
 
 chmod -R go-rwx "$out"
