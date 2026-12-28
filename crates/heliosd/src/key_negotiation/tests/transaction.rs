@@ -1065,6 +1065,35 @@ async fn a_proven_confirmation_commits_although_its_peer_left() {
     ));
 }
 
+/// §11.5: the same when the proof and the departure come between the same two
+/// reads of the data plane.
+#[tokio::test]
+async fn a_proof_that_comes_as_the_peer_leaves_is_still_committed() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let transaction_id = [33; 16];
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request(transaction_id, &fixture),
+        )
+        .await
+        .unwrap();
+
+    // Looked at only once a first read has found no handshake.
+    let departed = Box::pin(async { plane.handshake_happens().await });
+    handler
+        .confirm_unless_departed(
+            authenticate_confirmation(TEST_CHALLENGE, transaction_id, &fixture.client_private_key)
+                .unwrap(),
+            departed,
+        )
+        .await
+        .expect("a proven candidate is committed");
+}
+
 /// §4.5: a rollback that had already posed a candidate rests the peer.
 ///
 /// A stolen negotiation identity without the peer's WireGuard key can

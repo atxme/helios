@@ -850,6 +850,9 @@ des événements suivants : fermeture, erreur, fin de transaction ou échéance
 absolue de 90 secondes. La gateway observe la fermeture pendant la préparation
 et pendant l'attente du handshake ; elle défait alors le candidat, puis rend la
 place. Une fois le handshake prouvé, elle termine le commit avant de la rendre.
+Orion ferme s'il n'a pas reçu le commit cinq secondes après sa confirmation :
+une preuve plus tardive ne trouve donc plus de candidat à valider. Un client qui
+disparaît sans fermer n'est pas vu avant l'idle timeout ou l'échéance.
 Aucun nouveau challenge, aucune nouvelle trame et aucun
 progrès partiel ne repoussent cette échéance. Après authentification TLS, une
 seconde limite porte sur le pair que désigne l'empreinte admise, indépendamment

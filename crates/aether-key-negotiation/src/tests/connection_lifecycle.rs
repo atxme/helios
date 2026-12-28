@@ -381,8 +381,8 @@ async fn a_peer_that_leaves_during_the_preparation_is_rolled_back_at_once() {
         .expect("the place is given back without waiting for the preparation")
         .expect("the handler task did not panic");
     assert!(
-        matches!(ended, Err(TransportError::Connection(_))),
-        "{ended:?}"
+        matches!(&ended, Err(TransportError::Protocol(cause)) if !cause.contains("gone")),
+        "a fixed cause, without the peer's own text: {ended:?}"
     );
     assert_eq!(
         *handler.rollback_events.lock().expect("rollback events"),

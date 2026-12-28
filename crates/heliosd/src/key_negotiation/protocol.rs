@@ -527,8 +527,9 @@ impl NegotiationHandler for GatewayHandler {
     /// gateway that had restored the previous state.
     ///
     /// `departed` is looked at between two reads of the data plane, and
-    /// nowhere else: a proof already there wins over a peer that left, and
-    /// from the proof on the commit goes to its end (§11.5).
+    /// nowhere else. A last read follows it, so that a proof already there wins
+    /// over a peer that left; from the proof on, the commit goes to its end
+    /// (§11.5).
     async fn confirm_unless_departed(
         &self,
         confirmation: AuthenticatedKeyNegotiationConfirmation,
@@ -642,6 +643,7 @@ impl NegotiationHandler for GatewayHandler {
         let mut pause = HANDSHAKE_PROOF_POLL_FIRST;
         // A diagnostic count of the reads made before the proof or the deadline.
         let mut reads = 0u32;
+        let mut peer_left = false;
         let (observed, handshake_proven) = loop {
             let observed = self.observe_peer(&public_key).await.inspect_err(|_| {
                 tracing::error!(
@@ -656,19 +658,11 @@ impl NegotiationHandler for GatewayHandler {
                 (None, Some(_)) => true,
                 (Some(before), Some(after)) => after > before,
             };
-            if proven || tokio::time::Instant::now() >= deadline {
+            if proven || peer_left || tokio::time::Instant::now() >= deadline {
                 break (observed, proven);
             }
             tokio::select! {
-                () = &mut departed => {
-                    tracing::warn!(
-                        transaction = %hex_prefix(&transaction_id),
-                        peer = %public_key,
-                        "confirmation refused: the connection closed before a WireGuard handshake \
-                         proved the candidate PSK"
-                    );
-                    return Err(PublicError::Rejected);
-                }
+                () = &mut departed => peer_left = true,
                 () = tokio::time::sleep(pause.min(remaining)) => {}
             }
             pause = pause.saturating_mul(2).min(HANDSHAKE_PROOF_POLL_MAX);
@@ -680,6 +674,15 @@ impl NegotiationHandler for GatewayHandler {
             proven = handshake_proven,
             "handshake proof read from the data plane"
         );
+        if !handshake_proven && peer_left {
+            tracing::warn!(
+                transaction = %hex_prefix(&transaction_id),
+                peer = %public_key,
+                "confirmation refused: the connection closed before a WireGuard handshake proved \
+                 the candidate PSK"
+            );
+            return Err(PublicError::Rejected);
+        }
         if !handshake_proven {
             tracing::warn!(
                 transaction = %hex_prefix(&transaction_id),

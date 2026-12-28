@@ -612,7 +612,8 @@ async fn handle_connection(
     let outcome = tokio::select! {
         biased;
         outcome = handler.prepare(fingerprint, remote.ip(), request) => outcome,
-        reason = connection.closed() => {
+        // Its reason is the peer's own text, and stays out of the journal.
+        _ = connection.closed() => {
             tracing::warn!(
                 %remote,
                 transaction = %hex::encode(transaction_id),
@@ -620,7 +621,9 @@ async fn handle_connection(
                 "key negotiation abandoned: the connection closed during the preparation"
             );
             guard.roll_back().await;
-            return Err(TransportError::Connection(reason));
+            return Err(TransportError::Protocol(
+                "connection closed during the preparation".into(),
+            ));
         }
     };
     let prepared = match outcome {
