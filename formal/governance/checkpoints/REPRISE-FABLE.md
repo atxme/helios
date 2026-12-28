@@ -260,5 +260,10 @@ pas été relus.
 Le remplacement du pair par la retenue du trafic et la fermeture de connexion pendant
 `prepare` (D-204) changent la façon de jouer EXP-01, EXP-02 et EXP-05.
 
-Suite : les sept fiches encore `classe`, à confronter à `ECARTS.md`, puis B16, B48,
+D-65, D-189 et D-195, corrigées dans Helios 6.11.20 et relues (vague 44), sont
+consignées `fusionne`. Restent `classe` : D-170 (faible), D-185 (essai de bout en bout),
+D-196 (relecture distincte d'ECA-67 à faire), D-197 (partage couvrant la gateway sous
+Linux).
+
+Suite : ces quatre fiches, puis B16, B48,
 B36 et B40, qui ne dépendent d'aucun lot cryptographique.

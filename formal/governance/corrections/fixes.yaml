@@ -1755,7 +1755,7 @@ fixes:
 - id: D-65
   source: checkpoints/B15.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: responsable
   rationale: >-
@@ -1774,6 +1774,16 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement.md
   batch: B62
+  branch: ci/orion-windows-driver
+  commits:
+  - 50d57866
+  - 7e918a00
+  tests:
+  - verification_refuses_a_signed_certificate_lasting_more_than_825_days
+  - a_recorded_leaf_longer_than_825_days_is_refused
+  version: Helios 6.11.20 / Orion 7.11.15
+  merged_in: 884d0f82
+  reexamen: 'Refus à la vérification, par le responsable sur `main` (ECA-04), après l’émission (Helios 6.8.4). Relecture distincte : corrections/reviews/B62-vague-44.md, « tenu ». Son reste, la feuille d’une transition de gateway, passe par la même vérification (`gateway.rs`, `certificate.verify`), relu le 2026-12-28. Que nul certificat en service ne dépasse 825 jours vient du responsable, non du dépôt. PROP-IDE, écart (b) : à réexaminer.'
 - id: D-66
   source: checkpoints/B15.md
   nature: écart
@@ -6018,7 +6028,7 @@ fixes:
 - id: D-189
   source: corrections/reviews/B62-vague-35.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -6039,6 +6049,17 @@ fixes:
   - ROTATION §10.2
   adr: []
   batch: B62
+  branch: ci/orion-windows-driver
+  commits:
+  - d451d7b0
+  - 5e6cb7da
+  tests:
+  - a_revoked_gateway_whose_negotiations_are_cut_answers_nobody
+  - a_negotiation_in_progress_when_the_operator_cuts_does_not_commit
+  - only_a_revoked_or_retired_leaf_can_be_cut
+  version: Helios 6.11.20 / Orion 7.11.15
+  merged_in: 884d0f82
+  reexamen: 'Réponse 32 du responsable (ECA-57), faite par lui sur `main` : la gateway révoquée négocie jusqu’à son redémarrage, journaux et alerte exacts, coupure explicite. Relecture distincte : corrections/reviews/B62-vague-44.md, « tenu en partie » ; ce qui manquait est la fiche D-198, fusionnée. Le lot `fix/formal-D-189` n’a pas été fusionné. Relecture de `5e6cb7da` : à faire.'
 - id: D-190
   source: corrections/reviews/B62-vague-37.md
   nature: écart
@@ -6192,7 +6213,7 @@ fixes:
 - id: D-195
   source: corrections/reviews/B62-vague-41.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -6215,6 +6236,18 @@ fixes:
   - ROTATION §6.3
   adr: []
   batch: B62
+  branch: ci/orion-windows-driver
+  commits:
+  - d451d7b0
+  - 49ef00b9
+  - 87a76d27
+  tests:
+  - gateway_abort_is_signed_before_and_after_the_activation
+  - a_stuck_transition_leaves_by_a_late_abort_or_by_revoking_the_served_identity
+  - an_unpublished_transition_is_still_aborted_after_its_activation
+  version: Helios 6.11.20 / Orion 7.11.15
+  merged_in: 884d0f82
+  reexamen: 'Réponse 34 du responsable, faite par lui sur `main` avec ECA-55 : l’outil signe et Astra accepte l’abandon tardif d’une transition jamais publiée. Relecture distincte : corrections/reviews/B62-vague-44.md, « tenu » ; résidus faibles : application à la main sur la seule marque de la gateway, magasin d’Astra plein.'
 - id: D-196
   source: corrections/reviews/B62-vague-43.md
   nature: écart
