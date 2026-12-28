@@ -97,11 +97,17 @@ async fn refusal(path: &str, body: &str, status: StatusCode) -> String {
     let (router, state, mut commands) = app();
     let journal = Journal::default();
     let writer = journal.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_ansi(false)
-        .with_writer(move || writer.clone())
-        .finish();
-    let capture = tracing::subscriber::set_default(subscriber);
+    let subscriber = tracing::Dispatch::new(
+        tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish(),
+    );
+    // While a single subscriber is registered, `tracing` asks the thread that
+    // reaches an event first whether anyone wants it: another test, with none,
+    // would switch the event off for this one too. A second one lifts that.
+    let _second = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
+    let capture = tracing::dispatcher::set_default(&subscriber);
     let (answered, text) = send(router, &state, path, body).await;
     drop(capture);
     let written = journal.text();

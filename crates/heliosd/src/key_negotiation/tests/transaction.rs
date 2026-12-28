@@ -998,6 +998,49 @@ async fn a_release_after_commit_clears_the_same_transaction() {
     assert!(matches!(state.slot(CLIENT_KEY).state, SlotState::Empty));
 }
 
+/// §7.5 (D-202): the answer to a signed release never tells its caller what
+/// the slot held. One that names the committed owner and fails to clear it
+/// answers as every no-op does, keeps the slot's record, and a later release
+/// clears it.
+#[tokio::test]
+async fn a_release_that_fails_to_clear_answers_as_a_no_op() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let transaction_id = [29; 16];
+    commit(&handler, &plane, &fixture, transaction_id, PUBLIC_SOURCE).await;
+    let writes_before = plane.writes().await.len();
+
+    plane.start_failing().await;
+    assert_eq!(
+        release_in_tunnel(&handler, &fixture, transaction_id).await,
+        Ok(()),
+        "a failed clear must answer as a release that names no owner"
+    );
+    assert_eq!(
+        release_in_tunnel(&handler, &fixture, [30; 16]).await,
+        Ok(())
+    );
+    // One clearing write tried, and refused; none for the stale release.
+    let writes = plane.writes().await;
+    assert_eq!(writes.len(), writes_before + 1);
+    assert_eq!(writes.last().cloned().flatten(), None);
+    assert!(matches!(
+        &handler.transactions.lock().await.slot(CLIENT_KEY).state,
+        SlotState::Committed(installed) if installed.transaction_id == transaction_id
+    ));
+
+    plane.stop_failing().await;
+    release_in_tunnel(&handler, &fixture, transaction_id)
+        .await
+        .unwrap();
+    assert_eq!(plane.writes().await.last().cloned().flatten(), None);
+    assert!(matches!(
+        handler.transactions.lock().await.slot(CLIENT_KEY).state,
+        SlotState::Empty
+    ));
+}
+
 /// §4.5: a rollback that had already posed a candidate rests the peer.
 ///
 /// A stolen negotiation identity without the peer's WireGuard key can
