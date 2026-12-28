@@ -901,7 +901,14 @@ async fn no_text_of_the_peer_reaches_the_journal() {
     });
     let mut repeated = Vec::new();
 
-    for case in ["handshake", "no stream", "after the challenge", "frame"] {
+    // Each case with what an operator still reads of it.
+    let cases = [
+        ("handshake", "aborted by peer: the cryptographic handshake"),
+        ("no stream", "closed by peer: 7"),
+        ("after the challenge", "error_code: 7"),
+        ("frame", "line 1 column"),
+    ];
+    for (case, kept) in cases {
         let journal = Journal::default();
         let _capture = journal.capture();
         if case == "handshake" {
@@ -936,7 +943,7 @@ async fn no_text_of_the_peer_reaches_the_journal() {
         let line = journal.line("connection rejected").await;
         let text = String::from_utf8(journal.0.lock().expect("the journal").clone())
             .expect("a UTF-8 journal");
-        assert!(line.contains("error="), "{case}: {line}");
+        assert!(line.contains(kept), "{case}: {line}");
         if text.contains("forged") {
             repeated.push(format!("{case}: {text}"));
         }
@@ -946,4 +953,28 @@ async fn no_text_of_the_peer_reaches_the_journal() {
     client.close(0u32.into(), b"test complete");
     stranger.close(0u32.into(), b"test complete");
     task.abort();
+}
+
+/// The reason goes and the code stays, whichever operation met the closure.
+#[test]
+fn a_lost_connection_keeps_its_code_and_not_its_reason() {
+    let lost = || {
+        ConnectionError::ApplicationClosed(quinn::ApplicationClose {
+            error_code: 7u32.into(),
+            reason: FORGED.into(),
+        })
+    };
+    for error in [
+        TransportError::Connection(lost()),
+        TransportError::Write(quinn::WriteError::ConnectionLost(lost())),
+        TransportError::Read(quinn::ReadExactError::ReadError(
+            quinn::ReadError::ConnectionLost(lost()),
+        )),
+        TransportError::Stopped(quinn::StoppedError::ConnectionLost(lost())),
+    ] {
+        let error = error.without_peer_text();
+        let written = format!("{error} {error:?}");
+        assert!(!written.contains("forged"), "{written}");
+        assert!(written.contains("error_code: 7"), "{written}");
+    }
 }
