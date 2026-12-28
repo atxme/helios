@@ -502,6 +502,14 @@ impl NegotiationHandler for GatewayHandler {
         })
     }
 
+    async fn confirm(
+        &self,
+        confirmation: AuthenticatedKeyNegotiationConfirmation,
+    ) -> Result<AuthenticatedKeyNegotiationCommit, PublicError> {
+        self.confirm_unless_departed(confirmation, Box::pin(std::future::pending()))
+            .await
+    }
+
     /// Point of no return.
     ///
     /// The order below is normative (spec §11.2): verify the signature,
@@ -517,9 +525,14 @@ impl NegotiationHandler for GatewayHandler {
     /// be delivered leaves the slot armed and the client renegotiates, which
     /// converges; undoing it would hand a client a valid commit against a
     /// gateway that had restored the previous state.
-    async fn confirm(
+    ///
+    /// `departed` is looked at between two reads of the data plane, and
+    /// nowhere else: a proof already there wins over a peer that left, and
+    /// from the proof on the commit goes to its end (§11.5).
+    async fn confirm_unless_departed(
         &self,
         confirmation: AuthenticatedKeyNegotiationConfirmation,
+        mut departed: Departure<'_>,
     ) -> Result<AuthenticatedKeyNegotiationCommit, PublicError> {
         let transaction_id = confirmation.confirmation.transaction_id;
         // §11.2, step 1: the `preparing` transaction and its generation come
@@ -646,7 +659,18 @@ impl NegotiationHandler for GatewayHandler {
             if proven || tokio::time::Instant::now() >= deadline {
                 break (observed, proven);
             }
-            tokio::time::sleep(pause.min(remaining)).await;
+            tokio::select! {
+                () = &mut departed => {
+                    tracing::warn!(
+                        transaction = %hex_prefix(&transaction_id),
+                        peer = %public_key,
+                        "confirmation refused: the connection closed before a WireGuard handshake \
+                         proved the candidate PSK"
+                    );
+                    return Err(PublicError::Rejected);
+                }
+                () = tokio::time::sleep(pause.min(remaining)) => {}
+            }
             pause = pause.saturating_mul(2).min(HANDSHAKE_PROOF_POLL_MAX);
         };
         tracing::debug!(

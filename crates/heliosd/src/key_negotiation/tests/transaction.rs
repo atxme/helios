@@ -998,6 +998,73 @@ async fn a_release_after_commit_clears_the_same_transaction() {
     assert!(matches!(state.slot(CLIENT_KEY).state, SlotState::Empty));
 }
 
+/// §4.5 and §11.3 (D-204): once its connection is closed, a peer no longer
+/// holds a place while the gateway waits for its handshake.
+#[tokio::test]
+async fn a_confirmation_whose_peer_left_is_refused_without_waiting_for_the_proof() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, _plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let transaction_id = [31; 16];
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request(transaction_id, &fixture),
+        )
+        .await
+        .unwrap();
+
+    let refused = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        handler.confirm_unless_departed(
+            authenticate_confirmation(TEST_CHALLENGE, transaction_id, &fixture.client_private_key)
+                .unwrap(),
+            Box::pin(std::future::ready(())),
+        ),
+    )
+    .await
+    .expect("refused long before the 45 s of the proof");
+    assert!(matches!(refused, Err(PublicError::Rejected)));
+    // Left to the caller's rollback, like every refusal.
+    assert!(matches!(
+        handler.transactions.lock().await.slot(CLIENT_KEY).state,
+        SlotState::Preparing { .. }
+    ));
+}
+
+/// §11.5: a handshake already proven commits, whether or not the peer is still
+/// there to receive the commit.
+#[tokio::test]
+async fn a_proven_confirmation_commits_although_its_peer_left() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let transaction_id = [32; 16];
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request(transaction_id, &fixture),
+        )
+        .await
+        .unwrap();
+    plane.handshake_happens().await;
+
+    handler
+        .confirm_unless_departed(
+            authenticate_confirmation(TEST_CHALLENGE, transaction_id, &fixture.client_private_key)
+                .unwrap(),
+            Box::pin(std::future::ready(())),
+        )
+        .await
+        .expect("a proven candidate is committed");
+    assert!(matches!(
+        &handler.transactions.lock().await.slot(CLIENT_KEY).state,
+        SlotState::Committed(installed) if installed.transaction_id == transaction_id
+    ));
+}
+
 /// §4.5: a rollback that had already posed a candidate rests the peer.
 ///
 /// A stolen negotiation identity without the peer's WireGuard key can

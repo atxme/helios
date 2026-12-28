@@ -847,7 +847,10 @@ WireGuard établis n'est plus borné par ce paramètre.
 
 Le permis global est acquis après validation de l'adresse et libéré au premier
 des événements suivants : fermeture, erreur, fin de transaction ou échéance
-absolue de 90 secondes. Aucun nouveau challenge, aucune nouvelle trame et aucun
+absolue de 90 secondes. La gateway observe la fermeture pendant la préparation
+et pendant l'attente du handshake ; elle défait alors le candidat, puis rend la
+place. Une fois le handshake prouvé, elle termine le commit avant de la rendre.
+Aucun nouveau challenge, aucune nouvelle trame et aucun
 progrès partiel ne repoussent cette échéance. Après authentification TLS, une
 seconde limite porte sur le pair que désigne l'empreinte admise, indépendamment
 des adresses qu'il utilise et du certificat présenté : pendant un
@@ -2259,7 +2262,9 @@ indicative, non limitative :
 - la préparation échoue : tirage aléatoire, dérivation du matériau, signature
   de la réponse ou pose du candidat ;
 - la réponse préparée ne peut pas être envoyée ;
-- la lecture de la confirmation échoue ou la connexion se ferme ;
+- la lecture de la confirmation échoue ou la connexion se ferme, y compris
+  pendant la préparation et pendant l'attente du handshake ; une fois le
+  handshake prouvé, une connexion fermée n'arrête plus le commit (§11.5) ;
 - la tâche de la connexion est détruite avant la signature du commit ;
 - le délai de confirmation expire ;
 - la transaction ou le challenge est invalide ;

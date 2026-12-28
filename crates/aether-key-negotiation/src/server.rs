@@ -149,6 +149,9 @@ pub struct GatewayIdentity {
     pub server_name: String,
 }
 
+/// Resolves once the peer's connection is closed.
+pub type Departure<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>>;
+
 #[async_trait]
 pub trait NegotiationHandler: Send + Sync + 'static {
     /// Identity to put in a challenge. Must be what the gateway actually
@@ -184,6 +187,24 @@ pub trait NegotiationHandler: Send + Sync + 'static {
         &self,
         confirmation: AuthenticatedKeyNegotiationConfirmation,
     ) -> Result<AuthenticatedKeyNegotiationCommit, PublicError>;
+
+    /// [`Self::confirm`], for a peer that may leave while it runs.
+    ///
+    /// `departed` resolves once the connection is closed. An implementation
+    /// that waits for the peer to prove a handshake stops waiting then, and
+    /// refuses: the caller rolls back and gives the connection's place back
+    /// (spec §4.5, §11.3). Once the handshake is proven it must no longer look
+    /// at `departed`: a commit nobody receives is a tolerated outcome, and
+    /// both ends hold the same PSK (§11.5).
+    ///
+    /// The default suits an implementation that waits for nothing.
+    async fn confirm_unless_departed(
+        &self,
+        confirmation: AuthenticatedKeyNegotiationConfirmation,
+        _departed: Departure<'_>,
+    ) -> Result<AuthenticatedKeyNegotiationCommit, PublicError> {
+        self.confirm(confirmation).await
+    }
 
     /// Undoes a transaction that never reached its commit.
     ///
@@ -584,7 +605,25 @@ async fn handle_connection(
         server_challenge,
         request.request.client_wg_public_key.clone(),
     );
-    let prepared = match handler.prepare(fingerprint, remote.ip(), request).await {
+    // A peer that leaves gives its place back at once (spec §4.5): nobody is
+    // left to receive what `prepare` would return. Destroying it part-way is
+    // what the guard above is armed for. A finished preparation is looked at
+    // first, so that its generation reaches the guard.
+    let outcome = tokio::select! {
+        biased;
+        outcome = handler.prepare(fingerprint, remote.ip(), request) => outcome,
+        reason = connection.closed() => {
+            tracing::warn!(
+                %remote,
+                transaction = %hex::encode(transaction_id),
+                peer = %admitted_peer,
+                "key negotiation abandoned: the connection closed during the preparation"
+            );
+            guard.roll_back().await;
+            return Err(TransportError::Connection(reason));
+        }
+    };
+    let prepared = match outcome {
         Ok(prepared) => {
             guard.set_reserved_generation(prepared.reserved_generation);
             prepared
@@ -702,7 +741,10 @@ async fn handle_connection(
     // Disarmed only *after* `confirm` returns `Ok`: if the task is destroyed
     // during `confirm` itself the candidate must still come back, and if
     // `confirm` succeeded there is nothing left that may be undone.
-    let commit = match handler.confirm(message).await {
+    let departed: Departure<'_> = Box::pin(async {
+        connection.closed().await;
+    });
+    let commit = match handler.confirm_unless_departed(message, departed).await {
         Ok(commit) => commit,
         Err(error) => {
             guard.roll_back().await;
