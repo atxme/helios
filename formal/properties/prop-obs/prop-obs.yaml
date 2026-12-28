@@ -2804,17 +2804,20 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 4e66feec6c81f0b8c57d687652fa66038fd55304
-    correspondence: Le permis vit autant que la tâche de la connexion ; aucune branche n'observe la fermeture pendant les appels à prepare et à confirm.
+    revision: e53942de92b3d60d9cabcdf338562c13b4caa234
+    correspondence: Le permis vit autant que la tâche de la connexion. La fermeture interrompt prepare et l'attente du handshake, défait le candidat, puis termine la tâche ; un handshake déjà prouvé va au bout de son commit (§11.5).
     anchors:
     - file: crates/aether-key-negotiation/src/server.rs
-      line: 675
-      contains: let commit = match handler.confirm(message).await {
+      line: 750
+      contains: let commit = match handler.confirm_unless_departed(message, departed).await {
     - file: crates/heliosd/src/key_negotiation/protocol.rs
-      line: 619
-      contains: tokio::time::sleep(pause.min(remaining)).await;
-    tests: []
-    gaps: Constat F-06.
+      line: 667
+      contains: peer_left = true
+    tests:
+    - a_peer_that_leaves_during_the_preparation_is_rolled_back_at_once
+    - a_peer_that_leaves_before_its_handshake_is_proven_is_rolled_back_at_once
+    - a_confirmation_whose_peer_left_is_refused_without_waiting_for_the_proof
+    gaps: 'Constat F-06, relevé à 4e66feec, corrigé par 573b1a38 et 8f6beb24 (D-204). Reste entre la fermeture et la libération : la dernière lecture de preuve, puis la restauration ou la fin du commit. Le modèle en fait une seule étape ; une connexion perdue sans fermeture n''est vue qu''à l''idle timeout.'
     validations_remaining: RUST-08 (émission des événements).
   adversary:
     profiles:
@@ -6138,8 +6141,7 @@ findings:
   counter_trace: CT-OBS-29
 - id: F-06
   severity: faible
-  follow_up: 'fiche D-204, classé : code ; faible, car une seule transaction est en vol par pair : un pair admis retient une place dans confirm, 45 secondes au plus ; sa reconnexion est refusée pendant
-    ce temps'
+  follow_up: 'corrigé sur main par 573b1a38 et 8f6beb24 (Helios 6.11.34), fiche D-204 ; OBS-03-P08 réexaminée à e53942de ; CT-OBS-23 reste la trace que le code ne produit plus'
   statement: 'Pendant prepare, puis pendant l''attente du handshake dans confirm (45 secondes au plus), aucune branche n''observe la fermeture de la connexion : le permis global et la
     place de la source restent tenus après elle, jusqu''à la preuve, au délai ou aux 90 secondes. La fermeture, que §11.3 compte parmi les causes de rollback, n''en déclenche donc aucun
     avant la fin de ces appels.'

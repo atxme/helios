@@ -246,8 +246,10 @@ accepté en suivi par le responsable) et ECA-73.
 
 D-202 et D-203 sont fusionnées (Helios 6.11.32, VTR-44) et `main` `ce55dac4`
 l'est ici. Reste de ces fiches : restreindre la portée d'OBS-01-P06 à une gateway
-qui a un service de négociation, avec CT-OBS-29. D-204 est corrigée sur
-`fix/formal-D-204`, relue, en régression.
+qui a un service de négociation, avec CT-OBS-29. D-204 est fusionnée (Helios
+6.11.34, VTR-45), et `main` `e53942de` l'est ici : douze ancres d'EXP suivies par le
+diff, CP-06 d'EXP-05 réécrite. Le journal de la négociation ne reprend plus de texte
+du pair (ECA-78) ; ECA-79, côté Orion, est en régression.
 
 Suite : B63, puis B16, B48,
 B36 et B40, qui ne dépendent d'aucun lot cryptographique.

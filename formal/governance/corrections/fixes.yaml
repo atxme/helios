@@ -6422,11 +6422,11 @@ fixes:
 - id: D-204
   source: properties/prop-obs/PROP-OBS.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: hote
   rationale: >-
-    Gravité faible : une seule transaction est en vol par pair, et la place est rendue en 45 secondes au plus. À corriger sans relâcher l’échéance : observer la fermeture pendant prepare et pendant l’attente du handshake. Essai d’abord.
+    Gravité faible : une seule transaction est en vol par pair, et la place est rendue en 45 secondes au plus. À corriger sans relâcher l’échéance : observer la fermeture pendant prepare et pendant l’attente du handshake. Essai d’abord. FAIT sur `main` (ECA-77, VTR-45) : la fermeture défait le candidat pendant la préparation et pendant l’attente du handshake ; une preuve relue une dernière fois va toujours au commit. Relecture distincte approuvée.
   weakens_guarantee: false
   proposition: >-
     Constat F-06 de PROP-OBS : pendant prepare, puis pendant l’attente du handshake dans confirm, aucune branche n’observe la fermeture de la connexion ; le permis global et la place de la source restent tenus.
@@ -6436,3 +6436,16 @@ fixes:
   adr: []
   classification_review: corrections/reviews/B62-classement-24.md
   batch: B62
+  branch: fix/formal-D-204
+  commits:
+  - 573b1a38
+  - 8f6beb24
+  tests:
+  - a_peer_that_leaves_during_the_preparation_is_rolled_back_at_once
+  - a_peer_that_leaves_before_its_handshake_is_proven_is_rolled_back_at_once
+  - a_confirmation_whose_peer_left_is_refused_without_waiting_for_the_proof
+  - a_proven_confirmation_commits_although_its_peer_left
+  - a_proof_that_comes_as_the_peer_leaves_is_still_committed
+  version: Helios 6.11.34 / Orion 7.11.28
+  merged_in: 33f94be9
+  reexamen: 'PROP-OBS : OBS-03-P08 réexaminée à `e53942de` ; CT-OBS-23 inchangée, le code ne produit plus cette trace. EXP-05 : CP-06 réécrit, le client d’essai doit garder sa connexion ouverte pendant les injections.'

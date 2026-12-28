@@ -147,6 +147,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-199 | code | `8c3c57ad`, `7b637123` (commits directs, ECA-58, ECA-62) ; `04f04884`, `7cece268` (`fix/formal-D-199`, ECA-74) | Helios 6.11.30 / Orion 7.11.24 | B62, `DEC-22`. Constat F-01 de PROP-OBS (B17), fait par la session hôte : chaque refus de négociation nomme sa cause au journal, à la confirmation une ligne par cause, sans rien recopier de ce que le poste envoie. VTR-42. |
 | D-200, D-201 | code (D-200 : code + contrat) | `7b637123`, commit direct sur `main` (ECA-62) | Helios 6.11.20 / Orion 7.11.15 | B62, `DEC-22`. Constats F-02 et F-03 de PROP-OBS (B17), faits par la session hôte : le budget de négociations est celui du pair ; un pair retiré juste avant la signature reçoit `rejected`. Seul NEGOCIATION §4.5 est précisé. Aucun format ne change. D-199 (F-01) reste `classe` : le cas (2). Classement : `corrections/reviews/B62-classement-24.md`. |
 | D-202, D-203 | D-202 : code + contrat ; D-203 : contrat | `b4bc2474`, `d4303fd4` (`fix/formal-D-202`, ECA-76) | Helios 6.11.32 / Orion 7.11.26 | B62, `DEC-25`. Constats F-04 et F-05 de PROP-OBS (B17), faits par la session hôte : la réponse à un `release` ne dépend plus du slot ; le §7.5 décrit la gateway sans service. VTR-44. |
+| D-204 | code + contrat | `573b1a38`, `8f6beb24` (`fix/formal-D-204`, ECA-77) | Helios 6.11.34 / Orion 7.11.28 | B62, `DEC-25`. Constat F-06 de PROP-OBS (B17), fait par la session hôte : la fermeture de la connexion rend la place dès la préparation et l'attente du handshake. VTR-45. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -740,6 +741,12 @@ bornes qui en découlent, les lots qui citent les §11.1, §11.2 et §13. Relect
 
 - Aucune entrée du référentiel ne cite D-199 (`check_corrections.py --impacts`).
 - `PROP-OBS` : F-01 corrigé en entier ; les cartes qui le citent décrivent le code de `4e66feec` et sont à réexaminer à `b18c185c`.
+
+### D-204
+
+- Aucune entrée du référentiel ne cite cette fiche (`check_corrections.py --impacts`).
+- `PROP-OBS` : OBS-03-P08 réexaminée à `e53942de`.
+- `EXP-05` : CP-06 réécrit ; le client d'essai garde sa connexion ouverte pendant les injections.
 
 ### D-202, D-203
 

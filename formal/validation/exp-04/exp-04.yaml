@@ -544,7 +544,7 @@ code_path:
 - id: CP-11
   side: gateway
   file: crates/heliosd/src/key_negotiation/protocol.rs
-  line: 641
+  line: 658
   symbol: let proven = match
   role: 'preuve de handshake de la gateway : (aucune valeur) refuse, (aucune référence, une valeur) prouve, (référence, valeur) prouve seulement si strictement supérieure
     : une valeur plus ancienne ne prouve jamais'

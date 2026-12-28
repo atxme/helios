@@ -1472,6 +1472,7 @@ results:
   - 'entrée modifiée : formal/specification/reference/spec-events/events.yaml'
   - 'entrée modifiée : scripts/netns-bench.sh'
   - 'entrée modifiée : scripts/target_campaign.py'
+  - 'entrée modifiée : tools/xtask/src/orion_deps.rs'
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
     inputs:
@@ -1491,6 +1492,7 @@ results:
     - formal/specification/reference/spec-events/events.yaml
     - scripts/netns-bench.sh
     - scripts/target_campaign.py
+    - tools/xtask/src/orion_deps.rs
     tools:
     - name: python3 + PyYAML
       recorded: 3.14.4
