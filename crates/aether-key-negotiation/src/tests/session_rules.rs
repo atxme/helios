@@ -978,3 +978,171 @@ fn a_lost_connection_keeps_its_code_and_not_its_reason() {
         assert!(written.contains("error_code: 7"), "{written}");
     }
 }
+
+/// A cause Orion holds for final, in the words of whoever closes.
+const FORGED_CAUSE: &str = "invalid peer certificate\nforged line";
+
+/// A TLS key that never signs, and says why in a text of the test's choosing,
+/// which QUIC then carries to the client in the middle of the handshake.
+#[derive(Debug)]
+struct NeverSigns;
+
+impl rustls::sign::SigningKey for NeverSigns {
+    fn choose_scheme(
+        &self,
+        offered: &[rustls::SignatureScheme],
+    ) -> Option<Box<dyn rustls::sign::Signer>> {
+        offered.first().map(|_| Box::new(Self) as _)
+    }
+
+    fn algorithm(&self) -> rustls::SignatureAlgorithm {
+        rustls::SignatureAlgorithm::ECDSA
+    }
+}
+
+impl rustls::sign::Signer for NeverSigns {
+    fn sign(&self, _message: &[u8]) -> Result<Vec<u8>, rustls::Error> {
+        Err(rustls::Error::General(FORGED_CAUSE.into()))
+    }
+
+    fn scheme(&self) -> rustls::SignatureScheme {
+        rustls::SignatureScheme::ECDSA_NISTP256_SHA256
+    }
+}
+
+#[derive(Debug)]
+struct Presents(Arc<rustls::sign::CertifiedKey>);
+
+impl rustls::server::ResolvesServerCert for Presents {
+    fn resolve(
+        &self,
+        _hello: rustls::server::ClientHello<'_>,
+    ) -> Option<Arc<rustls::sign::CertifiedKey>> {
+        Some(Arc::clone(&self.0))
+    }
+}
+
+/// A closure met before the gateway is authenticated may come from anyone on
+/// the path: its text is neither returned, where Orion shows it and looks for
+/// final causes in it, nor journalled.
+#[tokio::test]
+async fn the_text_a_gateway_closes_with_is_neither_returned_nor_journalled() {
+    if !in_child(
+        "tests::session_rules::the_text_a_gateway_closes_with_is_neither_returned_nor_journalled",
+    ) {
+        return;
+    }
+    let pki = test_pki();
+    let mut tls = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_protocol_versions(&[&rustls::version::TLS13])
+    .expect("TLS 1.3")
+    .with_no_client_auth()
+    .with_cert_resolver(Arc::new(Presents(Arc::new(
+        rustls::sign::CertifiedKey::new(pki.server.certificates(), Arc::new(NeverSigns)),
+    ))));
+    tls.alpn_protocols = vec![KEY_NEGOTIATION_ALPN.to_vec()];
+    let crypto =
+        quinn::crypto::rustls::QuicServerConfig::try_from(tls).expect("a QUIC server config");
+    let gateway = Endpoint::server(
+        quinn::ServerConfig::with_crypto(Arc::new(crypto)),
+        "127.0.0.1:0".parse().expect("an address"),
+    )
+    .expect("a server endpoint");
+    let server = gateway.local_addr().expect("an address");
+    let task = tokio::spawn(async move {
+        let incoming = gateway.accept().await.expect("a connection");
+        incoming.await.expect_err("a handshake that cannot end");
+        gateway.wait_idle().await;
+    });
+
+    let journal = Journal::default();
+    let _capture = journal.capture();
+    let client = client_with(&pki, |_| {});
+    let Err(error) = request_challenge(&client, server, "localhost", GATEWAY_WG_KEY).await else {
+        panic!("a challenge from a gateway that cannot sign");
+    };
+    let line = journal.line("quic: handshake refused").await;
+    let text =
+        String::from_utf8(journal.0.lock().expect("the journal").clone()).expect("a UTF-8 journal");
+    let returned = format!("{error} {error:?}");
+    assert!(line.contains("aborted by peer"), "{line}");
+    assert!(returned.contains("aborted by peer"), "{returned}");
+    for written in [&returned, &text] {
+        assert!(!written.contains("forged"), "{written}");
+        assert!(!written.contains("invalid peer certificate"), "{written}");
+    }
+
+    client.close(0u32.into(), b"test complete");
+    task.abort();
+}
+
+/// Announces a name that is not the pinned one, and nothing else.
+struct AnnouncesAText;
+
+#[async_trait]
+impl NegotiationHandler for AnnouncesAText {
+    fn announced_identity(&self) -> GatewayIdentity {
+        GatewayIdentity {
+            wg_public_key: GATEWAY_WG_KEY.into(),
+            server_name: FORGED.into(),
+        }
+    }
+
+    async fn resolve_admitted_peer(&self, _: &str, _: std::net::IpAddr) -> Option<String> {
+        Some(CLIENT_WG_KEY.into())
+    }
+
+    async fn prepare(
+        &self,
+        _: String,
+        _: std::net::IpAddr,
+        _: AuthenticatedKeyNegotiationRequest,
+    ) -> Result<PreparedNegotiation, PublicError> {
+        Err(PublicError::Internal)
+    }
+
+    async fn confirm(
+        &self,
+        _: AuthenticatedKeyNegotiationConfirmation,
+    ) -> Result<AuthenticatedKeyNegotiationCommit, PublicError> {
+        Err(PublicError::Internal)
+    }
+
+    async fn rollback(&self, _: [u8; 16], _: [u8; 32], _: Option<u64>, _: &str) {}
+}
+
+/// The identity a gateway announces is compared with the profile, and the
+/// journal says which part differs without repeating it.
+#[tokio::test]
+async fn the_identity_a_gateway_announces_is_not_repeated() {
+    if !in_child("tests::session_rules::the_identity_a_gateway_announces_is_not_repeated") {
+        return;
+    }
+    let pki = test_pki();
+    let gateway = server_endpoint(
+        "127.0.0.1:0".parse().expect("an address"),
+        &pki.server,
+        std::slice::from_ref(&pki.ca_der),
+    )
+    .expect("a server endpoint");
+    let server = gateway.local_addr().expect("an address");
+    let task = tokio::spawn(serve(gateway, Arc::new(AnnouncesAText)));
+    let journal = Journal::default();
+    let _capture = journal.capture();
+    let client = client_with(&pki, |_| {});
+    let Err(error) = request_challenge(&client, server, "localhost", GATEWAY_WG_KEY).await else {
+        panic!("an identity the profile does not pin");
+    };
+    let line = journal.line("the profile does not pin").await;
+    let text =
+        String::from_utf8(journal.0.lock().expect("the journal").clone()).expect("a UTF-8 journal");
+    assert!(!format!("{error} {error:?}").contains("forged"), "{error}");
+    assert!(!text.contains("forged"), "{text}");
+    assert!(line.contains("expected_key_announced=true"), "{line}");
+    assert!(line.contains("expected_name_announced=false"), "{line}");
+
+    client.close(0u32.into(), b"test complete");
+    task.abort();
+}

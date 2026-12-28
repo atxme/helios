@@ -969,6 +969,10 @@ Pour la négociation, il ne reprend aucun texte libre du pair : ni sa raison de 
 qui peut arriver avant toute authentification, ni le contenu d'une trame
 illisible, ni le nom de gateway qu'il demande. Il en garde le code de fermeture,
 la position de l'erreur et le résultat de la comparaison.
+Orion suit la même règle : la raison de fermeture reçue avant le challenge, qu'un
+tiers placé sur le chemin peut forger pendant le handshake, n'est ni affichée, ni
+journalisée, ni lue pour décider d'arrêter les tentatives ; le nom et la clé
+qu'annonce la gateway sont comparés au profil sans être repris.
 
 L'uniformité du code ne prétend pas rendre des chemins cryptographiques de
 coûts différents strictement constants. La gateway ferme la connexion après
