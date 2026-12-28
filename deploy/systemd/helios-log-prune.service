@@ -12,5 +12,25 @@ NoNewPrivileges=true
 PrivateNetwork=true
 PrivateTmp=true
 # journalctl doit pouvoir supprimer les archives sous /var/log/journal.
-ProtectSystem=full
+ProtectSystem=strict
+ReadWritePaths=-/var/log/journal -/run/log/journal
 ProtectHome=true
+# Deleting root-owned archives and reaching journald's socket needs no capability.
+CapabilityBoundingSet=
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
