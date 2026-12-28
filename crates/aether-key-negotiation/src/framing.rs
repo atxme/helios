@@ -58,10 +58,10 @@ pub(crate) async fn write_frame<T: Serialize>(
     let len = u32::try_from(bytes.len()).map_err(|_| TransportError::MessageTooLarge)?;
     send.write_all(&len.to_be_bytes())
         .await
-        .map_err(TransportError::Write)?;
+        .map_err(|error| TransportError::Write(error).without_peer_text())?;
     send.write_all(&bytes)
         .await
-        .map_err(TransportError::Write)?;
+        .map_err(|error| TransportError::Write(error).without_peer_text())?;
     // Frame sizes are the practical half of an MTU problem: the PQ material is
     // what makes these messages tens of datagrams long, and a run that stops
     // after the first frame is a path that will not carry the second.
@@ -85,7 +85,7 @@ pub(crate) async fn read_frame<T: DeserializeOwned>(
     let mut length = [0u8; 4];
     recv.read_exact(&mut length)
         .await
-        .map_err(TransportError::Read)?;
+        .map_err(|error| TransportError::Read(error).without_peer_text())?;
     let length = u32::from_be_bytes(length) as usize;
     if length == 0 || length > MAX_KEY_NEGOTIATION_MESSAGE_BYTES {
         return Err(TransportError::MessageTooLarge);
@@ -93,7 +93,7 @@ pub(crate) async fn read_frame<T: DeserializeOwned>(
     let mut bytes = vec![0u8; length];
     recv.read_exact(&mut bytes)
         .await
-        .map_err(TransportError::Read)?;
+        .map_err(|error| TransportError::Read(error).without_peer_text())?;
     tracing::info!(
         message = short_type_name::<T>(),
         bytes = length,
