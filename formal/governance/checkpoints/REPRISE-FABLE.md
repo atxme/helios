@@ -262,8 +262,10 @@ Le remplacement du pair par la retenue du trafic et la fermeture de connexion pe
 
 D-65, D-189 et D-195, corrigées dans Helios 6.11.20 et relues (vague 44), sont
 consignées `fusionne`. Restent `classe` : D-170 (faible), D-185 (essai de bout en bout),
-D-196 (relecture distincte d'ECA-67 à faire), D-197 (partage couvrant la gateway sous
-Linux).
+D-197 (partage couvrant la gateway sous Linux) et D-205 (restes de D-196 : compteur
+annoncé par la gateway). D-206 attend le responsable : ROTATION §4.2 promet qu'Astra refuse
+toujours un saut, ce qu'elle ne peut pas pour la révocation de la gateway. D-196 est `fusionne` après relecture (vague 46), qui a aussi
+relu `5e6cb7da`, `f5bd6071` et `d2e54328` : tenus.
 
 Suite : ces quatre fiches, puis B16, B48,
 B36 et B40, qui ne dépendent d'aucun lot cryptographique.

@@ -150,6 +150,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-204 | code + contrat | `573b1a38`, `8f6beb24` (`fix/formal-D-204`, ECA-77) | Helios 6.11.34 / Orion 7.11.28 | B62, `DEC-25`. Constat F-06 de PROP-OBS (B17), fait par la session hôte : la fermeture de la connexion rend la place dès la préparation et l'attente du handshake. VTR-45. |
 | D-111, D-119 | code + contrat (D-119 : code) | `2c37d35b` (`fix/orion-traffic-during-connection`, `main` `4f446fe8`, ECA-37, ECA-43) | Helios 6.11.12 / Orion 7.11.8 | B62, décision du responsable du 2026-12-24, faites par lui sur `main` ; consignées `fusionne` le 2026-12-28. Orion retient le trafic avant la négociation et rend l'accès si la connexion demandée échoue ; la négociation sort hors du tunnel. Relecture : `corrections/reviews/B62-vague-37.md`, restes D-190 à D-192 fusionnés ; D-192 laisse D-197, encore `classe`. |
 | D-65 (vérification), D-189, D-195 | code + contrat | `50d57866`, `7e918a00` (D-65, ECA-04) ; `d451d7b0`, `5e6cb7da` (D-189, ECA-57) ; `d451d7b0`, `49ef00b9`, `87a76d27` (D-195, ECA-55) | Helios 6.11.20 / Orion 7.11.15 | B62, `DEC-23`, réponses 32 et 34 du responsable, faites par lui sur `main` ; consignées `fusionne` le 2026-12-28. Relecture : `corrections/reviews/B62-vague-44.md`. |
+| D-196 (fin) | code + contrat | `ce581f0c`, `cf247051`, `16f01c50`, `045edb8d` (ECA-67) | Helios 6.11.28 / Orion 7.11.22 | B62, réponse 35 du responsable, faite par lui sur `main` : Astra numérote la révocation de la gateway d'après le compteur de celle-ci, garde la première et la relaie. Relecture : `corrections/reviews/B62-vague-46.md` ; restes : D-205. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -743,6 +744,11 @@ bornes qui en découlent, les lots qui citent les §11.1, §11.2 et §13. Relect
 
 - Aucune entrée du référentiel ne cite D-199 (`check_corrections.py --impacts`).
 - `PROP-OBS` : F-01 corrigé en entier ; les cartes qui le citent décrivent le code de `4e66feec` et sont à réexaminer à `b18c185c`.
+
+### D-196
+
+- Un modèle où la gateway accepte un numéro de révocation tiré du compteur de décisions est faux : elle n'accepte que le suivant de son compteur de révocations.
+- Astra tient ce compteur de la gateway elle-même : une gateway compromise peut mentir (D-205).
 
 ### D-65, D-189, D-195
 

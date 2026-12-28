@@ -6059,7 +6059,7 @@ fixes:
   - only_a_revoked_or_retired_leaf_can_be_cut
   version: Helios 6.11.20 / Orion 7.11.15
   merged_in: 884d0f82
-  reexamen: 'Réponse 32 du responsable (ECA-57), faite par lui sur `main` : la gateway révoquée négocie jusqu’à son redémarrage, journaux et alerte exacts, coupure explicite. Relecture distincte : corrections/reviews/B62-vague-44.md, « tenu en partie » ; ce qui manquait est la fiche D-198, fusionnée. Le lot `fix/formal-D-189` n’a pas été fusionné. Relecture de `5e6cb7da` : à faire.'
+  reexamen: 'Réponse 32 du responsable (ECA-57), faite par lui sur `main` : la gateway révoquée négocie jusqu’à son redémarrage, journaux et alerte exacts, coupure explicite. Relecture distincte : corrections/reviews/B62-vague-44.md, « tenu en partie » ; ce qui manquait est la fiche D-198, fusionnée. Le lot `fix/formal-D-189` n’a pas été fusionné. `5e6cb7da` relu en vague 46 : tenu.'
 - id: D-190
   source: corrections/reviews/B62-vague-37.md
   nature: écart
@@ -6251,7 +6251,7 @@ fixes:
 - id: D-196
   source: corrections/reviews/B62-vague-43.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -6273,6 +6273,23 @@ fixes:
   - ROTATION §10.2
   adr: []
   batch: B62
+  branch: fix/formal-D-196, puis un lot direct sur `main` (ECA-67)
+  commits:
+  - 51d51768
+  - e8b644f9
+  - 8f3c021d
+  - ce581f0c
+  - cf247051
+  - 16f01c50
+  - 045edb8d
+  tests:
+  - the_identity_view_gives_the_counter_a_revocation_is_checked_with
+  - a_gateway_revocation_with_replacement_lands_in_order
+  - the_sweep_relays_a_gateway_revocation_until_it_is_accepted
+  - a_refused_probe_returns_to_sign_and_keeps_the_replacement
+  version: Helios 6.11.28 / Orion 7.11.22
+  merged_in: 2a39c7c0
+  reexamen: 'Part sûre : vague 45. Réponse 35 du responsable, faite par lui (ECA-67) : corrections/reviews/B62-vague-46.md, par lecture, « tenu en partie » ; les six constats sont la fiche D-205. Le vrai outil contre la vraie porte d’Astra et une vraie gateway n’ont pas été essayés.'
 - id: D-197
   source: corrections/reviews/B62-vague-42.md
   nature: écart
@@ -6502,3 +6519,45 @@ fixes:
   version: Helios 6.11.34 / Orion 7.11.28
   merged_in: 33f94be9
   reexamen: 'PROP-OBS : OBS-03-P08 réexaminée à `e53942de` ; CT-OBS-23 inchangée, le code ne produit plus cette trace. EXP-05 : CP-06 réécrit, le client d’essai doit garder sa connexion ouverte pendant les injections.'
+- id: D-205
+  source: corrections/reviews/B62-vague-46.md
+  nature: écart
+  status: classe
+  disposition: code+contrat
+  decided_by: hote
+  rationale: >-
+    Gravité moyenne pour (1) et (2), faible pour le reste. Vérifié dans le code par la session hôte. (1) : limite écrite au §10.2 ; Astra signale au journal et à la console, avant la signature, un compteur annoncé qui ne suit pas ses révocations gardées, sans refus nouveau : un refus fondé sur ce compteur donnerait un veto à la gateway compromise. Le refus existant d’un compteur plus bas est gardé. La phrase du §4.2 est la fiche D-206. (2) : Astra ne dit plus la révocation appliquée quand la gateway sert une autre identité que celle nommée, et le §10.2 dit le cas. (3), (4) : textes (ROTATION §10.2, SRS-PKI-067). (5) : Astra ne sert que la première révocation à un numéro, comme la réponse 35 l’autorise ; message exact. (6) : l’erreur du décodeur ne cite plus la réponse.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-25.md
+  proposition: >-
+    Par lecture de `main` `5e1f968b`, rien d’exécuté. Restes de D-196 et d’ECA-67. (1) Astra
+    croit sur parole le compteur de révocations annoncé par la gateway
+    (`astra/src/door/resolve.rs:184-198`), alors que ROTATION §4.2 dit qu’elle refuse toujours
+    le saut : une gateway compromise peut annoncer trop haut, trop bas ou se dire à jour.
+    (2) Une révocation reçue après la promotion de l’identité suivante consomme le numéro sans
+    révoquer personne, et Astra la dit appliquée (`heliosd/src/certificates/service.rs:419-425`).
+    (3) Après une rotation `CA-PQ`, ou si Astra est restaurée, un numéro peut resservir ; le
+    second cas n’est pas écrit. (4) SRS-PKI-067 omet les bornes du relais. (5) Registre écrit
+    avant la règle : message trompeur, deux révocations d’effets différents servies ensemble.
+    (6) L’erreur du décodeur, au journal d’Astra, peut citer la réponse de la gateway.
+  clauses:
+  - ROTATION §10.2
+  adr: []
+  batch: B62
+- id: D-206
+  source: corrections/reviews/B62-classement-25.md
+  nature: écart
+  status: escalade
+  disposition: escalade
+  decided_by: hote
+  rationale: >-
+    Au responsable : le texte relâche une borne écrite. ROTATION §4.2 dit qu’Astra « refuse toujours le saut » ; pour la révocation de la gateway elle ne le peut pas, puisque le numéro vient du compteur que la gateway annonce (réponse 35, ECA-67). Recommandation : retirer cette promesse pour ce seul cas, Astra signalant l’écart (D-205). Refuser donnerait à une gateway compromise, ou à une Astra restaurée, le moyen d’empêcher la révocation.
+  weakens_guarantee: true
+  classification_review: corrections/reviews/B62-classement-25.md
+  proposition: >-
+    ROTATION §4.2 : « Astra et la gateway, qui voient toutes les révocations de leur domaine,
+    refusent toujours le saut » est faux pour Astra quand la révocation vise la gateway.
+  clauses:
+  - ROTATION §4.2
+  adr: []
+  batch: B62
