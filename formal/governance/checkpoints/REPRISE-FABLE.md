@@ -235,8 +235,8 @@ lot. Ce réexamen est le batch B63 (`EXP-REEX`) ; aucun lot ne s'appuie sur ces
 rôles, ces attendus ni sur SC-06 avant lui. D-170 est classée avec une disposition
 code : sa fusion fera échouer les cinq cas invalides, comme celle de D-93, et il
 faudra leur donner une autre fiche ouverte. Restent hors de ce lot : la relecture
-distincte de D-126, encore à faire d'après sa fiche, et D-111, toujours `classe`
-alors que son correctif `2c37d35b` est dans `0d737402`.
+distincte de D-126, encore à faire d'après sa fiche. D-111 et D-119, corrigées par
+`2c37d35b`, sont consignées `fusionne` depuis le 2026-12-28.
 
 D-199 est fusionnée (cas 2 par `04f04884` et `7cece268`, Helios 6.11.30, VTR-42) ;
 `main` `b18c185c` est fusionnée ici. Ce changement de `server.rs` a déplacé
@@ -249,7 +249,14 @@ l'est ici. Reste de ces fiches : restreindre la portée d'OBS-01-P06 à une gate
 qui a un service de négociation, avec CT-OBS-29. D-204 est fusionnée (Helios
 6.11.34, VTR-45), et `main` `e53942de` l'est ici : douze ancres d'EXP suivies par le
 diff, CP-06 d'EXP-05 réécrite. Le journal de la négociation ne reprend plus de texte
-du pair (ECA-78) ; ECA-79, côté Orion, est en régression.
+du pair (ECA-78), ni celui d'Orion de texte de la gateway (ECA-79) ; `main` `5e1f968b`
+(Helios 6.11.35, Orion 7.11.29) est fusionnée ici.
 
-Suite : B63, puis B16, B48,
+B63 est écrit : rôles, attendus et contre-épreuves d'EXP-01 à EXP-05 réexaminés à
+`e53942de`. Une première relecture distincte (`gov-review/exp-reex-2026-12-28.md`) a
+rendu « à corriger » ; ses seize points sont traités, la seconde lecture est attendue.
+Le remplacement du pair par la retenue du trafic et la fermeture de connexion pendant
+`prepare` (D-204) changent la façon de jouer EXP-01, EXP-02 et EXP-05.
+
+Suite : les sept fiches encore `classe`, à confronter à `ECARTS.md`, puis B16, B48,
 B36 et B40, qui ne dépendent d'aucun lot cryptographique.

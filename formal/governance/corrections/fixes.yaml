@@ -3455,7 +3455,7 @@ fixes:
 - id: D-111
   source: corrections/reviews/B62-vague-6.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: responsable
   rationale: >-
@@ -3482,6 +3482,18 @@ fixes:
   - §17.1
   adr: []
   batch: B62
+  branch: fix/orion-traffic-during-connection
+  commits:
+  - 2c37d35b
+  tests:
+  - the_traffic_is_held_from_the_first_attempt_to_the_last
+  - nothing_is_negotiated_while_the_traffic_cannot_be_held
+  - a_failed_connection_gives_the_access_back
+  - a_classic_connection_nobody_answers_gives_the_access_back
+  - a_lost_tunnel_keeps_the_adapter_after_its_repairs_failed
+  version: Helios 6.11.12 / Orion 7.11.8
+  merged_in: 2cb2a3c0
+  reexamen: 'Faite par le responsable sur `main` (`4f446fe8`, ECA-37 et ECA-43). Relecture distincte : corrections/reviews/B62-vague-37.md, « corrigée en partie » ; ses restes sont les fiches D-190 et D-191, fusionnées. EXP-01 à EXP-03 : la retenue du trafic est portée dans les rôles et les attendus (B63). La capture sous Windows reste à faire (VTP-SYS-12).'
 - id: D-112
   source: corrections/reviews/B62-vague-6.md
   nature: écart
@@ -3725,7 +3737,7 @@ fixes:
 - id: D-119
   source: corrections/reviews/B62-vague-8.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -3746,6 +3758,14 @@ fixes:
   - §12.5
   adr: []
   batch: B62
+  branch: fix/orion-traffic-during-connection
+  commits:
+  - 2c37d35b
+  tests:
+  - 'the_driver_holds_a_full_tunnel_and_gives_it_back : ignoré par défaut, joué à part sur le pilote du noyau en espace de noms (VTR-34) ; la socket de négociation sort par l’interface physique'
+  version: Helios 6.11.12 / Orion 7.11.8
+  merged_in: 2cb2a3c0
+  reexamen: 'Faite avec D-111 par le responsable sur `main` (`4f446fe8`). Relecture distincte : corrections/reviews/B62-vague-37.md, marque posée sur chaque socket QUIC hors tunnel avant tout envoi ; ses deux restes sont la fiche D-192, fusionnée. Aucun essai sur un réseau réel.'
 - id: D-120
   source: corrections/reviews/B62-vague-8.md
   nature: écart
