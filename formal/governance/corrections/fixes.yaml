@@ -6370,11 +6370,11 @@ fixes:
 - id: D-202
   source: properties/prop-obs/PROP-OBS.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: hote
   rationale: >-
-    Option la plus sûre (DEC-25) : le code, qui tient le « jamais » du §7.5 et la réponse uniforme d’OBS-02. Répondre 204 aussi quand l’écriture échoue, la panne restant au journal : Orion ne fonde aucune décision sur cette réponse, l’option ne coûte donc rien. Écartée : restreindre la phrase du §7.5, qui affaiblirait OBS-02. Gravité faible : la réponse ne va qu’à l’appelant authentifié et ne porte que sur son propre slot. Le tableau du §7.5 est à préciser avec le code : 204 aussi pour une écriture en échec, journalisée ; 500 seulement pour une panne qui ne dépend pas de l’état du slot, s’il en reste. Cela n’affaiblit aucune garantie de sécurité : seul un signal de panne quitte l’appelant, la panne reste au journal. Après correction, réexaminer OBS-02-P03 et CT-OBS-12.
+    Option la plus sûre (DEC-25) : le code, qui tient le « jamais » du §7.5 et la réponse uniforme d’OBS-02. Répondre 204 aussi quand l’écriture échoue, la panne restant au journal : Orion ne fonde aucune décision sur cette réponse, l’option ne coûte donc rien. Écartée : restreindre la phrase du §7.5, qui affaiblirait OBS-02. Gravité faible : la réponse ne va qu’à l’appelant authentifié et ne porte que sur son propre slot. Le tableau du §7.5 est à préciser avec le code : 204 aussi pour une écriture en échec, journalisée ; 500 seulement pour une panne qui ne dépend pas de l’état du slot, s’il en reste. Cela n’affaiblit aucune garantie de sécurité : seul un signal de panne quitte l’appelant, la panne reste au journal. Après correction, réexaminer OBS-02-P03 et CT-OBS-12. FAIT sur `main` (ECA-76, VTR-44) : tout échec qui dépend du slot, écriture ou génération épuisée, est répondu 204 et journalisé ; 500 ne sert plus qu’à une horloge illisible. Relecture distincte approuvée.
   weakens_guarantee: false
   proposition: >-
     Constat F-04 de PROP-OBS : le statut 500 de l’écriture en échec n’est atteint que si la commande nomme le propriétaire committé, et révèle donc l’état du slot.
@@ -6383,14 +6383,24 @@ fixes:
   adr: []
   classification_review: corrections/reviews/B62-classement-24.md
   batch: B62
+  branch: fix/formal-D-202
+  commits:
+  - b4bc2474
+  - d4303fd4
+  tests:
+  - a_release_that_fails_to_clear_answers_as_a_no_op
+  version: Helios 6.11.32 / Orion 7.11.26
+  merged_in: 9a773bed
+  reexamen: 'PROP-OBS : OBS-02-P03 et OBS-02-P04 réexaminées à `ce55dac4` ; CT-OBS-12 inchangée, le code ne produit plus cette trace.'
+
 - id: D-203
   source: properties/prop-obs/PROP-OBS.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: contrat
   decided_by: hote
   rationale: >-
-    Comportement voulu, dit par un commentaire du code : le §7.5 doit décrire une gateway sans service de négociation. Gravité faible.
+    Comportement voulu, dit par un commentaire du code : le §7.5 doit décrire une gateway sans service de négociation. Gravité faible. FAIT sur `main` (ECA-76, VTR-44) : le §7.5 dit qu’une gateway sans service répond 204 à tout corps lisible de la bonne version, sans comparer les clés ni vérifier la signature, et le journalise.
   weakens_guarantee: false
   proposition: >-
     Constat F-05 de PROP-OBS : sans service de négociation configuré, l’API répond 204 à tout corps lisible de la bonne version, avant de comparer la clé nommée.
@@ -6399,6 +6409,16 @@ fixes:
   adr: []
   classification_review: corrections/reviews/B62-classement-24.md
   batch: B62
+  branch: fix/formal-D-202
+  commits:
+  - b4bc2474
+  - d4303fd4
+  tests:
+  - a_gateway_without_the_service_answers_the_same_no_op
+  version: Helios 6.11.32 / Orion 7.11.26
+  merged_in: 9a773bed
+  reexamen: 'PROP-OBS : portée d’OBS-01-P06 à restreindre à une gateway qui a un service de négociation ; CT-OBS-29 décrit désormais un comportement prévu au contrat.'
+
 - id: D-204
   source: properties/prop-obs/PROP-OBS.md
   nature: écart

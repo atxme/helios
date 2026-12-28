@@ -533,7 +533,7 @@ properties:
       line: 873
       contains: if release.client_wg_public_key != caller_wg_public_key
     tests: []
-    gaps: 'Constat F-05 : sans service de négociation, l''API répond 204 avant cette comparaison.'
+    gaps: 'Constat F-05 : sans service de négociation, l''API répond 204 avant cette comparaison ; §7.5 le dit depuis D-203, et la portée de l''énoncé est à restreindre en conséquence.'
     validations_remaining: RUST-08 (émission des événements).
   adversary:
     profiles:
@@ -1576,14 +1576,15 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 4e66feec6c81f0b8c57d687652fa66038fd55304
-    correspondence: L'échec d'écriture n'est possible que si la commande nomme le propriétaire committé.
+    revision: ce55dac4f0403d49752b002cfb851e72a8822a9b
+    correspondence: Tout échec de release_owned_slot, qui dépend du slot, est journalisé et rend Ok(()), donc 204 ; 500 ne vient plus que de l'horloge, lue avant le slot.
     anchors:
     - file: crates/heliosd/src/key_negotiation/transaction.rs
-      line: 1356
+      line: 1390
       contains: _ => return Ok(false),
-    tests: []
-    gaps: 'Constat F-04 : énoncé attendu contredit par 500, que §7.5 prévoit. La décision CT-37 demande de le vérifier d''abord.'
+    tests:
+    - a_release_that_fails_to_clear_answers_as_a_no_op
+    gaps: 'Constat F-04, relevé à 4e66feec, corrigé par b4bc2474 et d4303fd4 (D-202) : aucun écart connu à cette révision.'
     validations_remaining: RUST-08 (émission des événements).
   adversary:
     profiles:
@@ -1606,7 +1607,7 @@ properties:
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §7.5
-    clause: '| 204 | commande authentifiée, qu''elle ait retiré le propriétaire courant ou produit un no-op |'
+    clause: '| 204 | commande authentifiée, qu''elle ait retiré le propriétaire courant, produit un no-op ou échoué sur une panne qui dépend du slot'
   threats:
   - MEN-22
   - MEN-20
@@ -1658,11 +1659,11 @@ properties:
     reason: Énoncé fixé par PROP-OBS ; aucun modèle exécuté, aucune mesure faite.
   rust:
     status: examinée
-    revision: 4e66feec6c81f0b8c57d687652fa66038fd55304
-    correspondence: Ok(true) et Ok(false) rendent tous deux Ok(()), donc 204.
+    revision: ce55dac4f0403d49752b002cfb851e72a8822a9b
+    correspondence: Ok(true), Ok(false) et l'échec journalisé rendent tous trois Ok(()), donc 204.
     anchors:
     - file: crates/heliosd/src/key_negotiation/protocol.rs
-      line: 940
+      line: 998
       contains: '"release does not name the committed transaction that owns this peer''s \'
     tests: []
     gaps: Aucun écart relevé à la lecture ; aucun test exécuté par ce lot.
@@ -6107,7 +6108,7 @@ findings:
   counter_trace: CT-OBS-01
 - id: F-04
   severity: faible
-  follow_up: 'fiche D-202, classé : code + contrat ; connu, CT-37 : répondre 204 aussi en cas d''échec, pour tenir le « jamais » du §7.5'
+  follow_up: 'corrigé sur main par b4bc2474 et d4303fd4 (Helios 6.11.32), fiche D-202 ; OBS-02-P03 et OBS-02-P04 réexaminées à ce55dac4 ; CT-OBS-12 reste la trace que le code ne produit plus'
   statement: 'Le statut 500 n''est atteint, pour l''écriture en échec, que si la commande nomme le propriétaire committé : il révèle l''état du slot, que §7.5 dit ne jamais révéler dans
     la phrase qui précède la table prévoyant 500.'
   document: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -6122,12 +6123,12 @@ findings:
   counter_trace: CT-OBS-12
 - id: F-05
   severity: faible
-  follow_up: 'fiche D-203, classé : contrat ; §7.5 doit décrire une gateway sans service de négociation'
+  follow_up: 'corrigé sur main au contrat par b4bc2474 (Helios 6.11.32), fiche D-203 : §7.5 décrit la gateway sans service ; portée d''OBS-01-P06 à restreindre à une gateway qui a ce service. Ligne 204 du §7.5 à 4e66feec : « commande authentifiée, qu''elle ait retiré le propriétaire courant ou produit un no-op »'
   statement: Sans service de négociation configuré, l'API répond 204 (comportement voulu, dit par un commentaire du code) à tout corps lisible de la bonne version, avant de comparer
     la clé nommée et de vérifier la signature ; §7.5 réserve 204 à une commande authentifiée et prévoit 403.
   document: docs/specification/NEGOCIATION-DE-CLE-V5.md
   section: §7.5
-  quote: '| 204 | commande authentifiée, qu''elle ait retiré le propriétaire courant ou produit un no-op |'
+  quote: '| 204 | commande authentifiée, qu''elle ait retiré le propriétaire courant, produit un no-op ou échoué sur une panne qui dépend du slot'
   revision: 4e66feec6c81f0b8c57d687652fa66038fd55304
   anchors:
   - file: crates/helios-api/src/key_negotiation.rs
