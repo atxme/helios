@@ -95,14 +95,6 @@ step trivy-host trivy rootfs --scanners vuln --pkg-types os --quiet \
     --skip-dirs /var/lib/docker --skip-dirs /snap --format json --output "$out/trivy-host.json" /
 step debsums debsums --silent
 step needrestart needrestart -b -r l
-if [ "$aide_baseline" -eq 1 ]; then
-    step aide-baseline aideinit -y -f
-fi
-if [ -f /var/lib/aide/aide.db ]; then
-    step aide aide --check --config /etc/aide/aide.conf
-else
-    skip aide "no reference database, run once with --aide-baseline"
-fi
 step rkhunter rkhunter --check --sk --rwo
 step chkrootkit chkrootkit -q
 
@@ -170,6 +162,18 @@ if command -v docker >/dev/null; then
         [ "$have_grype" -eq 0 ] || step "grype-$name" env GRYPE_DB_CACHE_DIR="$work/grype-db" \
             "$work/grype" "docker:$image" -q
     done < <(docker ps --format '{{.Image}}' | sort -u)
+fi
+
+# --- file integrity ----------------------------------------------------------
+# Last on purpose: AIDE hashes the whole disk on one core and prints nothing
+# for a long time, so it must not delay the other reports.
+echo "AIDE may run silently for a long time; do not close this terminal."
+if [ "$aide_baseline" -eq 1 ]; then
+    step aide-baseline aideinit -y -f
+elif [ -f /var/lib/aide/aide.db ]; then
+    step aide aide --check --config /etc/aide/aide.conf
+else
+    skip aide "no reference database, run once with --aide-baseline"
 fi
 
 chmod -R go-rwx "$out"
