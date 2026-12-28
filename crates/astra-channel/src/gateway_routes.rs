@@ -297,7 +297,7 @@ async fn stage(State(handler): State<Arc<dyn AstraChannelHandler>>, body: Bytes)
     let authorization: ClientCertificateStageAuthorization = match serde_json::from_slice(&body) {
         Ok(value) => value,
         Err(error) => {
-            tracing::warn!(%error, "private channel: unreadable staging authorization");
+            tracing::warn!(error = %unreadable(&error), "private channel: unreadable staging authorization");
             return InternalRefusal::Protocol.into_response();
         }
     };
@@ -315,7 +315,7 @@ async fn distribute(State(handler): State<Arc<dyn AstraChannelHandler>>, body: B
     let distribution: TrustDistribution = match serde_json::from_slice(&body) {
         Ok(value) => value,
         Err(error) => {
-            tracing::warn!(%error, "private channel: unreadable trust distribution");
+            tracing::warn!(error = %unreadable(&error), "private channel: unreadable trust distribution");
             return InternalRefusal::Protocol.into_response();
         }
     };
@@ -342,7 +342,7 @@ async fn stage_commit(
     let relayed: RelayedStageCommit = match serde_json::from_slice(&body) {
         Ok(value) => value,
         Err(error) => {
-            tracing::warn!(%error, "private channel: unreadable relayed commit");
+            tracing::warn!(error = %unreadable(&error), "private channel: unreadable relayed commit");
             return InternalRefusal::Protocol.into_response();
         }
     };
@@ -360,7 +360,7 @@ async fn revoke(State(handler): State<Arc<dyn AstraChannelHandler>>, body: Bytes
     let revocation: EmergencyCertificateRevocation = match serde_json::from_slice(&body) {
         Ok(value) => value,
         Err(error) => {
-            tracing::warn!(%error, "private channel: unreadable revocation");
+            tracing::warn!(error = %unreadable(&error), "private channel: unreadable revocation");
             return InternalRefusal::Protocol.into_response();
         }
     };
@@ -381,7 +381,7 @@ async fn gateway_transition_published(
     let published: GatewayTransitionPublished = match serde_json::from_slice(&body) {
         Ok(value) => value,
         Err(error) => {
-            tracing::warn!(%error, "private channel: unreadable publication marker");
+            tracing::warn!(error = %unreadable(&error), "private channel: unreadable publication marker");
             return InternalRefusal::Protocol.into_response();
         }
     };

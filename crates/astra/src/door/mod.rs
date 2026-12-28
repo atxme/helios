@@ -291,6 +291,10 @@ pub enum OpenedSubject {
         /// The revocation counter it reports; a revocation advances it by one.
         /// Absent from a daemon too old to report it.
         revocation_epoch: Option<u64>,
+        /// The last revocation of the gateway this authority keeps, `0` for
+        /// none, when the counter above does not follow it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kept_revocation_epoch: Option<u64>,
         tls_certificate_fingerprint: Fingerprint,
         pq_certificate_fingerprint: Fingerprint,
     },
@@ -448,8 +452,10 @@ pub enum DoorRefusal {
     )]
     GatewayRevocationCounterMissing,
     #[error(
-        "la révocation n° {revocation_epoch} de la gateway est déjà déposée : elle lui est \
-         renvoyée chaque minute jusqu'à ce qu'elle l'accepte, et rien n'a été ouvert"
+        "la révocation n° {revocation_epoch} de la gateway est déjà déposée et lui est renvoyée \
+         chaque minute : rien n'a été ouvert. Si cela dure, la gateway ne la reçoit pas, elle a \
+         été restaurée, ou elle annonce un compteur faux ; déposée avant Helios 6.11.28, cette \
+         révocation ne sera jamais acceptée (ROTATION §10.2)"
     )]
     GatewayRevocationWaiting { revocation_epoch: u64 },
     #[error(

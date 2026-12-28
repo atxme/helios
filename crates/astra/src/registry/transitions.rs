@@ -47,6 +47,28 @@ impl AstraState {
         held.sort_by_key(|revocation| revocation.revocation_epoch);
         held
     }
+
+    /// The highest counter among the gateway revocations kept here, expired or
+    /// signed under a retired anchor included; `0` for none. What a gateway
+    /// that applied them all announces.
+    pub fn last_gateway_revocation_epoch(&self) -> u64 {
+        use aether::certificates::revocation::RevocationScope;
+        use aether::certificates::transport::TrustUpdateObject;
+
+        self.transitions
+            .iter()
+            .filter_map(|stored| match &stored.object {
+                TrustUpdateObject::CertificateRevocation(revocation)
+                    if revocation.scope == RevocationScope::Gateway
+                        && revocation.identity_key == self.gateway_wg_public_key =>
+                {
+                    Some(revocation.revocation_epoch)
+                }
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0)
+    }
 }
 
 impl AstraRegistry {

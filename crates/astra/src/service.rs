@@ -1129,11 +1129,17 @@ pub(crate) async fn operator_signer_result(
                 );
                 return Err(ServiceError::Internal);
             };
+            let effect = gateway.effect_of(revocation).await;
             match gateway.revoke(revocation).await {
-                Ok(()) => tracing::info!(%operation_id, "revocation applied on the gateway"),
+                Ok(()) => {
+                    tracing::info!(%operation_id, "revocation accepted by the gateway");
+                    if let Some(effect) = effect {
+                        effect.journal_accepted(revocation.revocation_epoch);
+                    }
+                }
                 Err(_) if gateway.has_revoked_itself(revocation).await => tracing::info!(
                     %operation_id,
-                    "revocation already applied on the gateway"
+                    "the gateway had already counted this revocation of its own identity"
                 ),
                 Err(error) => {
                     tracing::error!(

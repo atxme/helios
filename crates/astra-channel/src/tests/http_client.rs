@@ -770,3 +770,31 @@ async fn renewal_signer_result_sends_the_approval_for_the_resolved_peer() {
         serde_json::to_value(&result).unwrap()
     );
 }
+
+/// The decoder can quote what it read: a journal gets where the answer stopped
+/// being readable, never a word of it.
+#[tokio::test]
+async fn an_unreadable_gateway_answer_is_not_quoted() {
+    const PLANTED: &str = "planted-by-the-gateway";
+    let unknown_field = format!(r#"{{"{PLANTED}":1}}"#);
+    let bad_value = format!(r#"{{"peers":"{PLANTED}"}}"#);
+    for body in [&unknown_field, &bad_value] {
+        let server = response_server(fixed_response(200, body.as_bytes())).await;
+        let client = GatewayLifecycleClient::new(server.address, server.client_tls);
+        let error = within_deadline(client.peer_keys())
+            .await
+            .expect_err("refused");
+        let said = format!("{error} {error:?}");
+        assert!(said.contains("line 1 column"), "{said}");
+        assert!(!said.contains(PLANTED), "{said}");
+        finish(server.request).await;
+
+        let server = response_server(fixed_response(200, body.as_bytes())).await;
+        let client = GatewayLifecycleClient::new(server.address, server.client_tls);
+        let error = within_deadline(client.gateway_identity())
+            .await
+            .expect_err("refused");
+        assert!(!format!("{error} {error:?}").contains(PLANTED));
+        finish(server.request).await;
+    }
+}

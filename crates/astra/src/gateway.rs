@@ -73,6 +73,58 @@ pub struct GatewayChannel {
     client: GatewayLifecycleClient,
 }
 
+/// What an accepted revocation withdraws from the gateway (spec §10.2).
+///
+/// The gateway accepts one that names a leaf it no longer holds, and only its
+/// counter moves: a relay that comes after the end of an overlap revokes
+/// nothing. Its answer does not say so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RevocationEffect {
+    /// It names the identity in service.
+    InService,
+    /// It names another identity than the one in service.
+    AnotherIdentity,
+    /// The gateway's state could not be read.
+    Unknown,
+}
+
+impl RevocationEffect {
+    /// Compares the TLS leaf. The PQ one the gateway reports is the one its
+    /// process serves, which stays the previous one from a promotion to the
+    /// next restart.
+    pub fn on_gateway(
+        revocation: &EmergencyCertificateRevocation,
+        view: &GatewayIdentityView,
+    ) -> Self {
+        if revocation.revoked_tls_fingerprint == Some(view.tls_certificate_fingerprint) {
+            Self::InService
+        } else {
+            Self::AnotherIdentity
+        }
+    }
+
+    /// Journals a revocation of its own identity the gateway has just accepted.
+    pub fn journal_accepted(self, revocation_epoch: u64) {
+        match self {
+            Self::InService => tracing::warn!(
+                revocation_epoch,
+                "the gateway applied the recorded revocation of its own identity"
+            ),
+            Self::AnotherIdentity => tracing::error!(
+                revocation_epoch,
+                "the gateway counted a revocation that names another identity than the one it \
+                 serves, which may not be revoked: read its state, and open another revocation \
+                 if that identity is compromised"
+            ),
+            Self::Unknown => tracing::warn!(
+                revocation_epoch,
+                "the gateway counted a revocation, but its state could not be read: whether the \
+                 identity in service is revoked is not known"
+            ),
+        }
+    }
+}
+
 impl GatewayChannel {
     /// Opens the channel: reads the local identity, pins the gateway's.
     ///
@@ -131,6 +183,22 @@ impl GatewayChannel {
         revocation: &EmergencyCertificateRevocation,
     ) -> Result<(), ChannelError> {
         self.client.revoke(revocation).await
+    }
+
+    /// What this revocation of the gateway does to it, as far as its own state
+    /// says; `None` for a client's. To ask before sending it: a replacement may
+    /// change the leaf the gateway serves right after.
+    pub(crate) async fn effect_of(
+        &self,
+        revocation: &EmergencyCertificateRevocation,
+    ) -> Option<RevocationEffect> {
+        if revocation.scope != RevocationScope::Gateway {
+            return None;
+        }
+        Some(match self.gateway_identity().await {
+            Ok(view) => RevocationEffect::on_gateway(revocation, &view),
+            Err(_) => RevocationEffect::Unknown,
+        })
     }
 
     /// Whether the gateway reports this revocation of its own identity as

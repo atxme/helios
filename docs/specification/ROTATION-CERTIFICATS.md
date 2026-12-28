@@ -3484,6 +3484,24 @@ demande de mettre `heliosd` à jour ; par le tunnel, le refus arrive sans sa cau
 et Orion nomme les plus probables. Un Orion d'une version antérieure à cette règle
 ne peut plus signer la révocation **avec** remplaçant : le mettre à jour.
 
+**Ce compteur vient de la gateway qu'on révoque : elle peut mentir** (décision du
+28 décembre 2026, ECA-80). Quand il ne suit pas la dernière révocation qu'Astra
+garde, expirée ou d'une ancienne ancre comprise, Astra le signale dans son journal
+et sur sa console, avant la signature, et ouvre quand même. Par le tunnel, seul le
+journal d'Astra le dit. Le cas est honnête si une révocation a expiré, si la
+`CA-PQ` a changé, ou si Astra ou la gateway a été restaurée. Refuser donnerait à
+une gateway compromise le moyen d'empêcher sa propre révocation. Une gateway qui
+ment peut :
+
+- annoncer un compteur trop haut : la révocation part avec ce numéro, les postes
+  l'acceptent (§4.2) et refusent la gateway ;
+- annoncer un compteur plus bas qu'une révocation encore en attente : Astra
+  n'ouvre rien, comme pour une révocation non reçue, et son refus nomme les causes
+  possibles ;
+- n'annoncer aucun compteur, ou la valeur maximale : aucune révocation ne s'ouvre.
+
+Dans les deux derniers cas, le remède est de reconstruire le domaine.
+
 **Une révocation de gateway déposée est définitive** (décision du 27 décembre
 2026, question 35). Astra garde la première et la renvoie elle-même à la gateway,
 chaque minute, tant que le compteur annoncé par la gateway lui est inférieur.
@@ -3498,6 +3516,12 @@ compteur ou à un compteur inférieur, sans rien changer à son registre : un po
 refuserait tout lot portant les deux. Le même dépôt, aux octets identiques, reste
 accepté et relayé ; si la gateway l'a déjà appliqué, son compteur le dit et le dépôt
 réussit. Une fois la première appliquée, la suivante prend le numéro suivant.
+
+Une révocation qui arrive tard peut nommer une identité que la gateway ne sert
+plus. La gateway en consomme le numéro et ne révoque pas l'identité en service.
+Astra lit donc l'empreinte TLS servie avant l'envoi : elle n'écrit « appliquée » que
+si la révocation la nomme. Sinon son journal porte une erreur : lire l'état de la
+gateway, et ouvrir une autre révocation si l'identité en service est compromise.
 
 Un dépôt sans réponse peut donc prendre effet après la fin de sa campagne. Orion
 garde alors le remplaçant que la révocation nomme, et refuse de le jeter tant
@@ -3514,17 +3538,19 @@ nomme, et permet de le jeter.
 l'ancienne ancre et jamais appliquée ne réserve plus son numéro : le réserver
 rendrait la gateway irrévocable. Un poste qui l'avait reçue refuse alors la
 suivante, au même numéro, et doit être réenrôlé ; il tient déjà la gateway pour
-révoquée. Et une gateway restaurée, à qui il manque une révocation expirée ou
+révoquée. De même, une Astra restaurée dans un état antérieur ne garde plus les
+dernières révocations : si la gateway n'en avait pas reçu une, Astra peut signer
+une autre décision au même numéro, et un poste qui tient la première la refuse et
+doit être réenrôlé. Et une gateway restaurée, à qui il manque une révocation expirée ou
 signée sous une ancienne ancre, refuse les suivantes comme un saut (§4.2) : elle
 est à réinstaller.
 
 Un registre d'Astra écrit avant cette règle peut tenir deux révocations de
-gateway au même compteur. De celles de même effet, Astra ne sert que la première
-dans l'ordre de son registre. Même effet veut dire mêmes `ca_epoch`, clé, nom,
-compteur, empreintes et échéances des deux feuilles, et même remplaçant nommé ;
-la date d'effet, le motif et la signature ne comptent pas. Un poste dont
-l'horloge retarde attend donc la date d'effet de la première. Deux révocations
-d'effets différents y sont servies ensemble, et un poste refuse le lot entier.
+gateway au même compteur. Un poste refuserait un lot qui porte les deux. Sous une
+même ancre, Astra ne sert donc que la première dans l'ordre de son registre, parmi
+celles dont une feuille est encore valide, même si la seconde a un autre effet :
+c'est la première qui fait foi. Un poste dont l'horloge retarde attend la date
+d'effet de cette première.
 
 **Limite connue :** avant cette règle, Astra numérotait la révocation d'après le
 compteur de décisions, et la gateway la refusait (ECA-67). Une révocation de
