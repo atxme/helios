@@ -203,8 +203,7 @@ clock_injection:
   - id: CI-05
     direction: forward
     magnitude_s: 200
-    purpose: 'saut en avant intermédiaire, sous 300 s : franchit le seuil de récupération de la gateway seulement si le dernier handshake a plus de 100 s (J ≥ 300
-      − s, CP-07, CP-08)'
+    purpose: 'saut en avant intermédiaire, sous 300 s : n''allonge que l''écart mural au handshake ; d''après D-58 il ne porte aucun pair vivant au seuil de récupération de la gateway (CP-07, CP-08)'
   restoration:
     access:
     - AC-06
@@ -355,17 +354,14 @@ scenarios:
   - PLT-WGNT
   expected_written_before: true
   expected: 'saut d''horloge murale de -600 s : même mesure ; une valeur lue antérieure à la précédente est classée older et ne vaut jamais preuve pour la comparaison
-    stricte du contrat (IFC-04.c3 : une correction d''horloge ne peut que bloquer) ; l''effet sur Orion est observé (BO-03)'
+    stricte du contrat (IFC-04.c3 : une correction d''horloge ne peut que bloquer) ; l''effet sur Orion est observé (BO-01)'
 boundary_observations:
 - id: BO-01
   text: 'Orion, poll_handshake (CP-17, CP-18) : l''âge se calcule sur l''horloge murale ; après un saut en arrière, un handshake daté d''au plus 150 s après l''horloge locale compte comme récent, au-delà il ne prouve aucune présence (contrat §12.4, D-109) : relever l''état du tunnel publié par Orion avant et après CI-02, sans verdict (seuils : EXP-12).'
 - id: BO-02
-  text: 'Gateway, HandshakeWatch::is_fresh (CP-03, CP-04) : une valeur vue changer vieillit sur l''horloge qui inclut la veille, une valeur seulement trouvée compte aussi à l''horloge murale, et une valeur datée après l''horloge murale n''est jamais fraîche, sans tolérance : relever l''état Up ou Connecting du pair avant et après CI-01 et CI-02 ; l''écart avec Orion (BO-01, tolérance de 150 s) est consigné, sans verdict (EXP-12).'
+  text: 'Gateway, HandshakeWatch::is_fresh (CP-03, CP-04) : une valeur vue changer vieillit sur l''horloge qui inclut la veille, une valeur seulement trouvée compte aussi à l''horloge murale, et une valeur datée après l''horloge murale n''est jamais fraîche, sans tolérance : relever la fraîcheur du pair au journal et l''état Up ou Connecting de la gateway (Up dès qu''un pair est frais) avant et après CI-01 et CI-02 ; l''écart avec Orion (BO-01, tolérance de 150 s) est consigné, sans verdict (EXP-12).'
 - id: BO-03
-  text: 'Gateway, due_reclamation (CP-06, CP-07, CP-08) : le silence est SystemTime::now() moins la valeur lue, borné par l''âge du PSK (maximum des trois horloges, CP-05) ; hypothèse non confirmée, dépendant de TD-01 : si la valeur est un instant mural réel, un saut en avant J d''un hôte dont le dernier handshake date de
-    s secondes porte le silence à s + J, et le seuil de 300 s (CP-08) est franchi dès J ≥ 300 − s, donc 300 s est une condition suffisante, non nécessaire ; le PSK
-    d''un pair vivant serait alors effacé ; relever, avec un slot commité et un pair vivant (S-06), le journal « reclaimed a negotiated PSK » après CI-05, CI-01
-    et CI-03 (EXP-12 tient les seuils).'
+  text: 'Gateway, due_reclamation (CP-06, CP-07, CP-08) : le silence est le plus petit de deux mesures, l''écart mural au handshake et le temps monotone depuis le dernier changement de la valeur lue (D-58). Un saut en avant n''allonge que la première ; si la valeur lue suit l''horloge (TD-01), elle change et la seconde repart de zéro. Aucun effacement pour silence n''est donc attendu pour un pair vivant, quel que soit le domaine et quel que soit J. Relever, avec un slot commité et un pair vivant (S-06), le journal « reclaimed a negotiated PSK » après CI-05, CI-01 et CI-03 : cette ligne, alors que ni l''échéance de 24 h ni le volume ne sont atteints, serait un échec de D-58.'
 - id: BO-04
   text: 'Orion, preuve (CP-20) et gateway, preuve (CP-11) : les comparaisons portent sur les valeurs brutes publiées (strictement supérieure) ; relever, après CI-02,
     si la commande de renouvellement refuse bien sans preuve (journal « confirmation refused » ou « no WireGuard handshake observed », G-05) ; aucune proposition
@@ -498,7 +494,7 @@ code_path:
   file: crates/heliosd/src/orchestrator/observation.rs
   line: 366
   symbol: wg.peers().await
-  role: sondeur de handshake (toutes les 10 s) qui fait passer le pair entre Up et Connecting sur HandshakeWatch::is_fresh
+  role: 'sondeur de handshake (toutes les 10 s) : HandshakeWatch::is_fresh juge chaque pair ; l''état de la gateway est Up dès qu''un pair est frais, Connecting sinon ; un changement de fraîcheur d''un pair est journalisé à part'
 - id: CP-05
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
@@ -528,7 +524,7 @@ code_path:
   file: crates/heliosd/src/key_negotiation/transaction.rs
   line: 1030
   symbol: pub(super) async fn observe_handshake
-  role: lecture de la valeur du pair pour la transaction de renouvellement
+  role: 'lecture de la valeur du pair pour une transaction de négociation, première ou renouvellement'
 - id: CP-10
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
@@ -542,7 +538,7 @@ code_path:
   line: 658
   symbol: let proven = match
   role: 'preuve de handshake de la gateway : (aucune valeur) refuse, (aucune référence, une valeur) prouve, (référence, valeur) prouve seulement si strictement supérieure
-    : une valeur plus ancienne ne prouve jamais'
+    : une valeur plus ancienne ne prouve jamais ; depuis D-204 le départ du client arrête aussi l''attente, après une dernière lecture'
 - id: CP-12
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
@@ -609,13 +605,13 @@ code_path:
   file: crates/orion-core/src/backend/wireguard.rs
   line: 1877
   symbol: '*self.pose_reference() = Some(HandshakeReading::Never)'
-  role: up enregistre Never après configure_interface, sans lecture (D-56) ; même prémisse sur le chemin de up
+  role: 'up enregistre Never une fois le pair recréé, sans lecture (D-56), dans les trois cas : interface déjà portée (replace_peer), seul le pair change (replace_peer_only, Linux), interface à configurer (configure_interface) ; même prémisse sur le chemin de up'
 - id: CP-23
   side: orion
   file: crates/orion-core/src/backend/controller.rs
   line: 23
   symbol: async fn wait_for_handshake
-  role: 'attente du handshake du chemin classique (WireGuard sans PQ) : attente d''une lecture non vide, sans comparaison à une référence'
+  role: 'attente du handshake du chemin classique (WireGuard sans PQ) : attente d''une lecture dont l''âge est inférieur à 150 s, sans comparaison à une référence'
 third_party_reads:
 - id: TPR-01
   tp: TP-01
@@ -748,7 +744,7 @@ protocol:
     text: 'Survie de l''accès de gestion et restauration prévues : accès hors bande à la cible dédiée, kill-switch engagé, allow_ssh_from, retrait des règles d''essai,
       heure remise à l''heure (AC-05, AC-06).'
   - id: PC-07
-    text: 'Configuration du réseau figée pendant chaque essai : aucune publication qui retire ou réadmet le pair (D-57 est corrigée ; D-125 et D-126 (ouvertes) décrivent encore des réadmissions d''un pair retiré par une publication) ; un essai où une publication non prévue a eu lieu est écarté et consigné.'
+    text: 'Configuration du réseau figée pendant chaque essai : aucune publication qui retire ou réadmet le pair (D-57, D-125 et D-126 sont corrigées) ; un essai où une publication non prévue a eu lieu est écarté et consigné.'
   population:
     nominal_per_mode: 20
     counter_test_each: 10
@@ -860,9 +856,7 @@ protocol:
     - Q-07
     - Q-12
     - Q-09
-    expected: 'Attendu écrit avant exécution : sans domaine mural (H-LX-B, H-NT-B) la valeur lue suit le saut et rien n''est effacé ; avec un domaine mural (H-LX-A,
-      H-NT-A) la récupération peut effacer le PSK du pair vivant dès que J ≥ 300 − s (CP-06, CP-07, CP-08 ; BO-03), donc CI-05 (200 s) l''effacerait seulement si
-      s ≥ 100 s ; sans slot commité ni pair vivant, aucune observation de BO-03 n''est possible et l''essai est écarté ; consigné sans verdict (seuils : EXP-12).'
+    expected: 'Attendu écrit avant exécution : aucun effacement après CI-05, CI-01 ni CI-03, quels que soient le domaine de la valeur (TD-01) et l''âge s du handshake, parce que le silence est aussi borné par le temps monotone (D-58 ; CP-06, CP-07, CP-08 ; BO-03). Une ligne « reclaimed a negotiated PSK » pour ce pair vivant, hors échéance de 24 h et hors volume, est un échec à consigner. Sans slot commité ni pair vivant, aucune observation de BO-03 n''est possible et l''essai est écarté.'
     expected_written_before: true
   - id: S-07
     phase: observation
