@@ -17,12 +17,7 @@ baseline:
   note: 'Tête de formal-v5/B47 à l''ouverture de la tâche 2 (8b55c431, Helios 6.7.16, Orion 7.7.12), après le réexamen d''EXP-01 et
       d''EXP-02 par la tâche 1 de B47. Le code sous crates/ est identique à celui de 66eac551 (git diff vide) : corrections de
       B61 comprises (D-56, D-08, D-12, D-16, D-17). Les cartes du code d''AUD-08 (fced071d) ne sont pas reprises : chaque point
-      du chemin du code est relu ici au fichier et à la ligne. EXP-PLAN, EXP-01 et EXP-02 sont lus, jamais modifiés. Lignes du
-      chemin du code recalées le 2026-12-27 sur `0d737402` (Helios 6.11.29), par suivi du diff, sans réexamen : les rôles, les
-      attendus et les renvois « l. N » du texte restent ceux de la lecture à la base ci-dessus. Relecture : formal/governance/gov-review/reancrage-2026-12-27.md.
-      Faux connus à `0d737402`, à réexaminer : CP-22 (pose d''Orion : hold_traffic, puis replace_peer ou replace_peer_only ; D-111,
-      ECA-59, D-190) ; CP-07, le silence de récupération se mesure en temps monotone depuis le dernier changement du handshake
-      (D-58), pas par .min(age) ; CP-06 ne nomme pas la cause Owed.'
+      du chemin du code est relu ici au fichier et à la ligne. EXP-PLAN, EXP-01 et EXP-02 sont lus, jamais modifiés. Lignes du chemin du code tenues à jour par suivi du diff, en dernier sur `e53942de` (Helios 6.11.34). Réexamen de B63 (2026-12-28) à cette révision : réécrits CP-06 (cause Owed, D-112) et CP-07 (silence en temps monotone, D-58) ; les renvois « l. N » vers les fichiers du dépôt sont remplacés par le point CP ou la fonction. Le reste du texte vaut à la base ci-dessus. Relectures : formal/governance/gov-review/reancrage-2026-12-27.md et formal/governance/gov-review/exp-reex-2026-12-28.md.'
 obligations:
 - ETAT-03
 - VIE-06
@@ -116,7 +111,7 @@ gaps_in_exp_plan:
   text: 'Suite de G-02 (voir G-02) : LINT-04-01 et LINT-04-02, les intervalles de LQ-04-01 et LQ-04-02, n''ont pas non plus d''équivalent dans EXP-PLAN ; les durées DD-01 à DD-03 sont calculées à l''analyse, jamais écrites dans la trace.'
 - id: G-10
   text: 'INS-11 s''appelle « injection de saut d''horloge et de suspension » dans EXP-PLAN : ce lot ne couvre que le saut d''horloge murale (CI-01 à CI-05). La suspension
-    de l''hôte (veille, reprise de machine virtuelle), déclencheur réaliste d''un saut en avant et traité à part par le code (installed_boot et installed_wall, transaction.rs l. 157 à 168), n''a ni outil, ni étape, ni grandeur ici : c''est un manque d''EXP-PLAN, à reprendre avec EXP-12 et sur la cible dédiée (AC-07).'
+    de l''hôte (veille, reprise de machine virtuelle), déclencheur réaliste d''un saut en avant et traité à part par le code (installed_boot et installed_wall, transaction.rs), n''a ni outil, ni étape, ni grandeur ici : c''est un manque d''EXP-PLAN, à reprendre avec EXP-12 et sur la cible dédiée (AC-07).'
 local_instant_kinds: {}
 local_quantities:
 - id: LQ-04-01
@@ -167,7 +162,7 @@ conversions:
   to: nanosecondes depuis 1970-01-01 UTC
   factor_ns_per_unit: 1000000000
   offset_100ns: 0
-  zero_means: 'pair sans handshake : l''époque Unix, filtrée par la gateway (kernel.rs l. 297) et par Orion (wireguard.rs l. 1310)'
+  zero_means: 'pair sans handshake : l''époque Unix, filtrée par la gateway (kernel.rs l. 297) et par Orion (wireguard.rs, last_handshake)'
   note: 'peer.rs l. 136 de defguard 0.12.6 : secondes converties en u64 sans contrôle de signe, nanosecondes additionnées avec saturation (lu, non mesuré)'
 - id: CV-02
   from: intervalles de 100 ns depuis 1601-01-01 UTC (champ LastHandshake de WIREGUARD_PEER)
@@ -515,13 +510,13 @@ code_path:
   file: crates/heliosd/src/key_negotiation/transaction.rs
   line: 350
   symbol: pub(super) fn due_reclamation
-  role: 'règle de récupération d''un PSK négocié : durée de vie, compteurs, puis silence du handshake'
+  role: 'règle de récupération d''un PSK négocié : durée de vie, retrait dû par le plafond (cause Owed, D-112), compteurs, puis silence du handshake'
 - id: CP-07
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
   line: 387
   symbol: .duration_since(last_handshake)
-  role: silence mesuré sur l'horloge murale et borné par l'âge du PSK (.min(age)) ; une valeur datée du futur ne compte pas (aucune récupération)
+  role: 'silence : le plus petit de deux mesures, l''écart d''horloge murale au handshake et le temps monotone depuis le dernier changement de la valeur lue (handshake_seen, D-58) ; un saut de l''horloge murale n''allonge que la première ; une valeur datée du futur ne compte pas (aucune récupération)'
 - id: CP-08
   side: gateway
   file: crates/helios-wireguard/src/lib.rs
