@@ -852,9 +852,9 @@ et pendant l'attente du handshake ; elle défait alors le candidat, puis rend la
 place. Une fois le handshake prouvé, elle termine le commit avant de la rendre.
 Orion ferme s'il n'a pas reçu le commit cinq secondes après sa confirmation :
 une preuve plus tardive ne trouve donc plus de candidat à valider. Un client qui
-disparaît sans fermer n'est pas vu avant l'idle timeout ou l'échéance.
-Aucun nouveau challenge, aucune nouvelle trame et aucun
-progrès partiel ne repoussent cette échéance. Après authentification TLS, une
+disparaît sans fermer n'est pas vu avant l'idle timeout ou l'échéance absolue.
+Aucun nouveau challenge, aucune nouvelle trame et aucun progrès partiel ne
+repoussent cette échéance absolue. Après authentification TLS, une
 seconde limite porte sur le pair que désigne l'empreinte admise, indépendamment
 des adresses qu'il utilise et du certificat présenté : pendant un
 renouvellement, ses deux certificats partagent le même budget. Un rollback survenu une fois l'installation d'un
