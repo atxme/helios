@@ -1356,6 +1356,8 @@ NUL final, normalisation ni encodage de longueur :
 | invitation d'enrôlement v5 | `helios-key-negotiation-enrollment-invitation-v5` |
 | demande d'enrôlement v5 | `helios-key-negotiation-enrollment-request-v5` |
 | document `.orion` v5 | `helios-key-negotiation-orion-document-v5` |
+| admission signée (ADR-010) | `helios-key-negotiation-admission-v5` |
+| réponse du guichet (ADR-010) | `helios-key-negotiation-enrolment-answer-v5` |
 
 Le message `M` conserve ce même domaine comme préfixe : `ctx` et le préfixe
 interne sont deux contrôles distincts. Les deux signatures d'un même type
