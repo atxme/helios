@@ -1,4 +1,4 @@
-//! What a profile pins and what this machine holds, as facts a screen renders.
+//! What this machine trusts and holds, as facts a screen renders.
 //!
 //! # Why this is not the trust store
 //!
@@ -8,13 +8,15 @@
 //! by the renewal driver; exposing that state directly would couple a display
 //! to the transaction store and its private candidate lifecycle.
 //!
-//! This module is the *observation* half. Four
-//! certificates already exist on any enrolled machine — the two the profile
-//! pins for the gateway, and the two the protected store holds for this
-//! client — and they answer what is pinned, until when, and when the renewal
-//! window opens. Those answers are computed with the lifecycle's own
-//! arithmetic (`ValidityPeriod` at 80 / 90 / 95 %), so the panel and the
-//! protocol agree by construction rather than by resemblance.
+//! This module is the *observation* half. Four certificates already exist on
+//! any enrolled machine — two for the gateway, and the two the protected store
+//! holds for this client — and they answer what is trusted, until when, and
+//! when the renewal window opens. The gateway pair is the one the trust state
+//! holds, as for a connection; the profile's pins, never rewritten after
+//! enrolment, serve only while there is no state. Those answers are computed
+//! with the lifecycle's own arithmetic (`ValidityPeriod` at 80 / 90 / 95 %),
+//! so the panel and the protocol agree by construction rather than by
+//! resemblance.
 //!
 //! # Operator credentials
 //!
@@ -195,9 +197,9 @@ impl CertificateFacts {
 /// The four certificates a connection depends on, plus what could not be read.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CertificateInventory {
-    /// The gateway's ML-DSA-87 leaf, pinned by the profile.
+    /// The gateway's active ML-DSA-87 leaf.
     pub gateway_pq: Option<CertificateFacts>,
-    /// The gateway's TLS anchor, pinned by the profile.
+    /// The gateway's active TLS anchor.
     pub gateway_ca_tls: Option<CertificateFacts>,
     /// This machine's mTLS leaf, from the protected store.
     pub client_tls: Option<CertificateFacts>,
@@ -325,10 +327,10 @@ pub fn client_inventory(
     inventory.previous_identity = snapshot.previous;
     let bundle = snapshot.served;
 
-    if let Err(error) = retained_operator_inventory(settings, &bundle, inventory) {
+    if let Err(error) = retained_trust_inventory(settings, &bundle, now_unix, inventory) {
         inventory
             .faults
-            .push(format!("registre opérateur : {error}"));
+            .push(format!("magasin de confiance : {error}"));
     }
 
     match bundle
@@ -368,9 +370,11 @@ pub fn inventory(settings: Option<&KeyNegotiationSettings>, now_unix: u64) -> Ce
     inventory
 }
 
-fn retained_operator_inventory(
+/// What the trust state says of the gateway and of the operator credentials.
+fn retained_trust_inventory(
     settings: &KeyNegotiationSettings,
     bundle: &crate::identity_store::ClientIdentityBundle,
+    now_unix: u64,
     inventory: &mut CertificateInventory,
 ) -> anyhow::Result<()> {
     let Some(trust) = &settings.trust else {
@@ -383,7 +387,7 @@ fn retained_operator_inventory(
     let Some(store) = crate::certificates::TrustStore::load(&path)? else {
         return Ok(());
     };
-    let state = store.state();
+    let state = &store.state_at(now_unix)?;
     let gateway = settings.gateway_pq_certificate()?;
     let gateway_key =
         aether::certificates::encoding::WireGuardKey::parse(&gateway.wireguard_public_key)?;
@@ -391,8 +395,9 @@ fn retained_operator_inventory(
         || state.client_wg_public_key != client
         || state.gateway.gateway_wg_public_key != gateway_key
     {
-        anyhow::bail!("le magasin de confiance appartient à une autre identité");
+        anyhow::bail!("il appartient à une autre identité");
     }
+    retained_gateway_inventory(&state.gateway, now_unix, inventory);
     // The persisted epoch is authoritative, while an imported profile may
     // still carry a newer floor. Neither can make the other move backwards.
     let epoch = state
@@ -405,6 +410,35 @@ fn retained_operator_inventory(
     }
     inventory.operator_credentials = Some(operator_inventory(state)?);
     Ok(())
+}
+
+/// Replaces the profile's pins by the identity the trust state holds.
+fn retained_gateway_inventory(
+    gateway: &aether::certificates::state::GatewayCertificateState,
+    now_unix: u64,
+    inventory: &mut CertificateInventory,
+) {
+    inventory.gateway_pq = None;
+    inventory.gateway_ca_tls = None;
+    if gateway.revoked {
+        inventory
+            .faults
+            .push("identité de la gateway révoquée".to_string());
+        return;
+    }
+    match pq_facts(&gateway.active_gateway_certificate, now_unix) {
+        Ok(facts) => inventory.gateway_pq = Some(facts),
+        Err(error) => inventory
+            .faults
+            .push(format!("certificat PQ de la gateway : {error}")),
+    }
+    let tls = gateway.active_gateway_tls_certificate.as_bytes().to_vec();
+    match x509_facts(tls, now_unix) {
+        Ok(facts) => inventory.gateway_ca_tls = Some(facts),
+        Err(error) => inventory
+            .faults
+            .push(format!("CA TLS de la gateway : {error}")),
+    }
 }
 
 #[cfg(test)]

@@ -753,7 +753,23 @@ impl TrustStore {
         self.change(|store| store.refresh_held(now_unix))
     }
 
+    /// The state [`Self::refresh`] would leave at `now_unix`. Writes nothing,
+    /// so a screen may read it.
+    pub(crate) fn state_at(&self, now_unix: u64) -> Result<TrustState, TrustError> {
+        Ok(self.refreshed(now_unix)?.0)
+    }
+
     fn refresh_held(&mut self, now_unix: u64) -> Result<bool, TrustError> {
+        let (candidate, moved) = self.refreshed(now_unix)?;
+        if moved {
+            self.write(&candidate)?;
+            self.state = candidate;
+        }
+        Ok(moved)
+    }
+
+    /// The state brought up to `now_unix`, and whether anything moved.
+    fn refreshed(&self, now_unix: u64) -> Result<(TrustState, bool), TrustError> {
         let mut candidate = self.state.clone();
         let mut moved = candidate.gateway.promote_if_due(now_unix)?;
         if moved {
@@ -783,11 +799,7 @@ impl TrustStore {
         let before = candidate.ledger.last_statuses.len();
         candidate.ledger.prune_statuses(&held);
         moved |= candidate.ledger.last_statuses.len() != before;
-        if moved {
-            self.write(&candidate)?;
-            self.state = candidate;
-        }
-        Ok(moved)
+        Ok((candidate, moved))
     }
 }
 
