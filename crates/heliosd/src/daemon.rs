@@ -340,9 +340,10 @@ pub(crate) async fn run(
     // ten-second peer snapshot: proving a WireGuard handshake at the commit.
     let (handshake_tx, handshake_rx) = mpsc::channel::<ObserveHandshakeRequest>(8);
     let tunnel_state = Arc::new(RwLock::new(TunnelState::Down));
-    // Before the policy is first built: the door's port is opened only for a
-    // gateway with a trust domain, which is the only one that serves it.
-    network.enrolment_served = registry.is_some() && network.enrolment_door_port().is_some();
+    // Bound before the policy is first built, and only with a trust domain: the
+    // firewall opens the door's port only once it is ours.
+    let door_socket = key_negotiation::bind_door(registry.is_some(), &network);
+    network.enrolment_served = door_socket.as_ref().map(|(port, _)| *port);
     let shared_network = Arc::new(RwLock::new(network));
     let shared_policy = Arc::new(RwLock::new(shared_network.read().await.firewall_policy()));
 
@@ -418,6 +419,7 @@ pub(crate) async fn run(
         &boot,
         dry_run,
         key_negotiation::CeilingFeed::of(&state.feeds),
+        door_socket.map(|(_, socket)| socket),
     )
     .await?
     {

@@ -47,7 +47,7 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | non conforme | 0 |
 | **total** | **427** |
 
-La matrice cite 738 tests distincts, passés du 24 au 29 décembre 2026
+La matrice cite 740 tests distincts, passés du 24 au 29 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -121,7 +121,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-FW-026 | ETA-01 MEC-01 | [`helios-firewall/src/ruleset/kill_switch.rs`](../../crates/helios-firewall/src/ruleset/kill_switch.rs) | `crates/helios-firewall/src/ruleset/tests/ipv6_relay.rs::no_captive_portal_forward_is_reachable_from_the_tunnel_or_a_wan` | relue | vérifiée |
 | SRS-FW-027 | CTX-02 | [`helios-firewall/src/ruleset/transport.rs`](../../crates/helios-firewall/src/ruleset/transport.rs) | `crates/helios-firewall/src/ruleset/tests/packets.rs::the_tunnel_ports_are_open_on_their_interfaces_only` | relue | à jouer sur cible |
 | SRS-FW-028 | MEC-02 | [`helios-firewall/src/netlink/maintenance.rs`](../../crates/helios-firewall/src/netlink/maintenance.rs)<br>[`heliosd/src/main.rs`](../../crates/heliosd/src/main.rs) | `crates/heliosd/src/orchestrator/tests.rs::readiness_marker_reports_real_dry_run_and_maintenance_modes`<br>`crates/helios-api/src/routes/tests.rs::the_status_and_the_rules_say_whether_the_firewall_is_enforced`<br>`crates/heliosd/src/daemon.rs::the_api_is_told_when_the_firewall_is_disabled_for_maintenance` | relue | à jouer sur cible |
-| SRS-FW-029 | MEC-13 | [`helios-firewall/src/ruleset/transport.rs`](../../crates/helios-firewall/src/ruleset/transport.rs) | `crates/helios-firewall/src/ruleset/tests/transport.rs::the_enrolment_door_opens_on_the_wan_only_when_it_is_served`<br>`crates/aether/src/config/tests.rs::the_enrolment_door_port_follows_its_settings` | relue | à jouer sur cible |
+| SRS-FW-029 | MEC-13 | [`helios-firewall/src/ruleset/transport.rs`](../../crates/helios-firewall/src/ruleset/transport.rs) | `crates/helios-firewall/src/ruleset/tests/transport.rs::the_enrolment_door_opens_on_the_wan_only_when_it_is_served`<br>`crates/aether/src/config/tests.rs::the_enrolment_door_port_follows_its_settings`<br>`crates/aether/src/config/tests.rs::the_firewall_opens_only_the_door_port_that_is_listened_on`<br>`crates/aether-key-negotiation/src/tests/door.rs::a_port_another_program_holds_is_not_bound` | relue | à jouer sur cible |
 
 ### NET — Adressage et DNS des clients
 

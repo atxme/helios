@@ -379,10 +379,10 @@ pub struct NetworkConfig {
     /// `false` keeps the enrolment door shut, its firewall opening included.
     #[serde(default = "default_true")]
     pub enrolment_door: bool,
-    /// Set by the daemon when it starts the door, never read from a file: the
-    /// firewall opens no port that nothing serves.
+    /// The UDP port the daemon has bound for the door, set by it alone. The
+    /// firewall opens no other: never a port nothing of ours listens on.
     #[serde(skip)]
-    pub enrolment_served: bool,
+    pub enrolment_served: Option<u16>,
     /// Authorized peers. Eventually populated by `helios-provisioning` at
     /// enrollment; declarable by hand in the meantime.
     #[serde(default)]
@@ -2630,9 +2630,9 @@ impl NetworkConfig {
                 .wireguard_ready()
                 .then_some(self.key_negotiation_port)
                 .flatten(),
-            enrolment_port: (self.wireguard_ready() && self.enrolment_served)
-                .then(|| self.enrolment_door_port())
-                .flatten(),
+            enrolment_port: self
+                .enrolment_served
+                .filter(|port| self.wireguard_ready() && self.enrolment_door_port() == Some(*port)),
             mode: PolicyMode::FailClosed,
             allow_ssh_from: self.allow_ssh_from.clone(),
             // Deliberately ungated by `wireguard_ready()`, unlike the tunnel

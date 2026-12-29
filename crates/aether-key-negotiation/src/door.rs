@@ -78,25 +78,28 @@ pub fn door_server_config(identity: &TlsIdentity) -> Result<quinn::ServerConfig,
     Ok(config)
 }
 
-/// The door's listener, on one dual-stack socket like negotiation's, or on
-/// IPv4 alone where the host has no IPv6.
-pub fn dual_stack_door_endpoint(
-    port: u16,
-    identity: &TlsIdentity,
-) -> Result<Endpoint, TransportError> {
-    // The configuration first: a refused identity must bind no socket.
-    let config = door_server_config(identity)?;
-    let socket = match dual_stack_socket(port) {
-        Ok(socket) => socket,
+/// The door's socket, dual-stack like negotiation's, or IPv4 alone where the
+/// host has no IPv6. Bound before the firewall opens the port, so that a port
+/// another program holds is never opened on its behalf.
+pub fn bind_door_socket(port: u16) -> Result<std::net::UdpSocket, TransportError> {
+    match dual_stack_socket(port) {
+        Ok(socket) => Ok(socket),
         Err(error) => {
             ListenFamilies::after_dual_stack_error(error).map_err(TransportError::Io)?;
             std::net::UdpSocket::bind(SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, port)))
-                .map_err(TransportError::Io)?
+                .map_err(TransportError::Io)
         }
-    };
+    }
+}
+
+/// The door's listener on a socket already bound.
+pub fn door_endpoint(
+    socket: std::net::UdpSocket,
+    identity: &TlsIdentity,
+) -> Result<Endpoint, TransportError> {
     Endpoint::new(
         quinn::EndpointConfig::default(),
-        Some(config),
+        Some(door_server_config(identity)?),
         socket,
         Arc::new(quinn::TokioRuntime),
     )

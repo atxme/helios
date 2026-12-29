@@ -3,6 +3,22 @@
 
 use super::*;
 
+/// The enrolment door's socket, with the port it holds. `None` without a trust
+/// domain, with the door off, or when the port cannot be had.
+pub fn bind_door(
+    trust_domain: bool,
+    network: &NetworkConfig,
+) -> Option<(u16, std::net::UdpSocket)> {
+    let port = network.enrolment_door_port().filter(|_| trust_domain)?;
+    match aether_key_negotiation::bind_door_socket(port) {
+        Ok(socket) => Some((port, socket)),
+        Err(error) => {
+            tracing::warn!(port, %error, "enrolment door not opened");
+            None
+        }
+    }
+}
+
 /// Starts the negotiation service, and hands back what the internal API needs.
 ///
 /// The returned handler is the **same** object the QUIC listener serves, not a
@@ -29,8 +45,9 @@ pub async fn start(
     boot: &BootDecision,
     dry_run: bool,
     CeilingFeed(ceiling): CeilingFeed,
+    door_socket: Option<std::net::UdpSocket>,
 ) -> Result<Option<Arc<GatewayHandler>>> {
-    let (port, door_port, gateway_private_key, static_psks) = {
+    let (port, gateway_private_key, static_psks) = {
         let network = network.read().await;
         // No port declared, no service. This used to be an error, back when
         // the negotiation was a build flag: a binary carrying the feature and
@@ -56,10 +73,6 @@ pub async fn start(
             .collect();
         (
             port,
-            network
-                .enrolment_served
-                .then(|| network.enrolment_door_port())
-                .flatten(),
             network.wg_private_key.expose().to_owned(),
             static_psks,
         )
@@ -120,20 +133,16 @@ pub async fn start(
         gateway_identity_slot = ?slot,
         "key-negotiation identity selected at startup and served until this daemon restarts"
     );
-    // The enrolment door presents the same TLS identity. Failing to open it
-    // leaves negotiation as it was.
-    let door = door_port.and_then(|port| {
-        match aether_key_negotiation::dual_stack_door_endpoint(port, &identity.tls) {
-            Ok(endpoint) => {
-                tracing::info!(port, "enrolment door listening");
-                Some(endpoint)
-            }
-            Err(error) => {
-                tracing::warn!(port, %error, "enrolment door not opened");
-                None
-            }
-        }
-    });
+    // The enrolment door presents the same TLS identity, on the socket the
+    // daemon bound. Refusing it would leave an open port with nothing of ours
+    // behind it, so it stops the start, as it would for negotiation.
+    let door = door_socket
+        .map(|socket| aether_key_negotiation::door_endpoint(socket, &identity.tls))
+        .transpose()
+        .context("opening the enrolment door")?;
+    if door.is_some() {
+        tracing::info!("enrolment door listening");
+    }
     // Recorded so the lifecycle sweep can tell when the registry has moved
     // past it. Set once: a second listener in one process would be two
     // identities, which nothing here builds.

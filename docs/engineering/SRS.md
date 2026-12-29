@@ -111,7 +111,7 @@ sources abrégées sont : `V5` = [négociation v5](../specification/NEGOCIATION-
 | SRS-FW-026 | **Portail et clients du tunnel.** L'ouverture de portail captif ne doit jamais s'appliquer au trafic entrant par le tunnel. | Dans `captive_portal`, le HTTP d'un client du tunnel est rejeté. | FW2 « Rejet explicite » | T |
 | SRS-FW-027 | **Port de négociation.** Le port de négociation ne doit être ouvert que sur les interfaces WAN et sur celle du tunnel. | PAR-02 est accepté sur ces interfaces et refusé sur un LAN. | ADR-005 amendement du 9 octobre | T C |
 | SRS-FW-028 | **Maintenance visible.** L'exploitation sans pare-feu doit être visible dans l'état publié. | Le marqueur `/run/helios/ready` et l'état de l'API portent ce mode. | ADR-001 §3 ter | T C |
-| SRS-FW-029 | **Port du guichet.** Le port du guichet ne doit être ouvert que sur les WAN d'une gateway qui le sert. | Sans domaine de confiance, ou avec `enrolment_door = false`, PAR-62 est refusé partout. | ADR-010, V5 §15.5 | T C |
+| SRS-FW-029 | **Port du guichet.** Le port du guichet ne doit être ouvert que sur les WAN d'une gateway qui le sert. | Sans domaine de confiance, avec `enrolment_door = false`, ou si le daemon n'a pas obtenu le port, PAR-62 est refusé partout ; un port changé à chaud n'est pas ouvert avant le redémarrage. | ADR-010, V5 §15.5 | T C |
 
 ### 4.3 NET — Adressage et DNS des clients
 

@@ -118,3 +118,11 @@ async fn a_source_past_its_window_quota_is_no_longer_served() {
         crate::door::MAX_DOOR_CONNECTIONS_PER_SOURCE as usize
     );
 }
+
+/// The daemon opens the firewall only for a port it got.
+#[tokio::test]
+async fn a_port_another_program_holds_is_not_bound() {
+    let held = std::net::UdpSocket::bind("0.0.0.0:0").expect("a port");
+    let port = held.local_addr().expect("bound").port();
+    assert!(crate::bind_door_socket(port).is_err());
+}

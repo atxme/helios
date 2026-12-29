@@ -1933,7 +1933,7 @@ fn the_enrolment_door_port_follows_its_settings() {
         key_negotiation_port: Some(51821),
         ..NetworkConfig::default()
     };
-    assert!(config.enrolment_door && !config.enrolment_served);
+    assert!(config.enrolment_door && config.enrolment_served.is_none());
     assert_eq!(config.enrolment_door_port(), Some(51822));
     assert_eq!(config.firewall_policy().enrolment_port, None);
     config.wg_listen_port = 51822;
@@ -1944,4 +1944,21 @@ fn the_enrolment_door_port_follows_its_settings() {
     config.enrolment_door = true;
     config.key_negotiation_port = None;
     assert_eq!(config.enrolment_door_port(), None);
+}
+
+#[test]
+fn the_firewall_opens_only_the_door_port_that_is_listened_on() {
+    let mut config = NetworkConfig {
+        key_negotiation_port: Some(51821),
+        ..NetworkConfig::default()
+    };
+    config.wg_private_key = crate::wg::generate_keypair().expect("keys").private_key;
+    config.enrolment_served = Some(51822);
+    assert_eq!(config.firewall_policy().enrolment_port, Some(51822));
+    // A reload names another port: nothing of ours listens there.
+    config.enrolment_port = Some(40000);
+    assert_eq!(config.firewall_policy().enrolment_port, None);
+    config.enrolment_port = None;
+    config.enrolment_door = false;
+    assert_eq!(config.firewall_policy().enrolment_port, None);
 }

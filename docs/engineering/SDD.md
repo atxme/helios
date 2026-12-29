@@ -278,7 +278,8 @@ sequenceDiagram
     O->>O: vérifier la signature puis l'export, signer le document, l'importer
 ```
 
-Un seul échange d'admission à la fois. Le registre des `request_id` est à côté
+Le daemon réserve la socket avant de construire la politique : le pare-feu
+n'ouvre que le port qu'il écoute. Un seul échange d'admission à la fois. Le registre des `request_id` est à côté
 du registre des certificats (`enrolment-door.json`) et purgé à la fin de chaque
 fenêtre. L'admission passe par l'écrivain de `peer add` ; le daemon enregistre
 les certificats depuis la file, puis l'export est construit
