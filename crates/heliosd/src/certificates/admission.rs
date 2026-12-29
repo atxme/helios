@@ -121,6 +121,18 @@ pub(super) fn leaves_window(
     Ok((not_before, not_after))
 }
 
+/// The fingerprints of the two leaves of a queued admission, TLS then PQ.
+pub fn queued_fingerprints(
+    queued: &QueuedAdmission,
+) -> Result<[aether::certificates::encoding::Fingerprint; 2]> {
+    let (tls, pq) = queued.certificates()?;
+    Ok([
+        tls.fingerprint(),
+        aether::certificates::gateway::pq_certificate_fingerprint(&pq)
+            .map_err(|_| anyhow::anyhow!("the PQ certificate has no fingerprint"))?,
+    ])
+}
+
 /// Refuses a queued admission the daemon could not record for `peer`, or whose
 /// leaves are not the ones its pins name. Returns its key and the two
 /// fingerprints.
@@ -144,11 +156,7 @@ pub fn check_queued_leaves(
              never valid at the same time, or the PQ certificate lasts more than 825 days"
         )
     })?;
-    let fingerprints = [
-        tls.fingerprint(),
-        aether::certificates::gateway::pq_certificate_fingerprint(&pq)
-            .map_err(|_| anyhow::anyhow!("the PQ certificate has no fingerprint"))?,
-    ];
+    let fingerprints = queued_fingerprints(queued)?;
     let named = [
         &peer.key_negotiation_certificate_sha256,
         &peer.key_negotiation_pq_certificate_sha256,

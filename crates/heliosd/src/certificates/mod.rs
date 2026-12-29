@@ -124,8 +124,8 @@ mod trust_update;
 mod views;
 
 pub use admission::{
-    admission_is_queued, check_queued_leaves, queue_admission, spawn_admission_drain,
-    QueuedAdmission,
+    admission_is_queued, check_queued_leaves, queue_admission, queued_fingerprints,
+    spawn_admission_drain, QueuedAdmission,
 };
 pub use service::{spawn_maintenance, CertificateService};
 pub use views::{domain_view, enrolment_view};

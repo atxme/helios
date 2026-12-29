@@ -51,6 +51,16 @@ pub(crate) fn peer_command(command: PeerCommand) -> anyhow::Result<()> {
                 certificate.as_deref(),
                 pq_certificate.as_deref(),
             )?;
+            // The leaves say which fingerprints are pinned. A stated one is
+            // kept, and refused below when it names another leaf.
+            let [tls_pin, pq_pin] = match &queued {
+                Some(queued) => certificates::queued_fingerprints(queued)?
+                    .map(|fingerprint| Some(fingerprint.to_hex())),
+                None => [None, None],
+            };
+            let key_negotiation_certificate_sha256 = key_negotiation_certificate_sha256.or(tls_pin);
+            let key_negotiation_pq_certificate_sha256 =
+                key_negotiation_pq_certificate_sha256.or(pq_pin);
             // `None` only without a PQ identity, which admission refuses before
             // it reads the floor: the fallback names the floor that refusal
             // would have carried, and changes nothing else.
@@ -943,6 +953,43 @@ mod tests {
             Fingerprint::of(public_key.as_bytes()).to_hex(),
             admission_path.file_stem().unwrap().to_string_lossy()
         );
+    }
+
+    /// The line Orion gives for the first workstation of a domain names the
+    /// two leaves and no fingerprint (`admission_command_line`).
+    #[test]
+    fn peer_add_takes_its_pins_from_the_two_leaves() {
+        if run_isolated_scenario("peer_add_takes_its_pins_from_the_two_leaves") {
+            return;
+        }
+        let registry_path = helios_provisioning::certificates::CertificateRegistry::path();
+        trust_domain(&registry_path);
+        let directory = registry_path.parent().expect("test registry directory");
+        let public_key = peer_key(38);
+        let leaves = client_leaves(directory, &public_key, |_| {});
+
+        peer_command(PeerCommand::Add {
+            name: "alice".into(),
+            public_key: public_key.clone(),
+            admin: false,
+            key_negotiation_certificate_sha256: None,
+            key_negotiation_pq_certificate_sha256: None,
+            certificate: Some(leaves.tls.clone()),
+            pq_certificate: Some(leaves.pq.clone()),
+            minimum_mode: Some(NegotiationMode::MlKem),
+        })
+        .expect("the leaves are enough");
+
+        let peer = &NetworkConfig::load().expect("configuration").peers[0];
+        assert_eq!(
+            peer.key_negotiation_certificate_sha256,
+            Some(leaves.tls_pin)
+        );
+        assert_eq!(
+            peer.key_negotiation_pq_certificate_sha256,
+            Some(leaves.pq_pin)
+        );
+        assert!(heliosd_admission_path(&registry_path, &public_key).exists());
     }
 
     /// The daemon applies `network.toml` as soon as it sees it: the admission

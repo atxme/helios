@@ -143,7 +143,7 @@ enum Command {
         /// DER certificate of the CA authorized to issue Orion certificates.
         #[arg(long)]
         client_ca: std::path::PathBuf,
-        /// Raw ML-DSA-65 public key of the CA issuing Orion PQ certificates.
+        /// Raw ML-DSA-87 public key of the CA issuing Orion PQ certificates.
         #[arg(long)]
         client_pq_ca: std::path::PathBuf,
         /// Explicitly replaces the existing identity and public certificates.
@@ -519,7 +519,7 @@ pub(crate) enum PeerCommand {
         /// SHA-256 fingerprint of the client's key-negotiation certificate.
         #[arg(long)]
         key_negotiation_certificate_sha256: Option<String>,
-        /// SHA-256 fingerprint of the client's ML-DSA-65 certificate.
+        /// SHA-256 fingerprint of the client's ML-DSA-87 certificate.
         #[arg(long)]
         key_negotiation_pq_certificate_sha256: Option<String>,
         /// The client's TLS leaf itself, DER.
