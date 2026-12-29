@@ -225,7 +225,11 @@ fn ensure_frontend_dev_server() -> anyhow::Result<Option<FrontendDevServer>> {
         return Ok(None);
     }
 
-    let frontend_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+    // `cargo run` names the checkout it runs from. The compiled path, kept for a
+    // direct launch, may be another one's when both share a target directory.
+    let manifest_dir = std::env::var_os("CARGO_MANIFEST_DIR")
+        .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")), PathBuf::from);
+    let frontend_dir = manifest_dir
         .parent()
         .ok_or_else(|| anyhow::anyhow!("Orion frontend directory not found"))?;
     let vite_entrypoint = frontend_dir.join("node_modules/vite/bin/vite.js");
