@@ -1,7 +1,9 @@
 # Enrôlement simplifié
 
-**Statut** : validé le 29 décembre 2026. Rien n'est implémenté. Le lot 1 exige
-un ADR avant tout code ; le lot 2, une relecture cryptographique.
+**Statut** : validé le 29 décembre 2026. Les lots 0 et 1 sont implémentés
+([ADR-010](../../adr/ADR-010-GUICHET-D-ENROLEMENT.md)). Le lot 2 est proposé par
+[ADR-011](../../adr/ADR-011-CODE-D-APPAREIL.md) et exige une relecture
+cryptographique.
 
 ## 1. Problème
 
