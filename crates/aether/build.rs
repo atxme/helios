@@ -16,11 +16,11 @@ const ML_DSA_65_PUBLIC_KEY_LEN: usize = 1_952;
 fn main() {
     println!("cargo:rerun-if-env-changed=HELIOS_PUBLISHER_KEYRING_PATH");
 
-    let manifest_dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let configured = env::var_os("HELIOS_PUBLISHER_KEYRING_PATH").map(PathBuf::from);
     let implicit_development_keys = configured.is_none();
-    let keyring_path =
-        configured.unwrap_or_else(|| manifest_dir.join("publisher-keyring.dev.json"));
+    // Relative to this package, where Cargo runs the script: an absolute path
+    // would keep watching the keyring of another checkout sharing the build.
+    let keyring_path = configured.unwrap_or_else(|| PathBuf::from("publisher-keyring.dev.json"));
 
     println!("cargo:rerun-if-changed={}", keyring_path.display());
     let json = fs::read_to_string(&keyring_path).unwrap_or_else(|e| {

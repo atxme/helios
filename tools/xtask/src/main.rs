@@ -733,8 +733,13 @@ fn host_target() -> Result<String> {
 fn workspace_root() -> Result<PathBuf> {
     // `CARGO_MANIFEST_DIR` points at `tools/xtask`: the root is two levels
     // above. Deriving it avoids requiring the tool to be launched from a
-    // specific directory.
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    // specific directory. It is read when the tool runs, as `cargo xtask` sets
+    // it: checkouts that share a target directory share this binary, and
+    // `env!` would name the one that compiled it.
+    let manifest = PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR")
+            .context("CARGO_MANIFEST_DIR is not set: run this tool with `cargo xtask`")?,
+    );
     manifest
         .parent()
         .and_then(Path::parent)

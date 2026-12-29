@@ -33,6 +33,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/toolchain_pins.py
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/engineering_docs.py
 
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p 'test_ci_plan.py'
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p 'test_build_scripts.py'
 
 if (( ${#packages[@]} )); then
   echo '==> Formatage Rust'
