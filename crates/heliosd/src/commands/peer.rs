@@ -51,79 +51,19 @@ pub(crate) fn peer_command(command: PeerCommand) -> anyhow::Result<()> {
                 certificate.as_deref(),
                 pq_certificate.as_deref(),
             )?;
-            // The leaves say which fingerprints are pinned. A stated one is
-            // kept, and refused below when it names another leaf.
-            let [tls_pin, pq_pin] = match &queued {
-                Some(queued) => certificates::queued_fingerprints(queued)?
-                    .map(|fingerprint| Some(fingerprint.to_hex())),
-                None => [None, None],
-            };
-            let key_negotiation_certificate_sha256 = key_negotiation_certificate_sha256.or(tls_pin);
-            let key_negotiation_pq_certificate_sha256 =
-                key_negotiation_pq_certificate_sha256.or(pq_pin);
-            // `None` only without a PQ identity, which admission refuses before
-            // it reads the floor: the fallback names the floor that refusal
-            // would have carried, and changes nothing else.
-            let minimum_mode = admission_floor(
-                minimum_mode,
-                key_negotiation_pq_certificate_sha256.is_some(),
-            )
-            .unwrap_or(aether::key_negotiation::ProtectionMode::MlKem);
-            // Held from the load to the write: `peer add` rewrites the whole
-            // peer table from what it read.
-            let file = NetworkConfig::lock()?;
-            let mut network = load_network()?;
-            // No live table here: this process only knows the file, and the
-            // data plane belongs to the daemon. The collision view still
-            // holds every declared peer, which is what the live table mirrors;
-            // what it can miss is a peer just removed from the file that the
-            // daemon has not dropped yet, and the daemon's reload of this
-            // very file drops it before installing the new one.
-            let admission = helios_provisioning::admit_with_key_negotiation(
-                &mut network,
-                &[],
-                &name,
-                &public_key,
-                admin,
-                key_negotiation_certificate_sha256.as_deref(),
-                key_negotiation_pq_certificate_sha256.as_deref(),
-                minimum_mode,
-            )
-            .map_err(|e| anyhow::anyhow!("admission refused: {e}"))?;
+            let admission = admit_queued(
+                PeerDeclaration {
+                    name: &name,
+                    public_key: &public_key,
+                    admin,
+                    tls_pin: key_negotiation_certificate_sha256,
+                    pq_pin: key_negotiation_pq_certificate_sha256,
+                    minimum_mode,
+                },
+                queued,
+                |_| Ok(()),
+            )?;
             let peer = &admission.peer;
-            // Under the spelling the peer table holds, which the daemon looks
-            // the queue up by. Checked as the daemon will, before anything is
-            // announced or written.
-            let queued = queued.map(|mut queued| {
-                queued.client_wg_public_key.clone_from(&peer.public_key);
-                queued
-            });
-            if let Some(queued) = &queued {
-                check_admissible(queued, peer).context("nothing was changed")?;
-            }
-            if admission.changed_config() {
-                refuse_file_psks(&network)?;
-            }
-            // Only a first admission queues a certificate generation: a
-            // readmitted peer already has one, and queueing it again would
-            // replace the registry's renewal state for that peer.
-            //
-            // Queued before `network.toml` is written: the daemon compares a
-            // peer it is about to admit with the record of its key, and the
-            // queued admission is what says the record is being replaced.
-            if admission.outcome == helios_provisioning::AdmissionOutcome::Admitted {
-                if let Some(queued) = queued {
-                    certificates::queue_admission(
-                        &helios_provisioning::certificates::CertificateRegistry::path(),
-                        &queued,
-                    )
-                    .context("queueing the peer's first certificate generation")?;
-                }
-            }
-            if admission.changed_config() {
-                persist_peer_table(&file, &network)?;
-            }
-            drop(file);
             match peer.address_v6 {
                 Some(v6) => println!("{}\t{}\t{v6}", peer.name, peer.address),
                 None => println!("{}\t{}", peer.name, peer.address),
@@ -144,6 +84,105 @@ pub(crate) fn peer_command(command: PeerCommand) -> anyhow::Result<()> {
         }
         PeerCommand::Remove { name } => peer_remove(&name),
     }
+}
+
+/// The fields of one declaration, as a caller states them.
+pub(crate) struct PeerDeclaration<'a> {
+    pub name: &'a str,
+    pub public_key: &'a str,
+    pub admin: bool,
+    pub tls_pin: Option<String>,
+    pub pq_pin: Option<String>,
+    pub minimum_mode: Option<NegotiationMode>,
+}
+
+/// Admits a peer and queues its leaves for the daemon: the one writer behind
+/// `peer add` and the enrolment door (ADR-010).
+///
+/// `permit` judges the file as loaded under the lock, before anything changes.
+pub(crate) fn admit_queued(
+    declared: PeerDeclaration<'_>,
+    queued: Option<certificates::QueuedAdmission>,
+    permit: impl FnOnce(&NetworkConfig) -> anyhow::Result<()>,
+) -> anyhow::Result<helios_provisioning::Admission> {
+    let PeerDeclaration {
+        name, public_key, ..
+    } = declared;
+    // The leaves say which fingerprints are pinned. A stated one is
+    // kept, and refused below when it names another leaf.
+    let [tls_pin, pq_pin] = match &queued {
+        Some(queued) => {
+            certificates::queued_fingerprints(queued)?.map(|fingerprint| Some(fingerprint.to_hex()))
+        }
+        None => [None, None],
+    };
+    let key_negotiation_certificate_sha256 = declared.tls_pin.or(tls_pin);
+    let key_negotiation_pq_certificate_sha256 = declared.pq_pin.or(pq_pin);
+    // `None` only without a PQ identity, which admission refuses before
+    // it reads the floor: the fallback names the floor that refusal
+    // would have carried, and changes nothing else.
+    let minimum_mode = admission_floor(
+        declared.minimum_mode,
+        key_negotiation_pq_certificate_sha256.is_some(),
+    )
+    .unwrap_or(aether::key_negotiation::ProtectionMode::MlKem);
+    // Held from the load to the write: `peer add` rewrites the whole
+    // peer table from what it read.
+    let file = NetworkConfig::lock()?;
+    let mut network = load_network()?;
+    permit(&network)?;
+    // No live table here: this process only knows the file, and the
+    // data plane belongs to the daemon. The collision view still
+    // holds every declared peer, which is what the live table mirrors;
+    // what it can miss is a peer just removed from the file that the
+    // daemon has not dropped yet, and the daemon's reload of this
+    // very file drops it before installing the new one.
+    let admission = helios_provisioning::admit_with_key_negotiation(
+        &mut network,
+        &[],
+        name,
+        public_key,
+        declared.admin,
+        key_negotiation_certificate_sha256.as_deref(),
+        key_negotiation_pq_certificate_sha256.as_deref(),
+        minimum_mode,
+    )
+    .map_err(|e| anyhow::anyhow!("admission refused: {e}"))?;
+    let peer = &admission.peer;
+    // Under the spelling the peer table holds, which the daemon looks
+    // the queue up by. Checked as the daemon will, before anything is
+    // announced or written.
+    let queued = queued.map(|mut queued| {
+        queued.client_wg_public_key.clone_from(&peer.public_key);
+        queued
+    });
+    if let Some(queued) = &queued {
+        check_admissible(queued, peer).context("nothing was changed")?;
+    }
+    if admission.changed_config() {
+        refuse_file_psks(&network)?;
+    }
+    // Only a first admission queues a certificate generation: a
+    // readmitted peer already has one, and queueing it again would
+    // replace the registry's renewal state for that peer.
+    //
+    // Queued before `network.toml` is written: the daemon compares a
+    // peer it is about to admit with the record of its key, and the
+    // queued admission is what says the record is being replaced.
+    if admission.outcome == helios_provisioning::AdmissionOutcome::Admitted {
+        if let Some(queued) = queued {
+            certificates::queue_admission(
+                &helios_provisioning::certificates::CertificateRegistry::path(),
+                &queued,
+            )
+            .context("queueing the peer's first certificate generation")?;
+        }
+    }
+    if admission.changed_config() {
+        persist_peer_table(&file, &network)?;
+    }
+    drop(file);
+    Ok(admission)
 }
 
 fn list_peers(network: &NetworkConfig) {

@@ -23,6 +23,7 @@ mod certificates;
 mod clock;
 mod commands;
 mod daemon;
+mod enrolment_door;
 mod gateway_key;
 mod gateway_rotation;
 mod key_negotiation;

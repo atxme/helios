@@ -241,3 +241,49 @@ pub(super) async fn drain_admission_inbox(service: &CertificateService, director
         let _ = std::fs::remove_file(&path);
     }
 }
+
+#[cfg(test)]
+pub(super) fn drain_for_test(registry_path: &Path) {
+    use aether::certificates::client::ClientCertificateGeneration;
+
+    let Ok(entries) = std::fs::read_dir(admission_inbox(registry_path)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|extension| extension.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let queued: QueuedAdmission = serde_json::from_slice(&bytes).expect("queued");
+        let (tls, pq) = queued.certificates().expect("leaves");
+        let key = WireGuardKey::parse(&queued.client_wg_public_key).expect("key");
+        let (not_before, not_after) = leaves_window(&key, &tls, &pq).expect("window");
+        let mut registry =
+            helios_provisioning::certificates::CertificateRegistry::load(registry_path)
+                .expect("registry")
+                .expect("trust domain");
+        let state = registry.state();
+        let generation = ClientCertificateGeneration {
+            generation: 1,
+            ca_tls_epoch: state.client_tls_ca.ca_tls_epoch,
+            tls_ca_certificate_fingerprint: state
+                .client_tls_ca
+                .active_client_tls_ca_certificate
+                .fingerprint(),
+            tls_certificate_fingerprint: tls.fingerprint(),
+            pq_certificate_fingerprint: aether::certificates::gateway::pq_certificate_fingerprint(
+                &pq,
+            )
+            .expect("fingerprint"),
+            not_before,
+            not_after,
+        };
+        registry
+            .admit(&queued.name, &key, generation, pq)
+            .expect("recorded");
+        let _ = std::fs::remove_file(&path);
+    }
+}

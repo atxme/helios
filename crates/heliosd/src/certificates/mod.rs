@@ -123,6 +123,13 @@ mod service;
 mod trust_update;
 mod views;
 
+/// Records what the inbox holds, as the daemon's drain does, without the
+/// service and its negotiation handler.
+#[cfg(test)]
+pub(crate) fn drain_inbox_for_test(registry_path: &std::path::Path) {
+    admission::drain_for_test(registry_path);
+}
+
 pub use admission::{
     admission_is_queued, check_queued_leaves, queue_admission, queued_fingerprints,
     spawn_admission_drain, QueuedAdmission,

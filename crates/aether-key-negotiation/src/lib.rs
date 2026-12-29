@@ -40,9 +40,9 @@ mod tests;
 
 pub use client::{negotiate, request_challenge, ClientSession, PendingChallenge};
 pub use door::{
-    door_request, door_server_config, serve_door, DoorHandler, DOOR_CONNECTION_LIFETIME,
-    MAX_ACTIVE_DOOR_CONNECTIONS, MAX_ACTIVE_DOOR_CONNECTIONS_PER_SOURCE, MAX_DOOR_CONNECTIONS,
-    MAX_DOOR_CONNECTIONS_PER_SOURCE,
+    door_request, door_server_config, dual_stack_door_endpoint, serve_door, DoorHandler,
+    DOOR_CONNECTION_LIFETIME, MAX_ACTIVE_DOOR_CONNECTIONS, MAX_ACTIVE_DOOR_CONNECTIONS_PER_SOURCE,
+    MAX_DOOR_CONNECTIONS, MAX_DOOR_CONNECTIONS_PER_SOURCE,
 };
 pub use endpoint::{
     client_endpoint, client_endpoint_on_socket, dual_stack_server_endpoint, server_endpoint,

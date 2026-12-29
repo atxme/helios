@@ -30,7 +30,7 @@ use rustls::{
 };
 
 use crate::{
-    endpoint::pinned_transport,
+    endpoint::{dual_stack_socket, pinned_transport, ListenFamilies},
     error::TransportError,
     identity::TlsIdentity,
     rate_limit::{RateLimiter, SourceSlots},
@@ -76,6 +76,31 @@ pub fn door_server_config(identity: &TlsIdentity) -> Result<quinn::ServerConfig,
     transport.max_concurrent_bidi_streams(1u32.into());
     config.transport = Arc::new(transport);
     Ok(config)
+}
+
+/// The door's listener, on one dual-stack socket like negotiation's, or on
+/// IPv4 alone where the host has no IPv6.
+pub fn dual_stack_door_endpoint(
+    port: u16,
+    identity: &TlsIdentity,
+) -> Result<Endpoint, TransportError> {
+    // The configuration first: a refused identity must bind no socket.
+    let config = door_server_config(identity)?;
+    let socket = match dual_stack_socket(port) {
+        Ok(socket) => socket,
+        Err(error) => {
+            ListenFamilies::after_dual_stack_error(error).map_err(TransportError::Io)?;
+            std::net::UdpSocket::bind(SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, port)))
+                .map_err(TransportError::Io)?
+        }
+    };
+    Endpoint::new(
+        quinn::EndpointConfig::default(),
+        Some(config),
+        socket,
+        Arc::new(quinn::TokioRuntime),
+    )
+    .map_err(TransportError::Io)
 }
 
 /// Serves the door until its endpoint is closed.
