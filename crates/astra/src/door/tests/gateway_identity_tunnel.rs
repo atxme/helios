@@ -47,10 +47,12 @@ use base64::Engine as _;
 use zeroize::Zeroizing;
 
 use super::tunnel::{
-    approving_credential, assertion_for, listen, post_to, submit_token, wall_clock, PrivateListener,
+    approving_credential, assertion_for, listen, post_to, serve, submit_token, wall_clock,
+    PrivateListener,
 };
 use super::*;
 use crate::service::ApprovalCredentials;
+use crate::test_journal::{in_child, Journal};
 
 /// The gateway's name and key, as the fixture's `AstraState` holds them.
 const GATEWAY_NAME: &str = "gateway.example";
@@ -779,6 +781,198 @@ async fn a_waiting_gateway_revocation_closes_the_door_to_a_second_one() {
     let next = opened(door().await);
     let campaign = campaign_of(&fixture.service, &next).await;
     assert_eq!(campaign.targets[0].epoch, 1);
+}
+
+/// Opens a gateway revocation from the console; what the subject says Astra
+/// keeps.
+async fn kept_at_the_console(fixture: &Fixture) -> Option<u64> {
+    let outcome = fixture
+        .service
+        .door(
+            console(),
+            DoorRequest::GatewayRevocation { text: text() },
+            NOW,
+        )
+        .await;
+    match outcome.expect("the door opens") {
+        DoorOutcome::Opened(Opening {
+            subject:
+                OpenedSubject::Gateway {
+                    kept_revocation_epoch,
+                    ..
+                },
+            ..
+        }) => kept_revocation_epoch,
+        other => panic!("expected a gateway campaign, got {other:?}"),
+    }
+}
+
+/// Spec §10.2: the gateway to revoke announces the number itself. One that does
+/// not follow what Astra keeps is told before the signature, and never refused:
+/// the refusal would be the gateway's veto.
+#[tokio::test]
+async fn an_unexpected_gateway_counter_is_told_and_opens() {
+    if !in_child(
+        "door::tests::gateway_identity_tunnel::an_unexpected_gateway_counter_is_told_and_opens",
+    ) {
+        return;
+    }
+    let journal = Journal::default();
+    let _capture = journal.capture();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+    fixture.gateway.with(|state| state.revocation_epoch = 7);
+
+    assert_eq!(kept_at_the_console(&fixture).await, Some(0));
+    let told = journal.lines("does not follow the revocations");
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("announced=7 kept=0"), "{told:?}");
+}
+
+/// No number is left above it: nothing opens that nobody could sign.
+#[tokio::test]
+async fn a_gateway_announcing_the_last_counter_opens_nothing() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+    fixture
+        .gateway
+        .with(|state| state.revocation_epoch = u64::MAX);
+
+    let refusal = fixture
+        .service
+        .door(
+            console(),
+            DoorRequest::GatewayRevocation { text: text() },
+            NOW,
+        )
+        .await
+        .expect_err("no number left");
+    assert!(matches!(
+        refusal,
+        DoorRefusal::GatewayRevocationCounterExhausted
+    ));
+}
+
+/// Both ends of the private channel: what a peer wrote in an unreadable request
+/// never reaches the journal.
+#[tokio::test]
+async fn an_unreadable_private_request_is_not_quoted() {
+    const PLANTED: &str = "planted-by-the-peer";
+
+    if !in_child(
+        "door::tests::gateway_identity_tunnel::an_unreadable_private_request_is_not_quoted",
+    ) {
+        return;
+    }
+    let journal = Journal::default();
+    let _capture = journal.capture();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+    let operator = serde_json::to_value(super::tunnel::administrator()).expect("operator");
+    let opening = serde_json::json!({ "operator": operator, "request": { "action": PLANTED } });
+    let (status, _) = post_to(
+        &fixture.listener,
+        OPERATOR_OPEN_ROUTE,
+        opening.to_string().as_bytes(),
+    )
+    .await;
+    assert_ne!(status, 200);
+    assert_eq!(journal.lines("unreadable opening").len(), 1);
+
+    let gateway = serve(astra_channel::router(fixture.gateway.clone())).await;
+    let revocation = serde_json::json!({ PLANTED: 1 });
+    let (status, _) = post_to(
+        &gateway,
+        astra_channel::REVOKE_PATH,
+        revocation.to_string().as_bytes(),
+    )
+    .await;
+    assert_ne!(status, 200);
+    assert_eq!(journal.lines("unreadable request").len(), 1);
+    assert!(journal.lines(PLANTED).is_empty());
+}
+
+#[tokio::test]
+async fn an_expected_gateway_counter_is_not_told() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+
+    assert_eq!(kept_at_the_console(&fixture).await, None);
+}
+
+/// A revocation held under a retired anchor reserves no number, but it still
+/// says that the counter announced is behind it.
+#[tokio::test]
+async fn a_counter_below_a_revocation_of_a_retired_anchor_is_told_and_opens() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+    let round = fixture.open(OperatorOpenAction::GatewayRevocation).await;
+    let expiries = round
+        .revocation_expiries
+        .expect("both leaves carry their expiry");
+    let sound = fixture.gateway.with(|state| state.clone());
+    let revocation = fixture
+        .gateway
+        .with(|state| sign_revocation(&fixture.authority, state, expiries, None));
+    fixture
+        .deposit(
+            &round,
+            TrustUpdateObject::CertificateRevocation(Box::new(revocation)),
+        )
+        .await
+        .expect("the revocation is deposited and relayed");
+    fixture.gateway.with(|state| *state = sound);
+    {
+        let mut registry = fixture.service.registry.lock().await;
+        let mut state = registry.state().clone();
+        for stored in &mut state.transitions {
+            if let TrustUpdateObject::CertificateRevocation(held) = &mut stored.object {
+                held.ca_epoch += 1;
+            }
+        }
+        *registry = AstraRegistry::new(dir.path().join("registry.json"), state);
+    }
+
+    assert_eq!(kept_at_the_console(&fixture).await, Some(1));
+}
+
+/// The gateway changed identity between the opening and the deposit: it takes
+/// the number, and nothing says that what it serves is revoked.
+#[tokio::test]
+async fn a_deposit_naming_a_former_identity_is_not_said_applied() {
+    if !in_child(
+        "door::tests::gateway_identity_tunnel::\
+         a_deposit_naming_a_former_identity_is_not_said_applied",
+    ) {
+        return;
+    }
+    let journal = Journal::default();
+    let _capture = journal.capture();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let fixture = fixture(dir.path()).await;
+    let round = fixture.open(OperatorOpenAction::GatewayRevocation).await;
+    let expiries = round
+        .revocation_expiries
+        .expect("both leaves carry their expiry");
+    let revocation = fixture
+        .gateway
+        .with(|state| sign_revocation(&fixture.authority, state, expiries, None));
+    fixture.gateway.with(|state| {
+        state.active_gateway_tls_certificate =
+            DerCertificate::new(b"another gateway tls".to_vec()).expect("der");
+        state.active_gateway_certificate = leaf(&fixture.authority, 0x44);
+    });
+    fixture
+        .deposit(
+            &round,
+            TrustUpdateObject::CertificateRevocation(Box::new(revocation)),
+        )
+        .await
+        .expect("the gateway takes the number");
+
+    assert!(fixture.gateway.with(|state| !state.revoked));
+    assert_eq!(journal.lines("may not be revoked").len(), 1);
+    assert!(journal.lines("the gateway applied").is_empty());
 }
 
 /// The gateway recognises a repeated revocation only as its last since it

@@ -40,6 +40,7 @@ pub(super) fn print_gateway_identity(
     let OpenedSubject::Gateway {
         decision_epoch,
         revocation_epoch: _,
+        kept_revocation_epoch: _,
         tls_certificate_fingerprint,
         pq_certificate_fingerprint,
     } = &opening.subject
@@ -196,6 +197,7 @@ mod tests {
         OpenedSubject::Gateway {
             decision_epoch,
             revocation_epoch: Some(0),
+            kept_revocation_epoch: None,
             tls_certificate_fingerprint: Fingerprint::from_bytes([4; 32]),
             pq_certificate_fingerprint: Fingerprint::from_bytes([5; 32]),
         }

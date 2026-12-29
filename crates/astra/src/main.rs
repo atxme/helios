@@ -48,6 +48,8 @@ mod commands;
 mod console;
 mod daemon;
 mod private_channel;
+#[cfg(test)]
+mod test_journal;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;

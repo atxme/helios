@@ -44,6 +44,7 @@ effet sur le logiciel, restent dans [REPRISE §4](REPRISE.md#4-contradictions-en
 | ECA-54 | ROTATION §10.2 : les empreintes de `network.toml` ne servent que si aucun registre n'a jamais servi | 25 décembre 2026 |
 | ECA-09 | ADR-008 §3 : clé d'émission chiffrée sous une clé remise par `heliosd` | 25 décembre 2026 |
 | ECA-49 | ROTATION §4.2 : le poste accepte une révocation bien signée d'époque supérieure, et ignore celle dont toutes les feuilles sont déjà révoquées | 25 décembre 2026 |
+| ECA-80 | ROTATION §4.2 : Astra ne promet plus de refuser un saut de compteur pour la révocation de la gateway elle-même ; elle signale l'écart (§10.2) | 29 décembre 2026 |
 | ECA-50 | ROTATION §12.1 et §12.5 : rotation de la clé de service d'Astra reportée | 25 décembre 2026 |
 | ECA-47 | V5 §11.2 : `POST /api/network` exige la version de la configuration dont son corps est parti | 25 décembre 2026 |
 | ECA-16 | V5 §4.3, ROTATION §2.3.2 : plus de réamorçage exigé avant chaque clé privée | 25 décembre 2026 |

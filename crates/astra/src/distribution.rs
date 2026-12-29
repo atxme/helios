@@ -57,9 +57,9 @@
 use std::sync::Arc;
 
 use aether::certificates::authority::RotationReason;
-use aether::certificates::encoding::{Fingerprint, WireGuardKey};
+use aether::certificates::encoding::Fingerprint;
 use aether::certificates::{
-    revocation::{EmergencyCertificateRevocation, RevocationScope},
+    revocation::RevocationScope,
     transport::{
         signing::{build_transaction, TransactionPlan},
         AuthenticatedTrustUpdateRequest, TrustUpdateChunk, TrustUpdateObject,
@@ -441,49 +441,6 @@ fn take_turns(
     Ok(others)
 }
 
-/// Everything a gateway revocation does to the peer applying it: what it
-/// withdraws, until when, at which counter and which replacement it admits.
-#[derive(PartialEq, Eq)]
-struct GatewayEffect<'a> {
-    ca_epoch: u64,
-    identity_key: WireGuardKey,
-    server_name: Option<&'a str>,
-    revocation_epoch: u64,
-    revoked_tls: (Option<Fingerprint>, Option<u64>),
-    revoked_pq: (Option<Fingerprint>, Option<u64>),
-    replacement: Option<Fingerprint>,
-}
-
-fn gateway_effect(revocation: &EmergencyCertificateRevocation) -> GatewayEffect<'_> {
-    // Every field is named: one added to the format has to be sorted here.
-    let EmergencyCertificateRevocation {
-        format_version: _,
-        trust_domain_id: _,
-        ca_epoch,
-        scope: _,
-        identity_key,
-        server_name,
-        revocation_epoch,
-        revoked_tls_fingerprint,
-        revoked_tls_not_after,
-        revoked_pq_fingerprint,
-        revoked_pq_not_after,
-        effective_at: _,
-        reason: _,
-        replacement_transition_fingerprint,
-        ca_signature: _,
-    } = revocation;
-    GatewayEffect {
-        ca_epoch: *ca_epoch,
-        identity_key: *identity_key,
-        server_name: server_name.as_deref(),
-        revocation_epoch: *revocation_epoch,
-        revoked_tls: (*revoked_tls_fingerprint, *revoked_tls_not_after),
-        revoked_pq: (*revoked_pq_fingerprint, *revoked_pq_not_after),
-        replacement: *replacement_transition_fingerprint,
-    }
-}
-
 /// Which stored objects this peer's own epochs say it lacks.
 fn select_objects(
     state: &crate::registry::AstraState,
@@ -512,7 +469,7 @@ fn select_objects(
     // gets client revocations over the private channel, not from here.
     // A revocation is verified under the anchor the peer holds: one signed
     // under another `ca_epoch` than the request declares is not offered.
-    let mut gateway_effects = Vec::new();
+    let mut gateway_slots = Vec::new();
     for stored in &state.transitions {
         if let TrustUpdateObject::CertificateRevocation(revocation) = &stored.object {
             let concerns_this_peer = match revocation.scope {
@@ -528,15 +485,15 @@ fn select_objects(
                 .any(|not_after| now_unix < not_after);
             let verifiable = revocation.ca_epoch == request.request.ca_epoch;
             if concerns_this_peer && still_relevant && verifiable {
-                // A gateway revocation signed again for the same effect stands
-                // at the same counter, and a peer refuses a batch holding both
-                // (spec §10.2): the first stored is the one served.
+                // One gateway revocation per counter: a peer refuses a batch
+                // holding two (spec §10.2). The first recorded is the decision,
+                // whatever another one says.
                 if revocation.scope == RevocationScope::Gateway {
-                    let effect = gateway_effect(revocation);
-                    if gateway_effects.contains(&effect) {
+                    let slot = (revocation.identity_key, revocation.revocation_epoch);
+                    if gateway_slots.contains(&slot) {
                         continue;
                     }
-                    gateway_effects.push(effect);
+                    gateway_slots.push(slot);
                 }
                 objects.push(stored.object.clone());
             }
@@ -1067,15 +1024,14 @@ mod tests {
         }
     }
 
-    /// Whatever a revocation withdraws or names, one that differs is served.
+    /// Nor is one of another effect: a peer refuses the two together, whatever
+    /// the second withdraws or names.
     #[test]
-    fn a_gateway_revocation_of_another_effect_is_never_hidden() {
+    fn a_second_gateway_revocation_at_a_counter_is_not_offered() {
         use aether::certificates::revocation::EmergencyCertificateRevocation;
 
-        let changes: [fn(&mut EmergencyCertificateRevocation); 10] = [
-            |second| second.identity_key = WireGuardKey::from_bytes([7; 32]),
+        let changes: [fn(&mut EmergencyCertificateRevocation); 8] = [
             |second| second.server_name = Some("other.example".into()),
-            |second| second.revocation_epoch = 2,
             |second| second.revoked_tls_fingerprint = Some(Fingerprint::of(b"other tls")),
             |second| second.revoked_tls_fingerprint = None,
             |second| second.revoked_tls_not_after = Some(50_001),
@@ -1085,6 +1041,21 @@ mod tests {
             |second| {
                 second.replacement_transition_fingerprint = Some(Fingerprint::of(b"a replacement"));
             },
+        ];
+        for change in changes {
+            let (stored, offered) = offered_of_two(change);
+            assert_eq!(offered, stored[..1]);
+        }
+    }
+
+    /// Another counter or another gateway is another decision: both are served.
+    #[test]
+    fn a_gateway_revocation_at_another_counter_is_never_hidden() {
+        use aether::certificates::revocation::EmergencyCertificateRevocation;
+
+        let changes: [fn(&mut EmergencyCertificateRevocation); 2] = [
+            |second| second.revocation_epoch = 2,
+            |second| second.identity_key = WireGuardKey::from_bytes([7; 32]),
         ];
         for change in changes {
             let (stored, offered) = offered_of_two(change);

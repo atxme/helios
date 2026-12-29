@@ -34,7 +34,7 @@ impl GatewayLifecycleClient {
             .http
             .request("POST", STAGE_PATH, Some(body), None)
             .await?;
-        serde_json::from_slice(&answer).map_err(|error| ChannelError::Body(error.to_string()))
+        decode_answer(&answer)
     }
 
     /// Relays a recovery commit for a client that has no tunnel (spec §7.3).
@@ -73,14 +73,13 @@ impl GatewayLifecycleClient {
             percent_encode_segment(&identity.to_base64())
         );
         let answer = self.http.request("GET", &path, None, None).await?;
-        serde_json::from_slice(&answer).map_err(|error| ChannelError::Body(error.to_string()))
+        decode_answer(&answer)
     }
 
     /// Lists every peer the gateway holds a certificate record for.
     pub async fn peer_keys(&self) -> Result<Vec<WireGuardKey>, ChannelError> {
         let answer = self.http.request("GET", PEERS_PATH, None, None).await?;
-        let view: PeerKeysView = serde_json::from_slice(&answer)
-            .map_err(|error| ChannelError::Body(error.to_string()))?;
+        let view: PeerKeysView = decode_answer(&answer)?;
         Ok(view.peers)
     }
 
@@ -103,7 +102,7 @@ impl GatewayLifecycleClient {
     pub async fn gateway_identity(&self) -> Result<GatewayIdentityView, ChannelError> {
         let path = format!("{GATEWAY_IDENTITY_PATH}?{REVOCATION_EPOCH_QUERY}");
         let answer = self.http.request("GET", &path, None, None).await?;
-        serde_json::from_slice(&answer).map_err(|error| ChannelError::Body(error.to_string()))
+        decode_answer(&answer)
     }
 
     pub async fn gateway_transition_published(

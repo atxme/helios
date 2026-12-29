@@ -31,11 +31,15 @@ impl Drop for PrivateListener {
 
 /// Astra's private router, the one `astra run` serves the gateway.
 pub(super) async fn listen(service: Arc<AstraService>) -> PrivateListener {
+    serve(crate::renewal::router::router(service)).await
+}
+
+/// Serves `router` in the clear on the loopback: the routes alone are tried.
+pub(super) async fn serve(router: axum::Router) -> PrivateListener {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .expect("loopback listener");
     let address = listener.local_addr().expect("listener address");
-    let router = crate::renewal::router::router(service);
     let task = tokio::spawn(async move {
         let _ = axum::serve(listener, router).await;
     });
@@ -87,7 +91,7 @@ pub(super) fn wall_clock() -> u64 {
         .as_secs()
 }
 
-fn administrator() -> OperatorIdentity {
+pub(super) fn administrator() -> OperatorIdentity {
     OperatorIdentity::WireGuard {
         public_key: tunnel_key(),
     }
