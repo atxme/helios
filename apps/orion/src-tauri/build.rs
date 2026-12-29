@@ -66,18 +66,20 @@ fn ensure_windows_dependencies() {
 
 #[cfg(feature = "wireguard")]
 fn workspace_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
+    let manifest_dir = std::env::var_os("CARGO_MANIFEST_DIR").expect("set by Cargo");
+    Path::new(&manifest_dir)
         .ancestors()
         .nth(3)
         .expect("Orion workspace root not found")
         .to_path_buf()
 }
 
+/// Relative, as every path declared to Cargo here: a build script runs in its
+/// package's directory. Checkouts that share a target directory share the
+/// compiled script too, so a path frozen by `env!` would build and watch the
+/// frontend of the checkout that compiled it.
 fn frontend_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("le répertoire du frontend Orion est le parent de src-tauri")
-        .to_path_buf()
+    PathBuf::from("..")
 }
 
 /// Déclare les sources du frontend, pour que les modifier reconstruise.
@@ -107,7 +109,7 @@ fn watch_frontend(orion: &Path) {
 /// l'ancienne — silencieusement.
 fn watch_icons() {
     println!("cargo:rerun-if-changed=tauri.conf.json");
-    watch_tree(&Path::new(env!("CARGO_MANIFEST_DIR")).join("icons"));
+    watch_tree(Path::new("icons"));
 }
 
 fn watch_tree(directory: &Path) {
