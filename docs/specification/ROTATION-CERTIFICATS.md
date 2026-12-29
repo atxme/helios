@@ -3892,8 +3892,9 @@ Profils. Il affiche, sans exposer de secret :
 - leafs TLS/PQ active et suivante, générations, échéances et état Astra, dont
   l'attente de la YubiKey ;
 - l'identité active de la gateway dans l'état de confiance du poste, et non celle
-  du profil, qui ne sert que tant que cet état n'existe pas ; si elle est révoquée
-  ou si l'état est illisible, aucune, et l'écran le dit ;
+  du profil, qui ne sert que si cet état n'existe pas ou si l'identité protégée
+  est absente du poste ; si elle est révoquée ou si l'état est illisible, aucune,
+  et l'écran le dit ;
 - date choisie de renouvellement et dernière erreur ;
 - credentials YubiKey opérateur enregistrés et disponibilité de la
   récupération ;
