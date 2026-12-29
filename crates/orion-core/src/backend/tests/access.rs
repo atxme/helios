@@ -219,7 +219,12 @@ async fn nothing_is_negotiated_while_the_traffic_cannot_be_held() {
 
     assert!(identities.seen().is_empty(), "the gateway was asked");
     assert_eq!(backend.held().len(), 3, "each attempt tries again");
-    assert!(failure(&seen).1.contains("holding the profile's traffic"));
+    // The screen shows the cause itself, not the step that met it.
+    let (_, message) = failure(&seen);
+    assert!(
+        message.contains("création de l'interface refusée"),
+        "{message}"
+    );
     assert_eq!(ctrl.state(), TunnelState::Failed);
 }
 

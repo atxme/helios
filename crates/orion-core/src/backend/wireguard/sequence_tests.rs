@@ -23,6 +23,9 @@ struct Model {
     mute_routing: bool,
     /// The kernel refuses to take a route off.
     stuck: bool,
+    /// The link the kernel says a packet to the gateway leaves by, or the error
+    /// it answers.
+    exit: Option<Result<u32, std::io::ErrorKind>>,
     key: Option<Key>,
     peers: HashMap<Key, Peer>,
     routed: Vec<Route>,
@@ -203,6 +206,10 @@ impl Routing for Fake {
         model.captured.retain(|route| !routes.contains(route));
         model.record("unroute");
         Ok(())
+    }
+
+    fn exit_towards(&self, _: IpAddr) -> std::io::Result<Option<u32>> {
+        self.model().exit.transpose().map_err(Into::into)
     }
 }
 
@@ -431,4 +438,90 @@ async fn what_only_the_former_profile_captured_is_given_back() {
     assert_eq!(routed(), [v4]);
     assert_eq!(*warnings.lock().expect("count"), 1);
     assert_eq!(fake.model().uncovered, [] as [&str; 0]);
+}
+
+/// D-197: under a split tunnel that covers the gateway, the encrypted packets
+/// go back into the tunnel. Said with the network at fault, never mounted mute.
+#[tokio::test]
+async fn a_split_tunnel_that_swallows_its_gateway_fails_and_names_the_network() {
+    let mounting = |allowed_ips: &'static str, endpoint: &'static str, exit| async move {
+        let fake = Fake::default();
+        fake.model().exit = exit;
+        let backend =
+            WireGuardBackend::with_driver("orion9", Box::new(fake.clone()), Box::new(fake.clone()));
+        let sink: EventSink = Arc::new(|_| {});
+        let profile = ClientProfile {
+            name: "bench".into(),
+            endpoint: endpoint.into(),
+            private_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+            peer_public_key: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into(),
+            address: Some("100.64.7.9/32".into()),
+            allowed_ips: allowed_ips.into(),
+            ..ClientProfile::default()
+        };
+        let outcome = backend.up(&profile, &sink).await;
+        assert!(backend.adapter_is_up(), "what is captured stays captured");
+        assert!(!fake.model().routed.is_empty());
+        outcome.map_err(|error| {
+            assert!(!crate::backend::NothingPosed::marks(&error));
+            error.to_string()
+        })
+    };
+    let tunnel = Some(Ok(INDEX));
+
+    for (allowed_ips, endpoint, network) in [
+        (
+            "10.0.0.0/8, 10.50.0.0/16",
+            "10.50.0.1:51820",
+            "10.50.0.0/16",
+        ),
+        ("10.50.7.7/8", "10.50.0.1:51820", "10.0.0.0/8"),
+        (
+            "0.0.0.0/0, 2001:db8::/32",
+            "[2001:db8::1]:51820",
+            "2001:db8::/32",
+        ),
+    ] {
+        let error = mounting(allowed_ips, endpoint, tunnel)
+            .await
+            .expect_err(allowed_ips);
+        assert!(error.contains(network), "{error}");
+    }
+
+    for (allowed_ips, endpoint, exit, why) in [
+        (
+            "10.0.0.0/8",
+            "10.50.0.1:51820",
+            Some(Ok(INDEX + 1)),
+            "a local route",
+        ),
+        ("10.0.0.0/8", "10.50.0.1:51820", None, "no route at all"),
+        (
+            "10.0.0.0/8",
+            "10.50.0.1:51820",
+            Some(Err(std::io::ErrorKind::NetworkUnreachable)),
+            "no answer proves nothing",
+        ),
+        // Marked: an unmarked lookup says nothing of these packets.
+        (
+            "0.0.0.0/0, 10.0.0.0/8",
+            "10.50.0.1:51820",
+            tunnel,
+            "full tunnel",
+        ),
+        (
+            "0.0.0.0/1, 128.0.0.0/1",
+            "10.50.0.1:51820",
+            tunnel,
+            "two halves",
+        ),
+        (
+            "10.0.0.0/8, 2001:db8::/32",
+            "203.0.113.10:51820",
+            tunnel,
+            "not covered",
+        ),
+    ] {
+        mounting(allowed_ips, endpoint, exit).await.expect(why);
+    }
 }

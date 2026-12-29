@@ -40,6 +40,7 @@ pub(super) trait Routing: Send + Sync {
     fn block(&self, routes: &[Route]) -> std::io::Result<()>;
     fn unblock(&self, routes: &[Route]) -> std::io::Result<()>;
     fn unroute(&self, index: u32, routes: &[Route]) -> std::io::Result<()>;
+    fn exit_towards(&self, destination: IpAddr) -> std::io::Result<Option<u32>>;
 }
 
 /// The running kernel, over netlink.
@@ -66,6 +67,9 @@ impl Routing for Kernel {
     }
     fn unroute(&self, index: u32, routes: &[Route]) -> std::io::Result<()> {
         unroute(index, routes)
+    }
+    fn exit_towards(&self, destination: IpAddr) -> std::io::Result<Option<u32>> {
+        exit_towards(destination)
     }
 }
 
@@ -223,6 +227,32 @@ fn through(index: u32) -> std::io::Result<Vec<Route>> {
         })
         .map(|(route, _)| route)
         .collect())
+}
+
+/// The link an unmarked packet to `destination` leaves by, as the kernel
+/// resolves it now: every table, rule and metric included.
+fn exit_towards(destination: IpAddr) -> std::io::Result<Option<u32>> {
+    let mut wanted = RouteMessage::default();
+    let (family, length, address) = match destination {
+        IpAddr::V4(ip) => (AddressFamily::Inet, 32, RouteAddress::Inet(ip)),
+        IpAddr::V6(ip) => (AddressFamily::Inet6, 128, RouteAddress::Inet6(ip)),
+    };
+    wanted.header.address_family = family;
+    wanted.header.destination_prefix_length = length;
+    wanted.attributes.push(RouteAttribute::Destination(address));
+    let answers = request(RouteNetlinkMessage::GetRoute(wanted), NLM_F_ACK)?;
+    Ok(answers.into_iter().find_map(|answer| match answer {
+        RouteNetlinkMessage::NewRoute(route) => {
+            route
+                .attributes
+                .iter()
+                .find_map(|attribute| match attribute {
+                    RouteAttribute::Oif(index) => Some(*index),
+                    _ => None,
+                })
+        }
+        _ => None,
+    }))
 }
 
 /// Takes `routes` off the link. The ones the kernel added on its own stay: they

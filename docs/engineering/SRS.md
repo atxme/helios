@@ -517,6 +517,7 @@ certificat PQ.
 | SRS-ORI-024 | **Protection dès la demande.** Orion doit bloquer hors du tunnel les flux que le profil y destine, dès la demande de connexion. | Vrai avec le port de négociation bloqué, jusqu'à l'échec affiché. Exceptions : celles de SDD-MEC-19. | ADR-001 §3 bis | T C |
 | SRS-ORI-025 | **Levée en un geste.** Une déconnexion demandée par l'utilisateur doit rétablir l'accès réseau normal du poste. | Vrai pendant une connexion comme après la perte d'un tunnel. | ADR-001 §3 bis | T C |
 | SRS-ORI-026 | **Rétablissement après échec.** L'échec d'une connexion demandée par l'utilisateur doit rétablir l'accès réseau normal du poste. | Au plus tard quand l'échec s'affiche, l'adaptateur est retiré, sans geste de l'utilisateur. Vrai avec un port bloqué comme avec un handshake jamais obtenu. La reprise automatique d'un tunnel établi relève de SRS-PSK-050. | ADR-001 §3 bis | T C |
+| SRS-ORI-027 | **Gateway prise dans le tunnel.** Sous Linux, Orion doit refuser de monter un tunnel partagé qui renverrait dans le tunnel les paquets destinés à la gateway. | Un réseau du profil contient la gateway et aucune route locale plus précise n'y mène : la connexion échoue et le message nomme ce réseau. Avec une telle route, le tunnel monte. | V5 §11.4 | T |
 
 ### 4.13 OPS — Exploitation et observabilité
 

@@ -697,9 +697,9 @@ async fn hold_traffic(
     progress: &NegotiationProgress,
 ) -> anyhow::Result<()> {
     let held = under_unshared_key(data_plane)?;
-    replace_peer(progress, None, backend.hold_traffic(&held, sink))
-        .await
-        .context("holding the profile's traffic before the negotiation")?;
+    // No context added: the screen shows the outermost message only, and this
+    // one names what the user can act on.
+    replace_peer(progress, None, backend.hold_traffic(&held, sink)).await?;
     // The screen reads the adapter again on a state event only: without one, it
     // would say the machine exposed until the negotiation ends.
     sink(ClientEvent::state(TunnelState::Connecting));

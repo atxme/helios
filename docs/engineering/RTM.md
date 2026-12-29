@@ -41,13 +41,13 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 81 |
 | à jouer sur cible | 33 |
 | à inspecter | 14 |
-| à relire | 247 |
+| à relire | 248 |
 | partielle | 39 |
 | non vérifiée | 0 |
 | non conforme | 0 |
-| **total** | **414** |
+| **total** | **415** |
 
-La matrice cite 711 tests distincts, passés du 24 au 28 décembre 2026
+La matrice cite 712 tests distincts, passés du 24 au 28 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -521,6 +521,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ORI-024 | MEC-19 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | `crates/orion-core/src/backend/tests/access.rs::the_traffic_is_held_from_the_first_attempt_to_the_last`<br>`crates/orion-core/src/backend/tests/access.rs::nothing_is_negotiated_while_the_traffic_cannot_be_held`<br>`crates/orion-core/src/backend/tests/access.rs::a_profile_whose_prefixes_changed_is_held_again`<br>`crates/orion-core/src/backend/wireguard/sequence_tests.rs::a_pose_keeps_every_captured_prefix_routed_or_guarded`<br>`crates/orion-core/src/backend/tests/real_driver.rs::a_mounted_adapter_configured_again_lets_nothing_out`<br>`crates/orion-core/src/backend/tests/real_driver.rs::every_new_adapter_captures_at_once_and_keeps_the_traffic`<br>`crates/orion-core/src/backend/tests/real_driver.rs::another_profile_on_a_mounted_adapter_replaces_the_former_one`<br>`crates/orion-core/src/backend/wireguard/sequence_tests.rs::what_only_the_former_profile_captured_is_given_back`<br>`crates/orion-core/src/backend/wireguard.rs::former_routes_go_unless_their_family_lacks_one`<br>`crates/orion-core/src/net_pin.rs::other_routes_cover_a_prefix` | non relue | à relire |
 | SRS-ORI-025 | MEC-19 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::a_disconnection_unmounts` | non relue | à relire |
 | SRS-ORI-026 | MEC-19 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests/access.rs::a_failed_connection_gives_the_access_back`<br>`crates/orion-core/src/backend/tests/access.rs::a_classic_connection_nobody_answers_gives_the_access_back`<br>`crates/orion-core/src/backend/tests/access.rs::an_adapter_that_cannot_be_removed_is_said` | non relue | à relire |
+| SRS-ORI-027 | MEC-19 | [`orion-core/src/backend/wireguard.rs`](../../crates/orion-core/src/backend/wireguard.rs) | `crates/orion-core/src/backend/wireguard/sequence_tests.rs::a_split_tunnel_that_swallows_its_gateway_fails_and_names_the_network` | non relue | à relire |
 
 ### OPS — Exploitation et observabilité
 

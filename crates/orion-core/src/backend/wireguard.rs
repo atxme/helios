@@ -1642,6 +1642,41 @@ fn lift_guard(
     }
 }
 
+/// The network of `allowed_ips` that sends the tunnel's own packets back into
+/// it, `None` when they leave (D-197).
+///
+/// Only a family routed as a default route has its encrypted packets marked:
+/// under any other prefix that covers the gateway, they follow the main table.
+/// A more precise local route still lets them out, so the kernel is asked. It
+/// having no answer proves nothing, and refuses nothing.
+#[cfg(target_os = "linux")]
+fn prefix_swallowing_the_gateway(
+    routing: &dyn routes::Routing,
+    ifname: &str,
+    allowed_ips: &[IpAddrMask],
+    gateway: IpAddr,
+) -> Option<IpAddrMask> {
+    let covering = linux_routed_prefixes(allowed_ips)
+        .iter()
+        .map(canonical_prefix)
+        .filter(|prefix| {
+            prefix.address.is_ipv4() == gateway.is_ipv4()
+                && canonical_prefix(&IpAddrMask::new(gateway, prefix.cidr)) == *prefix
+        })
+        .max_by_key(|prefix| prefix.cidr)
+        .filter(|prefix| !is_default_route(prefix))?;
+    let exit = routing
+        .link(ifname)
+        .and_then(|link| Ok(routing.exit_towards(gateway)? == Some(link.index)));
+    match exit {
+        Ok(swallowed) => swallowed.then_some(covering),
+        Err(error) => {
+            tracing::warn!(%error, "the route to the gateway could not be read");
+            None
+        }
+    }
+}
+
 /// Takes every guard off: the traffic is given back.
 #[cfg(target_os = "linux")]
 fn sweep_guards(routing: &dyn routes::Routing, sink: Option<&EventSink>) {
@@ -1963,6 +1998,24 @@ impl WireGuardBackend {
         // Said again now that the interface exists and blocks: the screen reads
         // the adapter on a state event only.
         sink(ClientEvent::state(TunnelState::Connecting));
+
+        // Last, on an adapter fully posed: it keeps what it captures, but no
+        // encrypted packet can leave, and nothing else would say why.
+        #[cfg(target_os = "linux")]
+        if let Some(gateway) = peer.endpoint.map(|endpoint| endpoint.ip()) {
+            if let Some(network) = prefix_swallowing_the_gateway(
+                self.routing.as_ref(),
+                &self.ifname,
+                &peer.allowed_ips,
+                gateway,
+            ) {
+                anyhow::bail!(
+                    "le profil envoie dans le tunnel le réseau {network}, qui contient la \
+                     gateway ({gateway}) : le tunnel ne peut pas la joindre depuis ce réseau \
+                     local. Demander un profil sans cette adresse"
+                );
+            }
+        }
 
         // We do NOT signal `Up` here: WireGuard is connectionless, state is
         // inferred from a recent handshake. It's `VpnController::poll_handshake`
@@ -3393,6 +3446,46 @@ mod tests {
             "given back"
         );
         assert_eq!(source_towards(&negotiating(), gateway), physical);
+    }
+
+    /// D-197, on the kernel's own answer: refused where the gateway is reached
+    /// through the tunnel, mounted where a local route reaches it.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    #[ignore = "mounts a WireGuard interface: needs a network namespace of its own"]
+    async fn the_driver_refuses_a_split_tunnel_that_swallows_its_gateway() {
+        let backend = WireGuardBackend::new().expect("the WireGuard API");
+        let sink: EventSink = std::sync::Arc::new(|_| {});
+        let profile = |endpoint: &str, allowed_ips: &str| ClientProfile {
+            name: "bench".into(),
+            endpoint: endpoint.into(),
+            private_key: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+            peer_public_key: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into(),
+            address: Some("100.64.7.9/32".into()),
+            allowed_ips: allowed_ips.into(),
+            ..ClientProfile::default()
+        };
+        for (endpoint, allowed_ips) in [
+            ("203.0.113.10:51820", "203.0.113.0/24"),
+            ("[2001:db8::1]:51820", "2001:db8::/32"),
+        ] {
+            let error = backend
+                .up(&profile(endpoint, allowed_ips), &sink)
+                .await
+                .expect_err(allowed_ips);
+            assert!(error.to_string().contains(allowed_ips), "{error:#}");
+            assert!(backend.adapter_is_up(), "what is captured stays captured");
+        }
+        // The local network of the trial, 192.0.2.0/24, is more precise.
+        backend
+            .up(&profile("192.0.2.7:51820", "192.0.0.0/16"), &sink)
+            .await
+            .expect("reached by the local route");
+        backend
+            .up(&profile("203.0.113.10:51820", "0.0.0.0/0"), &sink)
+            .await
+            .expect("a full tunnel marks its own packets");
+        backend.down(&sink).await.expect("removed");
     }
 
     #[test]

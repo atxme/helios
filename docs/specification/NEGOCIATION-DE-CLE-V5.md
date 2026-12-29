@@ -2412,8 +2412,11 @@ Limite connue : sous Linux, un tunnel partagé dont les préfixes couvrent
 l'adresse de la gateway, sans couvrir la famille, ne reçoit aucune règle de
 politique pour cette famille. Sans route locale plus précise vers elle, les
 paquets chiffrés repartent dans le tunnel et aucun ne quitte le poste (essayé
-sur le pilote noyau, en IPv4). Sans keepalive, ce tunnel partagé peut rester
-affiché monté sans rien transmettre (par lecture).
+sur le pilote noyau). Orion ne route pas autour : une fois l'interface posée, il
+demande au noyau par où sort un paquet vers la gateway. Si c'est par le tunnel,
+la pose échoue et le message nomme le réseau en cause ; ce qui est capté le reste
+jusqu'au retrait de l'interface. Si le noyau ne répond pas, rien n'est refusé. Un
+changement de réseau local survenu après la pose n'est vu qu'à la pose suivante.
 
 Essayé sur le pilote noyau, dans un espace de noms réseau, pour le trafic IPv4,
 en tunnel complet et partagé. La mort du processus l'est aussi, en tunnel complet :

@@ -136,11 +136,11 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 | vérifiée | 81 |
 | à jouer sur cible | 33 |
 | à inspecter | 14 |
-| à relire | 247 |
+| à relire | 248 |
 | partielle | 39 |
 | non vérifiée | 0 |
 | non conforme | 0 |
-| **total** | **414** |
+| **total** | **415** |
 
 - **Non conformes** : aucune. Écarts soldés : [ECARTS §4](ECARTS.md#4-écarts-soldés).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
