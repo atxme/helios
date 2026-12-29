@@ -1,6 +1,6 @@
 # ADR 011 — Ajouter un autre appareil par code
 
-**Statut** : proposé. Aucun code avant acceptation. Le protocole demande une
+**Statut** : accepté (2026-12-29). Le code n'est pas fusionné avant la
 relecture cryptographique (§7).
 
 **Portée** : enrôler un appareil qui n'a pas le coffre, sans fichier ni console.
@@ -25,16 +25,16 @@ Orion tire `S`, 80 bits, affiché en quatre groupes de quatre caractères
 (Base32 de Crockford). L'utilisateur saisit sur le nouvel appareil l'adresse de
 la gateway et ce code. `S` n'est jamais envoyé ni écrit sur disque.
 
-HKDF-SHA-256, avec `S` comme matériel d'entrée et le sel
+HKDF-SHA-384, avec `S` comme matériel d'entrée et le sel
 `helios-key-negotiation-device-code-v5`, en dérive :
 
 | Valeur | `info` | Taille | Rôle |
 | --- | --- | --- | --- |
 | `invitation_id` | `invitation-id` | 16 octets | désigne l'invitation ; public |
-| `K` | `mac` | 32 octets | authentifie l'invitation et la demande |
-| `T` | `deposit` | 32 octets | jeton présenté au guichet |
+| `K` | `mac` | 48 octets | authentifie l'invitation et la demande |
+| `T` | `deposit` | 48 octets | jeton présenté au guichet |
 
-Les MAC sont des HMAC-SHA-256 sur les octets signés de l'objet, préfixés d'une
+Les MAC sont des HMAC-SHA-384 sur les octets signés de l'objet, préfixés d'une
 étiquette propre à l'invitation ou à la demande. Aucune primitive nouvelle,
 aucun PAKE.
 
@@ -42,7 +42,7 @@ aucun PAKE.
 
 1. **Premier toucher.** Orion signe une invitation de 15 minutes, puis un dépôt
    signé `CA-PQ` sous `helios-key-negotiation-code-deposit-v5` qui contient
-   l'invitation, son MAC et `SHA-256(T)`. Il le remet au guichet.
+   l'invitation, son MAC et `SHA-384(T)`. Il le remet au guichet.
 2. Le nouvel appareil dérive les trois valeurs, lit l'invitation et vérifie son
    MAC. La `CA-PQ` qu'elle porte devient son ancre.
 3. Il dépose sa demande, son MAC et `T`.
@@ -59,7 +59,7 @@ aucun PAKE.
 | --- | --- |
 | déposer une invitation | signature `CA-PQ`, pour cette gateway, 15 minutes au plus |
 | lire une invitation | `invitation_id` connu |
-| déposer une demande | `SHA-256(T)` égal |
+| déposer une demande | `SHA-384(T)` égal |
 | lire les demandes | `T` |
 | déposer le document | signature `CA-PQ` du document, invitation ouverte |
 | lire le document | `T` |

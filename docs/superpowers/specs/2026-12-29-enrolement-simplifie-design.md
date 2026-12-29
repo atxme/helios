@@ -1,7 +1,7 @@
 # Enrôlement simplifié
 
 **Statut** : validé le 29 décembre 2026. Les lots 0 et 1 sont implémentés
-([ADR-010](../../adr/ADR-010-GUICHET-D-ENROLEMENT.md)). Le lot 2 est proposé par
+([ADR-010](../../adr/ADR-010-GUICHET-D-ENROLEMENT.md)). Le lot 2 est décidé par
 [ADR-011](../../adr/ADR-011-CODE-D-APPAREIL.md) et exige une relecture
 cryptographique.
 
@@ -44,7 +44,7 @@ ce qui élargirait ses pouvoirs. Cette conception ne le propose pas.
 * L'émission reste autorisée par une clé matérielle, sous `CA-PQ`.
 * L'invitation est consommée avant l'émission.
 * Le document `.orion` garde son format signé et ses vérifications à l'import.
-* Aucune primitive nouvelle : HKDF, HMAC-SHA-256 et ML-DSA-87 existants (ADR-009).
+* Aucune primitive nouvelle : HKDF, HMAC-SHA-384 et ML-DSA-87 existants (ADR-009).
 * Le point de négociation garde son mTLS obligatoire.
 
 ## 3. Le guichet d'enrôlement
@@ -106,7 +106,7 @@ sequenceDiagram
     participant O as Orion opérateur
     participant G as Guichet
     participant C as Nouvel appareil
-    O->>G: invitation signée CA-PQ, HMAC(K), SHA-256(T)
+    O->>G: invitation signée CA-PQ, HMAC(K), SHA-384(T)
     Note over C: saisit l'adresse et le code
     C->>G: lit l'invitation (invitation_id)
     Note over C: vérifie HMAC(K) : la CA-PQ est la bonne
