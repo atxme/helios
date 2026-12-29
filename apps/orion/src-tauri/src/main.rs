@@ -547,6 +547,8 @@ fn prepare_wireguard_nt_working_directory(
         .parent()
         .map(Path::to_path_buf)
         .ok_or_else(|| anyhow::anyhow!("Orion binary directory not found"))?;
+    // Compiled in, never read from the environment: a library is loaded from
+    // there, and a variable would let its caller choose which one.
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(3)
