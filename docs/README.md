@@ -72,7 +72,7 @@ foi en cas de doute (voir [AGENTS.md](../AGENTS.md)).
 - [ADR-009 — Fournisseur cryptographique](adr/ADR-009-FOURNISSEUR-CRYPTOGRAPHIQUE.md) — AWS-LC
   seul, en une seule version, et ses exceptions.
 - [ADR-010 — Guichet d'enrôlement](adr/ADR-010-GUICHET-D-ENROLEMENT.md) —
-  admission sur signature `CA-PQ`, proposé.
+  admission sur signature `CA-PQ`.
 
 ## Spécifications
 

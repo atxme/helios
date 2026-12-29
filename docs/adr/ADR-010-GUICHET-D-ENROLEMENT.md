@@ -1,6 +1,6 @@
 # ADR 010 — Guichet d'enrôlement et admission signée
 
-**Statut** : proposé (2026-12-29).
+**Statut** : accepté (2026-12-29).
 
 **Portée** : admettre un appareil depuis un réseau quelconque, sans console et
 sans tunnel, sur la signature d'une clé du coffre. C'est le lot 1 de la
