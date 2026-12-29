@@ -184,6 +184,10 @@ pub(crate) fn gateway_revocation(
     let counter = identity
         .gateway_revocation_epoch
         .ok_or(DoorRefusal::GatewayRevocationCounterMissing)?;
+    // No number is left to sign.
+    if counter == u64::MAX {
+        return Err(DoorRefusal::GatewayRevocationCounterExhausted);
+    }
     if let Some(waiting) = state
         .live_gateway_revocations(now_unix)
         .into_iter()
@@ -193,15 +197,36 @@ pub(crate) fn gateway_revocation(
             revocation_epoch: waiting.revocation_epoch,
         });
     }
+    // A counter that does not follow what is kept here is told, never refused:
+    // it is what a restored authority or an expired revocation leaves too, and
+    // a refusal would let the gateway to revoke veto it (spec §10.2).
+    let kept = state.last_gateway_revocation_epoch();
+    let unexpected = kept != counter;
+    if unexpected {
+        tracing::warn!(
+            announced = counter,
+            kept,
+            "the gateway announces a revocation counter that does not follow the revocations \
+             kept here"
+        );
+    }
     let mut row = gateway_row(state, identity);
     row.epoch = counter;
+    let mut subject = gateway_subject(identity);
+    if let OpenedSubject::Gateway {
+        kept_revocation_epoch,
+        ..
+    } = &mut subject
+    {
+        *kept_revocation_epoch = unexpected.then_some(kept);
+    }
     Ok(Resolved {
         targets: vec![row],
         revocation_expiries: Some(RevocationExpiries {
             tls_not_after: Some(identity.tls_certificate_not_after),
             pq_not_after: Some(identity.pq_certificate.not_after_unix),
         }),
-        subject: gateway_subject(identity),
+        subject,
     })
 }
 
@@ -210,6 +235,7 @@ fn gateway_subject(identity: &GatewayIdentityView) -> OpenedSubject {
     OpenedSubject::Gateway {
         decision_epoch: identity.gateway_decision_epoch,
         revocation_epoch: identity.gateway_revocation_epoch,
+        kept_revocation_epoch: None,
         tls_certificate_fingerprint: identity.tls_certificate_fingerprint,
         pq_certificate_fingerprint: identity.pq_certificate_fingerprint,
     }

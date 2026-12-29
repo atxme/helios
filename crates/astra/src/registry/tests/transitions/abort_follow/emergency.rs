@@ -4,8 +4,6 @@
 use aether::certificates::authority::RotationReason;
 use aether::certificates::revocation::{EmergencyCertificateRevocation, RevocationReason};
 use aether::certificates::window::TransitionWindow;
-use aether::certificates::CertificateError;
-use orion_core::certificates::TrustError;
 
 use super::super::gateway::{gateway_revocation, gateway_revocation_campaign};
 use super::*;
@@ -391,45 +389,33 @@ async fn a_revocation_without_replacement_signed_twice_is_applied() {
     assert!(revoked(&client));
 }
 
-fn refused_whole(outcome: &Result<TrustUpdateOutcome, TrustUpdateError>) -> bool {
-    matches!(
-        outcome,
-        Err(TrustUpdateError::Store(TrustError::Certificate(
-            CertificateError::GenerationConflict { .. }
-        )))
-    )
-}
-
-/// Known limit (spec §10.2): a second revocation naming another replacement,
-/// or none, has another effect. Both are served and a new client refuses every
-/// batch holding them, the revocation included.
+/// Spec §10.2: at one counter only the first recorded revocation is served, also
+/// when the second names another replacement or none. The two together would be
+/// refused, and with them the revocation itself.
 #[tokio::test]
-async fn a_new_client_refuses_two_revocations_of_different_effects() {
+async fn a_new_client_is_served_the_first_of_two_revocations_of_different_effects() {
     for other in [None, Some(Fingerprint::of(b"another replacement"))] {
         let world = World::new().await;
-        publish_emergency(&world, 5, 3_000).await;
+        let installed = publish_emergency(&world, 5, 3_000).await;
         revoke_again(&world, |again| {
             again.replacement_transition_fingerprint = other
         })
         .await;
         let mut client = world.client(2).await;
 
-        for _ in 0..2 {
-            let outcome = world.update(&mut client).await;
-            assert!(refused_whole(&outcome), "{outcome:?}");
-        }
-        // The replacement then comes alone, to a client that is not revoked.
-        let outcome = world.update(&mut client).await;
-        assert!(outcome.is_err(), "{outcome:?}");
+        assert_eq!(applied(&world, &mut client).await, 1, "the revocation");
+        assert!(revoked(&client));
+        assert_eq!(client.store.state().ledger.gateway_revocation_epoch, 1);
+        assert_eq!(applied(&world, &mut client).await, 1, "the replacement");
         assert!(!revoked(&client));
-        assert_eq!(client.store.state().ledger.gateway_revocation_epoch, 0);
+        assert_eq!(served_leaf(&client), installed);
     }
 }
 
-/// The same, for a client that already held the first: it refuses the pair,
-/// then takes the replacement the first one names once it comes alone.
+/// The same, for a client that already held the first: the second is not
+/// offered, and it goes on to its replacement.
 #[tokio::test]
-async fn a_client_holding_the_first_still_reaches_its_replacement() {
+async fn a_client_holding_the_first_is_not_offered_one_of_another_effect() {
     let world = World::new().await;
     let installed = publish_emergency(&world, 5, 3_000).await;
     let mut client = world.client(2).await;
@@ -439,13 +425,8 @@ async fn a_client_holding_the_first_still_reaches_its_replacement() {
     })
     .await;
 
-    let mut refusals = 0;
-    while served_leaf(&client) != installed && refusals < 4 {
-        if refused_whole(&world.update(&mut client).await) {
-            refusals += 1;
-        }
-    }
+    assert_eq!(applied(&world, &mut client).await, 1, "the replacement");
 
+    assert!(!revoked(&client));
     assert_eq!(served_leaf(&client), installed);
-    assert_eq!(refusals, 2);
 }

@@ -1848,6 +1848,29 @@ fi"#,
     }
 
     #[test]
+    fn the_oneshot_units_hold_no_capability_and_reach_no_network() {
+        let root = workspace_root().expect("root");
+        for unit in ["helios-update.service", "helios-log-prune.service"] {
+            let text = std::fs::read_to_string(root.join("deploy/systemd").join(unit))
+                .expect("oneshot unit");
+            for directive in [
+                "CapabilityBoundingSet=",
+                "NoNewPrivileges=true",
+                "PrivateNetwork=true",
+                "PrivateDevices=true",
+                "ProtectSystem=strict",
+                "RestrictAddressFamilies=AF_UNIX",
+                "SystemCallFilter=@system-service",
+            ] {
+                assert!(
+                    text.lines().any(|line| line == directive),
+                    "{unit} must declare {directive}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn firewall_maintenance_is_explicit_persistent_and_verified_on_target() {
         let root = workspace_root().expect("root");
         let deploy = std::fs::read_to_string(root.join("scripts/deploy.sh"))

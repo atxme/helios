@@ -1129,11 +1129,23 @@ pub(crate) async fn operator_signer_result(
                 );
                 return Err(ServiceError::Internal);
             };
+            let of_the_gateway =
+                revocation.scope == aether::certificates::revocation::RevocationScope::Gateway;
+            let before = if of_the_gateway {
+                gateway.view_before_revocation().await
+            } else {
+                None
+            };
             match gateway.revoke(revocation).await {
-                Ok(()) => tracing::info!(%operation_id, "revocation applied on the gateway"),
+                Ok(()) => {
+                    tracing::info!(%operation_id, "revocation accepted by the gateway");
+                    if of_the_gateway {
+                        crate::gateway::journal_accepted_revocation(revocation, before.as_ref());
+                    }
+                }
                 Err(_) if gateway.has_revoked_itself(revocation).await => tracing::info!(
                     %operation_id,
-                    "revocation already applied on the gateway"
+                    "the gateway had already counted this revocation of its own identity"
                 ),
                 Err(error) => {
                     tracing::error!(

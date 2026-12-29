@@ -24,3 +24,25 @@ ReadWritePaths=/var/lib/helios/updates /opt/helios
 # d'emporter le marqueur du démon qui vient de redémarrer.
 RuntimeDirectory=helios
 RuntimeDirectoryPreserve=yes
+# The installer only rewrites root-owned files under the two trees above and asks
+# systemd to restart the daemon over its local socket: no capability, no device,
+# no other socket family. No UMask= here, the installed release stays readable.
+PrivateTmp=true
+CapabilityBoundingSet=
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM

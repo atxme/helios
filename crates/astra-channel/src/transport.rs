@@ -65,6 +65,24 @@ impl std::fmt::Display for ChannelError {
 
 impl std::error::Error for ChannelError {}
 
+/// Where a peer's document stopped being readable, without what it holds: the
+/// decoder's own message can quote it, and that text would reach a journal.
+pub(super) fn unreadable(error: &serde_json::Error) -> String {
+    format!(
+        "unreadable ({:?} error at line {} column {})",
+        error.classify(),
+        error.line(),
+        error.column()
+    )
+}
+
+/// Decodes what the peer answered.
+pub(super) fn decode_answer<T: serde::de::DeserializeOwned>(
+    answer: &[u8],
+) -> Result<T, ChannelError> {
+    serde_json::from_slice(answer).map_err(|error| ChannelError::Body(unreadable(&error)))
+}
+
 impl From<std::io::Error> for ChannelError {
     fn from(error: std::io::Error) -> Self {
         Self::Io(error)

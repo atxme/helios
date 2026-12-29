@@ -309,7 +309,7 @@ impl AstraLifecycleClient {
         if !status.is_success() {
             return Err(ChannelError::Status(status));
         }
-        serde_json::from_slice(&answer).map_err(|error| ChannelError::Body(error.to_string()))
+        decode_answer(&answer)
     }
 
     async fn post<B: Serialize, R: serde::de::DeserializeOwned>(
@@ -321,7 +321,7 @@ impl AstraLifecycleClient {
         let body =
             serde_json::to_vec(body).map_err(|error| ChannelError::Body(error.to_string()))?;
         let answer = self.http.request("POST", path, Some(body), bearer).await?;
-        serde_json::from_slice(&answer).map_err(|error| ChannelError::Body(error.to_string()))
+        decode_answer(&answer)
     }
 
     async fn post_bounded<B: Serialize, R: serde::de::DeserializeOwned>(
@@ -361,7 +361,7 @@ impl AstraLifecycleClient {
             .http
             .request_bounded("POST", path, Some(body), bearer, max_answer_bytes)
             .await?;
-        serde_json::from_slice(&answer).map_err(|error| ChannelError::Body(error.to_string()))
+        decode_answer(&answer)
     }
 }
 

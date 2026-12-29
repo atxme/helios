@@ -86,6 +86,8 @@ pub mod registry;
 pub mod renewal;
 pub mod service;
 pub mod signing;
+#[cfg(test)]
+mod test_journal;
 
 pub use audit::{AuditChain, AuditEvent};
 pub use issuer::DelegatedIssuer;

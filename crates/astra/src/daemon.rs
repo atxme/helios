@@ -505,17 +505,8 @@ async fn relay_gateway_revocations(
     if held.is_empty() {
         return 0;
     }
-    let mut applied = match bounded(gateway.gateway_identity()).await {
-        Ok(view) => match view.gateway_revocation_epoch {
-            Some(applied) => applied,
-            None => {
-                tracing::warn!(
-                    "peer sweep: the gateway does not report its revocation counter: update \
-                     heliosd on it, a recorded gateway revocation may be waiting"
-                );
-                return 0;
-            }
-        },
+    let view = match bounded(gateway.gateway_identity()).await {
+        Ok(view) => view,
         Err(reason) => {
             tracing::warn!(
                 %reason,
@@ -523,6 +514,13 @@ async fn relay_gateway_revocations(
             );
             return 0;
         }
+    };
+    let Some(mut applied) = view.gateway_revocation_epoch else {
+        tracing::warn!(
+            "peer sweep: the gateway does not report its revocation counter: update heliosd on \
+             it, a recorded gateway revocation may be waiting"
+        );
+        return 0;
     };
     let mut relayed = 0_usize;
     for revocation in &held {
@@ -542,10 +540,7 @@ async fn relay_gateway_revocations(
         }
         applied = revocation.revocation_epoch;
         relayed = relayed.saturating_add(1);
-        tracing::warn!(
-            revocation_epoch = revocation.revocation_epoch,
-            "peer sweep: the gateway applied the recorded revocation of its own identity"
-        );
+        astra::gateway::journal_accepted_revocation(revocation, Some(&view));
     }
     relayed
 }
@@ -736,6 +731,7 @@ pub(crate) async fn adopt_promoted_credentials(service: &AstraService) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_journal::{in_child, Journal};
     use aether::certificates::approval::CredentialRegistry;
     use aether::certificates::client::ClientCertificateGeneration;
     use aether::certificates::encoding::{
@@ -1507,6 +1503,36 @@ mod tests {
 
         assert_eq!(sweep_peers(&service, NOW + 120).await.relayed, 0);
         assert_eq!(ledger.revocations(), 2, "an applied revocation is not sent");
+    }
+
+    /// A relay may come after the leaf it names left service. The gateway takes
+    /// the number all the same, and only a revocation of the leaf in service is
+    /// said applied.
+    #[tokio::test]
+    async fn a_relayed_revocation_of_another_identity_is_not_said_applied() {
+        if !in_child("daemon::tests::a_relayed_revocation_of_another_identity_is_not_said_applied")
+        {
+            return;
+        }
+        let journal = Journal::default();
+        let _capture = journal.capture();
+        let directory = tempfile::tempdir().expect("temp dir");
+        let ledger = Arc::new(Ledger::new(Vec::new()));
+        ledger.serve_identity(Some(0)).await;
+        let mut former = gateway_revocation(1);
+        former.revoked_tls_fingerprint = Some(Fingerprint::of(b"former gateway tls"));
+        let mut current = gateway_revocation(2);
+        current.revoked_tls_fingerprint = Some(Fingerprint::of(b"gateway tls"));
+        let service = relaying(directory.path(), vec![former, current], ledger.clone()).await;
+
+        assert_eq!(sweep_peers(&service, NOW).await.relayed, 2);
+
+        let counted = journal.lines("may not be revoked");
+        assert_eq!(counted.len(), 1, "{counted:?}");
+        assert!(counted[0].contains("revocation_epoch=1"), "{counted:?}");
+        let applied = journal.lines("the gateway applied the recorded revocation");
+        assert_eq!(applied.len(), 1, "{applied:?}");
+        assert!(applied[0].contains("revocation_epoch=2"), "{applied:?}");
     }
 
     /// The gateway accepts one counter at a time: they leave in order, however

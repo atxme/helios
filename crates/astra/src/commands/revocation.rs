@@ -70,6 +70,21 @@ pub(crate) fn revocation_open(
     Ok(())
 }
 
+/// What to read before signing when the number does not follow the revocations
+/// Astra keeps.
+fn unexpected_counter(next_epoch: u64, kept: Option<u64>) -> Option<String> {
+    let kept = kept?;
+    let held = match kept {
+        0 => "Astra n'en garde aucune".to_owned(),
+        kept => format!("la dernière gardée par Astra est la n° {kept}"),
+    };
+    Some(format!(
+        "ATTENTION : la gateway demande le numéro {next_epoch}, mais {held}. C'est attendu si Astra ou la gateway a été restaurée, si une \
+         révocation a expiré ou si la CA-PQ a changé. Sinon, la gateway annonce un compteur faux : \
+         voir ROTATION §10.2 avant de signer"
+    ))
+}
+
 /// Freezes the gateway identity in service into a revocation campaign.
 fn gateway_revocation_open(state_dir: &Path, text: OpeningText) -> Result<()> {
     let window_secs = text.window_secs;
@@ -80,6 +95,7 @@ fn gateway_revocation_open(state_dir: &Path, text: OpeningText) -> Result<()> {
     let OpenedSubject::Gateway {
         decision_epoch: _,
         revocation_epoch,
+        kept_revocation_epoch,
         tls_certificate_fingerprint,
         pq_certificate_fingerprint,
     } = &opening.subject
@@ -104,6 +120,9 @@ fn gateway_revocation_open(state_dir: &Path, text: OpeningText) -> Result<()> {
     let operation_id = opening.opened.operation_id;
     println!("{}", operation_id.to_hex());
     eprintln!("révocation gateway déposée : compteur {next_epoch}, fenêtre de {window_secs} s");
+    if let Some(warning) = unexpected_counter(next_epoch, *kept_revocation_epoch) {
+        eprintln!("{warning}");
+    }
     eprintln!("feuille PQ  : {pq_certificate_fingerprint} · expire {pq_not_after}");
     eprintln!("feuille TLS : {tls_certificate_fingerprint} · expire {tls_not_after}");
     eprintln!(
@@ -116,4 +135,17 @@ fn gateway_revocation_open(state_dir: &Path, text: OpeningText) -> Result<()> {
         operation_id.to_hex()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unexpected_counter;
+
+    #[test]
+    fn a_counter_that_does_not_follow_names_both_numbers() {
+        let warning = unexpected_counter(8, Some(2)).expect("a warning");
+        assert!(warning.contains("numéro 8"), "{warning}");
+        assert!(warning.contains("n° 2"), "{warning}");
+        assert_eq!(unexpected_counter(8, None), None);
+    }
 }

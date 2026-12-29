@@ -289,18 +289,28 @@ pub fn router(handler: Arc<dyn AstraChannelHandler>) -> Router {
         .with_state(handler)
 }
 
+/// Reads the object a route takes. The journal says which one could not be
+/// read, and never what it held.
+fn read_request<T: serde::de::DeserializeOwned>(
+    body: &[u8],
+    object: &'static str,
+) -> Result<T, InternalRefusal> {
+    serde_json::from_slice(body).map_err(|error| {
+        tracing::warn!(object, error = %unreadable(&error), "private channel: unreadable request");
+        InternalRefusal::Protocol
+    })
+}
+
 /// `POST /internal/v1/certificates/stage` (spec §7.2).
 async fn stage(State(handler): State<Arc<dyn AstraChannelHandler>>, body: Bytes) -> Response {
     if body.len() > MAX_INTERNAL_BODY_BYTES {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
-    let authorization: ClientCertificateStageAuthorization = match serde_json::from_slice(&body) {
-        Ok(value) => value,
-        Err(error) => {
-            tracing::warn!(%error, "private channel: unreadable staging authorization");
-            return InternalRefusal::Protocol.into_response();
-        }
-    };
+    let authorization: ClientCertificateStageAuthorization =
+        match read_request(&body, "staging authorization") {
+            Ok(value) => value,
+            Err(refusal) => return refusal.into_response(),
+        };
     match handler.stage_from_astra(Box::new(authorization)).await {
         Ok(receipt) => (StatusCode::OK, Json(*receipt)).into_response(),
         Err(refusal) => InternalRefusal::from(refusal).into_response(),
@@ -312,12 +322,9 @@ async fn distribute(State(handler): State<Arc<dyn AstraChannelHandler>>, body: B
     if body.len() > MAX_INTERNAL_BODY_BYTES {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
-    let distribution: TrustDistribution = match serde_json::from_slice(&body) {
+    let distribution: TrustDistribution = match read_request(&body, "trust distribution") {
         Ok(value) => value,
-        Err(error) => {
-            tracing::warn!(%error, "private channel: unreadable trust distribution");
-            return InternalRefusal::Protocol.into_response();
-        }
+        Err(refusal) => return refusal.into_response(),
     };
     match handler.distribute(Box::new(distribution)).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
@@ -339,12 +346,9 @@ async fn stage_commit(
     if body.len() > MAX_INTERNAL_BODY_BYTES {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
-    let relayed: RelayedStageCommit = match serde_json::from_slice(&body) {
+    let relayed: RelayedStageCommit = match read_request(&body, "relayed commit") {
         Ok(value) => value,
-        Err(error) => {
-            tracing::warn!(%error, "private channel: unreadable relayed commit");
-            return InternalRefusal::Protocol.into_response();
-        }
+        Err(refusal) => return refusal.into_response(),
     };
     match handler.commit_recovery(Box::new(relayed)).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
@@ -357,12 +361,9 @@ async fn revoke(State(handler): State<Arc<dyn AstraChannelHandler>>, body: Bytes
     if body.len() > MAX_INTERNAL_BODY_BYTES {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
-    let revocation: EmergencyCertificateRevocation = match serde_json::from_slice(&body) {
+    let revocation: EmergencyCertificateRevocation = match read_request(&body, "revocation") {
         Ok(value) => value,
-        Err(error) => {
-            tracing::warn!(%error, "private channel: unreadable revocation");
-            return InternalRefusal::Protocol.into_response();
-        }
+        Err(refusal) => return refusal.into_response(),
     };
     match handler.revoke(Box::new(revocation)).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
@@ -378,12 +379,9 @@ async fn gateway_transition_published(
     if body.len() > MAX_INTERNAL_BODY_BYTES {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
-    let published: GatewayTransitionPublished = match serde_json::from_slice(&body) {
+    let published: GatewayTransitionPublished = match read_request(&body, "publication marker") {
         Ok(value) => value,
-        Err(error) => {
-            tracing::warn!(%error, "private channel: unreadable publication marker");
-            return InternalRefusal::Protocol.into_response();
-        }
+        Err(refusal) => return refusal.into_response(),
     };
     match handler.gateway_transition_published(published).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
