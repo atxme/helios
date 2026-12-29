@@ -554,19 +554,19 @@ code_path:
 - id: CP-14
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 2159
+  line: 2215
   symbol: async fn last_handshake_age
   role: âge du dernier handshake lu pour Orion, sur l'horloge murale
 - id: CP-15
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 2169
+  line: 2225
   symbol: handshake_age(last, SystemTime::now())
   role: 'âge rendu par handshake_age : maintenant moins la valeur lue ; une valeur datée d''au plus 150 s après maintenant donne un âge nul, au-delà aucun âge (D-109)'
 - id: CP-16
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 2172
+  line: 2228
   symbol: async fn last_handshake
   role: lecture de la valeur du pair par Orion (get_config sous Windows, netlink sous Linux), valeur brute
 - id: CP-17
@@ -590,20 +590,20 @@ code_path:
 - id: CP-20
   side: orion
   file: crates/orion-core/src/backend/negotiation.rs
-  line: 878
+  line: 924
   symbol: pub(super) async fn wait_for_new_handshake
   role: 'preuve d''Orion : référence Never, toute valeur non nulle prouve ; At(précédente), valeur strictement supérieure ; Unknown échoue (D-56) ; la logique elle-même
     n''est pas mise à l''épreuve ici'
 - id: CP-21
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 2090
+  line: 2146
   symbol: '*self.pose_reference() = Some(HandshakeReading::Never)'
   role: 'réinscription du pair : la référence est Never (un pair neuf n''a aucun handshake) ; prémisse du noyau ou du pilote (PV-04, CE-03)'
 - id: CP-22
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 1877
+  line: 1916
   symbol: '*self.pose_reference() = Some(HandshakeReading::Never)'
   role: 'up enregistre Never une fois le pair recréé, sans lecture (D-56), dans les trois cas : interface déjà portée (replace_peer), seul le pair change (replace_peer_only, Linux), interface à configurer (configure_interface) ; même prémisse sur le chemin de up'
 - id: CP-23
