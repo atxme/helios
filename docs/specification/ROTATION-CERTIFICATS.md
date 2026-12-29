@@ -3527,7 +3527,8 @@ Astra lit donc l'empreinte de la feuille TLS active avant l'envoi : elle n'écri
 « appliquée » que si la révocation la nomme. Sinon elle ne peut pas trancher, car
 la révocation peut encore nommer la feuille PQ active, et son journal porte une
 erreur. Celui de la gateway dit si elle est révoquée : le lire avant d'ouvrir une
-autre révocation, qui remplacerait le remplaçant attendu.
+autre révocation, qui annulerait le remplaçant attendu, ou lui en substituerait
+un autre.
 
 Un dépôt sans réponse peut donc prendre effet après la fin de sa campagne. Orion
 garde alors le remplaçant que la révocation nomme, et refuse de le jeter tant
