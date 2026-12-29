@@ -53,6 +53,7 @@ pub mod dns;
 pub mod endpoint_resolution;
 pub mod enrollment;
 pub mod enrollment_draft;
+pub mod enrolment_door;
 pub mod events;
 pub mod gateway_admin;
 pub mod identity_store;

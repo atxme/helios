@@ -28,12 +28,12 @@ use aether::certificates::encoding::{
 use aether::certificates::gateway::GatewayBootstrapRequest;
 use aether::certificates::CERTIFICATE_FORMAT_VERSION;
 use aether::key_negotiation::{
-    wireguard_proof, EnrollmentDocument, EnrollmentInvitation, EnrollmentRequest, PqCertificate,
-    PqCertificateRole, ENROLLMENT_DOCUMENT_FORMAT, ENROLLMENT_DOCUMENT_VERSION,
+    wireguard_proof, AdmittingGateway, EnrollmentDocument, EnrollmentInvitation, EnrollmentRequest,
+    PqCertificate, PqCertificateRole, ENROLLMENT_DOCUMENT_FORMAT, ENROLLMENT_DOCUMENT_VERSION,
     ENROLLMENT_FORMAT_VERSION, ENROLLMENT_PROTOCOL_VERSION,
 };
 use astra_operator::authenticator::Opened;
-use astra_operator::enrollment::{InvitationRegistry, InvitationState};
+use astra_operator::enrollment::{AcceptedEnrollment, InvitationRegistry, InvitationState};
 use astra_operator::gestures::{
     add_key, create_authority, open_with_authorized_key, NewAuthority, NewKey,
 };
@@ -546,4 +546,57 @@ fn a_document_naming_another_gateway_is_refused() {
     assert!(
         signing::sign_document(&domain.vault, &domain.open(), &domain.registry, draft).is_err()
     );
+}
+
+/// ADR-010: the admission names the accepted leaves and the invitation's
+/// gateway, and exists only once they were accepted.
+#[test]
+fn an_admission_is_signed_only_around_an_accepted_request() {
+    let domain = Domain::new();
+    let invitation = domain.invite();
+    let client = request(&invitation, "laptop-alice");
+    let opening = domain.open();
+    let admit = || {
+        signing::sign_admission(
+            &domain.vault,
+            &opening,
+            &domain.registry,
+            &invitation.invitation_id,
+            1,
+            NOW,
+        )
+    };
+    assert!(admit().is_err(), "nothing was accepted yet");
+
+    let leaves = domain.accept(&client.request);
+    domain
+        .registry
+        .store_accepted(
+            &invitation.invitation_id,
+            &AcceptedEnrollment {
+                request: client.request.clone(),
+                tls_certificate: leaves.tls_certificate.clone(),
+                pq_certificate: leaves.pq_certificate.clone(),
+            },
+        )
+        .expect("kept");
+    let admission = admit().expect("signed");
+
+    let ca_pq = domain.ca_pq();
+    let gateway = gateway_key();
+    admission
+        .verify(
+            &AdmittingGateway {
+                trust_domain_id: Id16::new([0x2A; 16]).expect("domain"),
+                ca_epoch: 1,
+                ca_pq_public_key: &ca_pq,
+                gateway_wg_public_key: &gateway,
+            },
+            NOW,
+        )
+        .expect("the gateway accepts it");
+    assert_eq!(admission.request_id, client.request.request_id);
+    assert_eq!(admission.peer_name, "laptop-alice");
+    assert_eq!(admission.tls_certificate, leaves.tls_certificate);
+    assert!(!admission.allow_readmission);
 }

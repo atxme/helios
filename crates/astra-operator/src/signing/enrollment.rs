@@ -1,6 +1,7 @@
 //! Enrolling a client without its private keys ever leaving it (spec §15.2).
 //!
-//! Three gestures, each opening the vault once:
+//! Three gestures, each opening the vault once, and a fourth for the enrolment
+//! door (ADR-010), signed under the opening that issued the leaves:
 //!
 //! 1. [`sign_invitation`] — `CA-PQ` signs a single-use invitation aimed at one
 //!    gateway, and the registry records it with its proof key **before** it is
@@ -8,7 +9,8 @@
 //! 2. [`accept_request`] — the request is verified and its invitation consumed
 //!    durably, and only then are the two client leaves issued;
 //! 3. [`sign_document`] — `CA-PQ` signs the returned `.orion`, and only around
-//!    the leaves step 2 actually issued.
+//!    the leaves step 2 actually issued;
+//! 4. [`sign_admission`] — `CA-PQ` authorizes one gateway to admit those leaves.
 //!
 //! None of them is a campaign: like the gateway bootstrap, enrollment happens
 //! before Astra holds any state for the client, so the credential policy is
@@ -18,9 +20,10 @@ use super::*;
 
 use aether::certificates::encoding::Id16;
 use aether::key_negotiation::{
-    EnrollmentDocument, EnrollmentInvitation, EnrollmentRequest, PqCertificate, PqCertificateRole,
-    ProtectionMode, ENROLLMENT_FORMAT_VERSION, ENROLLMENT_PROTOCOL_VERSION,
-    MAX_PQ_CERTIFICATE_LIFETIME_DAYS, MAX_PQ_CERTIFICATE_LIFETIME_SECS,
+    AdmittingGateway, EnrollmentDocument, EnrollmentInvitation, EnrollmentRequest, PqCertificate,
+    PqCertificateRole, ProtectionMode, SignedAdmission, ENROLLMENT_FORMAT_VERSION,
+    ENROLLMENT_PROTOCOL_VERSION, MAX_ADMISSION_LIFETIME_SECS, MAX_PQ_CERTIFICATE_LIFETIME_DAYS,
+    MAX_PQ_CERTIFICATE_LIFETIME_SECS,
 };
 use rcgen::ExtendedKeyUsagePurpose;
 use zeroize::Zeroizing;
@@ -285,6 +288,77 @@ pub fn accept_request(
         )
         .map_err(registry_error)?;
     Ok(leaves)
+}
+
+/// Signs the admission the enrolment door takes (ADR-010), under `CA-PQ`.
+///
+/// Built from the accepted request the registry keeps, so it names only the
+/// leaves its invitation received, and the gateway that invitation named.
+/// `ca_epoch` is the domain's, which the vault does not carry. It never grants
+/// more than the invitation did: readmission is the invitation's own flag.
+pub fn sign_admission(
+    vault: &AuthorityVault,
+    opening: &crate::authenticator::Opened,
+    registry: &InvitationRegistry,
+    invitation_id: &Id16,
+    ca_epoch: u64,
+    now_unix: u64,
+) -> Result<SignedAdmission> {
+    let ca_pq_public_key = anchor(vault)?;
+    let invitation = registry
+        .load(invitation_id)
+        .map_err(registry_error)?
+        .invitation;
+    if invitation.operator_ca_public_key != ca_pq_public_key {
+        return Err(GestureError::Anchors(
+            "cette invitation n'a pas été signée par le CA-PQ de ce coffre".into(),
+        ));
+    }
+    let accepted = registry
+        .accepted(invitation_id)
+        .map_err(registry_error)?
+        .ok_or_else(|| {
+            GestureError::Anchors(format!(
+                "l'invitation {invitation_id} n'a aucune demande acceptée à faire admettre"
+            ))
+        })?;
+    let trust_domain_id = Id16::parse_hex(&vault.trust_domain_id.to_hex())?;
+    let draft = SignedAdmission {
+        format_version: ENROLLMENT_FORMAT_VERSION,
+        protocol_version: ENROLLMENT_PROTOCOL_VERSION,
+        trust_domain_id,
+        ca_epoch,
+        gateway_wg_public_key: invitation.gateway_wg_public_key,
+        invitation_id: *invitation_id,
+        request_id: accepted.request.request_id,
+        peer_name: accepted.request.requested_name.clone(),
+        peer_wg_public_key: accepted.request.client_wg_public_key,
+        tls_certificate: accepted.tls_certificate,
+        pq_certificate: encode_pq_certificate(&accepted.pq_certificate)?,
+        allow_readmission: invitation.allow_readmission,
+        not_before_unix: now_unix,
+        not_after_unix: now_unix.saturating_add(MAX_ADMISSION_LIFETIME_SECS),
+        operator_signature: MlDsa87Signature::placeholder(),
+    };
+    let signed = with_anchors(vault, opening, |secrets| {
+        let ca_pq_private_key = decode(&secrets.ca_pq_private_key, "clé privée CA-PQ")?;
+        draft
+            .sign(&ca_pq_private_key)
+            .map_err(|error| GestureError::Anchors(format!("admission : {error}")))
+    })?;
+    // Under the public anchor, as the gateway will.
+    signed
+        .verify(
+            &AdmittingGateway {
+                trust_domain_id,
+                ca_epoch,
+                ca_pq_public_key: &ca_pq_public_key,
+                gateway_wg_public_key: &invitation.gateway_wg_public_key,
+            },
+            now_unix,
+        )
+        .map_err(|error| GestureError::Anchors(format!("admission : {error}")))?;
+    Ok(signed)
 }
 
 /// Signs the returned `.orion` document under `CA-PQ` (§15.3).

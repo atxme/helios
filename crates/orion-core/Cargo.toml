@@ -140,6 +140,8 @@ certificate-signing = ["aether/key-negotiation-signing"]
 headless = []
 
 [dev-dependencies]
+# The door client is tested against the real door.
+quinn = { workspace = true }
 tempfile = "3"
 # Fixtures only. The renewal path is tested against a **real** CA-TLS issuing a
 # **real** leaf from the CSR the client produced: a grant carrying a hand-made
