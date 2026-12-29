@@ -183,7 +183,7 @@ async fn serve_connection(
     Ok(())
 }
 
-async fn answer(request: &[u8], handler: &dyn DoorHandler) -> DoorResponse {
+pub(crate) async fn answer(request: &[u8], handler: &dyn DoorHandler) -> DoorResponse {
     let response = match decode_door_request(request) {
         Ok(DoorRequest::Identity {}) => handler.identity().await.map(DoorResponse::Identity),
         Ok(DoorRequest::Admit(admission)) => handler
