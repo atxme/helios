@@ -1616,6 +1616,11 @@ def judge_case(case, lot, bundle, ref, P):
     case = PM._expand_home(case)
     case = _expand_reste(case)
     docs = dict(bundle["docs"])
+    # Une fiche fictive, le temps du cas : le registre peut n'en avoir plus aucune ouverte.
+    fixes, extra = load_fixes(), _dct(case.get("register"))
+    if set(extra) & set(fixes):
+        return set(), f"fiche fictive déjà au registre : {sorted(set(extra) & set(fixes))}", []
+    fixes.update(extra)
     try:
         if target == "lot":
             docs[lot] = PM.apply_patch(docs[lot], case["patch"])
@@ -1640,6 +1645,9 @@ def judge_case(case, lot, bundle, ref, P):
             return set(), f"document {target!r} inconnu", []
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         return set(), f"le correctif ne s'applique pas ({exc!r})", []
+    finally:
+        for fid in extra:
+            del fixes[fid]
     return {r for r, _ in got}, None, got
 
 

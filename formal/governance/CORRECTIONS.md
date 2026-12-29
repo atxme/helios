@@ -154,6 +154,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-196 (fin) | code + contrat | `ce581f0c`, `cf247051`, `16f01c50`, `045edb8d` (ECA-67) | Helios 6.11.28 / Orion 7.11.22 | B62, réponse 35 du responsable, faite par lui sur `main` : Astra numérote la révocation de la gateway d'après le compteur de celle-ci, garde la première et la relaie. Relecture : `corrections/reviews/B62-vague-46.md` ; restes : D-205. |
 | D-205, D-206 | D-205 : code + contrat ; D-206 : contrat | `65802628`, `c4acab60`, `1078d6df`, `f1be2d09`, `f0e8b021` (`fix/formal-D-205`, `main` `00b1b014`, ECA-80) | Helios 6.11.37 / Orion 7.11.29 | B62, `DEC-25`, faites par la session hôte. Astra signale un compteur de révocations inattendu avant la signature et ouvre, refuse la valeur maximale, ne dit appliquée qu'une révocation qui nomme la feuille TLS active, ne sert que la première à un numéro et ne cite plus un message illisible. D-206 : le responsable a accepté le 2026-12-29 de retirer de ROTATION §4.2 la promesse qu'Astra refuse toujours un saut, pour la seule révocation de la gateway. Aucun format ne change. Relecture : `corrections/reviews/B62-vague-47.md`. |
 | D-197 (fin) | code + contrat | `4c9adc26`, `edd25265`, `918092f6` (`fix/orion-covered-gateway`, `main` `e4f34694`, ECA-81) | Helios 6.11.38 / Orion 7.11.30 | B62, faite par la session hôte. Sous Linux, une gateway dont l'adresse est prise dans le tunnel partagé n'est plus interrogée à travers lui : seules ses adresses restées dehors le sont, et sans aucune la connexion échoue en nommant le réseau. Aucun format ne change. Relecture : `corrections/reviews/B62-vague-48.md`. |
+| D-185 (fin) | code + contrat | `4f6c2712`, `1b017c59`, `f95c6663`, `9d29aab5` (`test/gateway-emergency-exit`, `main` `ed22fc8d`, ECA-82, ECA-83) | Helios 6.11.40 / Orion 7.11.32 | B62, faite par la session hôte. La sortie d’urgence de la gateway est jouée de bout en bout (`scripts/emergency_exit_trial.py`, puce TPM et clés de sécurité simulées). `heliosd peer add` tire les empreintes des deux feuilles ; l’écran d’Orion montre l’identité active de l’état de confiance. Aucun format ne change. Relecture : `corrections/reviews/B62-vague-49.md`. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -758,6 +759,12 @@ bornes qui en découlent, les lots qui citent les §11.1, §11.2 et §13. Relect
 - Aucune entrée du référentiel ne cite ces fiches (`check_corrections.py --impacts`).
 - Un modèle où Astra refuse tout saut de révocation est faux pour la gateway : elle suit le compteur annoncé, le signale, et n'en refuse que la valeur maximale. Une gateway compromise peut donc faire signer un numéro trop haut, ou bloquer l'ouverture en annonçant trop bas ou rien (ROTATION §10.2).
 - Pour une révocation de client, Astra et la gateway refusent toujours le saut.
+
+### D-185
+
+- Aucune entrée du référentiel ne cite cette fiche (`check_corrections.py --impacts`).
+- L'essai est une observation sur une exécution, pas une preuve : il ne couvre ni les attentes de cinq minutes et de six heures, ni la reprise d'un parcours interrompu, ni une vraie puce TPM (ROTATION §10.2).
+- `EXP-05` : cinq cas invalides citaient cette fiche comme fiche ouverte. Ils posent maintenant une fiche fictive, le temps du cas ; ce qu'ils vérifient ne change pas.
 
 ### D-197
 

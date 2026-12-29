@@ -5920,11 +5920,11 @@ fixes:
 - id: D-185
   source: corrections/reviews/B62-vague-32.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
-    PART FAITE le 2026-12-27 (branche `fix/formal-D-185`, `main` `0caecfde`, Helios 6.11.11, commits `96d3285b`, `c0f6685d`, `0f4e051a`, `6e596c87`, `0e372d96`, `f936aa51`, relecture `corrections/reviews/B62-vague-35.md`) : procédure au §10.2, message de la commande de publication, essais côté gateway. RESTE, d’où le statut : l’essai de bout en bout, et ce qui dépend des questions 31 et 32.
+    PART FAITE le 2026-12-27 (branche `fix/formal-D-185`, `main` `0caecfde`, Helios 6.11.11, commits `96d3285b`, `c0f6685d`, `0f4e051a`, `6e596c87`, `0e372d96`, `f936aa51`, relecture `corrections/reviews/B62-vague-35.md`) : procédure au §10.2, message de la commande de publication, essais côté gateway. Questions 31 et 32 : répondues le 2026-12-26, faites sur `main` (ECA-56, ECA-57). FIN FAITE le 2026-12-29 (branche ci-dessous) : l’essai de bout en bout avec `heliosd`, Astra, Orion et un tunnel réels passe, et les deux défauts qu’il a trouvés sont corrigés (ECA-82, ECA-83).
        Gravité haute. Sans le responsable : écrire la procédure (révoquer, publier, laisser les postes recevoir, puis installer et redémarrer), le message « non confirmé attendu », un essai de bout en bout. Ne PAS traiter « rien de préparé » comme un succès du relais : on confirmerait une transition jamais promue. Question 31 au responsable pour le poste sans tunnel et la publication dans le parcours.
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement-19.md
@@ -5941,6 +5941,18 @@ fixes:
   - ROTATION §8.4
   adr: []
   batch: B62
+  branch: test/gateway-emergency-exit
+  commits:
+  - 4f6c2712
+  - 1b017c59
+  - f95c6663
+  - 9d29aab5
+  tests:
+  - peer_add_takes_its_pins_from_the_two_leaves
+  - the_inventory_shows_the_gateway_identity_the_trust_state_holds
+  version: Helios 6.11.40 / Orion 7.11.32
+  merged_in: ed22fc8d
+  reexamen: 'corrections/reviews/B62-vague-49.md, passe 2 : tenu ; aucune entrée du référentiel ne cite la fiche.'
 - id: D-186
   source: corrections/reviews/B62-classement-19.md
   nature: écart

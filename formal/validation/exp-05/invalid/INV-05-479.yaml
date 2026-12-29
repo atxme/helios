@@ -3,14 +3,17 @@ id: INV-05-479
 expect: E-27
 document: lot
 description: Une correction ouverte sans texte.
+register:
+  D-999:
+    status: classe
 patch:
 - op: set
   path: open_corrections
   value:
-  - id: D-185
+  - id: D-999
     status: classe
     text: ''
 expect_messages:
-- 'correction ouverte ''D-185'' : texte absent'
+- 'correction ouverte ''D-999'' : texte absent'
 expect_count: 1
 expect_only: true

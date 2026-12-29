@@ -261,10 +261,10 @@ Le remplacement du pair par la retenue du trafic et la fermeture de connexion pe
 `prepare` (D-204) changent la façon de jouer EXP-01, EXP-02 et EXP-05.
 
 D-65, D-189 et D-195, corrigées dans Helios 6.11.20 et relues (vague 44), sont
-consignées `fusionne`, ainsi que D-170, déjà faite par D-184 et D-139. Reste `classe` : D-185 (essai de bout en bout).
+consignées `fusionne`, ainsi que D-170, déjà faite par D-184 et D-139. D-185 est `fusionne` (vague 49, ECA-82, ECA-83) : l'essai de bout en bout passe. Aucune fiche n'est plus ouverte.
 D-197 est `fusionne` (vague 48, ECA-81). D-205 et D-206 sont `fusionne` (vague 47) : le responsable a
 accepté le 2026-12-29 le nouveau texte de ROTATION §4.2. D-196 est `fusionne` après relecture (vague 46), qui a aussi
 relu `5e6cb7da`, `f5bd6071` et `d2e54328` : tenus.
 
-Suite : cette fiche, puis B16, B48,
+Suite : B16, B48,
 B36 et B40, qui ne dépendent d'aucun lot cryptographique.
