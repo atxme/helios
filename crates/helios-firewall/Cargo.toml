@@ -1,6 +1,6 @@
 [package]
 name = "helios-firewall"
-version = "1.20.2"
+version = "1.21.0"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
