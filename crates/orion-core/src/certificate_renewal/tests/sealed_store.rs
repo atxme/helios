@@ -649,7 +649,8 @@ fn a_promotion_decided_on_an_old_copy_installs_nothing() {
 
 /// The screen shows the gateway identity this machine trusts now, which after
 /// a rotation or an emergency replacement is no longer the profile's pin, and
-/// shows none once it is revoked. Reading it writes nothing.
+/// shows none once it is revoked or unreadable. Reading the state writes
+/// nothing.
 #[test]
 fn the_inventory_shows_the_gateway_identity_the_trust_state_holds() {
     const TEST: &str = "the_inventory_shows_the_gateway_identity_the_trust_state_holds";
@@ -699,5 +700,19 @@ fn the_inventory_shows_the_gateway_identity_the_trust_state_holds() {
         faults.iter().any(|fault| fault.contains("révoquée")),
         "{faults:?}"
     );
+
+    // Unreadable: nothing says the profile's pins still hold, and a
+    // connection refuses. Absent: a connection starts from those pins.
+    std::fs::write(&path, b"{").expect("damage the trust file");
+    let (pq, ca_tls, faults) = shown(&machine);
+    assert_eq!((pq, ca_tls), (None, None));
+    assert!(
+        faults
+            .iter()
+            .any(|fault| fault.contains("magasin de confiance")),
+        "{faults:?}"
+    );
+    std::fs::remove_file(&path).expect("remove the trust file");
+    assert_eq!(shown(&machine).0, pin(&machine.domain.gateway_leaf));
     child_ran(TEST);
 }

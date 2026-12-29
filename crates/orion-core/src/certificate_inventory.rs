@@ -311,6 +311,11 @@ pub fn client_inventory(
             inventory
                 .faults
                 .push(format!("identité protégée « {identity} » : {error}"));
+            if settings.trust.is_some() {
+                // It names the trust state, which stays unread too.
+                inventory.gateway_pq = None;
+                inventory.gateway_ca_tls = None;
+            }
             return;
         }
     };
@@ -380,11 +385,14 @@ fn retained_trust_inventory(
     let Some(trust) = &settings.trust else {
         return Ok(());
     };
+    // Until the state is read, nothing says the profile's pins still hold.
+    let pins = (inventory.gateway_pq.take(), inventory.gateway_ca_tls.take());
     let domain = trust.trust_domain()?;
     let leaf = crate::certificate_renewal::client_pq_leaf(bundle)?;
     let client = aether::certificates::encoding::WireGuardKey::parse(&leaf.wireguard_public_key)?;
     let path = crate::certificate_renewal::trust_store_path(&domain, &client)?;
     let Some(store) = crate::certificates::TrustStore::load(&path)? else {
+        (inventory.gateway_pq, inventory.gateway_ca_tls) = pins;
         return Ok(());
     };
     let state = &store.state_at(now_unix)?;
@@ -412,14 +420,12 @@ fn retained_trust_inventory(
     Ok(())
 }
 
-/// Replaces the profile's pins by the identity the trust state holds.
+/// The active gateway identity of the trust state, none once it is revoked.
 fn retained_gateway_inventory(
     gateway: &aether::certificates::state::GatewayCertificateState,
     now_unix: u64,
     inventory: &mut CertificateInventory,
 ) {
-    inventory.gateway_pq = None;
-    inventory.gateway_ca_tls = None;
     if gateway.revoked {
         inventory
             .faults
