@@ -261,11 +261,11 @@ Le remplacement du pair par la retenue du trafic et la fermeture de connexion pe
 `prepare` (D-204) changent la façon de jouer EXP-01, EXP-02 et EXP-05.
 
 D-65, D-189 et D-195, corrigées dans Helios 6.11.20 et relues (vague 44), sont
-consignées `fusionne`, ainsi que D-170, déjà faite par D-184 et D-139. Restent `classe` : D-185 (essai de bout en bout),
-D-197 (partage couvrant la gateway sous Linux) et D-205 (restes de D-196 : compteur
-annoncé par la gateway). D-206 attend le responsable : ROTATION §4.2 promet qu'Astra refuse
-toujours un saut, ce qu'elle ne peut pas pour la révocation de la gateway. D-196 est `fusionne` après relecture (vague 46), qui a aussi
+consignées `fusionne`, ainsi que D-170, déjà faite par D-184 et D-139. Restent `classe` : D-185 (essai de bout en bout)
+et D-197 (partage couvrant la gateway sous Linux, correction écrite sur
+`fix/orion-covered-gateway`, ECA-81). D-205 et D-206 sont `fusionne` (vague 47) : le responsable a
+accepté le 2026-12-29 le nouveau texte de ROTATION §4.2. D-196 est `fusionne` après relecture (vague 46), qui a aussi
 relu `5e6cb7da`, `f5bd6071` et `d2e54328` : tenus.
 
-Suite : ces trois fiches et la réponse sur D-206, puis B16, B48,
+Suite : ces deux fiches, puis B16, B48,
 B36 et B40, qui ne dépendent d'aucun lot cryptographique.

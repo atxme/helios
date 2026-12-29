@@ -6532,7 +6532,7 @@ fixes:
 - id: D-205
   source: corrections/reviews/B62-vague-46.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: hote
   rationale: >-
@@ -6554,14 +6554,32 @@ fixes:
   - ROTATION §10.2
   adr: []
   batch: B62
+  branch: fix/formal-D-205
+  commits:
+  - 65802628
+  - c4acab60
+  - 1078d6df
+  - f0e8b021
+  tests:
+  - an_unexpected_gateway_counter_is_told_and_opens
+  - a_gateway_announcing_the_last_counter_opens_nothing
+  - a_counter_below_a_revocation_of_a_retired_anchor_is_told_and_opens
+  - a_relayed_revocation_of_another_identity_is_not_said_applied
+  - a_deposit_naming_a_former_identity_is_not_said_applied
+  - a_new_client_is_served_the_first_of_two_revocations_of_different_effects
+  - an_unreadable_gateway_answer_is_not_quoted
+  - an_unreadable_private_request_is_not_quoted
+  version: Helios 6.11.37 / Orion 7.11.29
+  merged_in: 00b1b014
+  reexamen: 'corrections/reviews/B62-vague-47.md : tenu à la seconde passe, par lecture ; retraits et régression joués par la session hôte. Aucune gateway réelle essayée.'
 - id: D-206
   source: corrections/reviews/B62-classement-25.md
   nature: écart
-  status: escalade
-  disposition: escalade
-  decided_by: hote
+  status: fusionne
+  disposition: contrat
+  decided_by: responsable
   rationale: >-
-    Au responsable : le texte relâche une borne écrite. ROTATION §4.2 dit qu’Astra « refuse toujours le saut » ; pour la révocation de la gateway elle ne le peut pas, puisque le numéro vient du compteur que la gateway annonce (réponse 35, ECA-67). Recommandation : retirer cette promesse pour ce seul cas, Astra signalant l’écart (D-205). Refuser donnerait à une gateway compromise, ou à une Astra restaurée, le moyen d’empêcher la révocation.
+    Au responsable : le texte relâche une borne écrite. ROTATION §4.2 dit qu’Astra « refuse toujours le saut » ; pour la révocation de la gateway elle ne le peut pas, puisque le numéro vient du compteur que la gateway annonce (réponse 35, ECA-67). Recommandation : retirer cette promesse pour ce seul cas, Astra signalant l’écart (D-205). Refuser donnerait à une gateway compromise, ou à une Astra restaurée, le moyen d’empêcher la révocation. ACCEPTÉ par le responsable le 2026-12-29, pour ce seul cas.
   weakens_guarantee: true
   classification_review: corrections/reviews/B62-classement-25.md
   proposition: >-
@@ -6571,3 +6589,13 @@ fixes:
   - ROTATION §4.2
   adr: []
   batch: B62
+  branch: fix/formal-D-205
+  commits:
+  - f1be2d09
+  - f0e8b021
+  tests:
+  - an_unexpected_gateway_counter_is_told_and_opens
+  - a_gateway_announcing_the_last_counter_opens_nothing
+  version: Helios 6.11.37 / Orion 7.11.29
+  merged_in: 00b1b014
+  reexamen: 'corrections/reviews/B62-vague-47.md, passe 3 : le nouveau §4.2 ne relâche que la révocation de la gateway.'
