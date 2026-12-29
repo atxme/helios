@@ -73,6 +73,10 @@ fenêtre et les deux feuilles, calcule elle-même les empreintes, puis admet par
 le chemin partagé `helios-provisioning`. Elle répond par l'export
 d'enrôlement, nécessaire au document.
 
+La gateway signe cette réponse avec sa clé ML-DSA-87 et Orion la vérifie avant
+de la lire : le guichet n'est pas un canal authentifié
+([ADR-010](../../adr/ADR-010-GUICHET-D-ENROLEMENT.md) §3).
+
 Règles :
 
 * `request_id` est enregistré durablement avant l'admission, au moins jusqu'à
