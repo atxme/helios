@@ -34,9 +34,10 @@ révocation de client. Aucun autre document de `docs/` ne répétait l’ancienn
 ## Exécuté par la session hôte
 
 - Régression complète à `5b9e7cf8` : 7 611 tests passés, 0 échec, 15 ignorés (VTR-48). CI verte à `f0e8b021`.
-- Corrections retirées une à une : dix des treize tests nouveaux échouent. Deux gardent un comportement
-  voulu et passent aussi sans elles ; le troisième ne vérifie que le texte de l’avertissement. VTR-48 a
-  écrit « sept des dix », compte faux repris de la passe 3 : à corriger sur `main`.
+- Corrections retirées par groupes : dix des treize tests nouveaux ou réécrits échouent (sept des dix
+  nouveaux, et les trois réécrits). Deux gardent un comportement voulu et passent aussi sans elles ; le
+  troisième ne vérifie que le texte de l’avertissement. VTR-48 ne compte que les dix nouveaux : la
+  précision vient avec ECA-81.
 
 ## Ce qu’aucun test ne voit
 
