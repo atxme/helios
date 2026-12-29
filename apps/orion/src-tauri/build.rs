@@ -74,7 +74,7 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// Relative, as every path declared to Cargo here: a build script runs in its
+/// Relative, as every path this file declares to Cargo: a build script runs in its
 /// package's directory. Checkouts that share a target directory share the
 /// compiled script too, so a path frozen by `env!` would build and watch the
 /// frontend of the checkout that compiled it.
@@ -109,7 +109,11 @@ fn watch_frontend(orion: &Path) {
 /// l'ancienne — silencieusement.
 fn watch_icons() {
     println!("cargo:rerun-if-changed=tauri.conf.json");
+    println!("cargo:rerun-if-changed=tauri.windows.conf.json");
     watch_tree(Path::new("icons"));
+    // `tauri_build` declares these too, but by absolute path: the one of the
+    // checkout that ran this script, not of the one Cargo is building.
+    watch_tree(Path::new("capabilities"));
 }
 
 fn watch_tree(directory: &Path) {
@@ -294,7 +298,9 @@ fn stale(dist: &Path, orion: &Path) -> bool {
         orion.join("src"),
         orion.join("index.html"),
         orion.join("package.json"),
+        orion.join("package-lock.json"),
         orion.join("vite.config.ts"),
+        orion.join("tsconfig.json"),
     ]
     .iter()
     .filter_map(|source| newest(source))
@@ -309,7 +315,8 @@ fn newest(path: &Path) -> Option<std::time::SystemTime> {
     if path.is_file() {
         return modified(path);
     }
-    let mut latest = None;
+    // The directory's own date: only that one changes when a file is removed.
+    let mut latest = modified(path);
     for entry in std::fs::read_dir(path).ok()?.flatten() {
         let candidate = newest(&entry.path());
         if candidate > latest {
