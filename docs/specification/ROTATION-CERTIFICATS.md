@@ -3613,8 +3613,8 @@ obtient le même refus qu'auparavant, sans nouvelle demande immédiate.
 
 **Essai de bout en bout.** `scripts/emergency_exit_trial.py` joue la sortie
 d'urgence avec `heliosd`, Astra et Orion réels et un vrai tunnel WireGuard, dans
-des espaces réseau isolés de Linux. Seuls la puce TPM et le contact des clés de
-sécurité sont simulés. L'opérateur révoque et remplace la gateway par le tunnel,
+des espaces réseau isolés de Linux. Seules la puce TPM et les clés de sécurité
+sont simulées. L'opérateur révoque et remplace la gateway par le tunnel,
 qui tient ; un poste qui se reconnecte reçoit le remplaçant, puis refuse
 l'ancienne identité ; après le redémarrage de la gateway, il renégocie sous la
 nouvelle. Un poste resté absent refuse la nouvelle.
@@ -3626,7 +3626,9 @@ heures, et un redémarrage de la gateway efface les PSK : aucune nouvelle
 connexion n'est alors négociée pour redemander.
 
 **Procédure d'urgence.** Elle vaut dans cet ordre. L'essai de bout en bout joue
-les étapes 1, 2, 4 et 5 ; l'étape 3 n'est établie que par des essais d'Astra.
+les étapes 1, 2, 4 et 5, le poste recevant les objets de l'étape 4 en se
+reconnectant et non dans un tunnel gardé monté ; l'étape 3 n'est établie que
+par des essais d'Astra.
 
 1. Sur la gateway encore saine, ouvrir la révocation avec remplacement : la
    demande du remplaçant est préparée, sa transition signée et déposée à Astra.
@@ -3889,8 +3891,9 @@ Profils. Il affiche, sans exposer de secret :
 
 - leafs TLS/PQ active et suivante, générations, échéances et état Astra, dont
   l'attente de la YubiKey ;
-- l'identité de la gateway à laquelle le poste fait confiance maintenant, et non
-  celle du profil ; si elle est révoquée, aucune, et l'écran le dit ;
+- l'identité active de la gateway dans l'état de confiance du poste, et non celle
+  du profil, qui ne sert que tant que cet état n'existe pas ; si elle est révoquée
+  ou si l'état est illisible, aucune, et l'écran le dit ;
 - date choisie de renouvellement et dernière erreur ;
 - credentials YubiKey opérateur enregistrés et disponibilité de la
   récupération ;

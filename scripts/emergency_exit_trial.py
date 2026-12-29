@@ -2,9 +2,9 @@
 """Sortie d'urgence de la gateway, de bout en bout (ROTATION §10.2, D-185).
 
 Un vrai `heliosd`, un vrai Astra et un vrai Orion (`--headless`), reliés par un
-vrai tunnel WireGuard entre espaces réseau privés de ce poste. Rien n'est créé
-hors de ces espaces ni du dossier temporaire du banc. Deux choses sont simulées :
-la puce TPM (`swtpm`, présentée comme `/dev/tpmrm0`) et le contact des clés de
+vrai tunnel WireGuard entre espaces réseau privés de ce poste. À part la
+compilation, rien n'est créé hors de ces espaces ni du dossier temporaire du banc. Deux choses sont simulées :
+la puce TPM (`swtpm`, présentée comme `/dev/tpmrm0`) et les clés de
 sécurité de l'opérateur (`examples/emergency_exit_operator.rs`).
 
     scripts/emergency_exit_trial.py [--no-build]
@@ -32,6 +32,7 @@ import time
 import tty
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(REPO / "scripts"))
 from orion_headless import EngineError, OrionHeadless  # noqa: E402
 
@@ -419,7 +420,7 @@ def trial(work, operator, vault, heliosd, gateway, authority_service, orion, aut
     operator("revoke-gateway", vault, TUNNEL_API)
     check("la gateway se dit révoquée",
           "gateway certificate identity revoked" in gateway.since_start())
-    check("le tunnel déjà monté tient", state() == "up" and api(), state())
+    check("le tunnel monté porte encore l'API", state() == "up" and api(), state())
     # A workstation takes its trust updates when a tunnel comes up.
     disconnect()
     connect()
@@ -436,7 +437,7 @@ def trial(work, operator, vault, heliosd, gateway, authority_service, orion, aut
     gateway.stop()
     gateway.start()
     gateway.ready(lambda: "web interface on" in gateway.since_start())
-    check("la gateway sert une autre feuille", leaf_path.read_text() != first_leaf)
+    check("la feuille active de la gateway a changé", leaf_path.read_text() != first_leaf)
     outcome = connect()
     check("le tunnel remonte et porte l'API", outcome == "up" and api(), outcome)
     check("l'identité montrée est celle du remplacement", shown() == replacement, shown())
@@ -449,7 +450,7 @@ def trial(work, operator, vault, heliosd, gateway, authority_service, orion, aut
     )
     try:
         away.start()
-        check("il ne connaît que l'ancienne identité", shown(away) == first, shown(away))
+        check("il en est resté à l'ancienne identité", shown(away) == first, shown(away))
         outcome = connect(away)
         check("il refuse la nouvelle : à réenrôler",
               outcome != "up" and refused(work / "away.log"), outcome)
