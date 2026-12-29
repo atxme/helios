@@ -317,6 +317,7 @@ désigne la signature par laquelle la gateway rend ce candidat définitif.
 | SRS-ADM-041 | **Retraits simultanés.** Un retrait par l'API ne doit pas remettre un pair qu'un autre retrait par l'API a ôté. | Vrai aussi si le verrou n'est pas obtenu ou si le fichier n'est pas applicable à chaud. | V5 §11.2 | T |
 | SRS-ADM-042 | **Une clé, un pair.** Une configuration qui déclare deux fois la même clé WireGuard doit être refusée, quelle que soit son écriture. | Base64 et hexadécimal désignent la même clé. | V5 §11.1 | T |
 | SRS-ADM-043 | **Configuration lue avant d'écrire.** `POST /api/network` ne doit rien écrire si la configuration a changé depuis la lecture dont son corps est parti. | Réponse `409` si la version renvoyée est dépassée, `428` si elle manque. Un retrait et un changement d'interface montante changent la version. | V5 §11.2 | T |
+| SRS-ADM-044 | **Admission par les feuilles.** Sur une gateway qui a un domaine de confiance, `heliosd peer add` doit tirer des deux feuilles du poste les empreintes qu'il épingle. | La ligne donnée par Orion, sans empreinte, admet le poste. Une empreinte donnée qui ne désigne pas la feuille est refusée. | OPERATOR-TOOLING, premier administrateur | T |
 
 ### 4.7 PKI — Certificats, Astra et autorité opérateur
 
@@ -518,6 +519,7 @@ certificat PQ.
 | SRS-ORI-025 | **Levée en un geste.** Une déconnexion demandée par l'utilisateur doit rétablir l'accès réseau normal du poste. | Vrai pendant une connexion comme après la perte d'un tunnel. | ADR-001 §3 bis | T C |
 | SRS-ORI-026 | **Rétablissement après échec.** L'échec d'une connexion demandée par l'utilisateur doit rétablir l'accès réseau normal du poste. | Au plus tard quand l'échec s'affiche, l'adaptateur est retiré, sans geste de l'utilisateur. Vrai avec un port bloqué comme avec un handshake jamais obtenu. La reprise automatique d'un tunnel établi relève de SRS-PSK-050. | ADR-001 §3 bis | T C |
 | SRS-ORI-027 | **Gateway prise dans le tunnel.** Sous Linux, Orion doit faire échouer la connexion d'un tunnel partagé qui renvoie dans le tunnel les paquets destinés à la gateway. | Le noyau envoie par le tunnel toutes les adresses de la gateway : la connexion échoue sans rien lui demander, et le message nomme le réseau du profil en cause ; vrai aussi pour la reprise d'un tunnel perdu. Une adresse restée dehors suffit à se connecter. | V5 §11.4 | T |
+| SRS-ORI-028 | **Identité de la gateway montrée.** L'écran des certificats d'Orion doit montrer l'identité active de la gateway dans l'état de confiance du poste. | Après un remplacement, c'est la nouvelle et non celle du profil. Si elle est révoquée ou si l'état est illisible, aucune n'est montrée et l'écran le dit. Celle du profil ne sert que si le poste n'a pas d'état ou pas l'identité protégée. | ROTATION §12.2 | T |
 
 ### 4.13 OPS — Exploitation et observabilité
 

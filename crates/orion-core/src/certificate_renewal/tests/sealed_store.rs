@@ -646,3 +646,73 @@ fn a_promotion_decided_on_an_old_copy_installs_nothing() {
     assert_eq!(late.state(), first.state());
     child_ran(test);
 }
+
+/// The screen shows the gateway identity this machine trusts now, which after
+/// a rotation or an emergency replacement is no longer the profile's pin, and
+/// shows none once it is revoked or unreadable. Reading the state writes
+/// nothing.
+#[test]
+fn the_inventory_shows_the_gateway_identity_the_trust_state_holds() {
+    const TEST: &str = "the_inventory_shows_the_gateway_identity_the_trust_state_holds";
+    if !in_child(TEST) {
+        return;
+    }
+    let mut machine = machine();
+    let pin = |leaf: &aether::key_negotiation::PqCertificate| {
+        Some(leaf.fingerprint().expect("fingerprint"))
+    };
+    let shown = |machine: &Machine| {
+        let found = crate::certificate_inventory::inventory(Some(&machine.settings), machine.now);
+        (
+            found.gateway_pq.map(|facts| facts.fingerprint),
+            found.gateway_ca_tls.map(|facts| facts.fingerprint),
+            found.faults,
+        )
+    };
+    let tls = aether::certificates::test_x509::client_material("gateway").leaf;
+    let mut next_pq = machine.domain.gateway_leaf.clone();
+    next_pq.serial = [7; 16];
+    next_pq.ml_dsa_87_signature.clear();
+    let next_pq = issue_pq_certificate(next_pq, &machine.domain.ca_pq_private).expect("next leaf");
+    let gateway = &mut machine.state.gateway;
+    gateway.next_gateway_identity_epoch = Some(2);
+    gateway.activation_at = Some(machine.now - 60);
+    gateway.retire_active_at = Some(machine.now + 60);
+    gateway.next_gateway_tls_certificate = Some(tls.clone());
+    gateway.next_gateway_certificate = Some(next_pq.clone());
+    machine.save_state();
+    assert_eq!(shown(&machine).0, pin(&machine.domain.gateway_leaf));
+
+    // The overlap has ended, and nothing has refreshed the file since.
+    machine.now += 60;
+    let path = trust_store_path(&domain_id(), &client_key()).expect("trust store path");
+    let before = std::fs::read(&path).expect("trust file");
+    let (pq, ca_tls, _) = shown(&machine);
+    assert_eq!(pq, pin(&next_pq));
+    assert_eq!(ca_tls, Some(tls.fingerprint().to_hex()));
+    assert_eq!(std::fs::read(&path).expect("trust file"), before);
+
+    machine.state.gateway.revoked = true;
+    machine.save_state();
+    let (pq, ca_tls, faults) = shown(&machine);
+    assert_eq!((pq, ca_tls), (None, None));
+    assert!(
+        faults.iter().any(|fault| fault.contains("révoquée")),
+        "{faults:?}"
+    );
+
+    // Unreadable: nothing says the profile's pins still hold, and a
+    // connection refuses. Absent: a connection starts from those pins.
+    std::fs::write(&path, b"{").expect("damage the trust file");
+    let (pq, ca_tls, faults) = shown(&machine);
+    assert_eq!((pq, ca_tls), (None, None));
+    assert!(
+        faults
+            .iter()
+            .any(|fault| fault.contains("magasin de confiance")),
+        "{faults:?}"
+    );
+    std::fs::remove_file(&path).expect("remove the trust file");
+    assert_eq!(shown(&machine).0, pin(&machine.domain.gateway_leaf));
+    child_ran(TEST);
+}

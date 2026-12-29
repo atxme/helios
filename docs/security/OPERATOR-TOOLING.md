@@ -477,7 +477,9 @@ d'administration. Le parcours se fait en trois temps :
    ```
 
    Sans les deux feuilles, `peer add` refuse sur une gateway qui a un domaine de
-   confiance, et `export-enrolment` échoue faute de feuilles.
+   confiance, et `export-enrolment` échoue faute de feuilles. `heliosd` doit
+   tourner : c'est lui qui prend l'admission, en deux secondes environ. Avant,
+   `export-enrolment` échoue ; il suffit de le relancer.
 
    `export-enrolment` imprime un JSON de format `helios-enrolment-export-v1`, sans
    démon ni réseau. Il refuse un pair absent de `network.toml` (« admit it first,
