@@ -16,7 +16,7 @@ fn the_command_line_quotes_names() {
     );
     assert_eq!(
         line,
-        "heliosd peer add --name 'poste d'\\''alice' --public-key Zm9v/+= \
+        "sudo /opt/helios/current/heliosd peer add --name 'poste d'\\''alice' --public-key Zm9v/+= \
          --certificate '/tmp/a b/tls.der' --pq-certificate /tmp/pq.json --minimum-mode ml-kem"
     );
 }

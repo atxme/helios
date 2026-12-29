@@ -315,7 +315,7 @@ fn invite(
     let prepared = match prepare_invitation(vault_path, &invite, now) {
         Ok(prepared) => prepared,
         Err((refusal, message)) => {
-            ceremony.refuse(refusal);
+            ceremony.refuse_enrolment(refusal, &message);
             publish(ceremony.status());
             return Err(message);
         }
@@ -584,7 +584,7 @@ fn accept(
     {
         Ok(accepting) => accepting,
         Err((refusal, message)) => {
-            ceremony.refuse(refusal);
+            ceremony.refuse_enrolment(refusal, &message);
             publish(ceremony.status());
             return Err(message);
         }
@@ -767,7 +767,7 @@ fn deliver(
             Ok(())
         }
         Err((refusal, message)) => {
-            ceremony.refuse(refusal);
+            ceremony.refuse_enrolment(refusal, &message);
             publish(ceremony.status());
             Err(message)
         }
@@ -830,7 +830,7 @@ fn resume(
     let resuming = match prepare_resumption(vault_path, registry, &resume, read, admitted) {
         Ok(resuming) => resuming,
         Err((refusal, message)) => {
-            ceremony.refuse(refusal);
+            ceremony.refuse_enrolment(refusal, &message);
             publish(ceremony.status());
             return Err(message);
         }
@@ -1012,6 +1012,10 @@ const OTHER_DOMAIN_EXPORT: &str = "Cet export vient d'un autre domaine que ce co
 const LEAF_INVALID_EXPORT: &str =
     "La feuille PQ de cet export ne se vérifie pas sous le CA-PQ de ce domaine.";
 
+/// The message of a vault whose domain relay was left behind.
+const RELAY_LEFT_BEHIND: &str = "astra-domain.json est absent à côté du coffre : le copier, avec \
+     le coffre, depuis le poste qui les tient.";
+
 /// The message of an export that cannot draft a document from its gateway.
 const INCOMPLETE_EXPORT: &str = "Cet export ne suffit pas à construire le document : refaire \
      `heliosd export-enrolment` sur la gateway, le pair étant admis.";
@@ -1180,8 +1184,14 @@ fn draft_from_export(
 ) -> Result<aether::key_negotiation::EnrollmentDocument, (Refusal, String)> {
     let relay = load_export_relay(vault_path)?;
     let (material, admission) = read_export(text, accepted, vault, &relay, invitation, pin)?;
-    draft_from_material(accepted, delivery, pin, material, admission, now_unix())
-        .map_err(|_| (Refusal::ExportIncomplete, INCOMPLETE_EXPORT.to_string()))
+    draft_from_material(accepted, delivery, pin, material, admission, now_unix()).map_err(
+        |(_, cause)| {
+            (
+                Refusal::ExportIncomplete,
+                format!("{INCOMPLETE_EXPORT} Cause : {cause}"),
+            )
+        },
+    )
 }
 
 /// Hands over the kept leaves and the line that admits the peer by hand, then
@@ -1203,6 +1213,16 @@ fn stop_with_leaves(
     })
 }
 
+/// Refuses a vault that travelled without its domain relay, which would
+/// otherwise read as a domain that names no gateway.
+fn require_relay(vault_path: &Path) -> Result<(), (Refusal, String)> {
+    match astra_operator::handoff::path_beside(vault_path).try_exists() {
+        Ok(false) => Err((Refusal::HandoffMismatch, RELAY_LEFT_BEHIND.to_string())),
+        // An unreadable one is reported by the read that follows.
+        Ok(true) | Err(_) => Ok(()),
+    }
+}
+
 /// Everything that needs no key: the vault and its relay, the request, the
 /// invitation it answers. Anything doubtful is a refusal, and the registry has
 /// not been written.
@@ -1218,6 +1238,7 @@ fn prepare_acceptance(
     let mismatch = |message: String| (Refusal::HandoffMismatch, message);
     let vault = astra_operator::store::load(vault_path)
         .map_err(|error| (Refusal::VaultUnavailable, format!("{error:#}")))?;
+    require_relay(vault_path)?;
     let relay = astra_operator::handoff::DomainHandoff::beside(vault_path, &vault)
         .map_err(|error| mismatch(format!("{error:#}")))?;
     let ca_tls_certificate = relay
@@ -1446,7 +1467,8 @@ fn hand_over_leaves(
     // The file is named from the request, as the leaves are: the device's name
     // is its choice, and a name with a `/` would write elsewhere.
     let export = format!(
-        "heliosd export-enrolment --public-key {} > {stem}.enrolment.json",
+        "{} export-enrolment --public-key {} > {stem}.enrolment.json",
+        astra_operator::admission::GATEWAY_HELIOSD,
         astra_operator::admission::shell_word(&accepted.request.client_wg_public_key.to_base64()),
     );
     deposit(OperatorArtifact {
@@ -1607,6 +1629,7 @@ fn prepare_invitation(
     let mismatch = |message: String| (Refusal::HandoffMismatch, message);
     let vault = astra_operator::store::load(vault_path)
         .map_err(|error| (Refusal::VaultUnavailable, format!("{error:#}")))?;
+    require_relay(vault_path)?;
     let relay = astra_operator::handoff::DomainHandoff::beside(vault_path, &vault)
         .map_err(|error| mismatch(format!("{error:#}")))?;
     let (Some(gateway_key), Some(server_name)) = (
@@ -1635,8 +1658,8 @@ fn prepare_invitation(
         )
         .map_err(|error| {
             mismatch(format!(
-                "la feuille PQ de la gateway ne vérifie pas sous CA-PQ pour la gateway de ce \
-                 domaine : {error}"
+                "la feuille PQ de la gateway ne vérifie pas sous la CA-PQ de ce coffre. Ce \
+                 coffre est peut-être celui d'un ancien domaine ({error})."
             ))
         })?;
 
@@ -2139,6 +2162,19 @@ impl Ceremony {
         self.key_retry = None;
         self.approved.clear();
         self.idle_until = None;
+    }
+
+    /// Refuses an enrolment, keeping the cause for the page when the refusal
+    /// alone does not name it.
+    fn refuse_enrolment(&mut self, refusal: Refusal, cause: &str) {
+        self.refuse(refusal);
+        if matches!(
+            refusal,
+            Refusal::HandoffMismatch | Refusal::ExportIncomplete | Refusal::DocumentNotSigned
+        ) {
+            tracing::warn!(?refusal, cause, "enrôlement refusé");
+            self.failure_sentence = Some(cause.to_string());
+        }
     }
 
     /// Refuses a chain step, with the plan's own sentence for the page.

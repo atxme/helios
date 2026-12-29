@@ -860,8 +860,10 @@ pub struct OperatorStatus {
     /// operator is told before the keys that no new key is asked for it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub request_reused: bool,
-    /// The plan's sentence for a refused chain step: set with [`Refusal::ChainStepRefused`]
-    /// and no other refusal.
+    /// The cause of a refusal whose kind alone does not name it: set with
+    /// [`Refusal::ChainStepRefused`], and by an enrolment with
+    /// [`Refusal::HandoffMismatch`], [`Refusal::ExportIncomplete`] or
+    /// [`Refusal::DocumentNotSigned`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure_sentence: Option<String>,
 }

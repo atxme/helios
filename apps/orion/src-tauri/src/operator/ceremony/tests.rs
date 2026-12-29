@@ -739,6 +739,37 @@ fn an_unreachable_gateway_falls_back_to_the_supplied_leaf_and_it_is_verified() {
     assert!(domain.registry_is_empty());
 }
 
+/// A vault copied without its domain relay says so, and the page gets the cause.
+#[test]
+fn a_vault_without_its_domain_relay_is_named_before_a_key() {
+    let domain = Domain::new("relay-left-behind");
+    std::fs::remove_file(astra_operator::handoff::path_beside(&domain.vault_path))
+        .expect("remove the relay");
+    let (_, received) = std::sync::mpsc::channel::<Press>();
+    let mut published = Vec::new();
+    run_enrollment_with(
+        Id16::new([2; 16]).expect("id"),
+        EnrollmentGesture::Invite {
+            valid_for_hours: 2,
+            allow_readmission: false,
+            name: "laptop".into(),
+            gateway_pq_certificate: None,
+        },
+        None,
+        received,
+        &mut |status| published.push(status),
+        &mut |_| {},
+        &domain.vault_path,
+        &domain.registry,
+        &|_| Err((Refusal::KeyDeclined, "no key is reached".to_string())),
+    )
+    .expect_err("the relay is required");
+    let last = published.last().expect("status");
+    assert_eq!(last.refusal, Some(Refusal::HandoffMismatch));
+    assert_eq!(last.failure_sentence.as_deref(), Some(RELAY_LEFT_BEHIND));
+    assert!(domain.registry_is_empty());
+}
+
 /// A signed invitation recorded in the domain's registry, and the device's
 /// request for it, built from real keys.
 struct Enrolment {
@@ -2542,7 +2573,8 @@ fn resume_offline_refuses_an_export_that_cannot_draft_a_document() {
         export.negotiation_port = None;
     });
     let error = refused_offline(&domain, id, &text, Refusal::ExportIncomplete);
-    assert_eq!(error, INCOMPLETE_EXPORT);
+    assert!(error.starts_with(INCOMPLETE_EXPORT), "{error}");
+    assert!(error.contains("negotiation port"), "{error}");
 }
 
 /// An edit of the relay, as one case of the relay checks.
@@ -2693,7 +2725,7 @@ fn admission_artifact_names_the_export_command() {
     assert_eq!(
         lines[1],
         format!(
-            "heliosd export-enrolment --public-key {} > {}.enrolment.json",
+            "sudo /opt/helios/current/heliosd export-enrolment --public-key {} > {}.enrolment.json",
             enrolment.request.client_wg_public_key.to_base64(),
             enrolment.request.request_id.to_hex()
         )

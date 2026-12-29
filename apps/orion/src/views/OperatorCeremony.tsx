@@ -45,7 +45,7 @@ const TITLES: Record<OperationKind, string> = {
   revoke_certificate: 'Révoquer un certificat',
   verify_key: 'Vérifier la clé opérateur',
   invite_enrollment: 'Inviter un poste',
-  accept_enrollment: 'Accepter une invitation',
+  accept_enrollment: 'Accepter une demande',
   create_domain: 'Créer un domaine',
   add_key: 'Ajouter une clé',
   remove_key: 'Retirer une clé',
@@ -467,8 +467,9 @@ export function refusalWithCut(
   journal: RotationJournalView | null,
   operation: OperationKind | null,
   peerCut: boolean,
+  failureSentence: string | null = null,
 ): string {
-  const sentence = refusalSentence(refusal, journal, operation)
+  const sentence = refusalSentence(refusal, journal, operation, true, failureSentence)
   return peerCut ? `${sentence} ${CUT_PENDING_SENTENCE}` : sentence
 }
 
@@ -523,7 +524,8 @@ export function refusalSentence(
       return (
         'Le pair est admis, mais son document n’a pas pu être signé. Ne pas l’admettre ' +
         'de nouveau : reprendre cette invitation depuis la liste des invitations pour ' +
-        'signer le document.'
+        'signer le document.' +
+        (failureSentence ? ` Cause : ${failureSentence}` : '')
       )
     case 'invitation_unknown':
       return 'Cette invitation est inconnue de ce poste : la demande n’a rien consommé.'
@@ -573,7 +575,7 @@ export function refusalSentence(
     case 'domain_complete':
       return 'Le domaine est déjà finalisé : CA-TLS et document de credentials sont en place.'
     case 'handoff_mismatch':
-      return 'La proposition ne correspond pas à ce que ce coffre épingle.'
+      return failureSentence ?? 'La proposition ne correspond pas à ce que ce coffre épingle.'
     case 'export_unreadable':
       return "Ce fichier n'est pas un export d'enrôlement de `heliosd export-enrolment`."
     case 'export_other_gateway':
@@ -585,7 +587,7 @@ export function refusalSentence(
     case 'export_leaf_invalid':
       return "La feuille PQ de cet export ne se vérifie pas sous le CA-PQ de ce domaine."
     case 'export_incomplete':
-      return (
+      return failureSentence ?? (
         "Cet export ne suffit pas à construire le document : refaire `heliosd export-enrolment` " +
         'sur la gateway, le pair étant admis.'
       )
@@ -802,7 +804,13 @@ export function OperatorCeremonyPanel({
           variant="outlined"
           sx={{ mt: 1, fontSize: 11.5 }}
         >
-          {refusalWithCut(status.refusal, journal, status.operation, status.peer_cut === true)}
+          {refusalWithCut(
+            status.refusal,
+            journal,
+            status.operation,
+            status.peer_cut === true,
+            status.failure_sentence ?? null,
+          )}
         </Alert>
       )}
       {status.cut_warning && (
