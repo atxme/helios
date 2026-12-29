@@ -11,6 +11,7 @@ import type {
 } from '../types'
 
 const api = vi.hoisted(() => ({
+  operatorOverview: vi.fn().mockResolvedValue({ exists: false }),
   certificateActions: vi.fn(),
   certificateInventory: vi.fn(),
   lastCertificateError: vi.fn(),

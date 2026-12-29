@@ -34,6 +34,7 @@ import { clientDnsError, parseClientDns } from '../clientDns'
 import { readProfileDocument } from '../profileDocument'
 import { CopyButton } from '../components/CopyButton'
 import { InfoHint } from '../components/InfoHint'
+import { AddDevicePanel } from './AddDevicePanel'
 import { EnrollmentPanel } from './EnrollmentPanel'
 import { modeAllowed, modeLevel, modeMeta, PROTECTION_MODES } from '../components/state'
 import {
@@ -197,7 +198,7 @@ const NOMAD_UNAVAILABLE =
 const NOMAD_LOCKED_LABEL = 'Nomade · verrouillé'
 
 /** Action waiting for the user's informed bare-volume decision. */
-type VolumeWarningAction = 'import' | 'save'
+type VolumeWarningAction = 'import' | 'save' | 'device'
 
 /** How long a transient notice stays, in milliseconds. */
 const NOTICE_MS = 3000
@@ -784,7 +785,7 @@ export function ProfilesView({
           'Volume non chiffré accepté : le coffre applicatif reste actif, mais la protection au repos est incomplète.',
       })
       if (action === 'import') fileInput.current?.click()
-      else await persistDraft()
+      else if (action === 'save') await persistDraft()
     } catch (cause) {
       setNotice({
         tone: 'error',
@@ -1420,6 +1421,7 @@ export function ProfilesView({
             >
               {importing ? 'Chargement…' : 'Importer'}
             </Button>
+            <AddDevicePanel allowed={() => volumeAllows('device')} onDocument={importFile} />
             <EnrollmentPanel />
             <Button
               size="small"

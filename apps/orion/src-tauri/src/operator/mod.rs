@@ -50,6 +50,7 @@ use aether::certificates::transport::OperatorOpened;
 use aether::key_negotiation::MAX_PQ_CERTIFICATE_LIFETIME_DAYS;
 use aether_fido::authenticator::DialogOwner;
 use astra_operator::operations::rotation::RotationTerms;
+pub use ceremony::DeviceRequest;
 use ceremony::Press;
 use serde::{Deserialize, Deserializer, Serialize};
 use tokio::sync::{watch, Mutex};
@@ -927,6 +928,43 @@ impl OperatorCeremony {
                 &vault_path,
             )
         })
+        .await
+    }
+
+    /// Starts « Ajouter ce PC » (ADR-010) under the same rule of one ceremony
+    /// at a time. The gateway is reached at its door, so none is connected.
+    pub async fn begin_add_device(
+        &self,
+        name: String,
+        endpoint: String,
+        request: DeviceRequest,
+        vault_path: PathBuf,
+    ) -> Result<OperatorStatus, String> {
+        if !valid_invitation_name(&name) {
+            return Err(
+                "le nom de l'appareil tient en 1 à 64 caractères parmi lettres, chiffres, « . », \
+                 « _ » et « - »"
+                    .to_string(),
+            );
+        }
+        let adding = ceremony::AddDevice {
+            name,
+            endpoint,
+            request,
+        };
+        self.open(
+            OperationKind::AddDevice,
+            move |session_id, presses, publish, artifacts| {
+                ceremony::run_add_device(
+                    session_id,
+                    adding,
+                    presses,
+                    publish,
+                    &mut |artifact| deposit(artifacts, artifact),
+                    &vault_path,
+                )
+            },
+        )
         .await
     }
 

@@ -5,6 +5,7 @@ use aether::certificates::operator_session::{
 };
 use astra_operator::enrollment::InvitationRegistry;
 
+mod device;
 mod recovery;
 mod resumption;
 
@@ -263,6 +264,42 @@ fn fixed_primary_opening() -> astra_operator::authenticator::Opened {
         credential_id: vec![1; 64],
         secret: astra_operator::vault::SlotSecret::new(vec![1; 32]),
     }
+}
+
+/// The request a new device makes of `invitation`, with keys of its own.
+fn signed_request(
+    invitation: &aether::key_negotiation::EnrollmentInvitation,
+    name: &str,
+    csr: DerCertificate,
+) -> aether::key_negotiation::EnrollmentRequest {
+    use aether::certificates::encoding::{MlDsa87Signature, WireGuardKey};
+    use aether::key_negotiation::{
+        wireguard_proof, EnrollmentRequest, ENROLLMENT_FORMAT_VERSION, ENROLLMENT_PROTOCOL_VERSION,
+    };
+
+    let device = aether::wg::generate_keypair().expect("device keys");
+    let device_private = *WireGuardKey::parse(device.private_key.expose())
+        .expect("device private")
+        .as_bytes();
+    let (ml_dsa_private, ml_dsa_public) =
+        aether::certificates::encoding::generate_ml_dsa_87_keypair().expect("ml-dsa");
+    let mut request = EnrollmentRequest {
+        format_version: ENROLLMENT_FORMAT_VERSION,
+        protocol_version: ENROLLMENT_PROTOCOL_VERSION,
+        invitation_id: invitation.invitation_id,
+        invitation_fingerprint: invitation.fingerprint(),
+        request_id: Id16::new(aether::random::public_bytes().expect("random")).expect("id"),
+        timestamp_unix: now_unix(),
+        requested_name: name.into(),
+        client_wg_public_key: WireGuardKey::parse(&device.public_key).expect("device"),
+        tls_csr: csr,
+        client_ml_dsa_87_public_key: ml_dsa_public,
+        wireguard_proof: [0; 32],
+        client_signature: MlDsa87Signature::placeholder(),
+    };
+    request.wireguard_proof =
+        wireguard_proof(&device_private, invitation, &request).expect("proof");
+    request.sign(&ml_dsa_private).expect("signed request")
 }
 
 impl Domain {
@@ -806,8 +843,8 @@ impl Domain {
     fn enrolment_with_csr(&self, name: &str, recorded: bool, csr: DerCertificate) -> Enrolment {
         use aether::certificates::encoding::{MlDsa87Signature, WireGuardKey};
         use aether::key_negotiation::{
-            wireguard_proof, EnrollmentInvitation, EnrollmentRequest, ProtectionMode,
-            ENROLLMENT_FORMAT_VERSION, ENROLLMENT_PROTOCOL_VERSION, MAX_INVITATION_LIFETIME_SECS,
+            EnrollmentInvitation, ProtectionMode, ENROLLMENT_FORMAT_VERSION,
+            ENROLLMENT_PROTOCOL_VERSION, MAX_INVITATION_LIFETIME_SECS,
         };
 
         let now = now_unix();
@@ -838,29 +875,7 @@ impl Domain {
                 .expect("recorded");
         }
 
-        let device = aether::wg::generate_keypair().expect("device keys");
-        let device_private = *WireGuardKey::parse(device.private_key.expose())
-            .expect("device private")
-            .as_bytes();
-        let (ml_dsa_private, ml_dsa_public) =
-            aether::certificates::encoding::generate_ml_dsa_87_keypair().expect("ml-dsa");
-        let mut request = EnrollmentRequest {
-            format_version: ENROLLMENT_FORMAT_VERSION,
-            protocol_version: ENROLLMENT_PROTOCOL_VERSION,
-            invitation_id: invitation.invitation_id,
-            invitation_fingerprint: invitation.fingerprint(),
-            request_id: Id16::new(aether::random::public_bytes().expect("random")).expect("id"),
-            timestamp_unix: now,
-            requested_name: name.into(),
-            client_wg_public_key: WireGuardKey::parse(&device.public_key).expect("device"),
-            tls_csr: csr,
-            client_ml_dsa_87_public_key: ml_dsa_public,
-            wireguard_proof: [0; 32],
-            client_signature: MlDsa87Signature::placeholder(),
-        };
-        request.wireguard_proof =
-            wireguard_proof(&device_private, &invitation, &request).expect("proof");
-        let request = request.sign(&ml_dsa_private).expect("signed request");
+        let request = signed_request(&invitation, name, csr);
         Enrolment {
             invitation,
             request,

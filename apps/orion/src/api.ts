@@ -413,6 +413,10 @@ export const dismissOperatorCeremony = () => invoke<void>('dismiss_operator_cere
 export const operatorCeremonyStatus = () =>
   invoke<OperatorStatus | null>('operator_ceremony_status')
 
+/** « Ajouter ce PC » : la cérémonie se suit par `operatorCeremonyStatus`. */
+export const beginAddDeviceCeremony = (name: string, endpoint: string) =>
+  invoke<OperatorStatus>('begin_add_device_ceremony', { name, endpoint })
+
 /** Les invitations de ce poste ; `peer_admitted` vient de la gateway connectée, si elle répond. */
 export const operatorInvitations = () => invoke<InvitationView[]>('operator_invitations')
 

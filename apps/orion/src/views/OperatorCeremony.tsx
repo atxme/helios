@@ -46,6 +46,7 @@ const TITLES: Record<OperationKind, string> = {
   verify_key: 'Vérifier la clé opérateur',
   invite_enrollment: 'Inviter un poste',
   accept_enrollment: 'Accepter une demande',
+  add_device: 'Ajouter ce PC',
   create_domain: 'Créer un domaine',
   add_key: 'Ajouter une clé',
   remove_key: 'Retirer une clé',
@@ -66,6 +67,7 @@ const VERBS: Record<OperationKind, string> = {
   verify_key: 'Vérifier avec la clé',
   invite_enrollment: 'Inviter avec la clé',
   accept_enrollment: 'Accepter avec la clé',
+  add_device: 'Ajouter avec la clé',
   create_domain: 'Créer avec les clés',
   add_key: 'Ajouter avec les clés',
   remove_key: 'Retirer avec la clé',
@@ -255,6 +257,14 @@ export function rowsOf(manifest: AstraManifest): [string, string][] {
         ['point d’accès', manifest.endpoint],
         ...(manifest.allowed_ips ? [['routes autorisées', manifest.allowed_ips] as [string, string]] : []),
         ...(manifest.ssh_target ? [['cible SSH', manifest.ssh_target] as [string, string]] : []),
+      ]
+    case 'device_addition':
+      return [
+        ['nom', manifest.requested_name],
+        ['gateway', manifest.server_name],
+        ['adresse', manifest.endpoint],
+        ['échéance', instant(manifest.leaves_not_after_unix)],
+        ['CA-PQ', groupedHex(manifest.ca_pq_fingerprint)],
       ]
     case 'domain_creation':
       return [
@@ -527,6 +537,10 @@ export function refusalSentence(
         'signer le document.' +
         (failureSentence ? ` Cause : ${failureSentence}` : '')
       )
+    case 'door_unreachable':
+      return 'Gateway injoignable. Vérifier l’adresse, et que le port UDP 51822 lui est redirigé.'
+    case 'door_refused':
+      return 'La gateway a refusé ce PC. La cause est dans son journal.'
     case 'invitation_unknown':
       return 'Cette invitation est inconnue de ce poste : la demande n’a rien consommé.'
     case 'invitation_consumed':

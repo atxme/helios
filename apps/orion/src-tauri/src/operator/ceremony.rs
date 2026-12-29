@@ -22,9 +22,9 @@ use aether::certificates::encoding::{
     DerCertificate, Id16, MlDsa87PublicKey, TrustDomainId, WireGuardKey,
 };
 use aether::certificates::operator_session::{
-    AcceptanceManifest, AstraManifest, GestureState, InvitationManifest, KeyCheckManifest,
-    KeyPurpose, KeySlotLabel, OperationKind, OperationLocator, OperatorAction, OperatorStatus,
-    Refusal, RemoteState,
+    AcceptanceManifest, AstraManifest, DeviceAdditionManifest, GestureState, InvitationManifest,
+    KeyCheckManifest, KeyPurpose, KeySlotLabel, OperationKind, OperationLocator, OperatorAction,
+    OperatorStatus, Refusal, RemoteState,
 };
 use aether::key_negotiation::{
     decode_enrolment_export_file, decode_request_file, encode_invitation_file,
@@ -39,12 +39,14 @@ use orion_core::enrollment_draft::{Admission, GatewayMaterial};
 
 use super::{dialog_owner, now_unix, ArtifactEncoding, EnrollmentGesture, OperatorArtifact};
 
+mod device;
 mod gateway;
 mod issuer;
 mod revocation;
 mod rotation;
 mod vault;
 mod wait;
+pub use device::{run_add_device, AddDevice, DeviceRequest};
 pub use gateway::run_gateway;
 pub(crate) use gateway::{
     discard_waiting, force_discard_at, page_sentence, unreadable_record, NO_TUNNEL,
@@ -607,7 +609,14 @@ fn accept(
         allowed_ips: accept.allowed_ips.map(str::to_string),
         ssh_target: accept.ssh_target.map(str::to_string),
     };
-    let Some(opened) = open_for_delivery(ceremony, presses, publish, &vault, manifest, connect)?
+    let Some(opened) = open_for_delivery(
+        ceremony,
+        presses,
+        publish,
+        &vault,
+        AstraManifest::EnrollmentAcceptance(manifest),
+        connect,
+    )?
     else {
         return Ok(());
     };
@@ -665,13 +674,13 @@ fn open_for_delivery(
     presses: &Receiver<Press>,
     publish: &mut dyn FnMut(OperatorStatus),
     vault: &AuthorityVault,
-    manifest: AcceptanceManifest,
+    manifest: AstraManifest,
     connect: KeyConnector<'_>,
 ) -> Result<Option<astra_operator::authenticator::Opened>, String> {
     // Shown before any key is asked for anything, and it states what the
     // consumption and the leaves will be.
     ceremony.remote = RemoteState::AwaitingOperator;
-    ceremony.manifest = Some(AstraManifest::EnrollmentAcceptance(manifest));
+    ceremony.manifest = Some(manifest);
     ceremony.gesture = GestureState::AwaitingKey {
         index: 1,
         of: 1,
@@ -859,7 +868,14 @@ fn resume(
         allowed_ips: resume.delivery.allowed_ips.map(str::to_string),
         ssh_target: resume.delivery.ssh_target.map(str::to_string),
     };
-    let Some(opened) = open_for_delivery(ceremony, presses, publish, &vault, manifest, connect)?
+    let Some(opened) = open_for_delivery(
+        ceremony,
+        presses,
+        publish,
+        &vault,
+        AstraManifest::EnrollmentAcceptance(manifest),
+        connect,
+    )?
     else {
         return Ok(());
     };
@@ -2170,7 +2186,11 @@ impl Ceremony {
         self.refuse(refusal);
         if matches!(
             refusal,
-            Refusal::HandoffMismatch | Refusal::ExportIncomplete | Refusal::DocumentNotSigned
+            Refusal::HandoffMismatch
+                | Refusal::ExportIncomplete
+                | Refusal::DocumentNotSigned
+                | Refusal::DoorUnreachable
+                | Refusal::DoorRefused
         ) {
             tracing::warn!(?refusal, cause, "enrôlement refusé");
             self.failure_sentence = Some(cause.to_string());

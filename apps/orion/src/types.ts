@@ -716,6 +716,7 @@ export type OperationKind =
   | 'verify_key'
   | 'invite_enrollment'
   | 'accept_enrollment'
+  | 'add_device'
   | 'create_domain'
   | 'add_key'
   | 'remove_key'
@@ -783,6 +784,8 @@ export type Refusal =
   | { refusal: 'accepted_elsewhere' }
   | { refusal: 'gateway_leaf_unavailable' }
   | { refusal: 'document_not_signed' }
+  | { refusal: 'door_unreachable' }
+  | { refusal: 'door_refused' }
   | { refusal: 'vault_exists' }
   | { refusal: 'location_unavailable' }
   | { refusal: 'vault_full' }
@@ -971,6 +974,15 @@ export interface AcceptanceManifest {
   ssh_target?: string
 }
 
+export interface DeviceAdditionManifest {
+  operation: 'device_addition'
+  server_name: string
+  requested_name: string
+  endpoint: string
+  leaves_not_after_unix: number
+  ca_pq_fingerprint: string
+}
+
 /** Rôle d'une clé, sous les noms que donne l'aperçu du coffre. */
 export type KeyRole = 'principale' | 'recuperation'
 
@@ -1036,6 +1048,7 @@ export type AstraManifest =
   | KeyCheckManifest
   | InvitationManifest
   | AcceptanceManifest
+  | DeviceAdditionManifest
   | DomainCreationManifest
   | KeyAdditionManifest
   | KeyRemovalManifest

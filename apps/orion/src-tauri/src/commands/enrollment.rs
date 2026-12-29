@@ -68,6 +68,24 @@ async fn begin_enrollment_from(
     }
 }
 
+/// The request of « Ajouter ce PC »: this device reads the invitation and
+/// confirms the fingerprint of the vault that signed it.
+pub(crate) async fn begin_enrollment_for_vault(
+    client: &EngineClient,
+    invitation: &str,
+    ca_fingerprint: &str,
+    requested_name: &str,
+) -> Result<String, String> {
+    let preview = preview_enrollment_invitation_from(client, invitation.to_string()).await?;
+    begin_enrollment_from(
+        client,
+        preview.invitation_token,
+        ca_fingerprint.to_string(),
+        requested_name.to_string(),
+    )
+    .await
+}
+
 #[tauri::command]
 pub(crate) async fn list_pending_enrollments(
     state: State<'_, AppState>,
