@@ -680,11 +680,56 @@ async fn prepare_attempt(
             gateway.insert(resolved)
         }
     };
+    let candidates = addresses_off_tunnel(backend.as_ref(), profile, gateway, sink)?;
     let negotiated =
-        crate::key_negotiation::prepare_for_profile_at(profile, identities, &gateway.negotiation)
-            .await?;
+        crate::key_negotiation::prepare_for_profile_at(profile, identities, &candidates).await?;
     let wireguard = gateway.wireguard_after(negotiated.remote());
     Ok((negotiated, wireguard))
+}
+
+/// The addresses to negotiate with: those the mounted tunnel does not swallow
+/// (D-197). Fails with the network at fault when none is left, rather than let
+/// every attempt time out without a reason.
+///
+/// A swallowed address is not tried at all: through a tunnel still alive it
+/// could answer first, and the tunnel would then follow it into itself. Asked
+/// at each attempt: the local network may have changed since the adapter was
+/// mounted, in either direction.
+fn addresses_off_tunnel(
+    backend: &dyn VpnBackend,
+    profile: &ClientProfile,
+    gateway: &Gateway,
+    sink: &EventSink,
+) -> anyhow::Result<Vec<SocketAddr>> {
+    let refusal = |address: &SocketAddr| {
+        let ip = address.ip();
+        backend
+            .swallowing_network(profile, ip)
+            .map(|network| super::swallowed_gateway(&network, ip))
+    };
+    if let WireGuardTarget::Resolved(address) = &gateway.wireguard {
+        if let Some(refused) = refusal(address) {
+            return Err(refused);
+        }
+    }
+    let mut reachable = Vec::new();
+    let mut swallowed = None;
+    for address in &gateway.negotiation {
+        match refusal(address) {
+            None => reachable.push(*address),
+            Some(refused) => {
+                sink(ClientEvent::log(
+                    "warn",
+                    format!("adresse {} écartée : {refused}", address.ip()),
+                ));
+                swallowed = Some(refused);
+            }
+        }
+    }
+    match swallowed {
+        Some(refused) if reachable.is_empty() => Err(refused),
+        _ => Ok(reachable),
+    }
 }
 
 /// Mounts the adapter before the gateway is asked anything (ADR-001 §3 bis,
@@ -697,9 +742,9 @@ async fn hold_traffic(
     progress: &NegotiationProgress,
 ) -> anyhow::Result<()> {
     let held = under_unshared_key(data_plane)?;
-    replace_peer(progress, None, backend.hold_traffic(&held, sink))
-        .await
-        .context("holding the profile's traffic before the negotiation")?;
+    // No context added: the screen shows the outermost message only, and this
+    // one names what the user can act on.
+    replace_peer(progress, None, backend.hold_traffic(&held, sink)).await?;
     // The screen reads the adapter again on a state event only: without one, it
     // would say the machine exposed until the negotiation ends.
     sink(ClientEvent::state(TunnelState::Connecting));
@@ -816,7 +861,8 @@ pub(super) async fn pose_and_await_proof(
     if !posed.as_ref().is_err_and(NothingPosed::marks) {
         progress.driver_touched.store(true, Ordering::SeqCst);
     }
-    posed.context("installing the negotiated PSK on the data plane")?;
+    // No context added, for the same reason as in `hold_traffic`.
+    posed?;
     // The reference was recorded by the pose itself: `up` (re)creates the peer
     // with the candidate, or reads it in place, before any routing or DNS
     // work. No read happens here, so no handshake of an earlier PSK can stand

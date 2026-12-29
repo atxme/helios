@@ -2410,10 +2410,17 @@ famille couverte en entier, avec ou sans `/0`, compte comme capturée.
 
 Limite connue : sous Linux, un tunnel partagé dont les préfixes couvrent
 l'adresse de la gateway, sans couvrir la famille, ne reçoit aucune règle de
-politique pour cette famille. Sans route locale plus précise vers elle, les
-paquets chiffrés repartent dans le tunnel et aucun ne quitte le poste (essayé
-sur le pilote noyau, en IPv4). Sans keepalive, ce tunnel partagé peut rester
-affiché monté sans rien transmettre (par lecture).
+politique pour cette famille. Si aucune route locale n'y mène mieux que le
+tunnel, les paquets chiffrés repartent dans celui-ci et aucun ne quitte le poste
+(essayé sur le pilote noyau). Orion ne route pas autour : l'interface montée, il
+demande au noyau par où sort un paquet vers la gateway, avant chaque essai de
+négociation et après la pose de la vraie clé. Il ne négocie qu'avec les adresses
+qui n'y passent pas, même si le tunnel est vivant ; une seule suffit. L'essai
+échoue s'il n'en reste aucune, ou si l'adresse WireGuard passe par le tunnel. Le
+message nomme le réseau en cause, et ce qui est capté le reste jusqu'au retrait
+de l'interface. Si le noyau ne répond pas, rien n'est refusé. Sous un tunnel déjà
+établi, un changement de réseau local n'est vu qu'à la prochaine négociation par
+le port public ; pour un tunnel classique, à la connexion suivante.
 
 Essayé sur le pilote noyau, dans un espace de noms réseau, pour le trafic IPv4,
 en tunnel complet et partagé. La mort du processus l'est aussi, en tunnel complet :

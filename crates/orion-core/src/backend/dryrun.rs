@@ -70,6 +70,9 @@ pub struct DryRunBackend {
     /// `true` = `hold_traffic` fails and mounts nothing (tests only).
     #[cfg(test)]
     refuse_hold: AtomicBool,
+    /// The gateway addresses the simulated tunnel swallows (tests only).
+    #[cfg(test)]
+    swallowed: std::sync::Mutex<Vec<std::net::IpAddr>>,
     /// The profiles `hold_traffic` received, in order (tests only).
     #[cfg(test)]
     held: std::sync::Mutex<Vec<ClientProfile>>,
@@ -134,6 +137,8 @@ impl Default for DryRunBackend {
             refuse_down: AtomicBool::new(false),
             #[cfg(test)]
             refuse_hold: AtomicBool::new(false),
+            #[cfg(test)]
+            swallowed: std::sync::Mutex::new(Vec::new()),
             #[cfg(test)]
             held: std::sync::Mutex::new(Vec::new()),
             transfer: AtomicU64::new(0),
@@ -205,6 +210,15 @@ impl DryRunBackend {
     #[cfg(test)]
     pub(crate) fn refuse_hold(&self, refuse: bool) {
         self.refuse_hold.store(refuse, Ordering::SeqCst);
+    }
+
+    /// Makes the simulated tunnel swallow what goes to `gateways`.
+    #[cfg(test)]
+    pub(crate) fn swallow(&self, gateways: &[std::net::IpAddr]) {
+        *self
+            .swallowed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = gateways.to_vec();
     }
 
     /// The profiles the traffic was held for, in order.
@@ -461,6 +475,19 @@ impl DryRunBackend {
 
 #[async_trait]
 impl VpnBackend for DryRunBackend {
+    #[cfg(test)]
+    fn swallowing_network(
+        &self,
+        profile: &ClientProfile,
+        gateway: std::net::IpAddr,
+    ) -> Option<String> {
+        self.swallowed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(&gateway)
+            .then(|| profile.allowed_ips.clone())
+    }
+
     async fn up(&self, profile: &ClientProfile, sink: &EventSink) -> anyhow::Result<()> {
         // The data-plane form: an ML-KEM profile must carry the negotiated PSK
         // by now, or the tunnel would come up on the static key pair alone

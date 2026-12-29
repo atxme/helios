@@ -36,7 +36,7 @@
 //! real WireGuard backend (BoringTun + Wintun via `defguard_wireguard_rs`) is
 //! target-only, just like the `netlink` feature on the heliosd side.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
@@ -124,6 +124,15 @@ impl std::error::Error for NothingPosed {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         self.0.source()
     }
+}
+
+/// The failure of a split tunnel that takes in its own gateway (D-197).
+fn swallowed_gateway(network: &str, gateway: IpAddr) -> anyhow::Error {
+    anyhow::anyhow!(
+        "le profil envoie dans le tunnel le réseau {network}, qui contient la gateway \
+         ({gateway}) : le tunnel ne peut pas la joindre depuis ce réseau local. Demander un \
+         profil sans cette adresse"
+    )
 }
 
 /// A WireGuard stack capable of mounting/unmounting a tunnel to a gateway.
@@ -219,6 +228,12 @@ pub trait VpnBackend: Send + Sync {
     /// behind it. The default is therefore fail-closed.
     fn take_pose_reference(&self) -> HandshakeReading {
         HandshakeReading::Unknown
+    }
+
+    /// The network of `profile` that sends a packet for `gateway` back into the
+    /// mounted tunnel, `None` when it leaves or when nothing says otherwise.
+    fn swallowing_network(&self, _profile: &ClientProfile, _gateway: IpAddr) -> Option<String> {
+        None
     }
 
     /// Is the adapter currently mounted? Used to check the invariant.

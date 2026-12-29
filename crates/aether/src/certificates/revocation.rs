@@ -157,8 +157,9 @@ impl EmergencyCertificateRevocation {
     /// [`Self::verify`] for a holder that may have missed earlier revocations
     /// (spec §4.2): any epoch above the persisted one is accepted.
     ///
-    /// Only the holder of a trust store uses it. Astra and the gateway see
-    /// every revocation of their domain, so a skip there is still an anomaly.
+    /// Only the holder of a trust store uses it. The gateway refuses a skip. So
+    /// does Astra, except for the gateway's own revocation, numbered from the
+    /// counter the gateway announces.
     pub fn verify_after_missed(
         &self,
         ca_pq: &MlDsa87PublicKey,
