@@ -129,3 +129,19 @@ fn the_tunnel_opening_needs_a_tunnel_interface() {
         "every key-negotiation rule must name an interface: {rules:?}"
     );
 }
+
+#[test]
+fn the_enrolment_door_opens_on_the_wan_only_when_it_is_served() {
+    let shut = policy();
+    let mut rules = Vec::new();
+    super::super::transport::enrolment_door(&mut rules, &shut, &["eth0".to_string()]);
+    assert!(rules.is_empty());
+
+    let mut served = policy();
+    served.enrolment_port = Some(51822);
+    super::super::transport::enrolment_door(&mut rules, &served, &["eth0".to_string()]);
+    assert_eq!(rules.len(), 2);
+    assert!(rules
+        .iter()
+        .all(|rule| rule.to_string().contains("\"eth0\"") && rule.to_string().contains("51822")));
+}

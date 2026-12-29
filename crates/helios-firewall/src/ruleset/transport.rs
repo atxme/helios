@@ -56,6 +56,48 @@ pub(super) fn wireguard_listener(
     }
 }
 
+/// The enrolment door (ADR-010): public, like negotiation, and opened only
+/// while the daemon serves it.
+pub(super) fn enrolment_door(
+    rules: &mut Vec<Rule>,
+    policy: &FirewallPolicy,
+    wan_ifaces: &[String],
+) {
+    let Some(port) = policy.enrolment_port else {
+        return;
+    };
+    for wan in wan_ifaces {
+        rules.push(
+            Rule::new(
+                Input,
+                vec![
+                    Match::InIface(wan.clone()),
+                    Match::DestPort {
+                        port,
+                        proto: L4::Udp,
+                    },
+                ],
+                Verdict::Accept,
+            )
+            .with_note("enrolment door QUIC listener"),
+        );
+        rules.push(
+            Rule::new(
+                Output,
+                vec![
+                    Match::OutIface(wan.clone()),
+                    Match::SourcePort {
+                        port,
+                        proto: L4::Udp,
+                    },
+                ],
+                Verdict::Accept,
+            )
+            .with_note("enrolment door QUIC replies"),
+        );
+    }
+}
+
 pub(super) fn key_negotiation_listener(
     rules: &mut Vec<Rule>,
     policy: &FirewallPolicy,

@@ -313,6 +313,10 @@ async fn replace_network(
             };
         }
         new_config.adopt_runtime_secrets_from(&running);
+        // The enrolment door is set in `network.toml` alone: a body that does
+        // not name it must not reopen a shut one.
+        new_config.enrolment_door = running.enrolment_door;
+        new_config.enrolment_port = running.enrolment_port;
         // ECA-73: an SSH source inside the tunnel network that the start kept,
         // as the only SSH way in, may be posted back. One it set aside, or a
         // new one, is refused by the validation below.

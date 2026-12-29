@@ -48,6 +48,8 @@ pub(crate) const CONFIGURATION_KEYS: &[&str] = &[
     "wg_address_v6",
     "wg_listen_port",
     "key_negotiation_port",
+    "enrolment_port",
+    "enrolment_door",
     "peers",
     "static_peer_addrs",
     "escrow_public_key",

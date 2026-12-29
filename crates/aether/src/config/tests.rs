@@ -1924,3 +1924,24 @@ fn a_redacted_save_keeps_the_psk_of_a_file_the_typed_read_refuses() {
         );
     });
 }
+
+/// The door opens only served, and a taken default port keeps it shut without
+/// refusing a configuration that was already valid.
+#[test]
+fn the_enrolment_door_port_follows_its_settings() {
+    let mut config = NetworkConfig {
+        key_negotiation_port: Some(51821),
+        ..NetworkConfig::default()
+    };
+    assert!(config.enrolment_door && !config.enrolment_served);
+    assert_eq!(config.enrolment_door_port(), Some(51822));
+    assert_eq!(config.firewall_policy().enrolment_port, None);
+    config.wg_listen_port = 51822;
+    assert_eq!(config.enrolment_door_port(), None);
+    config.wg_listen_port = 51820;
+    config.enrolment_door = false;
+    assert_eq!(config.enrolment_door_port(), None);
+    config.enrolment_door = true;
+    config.key_negotiation_port = None;
+    assert_eq!(config.enrolment_door_port(), None);
+}

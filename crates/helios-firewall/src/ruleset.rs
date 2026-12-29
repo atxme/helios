@@ -170,6 +170,7 @@ pub fn render(policy: &FirewallPolicy, state: TunnelState) -> Result<Ruleset> {
     local_service::outbound(&mut rules, policy);
     transport::wireguard_listener(&mut rules, policy, &wan_ifaces);
     transport::key_negotiation_listener(&mut rules, policy, &wan_ifaces);
+    transport::enrolment_door(&mut rules, policy, &wan_ifaces);
     transport::site_to_site_peers(&mut rules, policy, &wan_ifaces)?;
     gateway_wan::dhcp_lease_renewal(&mut rules, policy, &wan_ifaces);
     gateway_wan::gateway_own_egress(&mut rules, policy, &wan_ifaces);

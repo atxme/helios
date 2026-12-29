@@ -107,6 +107,9 @@ pub struct FirewallPolicy {
     /// `None` means that no key-negotiation listener is ready and the firewall
     /// must keep the port closed.
     pub key_negotiation_port: Option<u16>,
+    /// UDP port of the served enrolment door (ADR-010), `None` when shut.
+    #[serde(default)]
+    pub enrolment_port: Option<u16>,
     /// Behavior outside the tunnel.
     pub mode: PolicyMode,
     /// CIDR or IPs allowed on port 22 (administrative SSH), even when the

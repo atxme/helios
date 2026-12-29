@@ -11,6 +11,7 @@ use crate::secret::SecretString;
 
 use crate::error::{HeliosError, Result};
 use crate::file_lock::FileLock;
+use crate::key_negotiation::DEFAULT_ENROLMENT_PORT;
 use crate::net::{
     format_vip_v6, parse_vip_v4, parse_vip_v6, AddressError, PeerVips, TunnelPrefixV6,
 };
@@ -371,6 +372,17 @@ pub struct NetworkConfig {
     /// service, so the firewall never exposes an unserved socket.
     #[serde(default)]
     pub key_negotiation_port: Option<u16>,
+    /// UDP port of the enrolment door (ADR-010); `None` is
+    /// [`DEFAULT_ENROLMENT_PORT`]. See [`Self::enrolment_door_port`].
+    #[serde(default)]
+    pub enrolment_port: Option<u16>,
+    /// `false` keeps the enrolment door shut, its firewall opening included.
+    #[serde(default = "default_true")]
+    pub enrolment_door: bool,
+    /// Set by the daemon when it starts the door, never read from a file: the
+    /// firewall opens no port that nothing serves.
+    #[serde(skip)]
+    pub enrolment_served: bool,
     /// Authorized peers. Eventually populated by `helios-provisioning` at
     /// enrollment; declarable by hand in the meantime.
     #[serde(default)]
@@ -947,6 +959,11 @@ struct PersistedNetworkConfig<'a> {
     wg_address_v6: Option<TunnelPrefixV6>,
     wg_listen_port: u16,
     key_negotiation_port: Option<u16>,
+    /// Written only when they depart from their defaults, as `wg_address_v6`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    enrolment_port: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    enrolment_door: Option<bool>,
     peers: Vec<PersistedWgPeer<'a>>,
     static_peer_addrs: &'a [String],
     escrow_public_key: &'a Option<String>,
@@ -1026,6 +1043,8 @@ impl<'a> PersistedNetworkConfig<'a> {
             wg_address_v6: config.wg_address_v6,
             wg_listen_port: config.wg_listen_port,
             key_negotiation_port: config.key_negotiation_port,
+            enrolment_port: config.enrolment_port,
+            enrolment_door: (!config.enrolment_door).then_some(false),
             peers: config
                 .peers
                 .iter()
@@ -1701,6 +1720,9 @@ impl NetworkConfig {
             wg_address_v6: self.wg_address_v6,
             wg_listen_port: self.wg_listen_port,
             key_negotiation_port: self.key_negotiation_port,
+            enrolment_port: self.enrolment_port,
+            enrolment_door: self.enrolment_door,
+            enrolment_served: self.enrolment_served,
             peers: self.peers.iter().map(WgPeer::duplicate).collect(),
             static_peer_addrs: self.static_peer_addrs.clone(),
             escrow_public_key: self.escrow_public_key.clone(),
@@ -1749,6 +1771,8 @@ impl NetworkConfig {
         if self.key_negotiation_port.is_none() {
             self.key_negotiation_port = current.key_negotiation_port;
         }
+        // Runtime state: no file and no request body carries it.
+        self.enrolment_served = current.enrolment_served;
         for peer in &mut self.peers {
             let Some(known) = current
                 .peers
@@ -2050,6 +2074,19 @@ impl NetworkConfig {
                 return Err(HeliosError::Config(format!(
                     "key_negotiation_port and the built-in speedtest port ({SPEEDTEST_PORT}) must be distinct"
                 )));
+            }
+        }
+        if let Some(port) = self.enrolment_port {
+            if port == 0
+                || port == self.wg_listen_port
+                || Some(port) == self.key_negotiation_port
+                || port == SPEEDTEST_PORT
+            {
+                return Err(HeliosError::Config(
+                    "enrolment_port must be non-zero and distinct from wg_listen_port, \
+                     key_negotiation_port and the built-in speedtest port"
+                        .into(),
+                ));
             }
         }
         if self.wg_listen_port == SPEEDTEST_PORT {
@@ -2561,6 +2598,23 @@ impl NetworkConfig {
             .any(|iface| iface.trim().eq_ignore_ascii_case(Self::WAN_IFACE_AUTO))
     }
 
+    /// The port the enrolment door may serve on, `None` when it must not.
+    ///
+    /// The default port already taken by another service keeps the door shut
+    /// rather than refusing a configuration that was valid before the door
+    /// existed.
+    pub fn enrolment_door_port(&self) -> Option<u16> {
+        if !self.enrolment_door || self.key_negotiation_port.is_none() {
+            return None;
+        }
+        let port = self.enrolment_port.unwrap_or(DEFAULT_ENROLMENT_PORT);
+        let taken = port == self.wg_listen_port
+            || Some(port) == self.key_negotiation_port
+            || port == SPEEDTEST_PORT
+            || Some(port) == self.iperf_port;
+        (!taken).then_some(port)
+    }
+
     pub fn firewall_policy(&self) -> FirewallPolicy {
         let admin_port = self.admin_iface.as_ref().map(|_| API_PORT);
         FirewallPolicy {
@@ -2575,6 +2629,9 @@ impl NetworkConfig {
             key_negotiation_port: self
                 .wireguard_ready()
                 .then_some(self.key_negotiation_port)
+                .flatten(),
+            enrolment_port: (self.wireguard_ready() && self.enrolment_served)
+                .then(|| self.enrolment_door_port())
                 .flatten(),
             mode: PolicyMode::FailClosed,
             allow_ssh_from: self.allow_ssh_from.clone(),

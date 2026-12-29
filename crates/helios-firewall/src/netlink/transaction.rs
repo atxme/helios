@@ -346,6 +346,7 @@ mod tests {
             wg_peers: vec![],
             wg_listen_port: Some(51820),
             key_negotiation_port: None,
+            enrolment_port: None,
             mode: PolicyMode::FailClosed,
             allow_ssh_from: vec![],
             admin_ifaces: vec![],
