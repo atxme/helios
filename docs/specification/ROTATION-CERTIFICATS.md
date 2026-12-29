@@ -1287,12 +1287,19 @@ sauf pour une révocation déjà appliquée (ci-dessous). Une valeur supérieure
 `current + 1` est un saut refusé : les transitions intermédiaires doivent être
 validées dans l'ordre.
 
-**Exception, pour le poste seul :** il accepte une révocation d'époque
+**Exception du poste :** il accepte une révocation d'époque
 supérieure à `current + 1` si elle est signée par l'ancre épinglée. Il a pu
 manquer la précédente, qu'Astra ne ressert plus une fois ses feuilles expirées
 ou son ancre remplacée. Son compteur prend l'époque reçue. Il n'apprend pas les
-empreintes manquées. Astra et la gateway, qui voient toutes les révocations de
-leur domaine, refusent toujours le saut.
+empreintes manquées. La gateway refuse toujours le saut. Astra aussi, sauf dans le
+cas suivant.
+
+**Exception d'Astra, pour la révocation de la gateway elle-même :** la gateway tient
+ce compteur, et Astra fait signer le numéro qui suit celui qu'elle annonce. Astra ne
+promet donc pas de refuser un saut par rapport aux révocations qu'elle garde. Elle
+signale l'écart avant la signature et ouvre quand même, car un refus permettrait à une
+gateway compromise d'empêcher sa propre révocation. Les cas où elle n'ouvre rien sont
+au §10.2.
 
 Une révocation aux octets signés identiques à une décision déjà au registre
 local, d'époque inférieure ou égale au compteur, est sans effet et ne rejette

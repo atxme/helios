@@ -651,6 +651,10 @@ Une décision portant le compteur `n`, face au compteur courant `c` :
 | `n < c` | refus : retour en arrière |
 | `n > c + 1` | refus : décision manquante |
 
+Deux exceptions à la dernière ligne, pour une révocation (ROTATION §4.2) : Orion l'applique
+si l'ancre épinglée l'a signée, et Astra suit le compteur que la gateway annonce quand c'est
+elle qu'il faut révoquer, en signalant l'écart.
+
 Répétition d'une décision au compteur courant :
 
 | Décision | Octets identiques | Octets différents |

@@ -332,7 +332,7 @@ certificat PQ.
 | SRS-PKI-005 | **Renouvellement automatique.** Orion doit lancer le renouvellement de son certificat à PAR-32 de sa durée de validité. | Aucun geste de l'utilisateur ni de l'opérateur n'est demandé. | ADR-008 §5 | T C |
 | SRS-PKI-006 | **Génération entière.** Un couple de certificats qui mêle deux générations doit être refusé. | Vrai pendant un recouvrement, où chaque moitié est valide seule. | ROT §3.3 | T |
 | SRS-PKI-007 | **Deux générations au plus.** Une identité ne doit jamais avoir plus de deux générations acceptées à la fois. | Leur recouvrement ne dépasse pas PAR-22. | ROT §3.2, §4.1 | T |
-| SRS-PKI-008 | **Compteur sans saut.** Une génération ou une époque ne doit avancer que de un à la fois. | Un saut et un recul sont refusés. Une répétition suit le tableau de SDD-MEC-14. | ROT §4.2 | T |
+| SRS-PKI-008 | **Compteur sans saut.** Une génération ou une époque ne doit avancer que de un à la fois. | Un saut et un recul sont refusés. Une répétition suit le tableau de SDD-MEC-14. Exceptions, pour une révocation : SRS-PKI-065 et SRS-PKI-066. | ROT §4.2 | T |
 | SRS-PKI-009 | **Pas de retour par l'horloge.** Un recul de l'horloge ne doit jamais réactiver une génération retirée. | La génération retirée reste refusée après le recul. | ROT §4.2 | T |
 | SRS-PKI-010 | **Certificat expiré.** Un certificat expiré doit être refusé par la négociation. | Vrai quel que soit le statut publié. | ADR-008 §6 | T |
 | SRS-PKI-011 | **Récupération contrôlée.** La récupération d'une identité expirée doit exiger la preuve de l'ancienne clé privée et l'accord d'une clé matérielle active. | L'une sans l'autre est refusée. | ADR-008 §6 | T C |
