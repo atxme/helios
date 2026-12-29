@@ -2006,7 +2006,7 @@ impl WireGuardBackend {
         // Last, on an adapter fully posed: it keeps what it captures, but no
         // encrypted packet can leave, and nothing else would say why. Not when
         // it only holds the traffic: another address of the gateway may answer
-        // (`refuse_swallowed_gateway`).
+        // (`addresses_off_tunnel`).
         #[cfg(target_os = "linux")]
         if let (PoseKind::Tunnel, Some(endpoint)) = (&kind, peer.endpoint) {
             let gateway = endpoint.ip();

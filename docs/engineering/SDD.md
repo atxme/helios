@@ -878,10 +878,13 @@ MTU à part, sans arrêt.
 contient la gateway, les paquets chiffrés suivent les routes ordinaires et peuvent repartir
 dans le tunnel. Orion demande donc au noyau par où sort un paquet vers la gateway : avant
 chaque essai de négociation, pour toutes les adresses résolues, puis une fois la vraie clé
-posée, pour l'adresse retenue. Si aucune ne sort à côté du tunnel, l'essai échoue en nommant
-le réseau. Les essais ordinaires se poursuivent, car le poste peut changer de réseau entre
-deux : l'échec d'une connexion demandée s'affiche donc après environ 22 secondes. En tunnel
-complet la question ne se pose pas : ces paquets sont marqués et sortent à côté.
+posée, pour l'adresse retenue. Il écarte les adresses qui passent par le tunnel : l'une d'elles
+pourrait répondre la première à travers un tunnel encore vivant. S'il n'en reste aucune, ou si
+l'adresse WireGuard d'un autre hôte y passe, l'essai échoue en nommant le réseau. Les essais
+ordinaires se poursuivent, car le poste peut changer de réseau entre deux : l'échec d'une
+connexion négociée demandée s'affiche donc après environ 22 secondes ; celui d'une connexion
+classique, tout de suite. En tunnel complet la question ne se pose pas : ces paquets sont
+marqués et sortent à côté.
 
 **Changer de profil sans déconnexion (ECA-65).** Le système garde une partie de l'ancien
 profil : ses adresses et ses routes sous Windows, ses routes IPv6 sous Linux. Une fois le

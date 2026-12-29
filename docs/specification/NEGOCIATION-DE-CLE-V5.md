@@ -2414,13 +2414,13 @@ politique pour cette famille. Si aucune route locale n'y mène mieux que le
 tunnel, les paquets chiffrés repartent dans celui-ci et aucun ne quitte le poste
 (essayé sur le pilote noyau). Orion ne route pas autour : l'interface montée, il
 demande au noyau par où sort un paquet vers la gateway, avant chaque essai de
-négociation et après la pose de la vraie clé. Un essai échoue quand toutes les
-adresses où négocier passent par le tunnel, ou quand l'adresse WireGuard y passe ;
-une seule adresse de négociation restée dehors suffit. Le message nomme le réseau
-en cause, et ce qui est capté le reste jusqu'au retrait de l'interface. Si le
-noyau ne répond pas, rien n'est refusé. Sous un tunnel déjà établi, un changement
-de réseau local n'est vu qu'à la négociation suivante, au plus tard celle de la
-reprise.
+négociation et après la pose de la vraie clé. Il ne négocie qu'avec les adresses
+qui n'y passent pas, même si le tunnel est vivant ; une seule suffit. L'essai
+échoue s'il n'en reste aucune, ou si l'adresse WireGuard passe par le tunnel. Le
+message nomme le réseau en cause, et ce qui est capté le reste jusqu'au retrait
+de l'interface. Si le noyau ne répond pas, rien n'est refusé. Sous un tunnel déjà
+établi, un changement de réseau local n'est vu qu'à la prochaine négociation par
+le port public ; pour un tunnel classique, à la connexion suivante.
 
 Essayé sur le pilote noyau, dans un espace de noms réseau, pour le trafic IPv4,
 en tunnel complet et partagé. La mort du processus l'est aussi, en tunnel complet :

@@ -549,33 +549,34 @@ async fn a_re_registered_peer_proves_with_a_handshake_older_than_the_previous_on
     assert!(proof.is_ok(), "{proof:?}");
 }
 
-/// D-197: refused only when no address of the gateway is left outside.
+/// D-197: a swallowed address is not tried, even first in the list, and the
+/// gateway is refused only when no address is left.
 #[test]
-fn a_gateway_is_refused_only_when_the_tunnel_swallows_every_address() {
+fn a_gateway_is_only_asked_at_the_addresses_its_tunnel_leaves_out() {
     let backend = DryRunBackend::default();
     let profile = literal_profile();
     let v6: SocketAddr = "[2001:db8:1::1]:51821".parse().unwrap();
     let v4: SocketAddr = "203.0.113.10:51821".parse().unwrap();
     let elsewhere: SocketAddr = "198.51.100.7:51820".parse().unwrap();
-    let refused = |swallowed: &[SocketAddr], wireguard| {
+    let silent: EventSink = Arc::new(|_| {});
+    let asked = |swallowed: &[SocketAddr], wireguard| {
         backend.swallow(&swallowed.iter().map(SocketAddr::ip).collect::<Vec<_>>());
         let gateway = Gateway {
             negotiation: vec![v6, v4],
             wireguard,
         };
-        refuse_swallowed_gateway(&backend, &profile, &gateway)
-            .err()
-            .map(|error| error.to_string())
+        addresses_off_tunnel(&backend, &profile, &gateway, &silent)
+            .map_err(|error| error.to_string())
     };
     let follows = || WireGuardTarget::FollowsNegotiation(51820);
     let resolved = || WireGuardTarget::Resolved(elsewhere);
 
-    assert_eq!(refused(&[], follows()), None);
-    assert_eq!(refused(&[v6], follows()), None, "IPv4 still answers");
-    assert_eq!(refused(&[v4], follows()), None, "IPv6 still answers");
-    let both = refused(&[v6, v4], follows()).expect("no way out");
+    assert_eq!(asked(&[], follows()), Ok(vec![v6, v4]));
+    assert_eq!(asked(&[v6], follows()), Ok(vec![v4]));
+    assert_eq!(asked(&[v4], follows()), Ok(vec![v6]));
+    let both = asked(&[v6, v4], follows()).expect_err("no way out");
     assert!(both.contains(&profile.allowed_ips), "{both}");
-    assert_eq!(refused(&[v4], resolved()), None);
-    let other_host = refused(&[elsewhere], resolved()).expect("the tunnel cannot leave");
+    assert_eq!(asked(&[v4], resolved()), Ok(vec![v6]));
+    let other_host = asked(&[elsewhere], resolved()).expect_err("the tunnel cannot leave");
     assert!(other_host.contains("198.51.100.7"), "{other_host}");
 }

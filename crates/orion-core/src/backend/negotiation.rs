@@ -680,43 +680,56 @@ async fn prepare_attempt(
             gateway.insert(resolved)
         }
     };
-    refuse_swallowed_gateway(backend.as_ref(), profile, gateway)?;
+    let candidates = addresses_off_tunnel(backend.as_ref(), profile, gateway, sink)?;
     let negotiated =
-        crate::key_negotiation::prepare_for_profile_at(profile, identities, &gateway.negotiation)
-            .await?;
+        crate::key_negotiation::prepare_for_profile_at(profile, identities, &candidates).await?;
     let wireguard = gateway.wireguard_after(negotiated.remote());
     Ok((negotiated, wireguard))
 }
 
-/// Fails when the mounted tunnel leaves no way to the gateway, rather than let
-/// every attempt time out without a reason (D-197).
+/// The addresses to negotiate with: those the mounted tunnel does not swallow
+/// (D-197). Fails with the network at fault when none is left, rather than let
+/// every attempt time out without a reason.
 ///
-/// One address outside the tunnel is enough to negotiate, and the tunnel then
-/// follows it. Asked at each attempt: the local network may have changed since
-/// the adapter was mounted, in either direction.
-fn refuse_swallowed_gateway(
+/// A swallowed address is not tried at all: through a tunnel still alive it
+/// could answer first, and the tunnel would then follow it into itself. Asked
+/// at each attempt: the local network may have changed since the adapter was
+/// mounted, in either direction.
+fn addresses_off_tunnel(
     backend: &dyn VpnBackend,
     profile: &ClientProfile,
     gateway: &Gateway,
-) -> anyhow::Result<()> {
+    sink: &EventSink,
+) -> anyhow::Result<Vec<SocketAddr>> {
     let refusal = |address: &SocketAddr| {
         let ip = address.ip();
         backend
             .swallowing_network(profile, ip)
             .map(|network| super::swallowed_gateway(&network, ip))
     };
-    let mut negotiation = None;
-    for address in &gateway.negotiation {
-        negotiation = refusal(address);
-        if negotiation.is_none() {
-            break;
+    if let WireGuardTarget::Resolved(address) = &gateway.wireguard {
+        if let Some(refused) = refusal(address) {
+            return Err(refused);
         }
     }
-    let wireguard = match &gateway.wireguard {
-        WireGuardTarget::Resolved(address) => refusal(address),
-        WireGuardTarget::FollowsNegotiation(_) => None,
-    };
-    negotiation.or(wireguard).map_or(Ok(()), Err)
+    let mut reachable = Vec::new();
+    let mut swallowed = None;
+    for address in &gateway.negotiation {
+        match refusal(address) {
+            None => reachable.push(*address),
+            Some(refused) => {
+                sink(ClientEvent::log(
+                    "warn",
+                    format!("adresse {} écartée : {refused}", address.ip()),
+                ));
+                swallowed = Some(refused);
+            }
+        }
+    }
+    match swallowed {
+        Some(refused) if reachable.is_empty() => Err(refused),
+        _ => Ok(reachable),
+    }
 }
 
 /// Mounts the adapter before the gateway is asked anything (ADR-001 §3 bis,
