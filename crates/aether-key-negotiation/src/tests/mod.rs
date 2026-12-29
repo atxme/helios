@@ -1,3 +1,4 @@
+mod door;
 mod dual_stack;
 pub(crate) mod fixtures;
 mod limits;
