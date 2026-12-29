@@ -243,7 +243,7 @@ branche de la campagne à `149d1e7c`, le 26 décembre 2026.
 | D-156, D-157 | ECA-44 | renouvellement bloqué | corrigé, 6.9.6 |
 | D-158 | ECA-51 | alerte de redémarrage | corrigé, 6.9.8 |
 | D-182 | ECA-55 | gateway bloquée par une transition jamais publiée | corrigé (question 30) : côté gateway par la campagne (Helios 6.11.17), côté Astra et outil opérateur à part ; répond à D-195, où aucun outil ne signait un abandon tardif |
-| D-185 | ECA-56 | sortie d'urgence d'une gateway révoquée | publication par le parcours : corrigée à part (question 31) ; demande toutes les cinq minutes (D-188) : par la campagne (Orion 7.11.13) ; la chaîne entière reste à prouver |
+| D-185 | ECA-56 | sortie d'urgence d'une gateway révoquée | publication par le parcours : corrigée à part (question 31) ; demande toutes les cinq minutes (D-188) : par la campagne (Orion 7.11.13) ; la chaîne entière est jouée par `scripts/emergency_exit_trial.py` (VTR-50) |
 | D-189 | ECA-57 | gateway révoquée qui négocie encore | corrigé (question 32) |
 | D-199 | ECA-62, ECA-74 | causes des refus nommées au journal | corrigé ; le dernier cas, à la confirmation, sous ECA-74 |
 | D-202 | ECA-76 | statut d'un `release` indépendant de l'état du slot | corrigé |
