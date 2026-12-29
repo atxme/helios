@@ -391,6 +391,17 @@ cargo run -p helios -- --url http://100.64.0.1:8080 profile emit \
 
 Relancer `heliosd` pour que l'admission locale prenne effet.
 
+### Ajouter un poste sans tunnel (guichet)
+
+Une gateway qui a un domaine de confiance ouvre aussi le port **UDP 51822**
+([ADR-010](../adr/ADR-010-GUICHET-D-ENROLEMENT.md)). Derrière une box,
+rediriger ce port vers la gateway, comme 51820 et 51821. Sur le poste qui porte
+le coffre : *Profils › Ajouter ce PC*, un nom, `<hôte>:51820`, un toucher.
+
+Le poste ajouté n'est pas administrateur. `enrolment_door = false` dans
+`network.toml` ferme le guichet ; `enrolment_port` en change le port, que
+l'écran d'Orion ne sait pas encore saisir.
+
 ## Étape 8 — Orion sur Windows
 
 Pour un premier essai fonctionnel, **ne pas signer et ne pas toucher aux

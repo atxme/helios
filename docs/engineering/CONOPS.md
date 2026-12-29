@@ -47,6 +47,7 @@ restent séparés.
 | UC-01 | Installer une gateway | administrateur local, éditeur | vérifier l'empreinte du lot hors bande, lancer l'installateur, régler le réseau | gateway fermée, prête à admettre | SDD-SEQ-01 |
 | UC-02 | Créer le domaine de confiance | opérateur | enregistrer deux clés FIDO2, créer les autorités, amorcer la gateway | autorités hors de la gateway | SDD-SEQ-08 |
 | UC-03 | Enrôler un poste | opérateur, utilisateur | invitation, confirmation de l'empreinte par un autre canal, demande, admission, document de profil | poste admis, clés privées restées sur le poste | SDD-SEQ-06 |
+| UC-11 | Ajouter son propre poste | opérateur avec son coffre | nom, adresse de la gateway, un toucher de clé | poste admis sans droit d'administration, profil importé, depuis un réseau quelconque | SDD-SEQ-12 |
 | UC-04 | Se connecter | utilisateur | choisir un profil, connecter | tunnel monté avec un PSK neuf | SDD-SEQ-03 |
 | UC-05 | Rester connecté | aucun | renouvellement du PSK dans le tunnel, reprise après coupure | pas de geste ; courte interruption possible | SDD-SEQ-04 |
 | UC-06 | Se déconnecter | utilisateur | déconnecter | PSK libéré, adaptateur retiré | SDD-SEQ-05 |

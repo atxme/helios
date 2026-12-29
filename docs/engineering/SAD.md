@@ -48,6 +48,7 @@ flowchart LR
 | Frontière | De | Vers | Ce qui la garde |
 | --- | --- | --- | --- |
 | réseau public | Internet | port de négociation | validation d'adresse, quotas, TLS mutuel, signature |
+| réseau public | Internet | guichet d'enrôlement | admission signée `CA-PQ`, réponse signée par la gateway, quotas ; aucun certificat client |
 | tunnel | pair admis | API de la gateway | adresse de tunnel unique, liée à une clé par WireGuard |
 | administration | pair | routes d'administration | drapeau `admin` du pair, relu à chaque requête |
 | hôte local | processus local | socket d'administration | identité fournie par le noyau |

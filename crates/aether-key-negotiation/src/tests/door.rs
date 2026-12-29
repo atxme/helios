@@ -98,3 +98,23 @@ async fn the_negotiation_alpn_does_not_open_the_door() {
     assert!(connected.is_err());
     assert_eq!(gateway.calls.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+async fn a_source_past_its_window_quota_is_no_longer_served() {
+    let gateway = Arc::new(Gateway {
+        open: true,
+        ..Gateway::default()
+    });
+    let (_endpoint, address) = door(&gateway);
+    for _ in 0..crate::door::MAX_DOOR_CONNECTIONS_PER_SOURCE {
+        door_request(address, "vpn.example", &DoorRequest::Identity {})
+            .await
+            .expect("within the quota");
+    }
+    let refused = door_request(address, "vpn.example", &DoorRequest::Identity {}).await;
+    assert!(refused.is_err());
+    assert_eq!(
+        gateway.calls.load(Ordering::SeqCst),
+        crate::door::MAX_DOOR_CONNECTIONS_PER_SOURCE as usize
+    );
+}
