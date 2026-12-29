@@ -872,8 +872,11 @@ MTU à part, sans arrêt.
 
 **Une gateway prise dans le tunnel (Linux, ECA-81).** Sous un tunnel partagé dont un réseau
 contient la gateway, les paquets chiffrés suivent les routes ordinaires et peuvent repartir
-dans le tunnel. À la fin de chaque pose, Orion demande donc au noyau par où sort un paquet
-vers la gateway. Si c'est par le tunnel, la pose échoue en nommant le réseau. En tunnel
+dans le tunnel. Orion demande donc au noyau par où sort un paquet vers la gateway : avant
+chaque essai de négociation, pour toutes les adresses résolues, puis une fois la vraie clé
+posée, pour l'adresse retenue. Si aucune ne sort à côté du tunnel, l'essai échoue en nommant
+le réseau. Les essais ordinaires se poursuivent, car le poste peut changer de réseau entre
+deux : l'échec d'une connexion demandée s'affiche donc après environ 22 secondes. En tunnel
 complet la question ne se pose pas : ces paquets sont marqués et sortent à côté.
 
 **Changer de profil sans déconnexion (ECA-65).** Le système garde une partie de l'ancien

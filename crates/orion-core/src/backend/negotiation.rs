@@ -680,11 +680,43 @@ async fn prepare_attempt(
             gateway.insert(resolved)
         }
     };
+    refuse_swallowed_gateway(backend.as_ref(), profile, gateway)?;
     let negotiated =
         crate::key_negotiation::prepare_for_profile_at(profile, identities, &gateway.negotiation)
             .await?;
     let wireguard = gateway.wireguard_after(negotiated.remote());
     Ok((negotiated, wireguard))
+}
+
+/// Fails when the mounted tunnel leaves no way to the gateway, rather than let
+/// every attempt time out without a reason (D-197).
+///
+/// One address outside the tunnel is enough to negotiate, and the tunnel then
+/// follows it. Asked at each attempt: the local network may have changed since
+/// the adapter was mounted, in either direction.
+fn refuse_swallowed_gateway(
+    backend: &dyn VpnBackend,
+    profile: &ClientProfile,
+    gateway: &Gateway,
+) -> anyhow::Result<()> {
+    let refusal = |address: &SocketAddr| {
+        let ip = address.ip();
+        backend
+            .swallowing_network(profile, ip)
+            .map(|network| super::swallowed_gateway(&network, ip))
+    };
+    let mut negotiation = None;
+    for address in &gateway.negotiation {
+        negotiation = refusal(address);
+        if negotiation.is_none() {
+            break;
+        }
+    }
+    let wireguard = match &gateway.wireguard {
+        WireGuardTarget::Resolved(address) => refusal(address),
+        WireGuardTarget::FollowsNegotiation(_) => None,
+    };
+    negotiation.or(wireguard).map_or(Ok(()), Err)
 }
 
 /// Mounts the adapter before the gateway is asked anything (ADR-001 §3 bis,
@@ -816,7 +848,8 @@ pub(super) async fn pose_and_await_proof(
     if !posed.as_ref().is_err_and(NothingPosed::marks) {
         progress.driver_touched.store(true, Ordering::SeqCst);
     }
-    posed.context("installing the negotiated PSK on the data plane")?;
+    // No context added, for the same reason as in `hold_traffic`.
+    posed?;
     // The reference was recorded by the pose itself: `up` (re)creates the peer
     // with the candidate, or reads it in place, before any routing or DNS
     // work. No read happens here, so no handshake of an earlier PSK can stand

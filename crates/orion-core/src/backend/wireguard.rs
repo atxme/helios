@@ -1647,8 +1647,9 @@ fn lift_guard(
 ///
 /// Only a family routed as a default route has its encrypted packets marked:
 /// under any other prefix that covers the gateway, they follow the main table.
-/// A more precise local route still lets them out, so the kernel is asked. It
-/// having no answer proves nothing, and refuses nothing.
+/// A local route may still let them out, so the kernel is asked. It having no
+/// answer proves nothing, and refuses nothing. A link-local gateway names its
+/// interface, and no route sends it elsewhere.
 #[cfg(target_os = "linux")]
 fn prefix_swallowing_the_gateway(
     routing: &dyn routes::Routing,
@@ -1656,6 +1657,9 @@ fn prefix_swallowing_the_gateway(
     allowed_ips: &[IpAddrMask],
     gateway: IpAddr,
 ) -> Option<IpAddrMask> {
+    if matches!(gateway, IpAddr::V6(ip) if ip.is_unicast_link_local()) {
+        return None;
+    }
     let covering = linux_routed_prefixes(allowed_ips)
         .iter()
         .map(canonical_prefix)
@@ -2000,20 +2004,19 @@ impl WireGuardBackend {
         sink(ClientEvent::state(TunnelState::Connecting));
 
         // Last, on an adapter fully posed: it keeps what it captures, but no
-        // encrypted packet can leave, and nothing else would say why.
+        // encrypted packet can leave, and nothing else would say why. Not when
+        // it only holds the traffic: another address of the gateway may answer
+        // (`refuse_swallowed_gateway`).
         #[cfg(target_os = "linux")]
-        if let Some(gateway) = peer.endpoint.map(|endpoint| endpoint.ip()) {
+        if let (PoseKind::Tunnel, Some(endpoint)) = (&kind, peer.endpoint) {
+            let gateway = endpoint.ip();
             if let Some(network) = prefix_swallowing_the_gateway(
                 self.routing.as_ref(),
                 &self.ifname,
                 &peer.allowed_ips,
                 gateway,
             ) {
-                anyhow::bail!(
-                    "le profil envoie dans le tunnel le réseau {network}, qui contient la \
-                     gateway ({gateway}) : le tunnel ne peut pas la joindre depuis ce réseau \
-                     local. Demander un profil sans cette adresse"
-                );
+                return Err(super::swallowed_gateway(&network.to_string(), gateway));
             }
         }
 
@@ -2262,6 +2265,19 @@ impl VpnBackend for WireGuardBackend {
 
     fn take_vanished_adapter(&self) -> bool {
         self.vanished.swap(false, Ordering::SeqCst)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn swallowing_network(&self, profile: &ClientProfile, gateway: IpAddr) -> Option<String> {
+        if !self.adapter_is_up() {
+            return None;
+        }
+        let allowed_ips: Vec<_> = crate::profile_import::split_cidr_list(&profile.allowed_ips)
+            .iter()
+            .filter_map(|entry| IpAddrMask::from_str(entry).ok())
+            .collect();
+        prefix_swallowing_the_gateway(self.routing.as_ref(), &self.ifname, &allowed_ips, gateway)
+            .map(|network| network.to_string())
     }
 
     fn adapter_is_up(&self) -> bool {
@@ -3475,6 +3491,11 @@ mod tests {
                 .expect_err(allowed_ips);
             assert!(error.to_string().contains(allowed_ips), "{error:#}");
             assert!(backend.adapter_is_up(), "what is captured stays captured");
+            let gateway: std::net::SocketAddr = endpoint.parse().expect("a literal");
+            let mounted = profile(endpoint, allowed_ips);
+            assert!(backend.swallowing_network(&mounted, gateway.ip()).is_some());
+            let elsewhere = "198.51.100.7".parse().expect("an address");
+            assert_eq!(backend.swallowing_network(&mounted, elsewhere), None);
         }
         // The local network of the trial, 192.0.2.0/24, is more precise.
         backend

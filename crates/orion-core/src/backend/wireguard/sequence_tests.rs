@@ -459,8 +459,19 @@ async fn a_split_tunnel_that_swallows_its_gateway_fails_and_names_the_network() 
             allowed_ips: allowed_ips.into(),
             ..ClientProfile::default()
         };
+        let gateway = profile.endpoint.parse::<std::net::SocketAddr>();
+        let gateway = gateway.expect("a literal").ip();
+        assert_eq!(backend.swallowing_network(&profile, gateway), None, "down");
+        // Another address of the gateway may still answer.
+        let held = super::super::slot_renewal::under_unshared_key(&profile).expect("a key");
+        backend.hold_traffic(&held, &sink).await.expect("held");
         let outcome = backend.up(&profile, &sink).await;
         assert!(backend.adapter_is_up(), "what is captured stays captured");
+        assert_eq!(
+            backend.swallowing_network(&profile, gateway).is_some(),
+            outcome.is_err(),
+            "the negotiation is told the same"
+        );
         assert!(!fake.model().routed.is_empty());
         outcome.map_err(|error| {
             assert!(!crate::backend::NothingPosed::marks(&error));
@@ -524,4 +535,11 @@ async fn a_split_tunnel_that_swallows_its_gateway_fails_and_names_the_network() 
     ] {
         mounting(allowed_ips, endpoint, exit).await.expect(why);
     }
+    // Its own interface, whatever the routes say.
+    let fake = Fake::default();
+    fake.model().exit = tunnel;
+    let link_local = "fe80::1".parse().expect("an address");
+    let prefixes = ["fe80::/10".parse().expect("a prefix")];
+    let swallowed = prefix_swallowing_the_gateway(&fake, "orion9", &prefixes, link_local);
+    assert!(swallowed.is_none());
 }

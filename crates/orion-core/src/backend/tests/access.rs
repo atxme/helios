@@ -441,3 +441,41 @@ async fn a_successful_negotiation_gives_the_held_adapter_its_peer() {
         }
     )));
 }
+
+/// D-197: the network at fault is on the screen, the gateway is not asked, and
+/// a connection asked for gives the access back.
+#[tokio::test(start_paused = true)]
+async fn a_gateway_inside_the_tunnel_is_named_and_never_asked() {
+    let backend = quick(DryRunBackend::default());
+    backend.swallow(&["127.0.0.1".parse().unwrap()]);
+    let identities = WatchingIdentities::refusing(&backend, TRANSIENT);
+    let ctrl =
+        VpnController::new(backend.clone()).with_key_negotiation_identities(identities.clone());
+    let (sink, seen) = watching_sink(&backend);
+
+    ctrl.connect(negotiated(), sink).await;
+    settle(&ctrl).await;
+
+    assert!(identities.seen().is_empty(), "the gateway was asked");
+    let (up_when_shown, message) = failure(&seen);
+    assert!(!up_when_shown);
+    assert!(message.contains(&negotiated().allowed_ips), "{message}");
+}
+
+/// D-197: the same after a change of local network, when the repair finds the
+/// adapter mounted and holds nothing again. The adapter stays.
+#[tokio::test(start_paused = true)]
+async fn a_repair_names_the_network_that_swallows_the_gateway() {
+    let (backend, ctrl, identities) = lost_tunnel(TRANSIENT).await;
+    backend.swallow(&["127.0.0.1".parse().unwrap()]);
+    let (sink, seen) = watching_sink(&backend);
+
+    ctrl.poll_handshake(sink).await;
+    settle(&ctrl).await;
+
+    assert!(identities.seen().is_empty(), "the gateway was asked");
+    assert!(backend.held().is_empty(), "nothing to hold again");
+    let (_, message) = failure(&seen);
+    assert!(message.contains(&negotiated().allowed_ips), "{message}");
+    assert!(ctrl.adapter_is_up(), "a lost tunnel must keep its adapter");
+}
