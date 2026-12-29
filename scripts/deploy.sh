@@ -139,6 +139,11 @@ if [ "$ASTRA_ONLY" = "0" ] && [ "$BUILD_NATIF" = "0" ] && ! docker info >/dev/nu
     echo "Docker indisponible : installer Docker, ou relancer avec --build-natif" >&2
     exit 1
 fi
+if [ "$ASTRA_ONLY" = "0" ] && [ "$BUILD_NATIF" = "0" ] && ! docker buildx version >/dev/null 2>&1; then
+    echo "Docker Buildx absent : sudo apt-get install docker-buildx" >&2
+    echo "(dépôt Docker officiel : docker-buildx-plugin), ou relancer avec --build-natif" >&2
+    exit 1
+fi
 
 # Une seule invite pour tout le déploiement, prise **ici** : dans un pipeline,
 # `helios_ssh_sudo` tourne en sous-shell et le mot de passe y serait perdu.
@@ -394,7 +399,7 @@ deployer_astra() {
     local compose etat wg_pub nom_serveur url rp domaine ancre sortie
     local cle_service tete_audit identite moteur compose_env statut_astra
     local tete_attendue registre_gateway statut_tete_ancienne tete_ancienne
-    local unite_build etat_build resultat_build code_build tentative astra_lire_frais
+    local unite_build etat_build resultat_build code_build tentative astra_lire_frais construire
     local canal_present cert_astra cert_gateway demande_gateway certificat_distant
     local ca_tls_der empreinte_ca_tls ca_tls_distant arg_ca_tls
 
@@ -405,13 +410,13 @@ deployer_astra() {
     # d'exiger un docker local et de transférer plusieurs centaines de Mio.
     compose="$(helios_ssh_sudo_capture "$CIBLE" 'if docker compose version >/dev/null 2>&1; then
             echo "docker compose"
-        elif command -v docker-compose >/dev/null 2>&1; then
+        elif docker-compose version --short 2>/dev/null | grep -qv "^1\\."; then
             echo docker-compose
         elif podman compose version >/dev/null 2>&1; then
             echo "podman compose"
         fi' | tr -d "\r" | head -1)"
     if [ -z "$compose" ]; then
-        echo "    ni docker compose ni podman compose sur $CIBLE — Astra non déployé" >&2
+        echo "    ni docker compose (v2) ni podman compose sur $CIBLE — Astra non déployé" >&2
         echo "    ssh $CIBLE 'sudo apt-get install -y docker.io docker-compose-v2'" >&2
         return 0
     fi
@@ -621,18 +626,30 @@ deployer_astra() {
     if [ "$resultat_build" != "success" ] || [ "$code_build" != "0" ]; then
         # `network: host` est indispensable — voir compose.yaml — mais certaines
         # versions de BuildKit l'exigent habilitée explicitement. Le
-        # constructeur direct, lui, prend le drapeau sans condition. On le tente
-        # avant d'abandonner : c'est la même image et le même contexte.
+        # constructeur direct, lui, permet de l'accorder. On le tente avant
+        # d'abandonner : c'est la même image et le même contexte. Avec Docker,
+        # ce chemin passe par Buildx — `docker build` seul retomberait sur le
+        # constructeur historique, incapable de lire les caches du Dockerfile.
         case "$sortie" in
             *entitlement*|*network.host*|*"network mode"*)
                 echo "    réseau hôte refusé par BuildKit, seconde tentative" >&2
                 # Ce repli ne doit pas réintroduire la dépendance à une session
                 # SSH longue : il est détaché pour la même raison que compose.
                 unite_build="${unite_build}-direct"
+                if [ "$moteur" = docker ]; then
+                    if ! helios_ssh_sudo "$CIBLE" "docker buildx version >/dev/null 2>&1"; then
+                        echo "    Docker Buildx absent sur $CIBLE, requis pour cette seconde tentative :" >&2
+                        echo "      ssh $CIBLE 'sudo apt-get install -y docker-buildx'" >&2
+                        return 1
+                    fi
+                    construire="docker buildx build --load --allow network.host"
+                else
+                    construire="podman build"
+                fi
                 helios_ssh_sudo "$CIBLE" "
                     systemctl reset-failed '$unite_build' >/dev/null 2>&1 || true
                     systemd-run --unit='$unite_build' --working-directory='$racine' \
-                        --property=RuntimeMaxSec=30min $moteur build --network=host \
+                        --property=RuntimeMaxSec=30min $construire --network=host \
                         -f deploy/astra/Dockerfile -t helios/astra:latest . >/dev/null
                 " || {
                     echo "    impossible de lancer la seconde construction" >&2

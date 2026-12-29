@@ -79,6 +79,10 @@ mod container {
 
     impl Fixture {
         fn new(inspect: u8, build: u8, run: u8, produce: bool) -> Self {
+            Self::with_buildx(0, inspect, build, run, produce)
+        }
+
+        fn with_buildx(buildx: u8, inspect: u8, build: u8, run: u8, produce: bool) -> Self {
             static NEXT: AtomicUsize = AtomicUsize::new(0);
             let root = std::env::temp_dir().join(format!(
                 "helios-xtask-container-test-{}-{}",
@@ -96,7 +100,13 @@ printf '%s\n' "$*" >> "$DOCKER_TRACE"
 case "$1" in
     info) exit 0 ;;
     image) exit {inspect} ;;
-    build) exit {build} ;;
+    buildx)
+        case "$2" in
+            version) exit {buildx} ;;
+            build) exit {build} ;;
+            *) exit 25 ;;
+        esac
+        ;;
     run)
         shift
         for arg do
@@ -216,23 +226,24 @@ esac
             0
         );
         let trace = fixture.docker_trace();
-        assert_eq!(trace.len(), 4);
+        assert_eq!(trace.len(), 5);
         assert_eq!(trace[0], "info");
-        assert!(trace[1].starts_with("image inspect helios-build:"));
-        assert!(trace[2].starts_with("build -f "));
-        assert!(trace[2].contains("tools/build-env/Dockerfile"));
-        assert!(trace[3].contains("publisher.json:/helios/keyring.json:ro"));
-        assert!(trace[3].contains("SOURCE_DATE_EPOCH="));
-        assert!(trace[3].contains("cargo run --locked --package xtask -- bundle --native"));
+        assert_eq!(trace[1], "buildx version");
+        assert!(trace[2].starts_with("image inspect helios-build:"));
+        assert!(trace[3].starts_with("buildx build --load -f "));
+        assert!(trace[3].contains("tools/build-env/Dockerfile"));
+        assert!(trace[4].contains("publisher.json:/helios/keyring.json:ro"));
+        assert!(trace[4].contains("SOURCE_DATE_EPOCH="));
+        assert!(trace[4].contains("cargo run --locked --package xtask -- bundle --native"));
         fixture.assert_scratch_clean();
     }
 
     #[test]
     fn container_bundle_preserves_old_staging_when_image_or_command_fails() {
         for (inspect, build, run, count, expected) in [
-            (1, 9, 0, 3, "docker build of helios-build:"),
-            (0, 0, 9, 3, "the build in the container failed"),
-            (0, 0, 0, 3, "was not produced"),
+            (1, 9, 0, 4, "docker buildx build of helios-build:"),
+            (0, 0, 9, 4, "the build in the container failed"),
+            (0, 0, 0, 4, "was not produced"),
         ] {
             let fixture = Fixture::new(inspect, build, run, false);
             let staging = fixture.staging();
@@ -242,13 +253,23 @@ esac
             assert_failure(fixture.bundle(), expected);
             let trace = fixture.docker_trace();
             assert_eq!(trace.len(), count, "{trace:?}");
-            assert_eq!(trace[2].starts_with("build -f "), inspect != 0);
+            assert_eq!(trace[3].starts_with("buildx build "), inspect != 0);
             assert_eq!(
                 fs::read_to_string(staging.join("prior-output")).unwrap(),
                 "prior bundle"
             );
             fixture.assert_scratch_clean();
         }
+    }
+
+    #[test]
+    fn container_bundle_refuses_a_docker_without_buildx_before_building() {
+        let fixture = Fixture::with_buildx(1, 1, 0, 0, false);
+
+        assert_failure(fixture.bundle(), "Docker Buildx is not available");
+
+        assert_eq!(fixture.docker_trace(), ["info", "buildx version"]);
+        fixture.assert_scratch_clean();
     }
 
     #[test]

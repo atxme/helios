@@ -364,8 +364,13 @@ n'oblige pas Orion à ouvrir une connexion HTTPS directe vers Astra.
   n'émet plus de leaf PQ auto-signée. `deploy.sh` rapatrie cette demande au
   premier passage.
 - Un moteur de conteneur sur la gateway (`docker compose` ou `podman compose`).
-  Absent, l'étape est sautée avec la commande d'installation en clair. `buildx`
-  n'est **pas** exigé : compose ≥ 2.33 délègue par défaut la construction à
+  Absent, l'étape est sautée avec la commande d'installation en clair. Compose v1
+  (`docker-compose` 1.x) n'est pas accepté : il construit avec le constructeur
+  historique de Docker, déprécié.
+- `buildx` n'est **pas** exigé pour la construction par compose, qui embarque
+  BuildKit. Il l'est pour la seconde tentative directe, employée seulement si
+  BuildKit refuse le réseau hôte : `deploy.sh` le vérifie alors et s'arrête avec
+  la commande d'installation (`sudo apt-get install -y docker-buildx`). Compose ≥ 2.33 délègue par défaut la construction à
   `docker buildx bake`, que le paquet Ubuntu n'entraîne pas, et se contente
   alors d'un avertissement — l'image n'est pas construite, mais rien n'échoue.
   `deploy.sh` force donc `COMPOSE_BAKE=0`, vérifie que l'image existe après
@@ -441,7 +446,11 @@ chacune des deux, séparément : il ouvre les ancres, pas seulement le slot.
    travail. Y compris le trousseau éditeur *public*, sans lequel `aether/build.rs`
    refuse la compilation `--release` de l'image. La construction tourne dans
    une unité systemd transitoire : une coupure SSH n'annule pas BuildKit, et le
-   script se reconnecte pour lire son résultat et son journal ;
+   script se reconnecte pour lire son résultat et son journal. Le registre de
+   crates et `target/` restent dans des caches BuildKit sur la gateway : les
+   constructions suivantes ne recompilent que les sources du dépôt.
+   `sudo docker builder du` les mesure ; `sudo docker builder prune` les vide,
+   au prix d'une construction à froid ;
 5. à la reprise, la leaf publique produite par « Amorcer la gateway… » (Orion,
    « Domaine ») est copiée sur la gateway ; si le
    domaine n'est pas amorcé : `astra bootstrap`, capture de la clé de service

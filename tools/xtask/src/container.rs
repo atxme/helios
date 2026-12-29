@@ -67,7 +67,7 @@ pub fn image_tag(dockerfile: &Path) -> Result<String> {
     Ok(format!("{IMAGE_REPOSITORY}:{prefix}"))
 }
 
-/// Fails unless the Docker daemon answers.
+/// Fails unless the Docker daemon answers and the Buildx plugin is installed.
 pub fn ensure_docker() -> Result<()> {
     let status = Command::new("docker")
         .arg("info")
@@ -75,10 +75,30 @@ pub fn ensure_docker() -> Result<()> {
         .stderr(Stdio::null())
         .status();
     match status {
-        Ok(status) if status.success() => Ok(()),
+        Ok(status) if status.success() => ensure_buildx(),
         Ok(status) => Err(docker_error(Some(status))),
         Err(_) => Err(docker_error(None)),
     }
+}
+
+/// Fails unless `docker buildx` answers. Without the plugin, `docker build`
+/// silently falls back to the deprecated legacy builder.
+fn ensure_buildx() -> Result<()> {
+    let present = Command::new("docker")
+        .args(["buildx", "version"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .context("running docker buildx version")?
+        .success();
+    if !present {
+        bail!(
+            "Docker Buildx is not available: install it (`sudo apt-get install docker-buildx`, \
+             or `docker-buildx-plugin` from Docker's own repository), \
+             or rebuild with `--native` to build on this host"
+        );
+    }
+    Ok(())
 }
 
 /// The message for an unreachable Docker, whether absent or not answering.
@@ -111,8 +131,10 @@ pub fn ensure_image(root: &Path) -> Result<String> {
         .success();
     if !present {
         println!("==> Building the build image {tag}");
+        // `--load` keeps the image in the local store, where `docker run`
+        // looks for it, whatever driver the current Buildx builder uses.
         let status = Command::new("docker")
-            .arg("build")
+            .args(["buildx", "build", "--load"])
             .arg("-f")
             .arg(&dockerfile)
             .arg("-t")
@@ -121,7 +143,7 @@ pub fn ensure_image(root: &Path) -> Result<String> {
             .status()
             .context("running docker build")?;
         if !status.success() {
-            bail!("docker build of {tag} failed ({status})");
+            bail!("docker buildx build of {tag} failed ({status})");
         }
     }
     Ok(tag)

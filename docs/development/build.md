@@ -14,6 +14,10 @@ les dépendances de développement :
 `--target` ajoute les dépendances nftables, WireGuard et TPM pour une machine
 cible. WSL2 ne valide pas le fonctionnement matériel.
 
+La construction des artefacts livrables demande en plus Docker et son greffon
+Buildx, que ce script n'installe pas : voir
+[Prérequis Docker](../MAINTENANCE.md#prérequis-docker).
+
 ## Builds courants
 
 ```sh
