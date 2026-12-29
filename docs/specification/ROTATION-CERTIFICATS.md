@@ -3608,22 +3608,25 @@ publication, Astra lui sert encore la révocation deux fois avant le remplaçant
 de minutes. Une réponse perdue coûte cinq minutes si c'est la révocation ; si
 c'est le remplaçant, la reprise ne reçoit rien de neuf et il revient à la
 troisième demande comptée depuis elle, soit une quinzaine de minutes aussi. Ces
-durées sont déduites du code d'Astra et de la boucle d'Orion, non rejouées
-ensemble. Un Astra d'une version antérieure qui joint les deux objets
+durées sont déduites du code d'Astra et de la boucle d'Orion, non mesurées. Un Astra d'une version antérieure qui joint les deux objets
 obtient le même refus qu'auparavant, sans nouvelle demande immédiate.
 
-**Limite connue :** la sortie d'urgence n'est pas prouvée de bout en bout. La
-boucle d'Orion est essayée avec des réponses simulées, et les comptes d'objets
-servis par Astra avec le client réel, séparément. Il manque : un essai joignant
-les deux, avec `heliosd` et un tunnel réels, jusqu'à la renégociation sous la
-nouvelle identité. Un poste sans tunnel qui n'a pas reçu le remplaçant est
+**Essai de bout en bout.** `scripts/emergency_exit_trial.py` joue la sortie
+d'urgence avec `heliosd`, Astra et Orion réels et un vrai tunnel WireGuard, dans
+des espaces réseau isolés de Linux. Seuls la puce TPM et le contact des clés de
+sécurité sont simulés. L'opérateur révoque et remplace la gateway par le tunnel,
+qui tient ; un poste qui se reconnecte reçoit le remplaçant, puis refuse
+l'ancienne identité ; après le redémarrage de la gateway, il renégocie sous la
+nouvelle. Un poste resté absent refuse la nouvelle.
+
+**Limite connue :** un poste sans tunnel qui n'a pas reçu le remplaçant est
 réenrôlé : le document hors ligne du §8.4 n'a aucun appelant, et n'en aura pas
 (décision du 26 décembre 2026). Avant la révocation elle-même, un poste connecté peut attendre six
 heures, et un redémarrage de la gateway efface les PSK : aucune nouvelle
 connexion n'est alors négociée pour redemander.
 
-**Procédure d'urgence.** Elle vaut dans cet ordre ; chaque étape n'est établie
-que séparément, par des essais en processus d'Astra, d'Orion et de la gateway.
+**Procédure d'urgence.** Elle vaut dans cet ordre. L'essai de bout en bout joue
+les étapes 1, 2, 4 et 5 ; l'étape 3 n'est établie que par des essais d'Astra.
 
 1. Sur la gateway encore saine, ouvrir la révocation avec remplacement : la
    demande du remplaçant est préparée, sa transition signée et déposée à Astra.
@@ -3672,10 +3675,11 @@ pas les tunnels ouverts, qui tiennent jusqu'à la fin de leur PSK. Un poste qui
 n'a pas reçu le remplaçant doit alors être réenrôlé. Sans remplaçant installé,
 et avec un port de négociation déclaré, `heliosd` ne redémarre pas.
 
-Restent non prouvés : la chaîne entière d'un seul tenant, le parcours de
-l'opérateur contre une gateway et une Astra réelles, le relais des demandes par
-`heliosd` avant ce redémarrage, la tenue du tunnel jusqu'à la seconde demande et
-la renégociation sous la nouvelle identité.
+Restent non prouvés de bout en bout : les attentes de cinq minutes et de six
+heures, dans un tunnel gardé monté ; la reprise d'un parcours interrompu et
+l'étape 3 ; « Couper maintenant » dans ce parcours ; les écrans d'Orion, l'essai
+appelant le code qu'ils commandent ; une vraie puce TPM, de vraies clés de
+sécurité et un poste Windows.
 
 **Limite connue :** une révocation signée sous l'ancre `CA-PQ` sortante, qu'un
 poste n'a pas reçue avant sa bascule vers la nouvelle ancre, ne lui est plus
@@ -3885,6 +3889,8 @@ Profils. Il affiche, sans exposer de secret :
 
 - leafs TLS/PQ active et suivante, générations, échéances et état Astra, dont
   l'attente de la YubiKey ;
+- l'identité de la gateway à laquelle le poste fait confiance maintenant, et non
+  celle du profil ; si elle est révoquée, aucune, et l'écran le dit ;
 - date choisie de renouvellement et dernière erreur ;
 - credentials YubiKey opérateur enregistrés et disponibilité de la
   récupération ;

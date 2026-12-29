@@ -41,13 +41,13 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 81 |
 | à jouer sur cible | 33 |
 | à inspecter | 14 |
-| à relire | 248 |
+| à relire | 250 |
 | partielle | 39 |
 | non vérifiée | 0 |
 | non conforme | 0 |
-| **total** | **415** |
+| **total** | **417** |
 
-La matrice cite 718 tests distincts, passés du 24 au 29 décembre 2026
+La matrice cite 721 tests distincts, passés du 24 au 29 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -324,6 +324,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ADM-041 | MEC-16 | [`helios-api/src/routes/network.rs`](../../crates/helios-api/src/routes/network.rs) | `crates/helios-api/src/security_tests.rs::concurrent_revocations_under_a_kept_lock_all_stand`<br>`crates/helios-api/src/security_tests.rs::a_revocation_over_an_inapplicable_file_publishes_no_revoked_peer` | relue | vérifiée |
 | SRS-ADM-042 | SEQ-10 | [`aether/src/config.rs`](../../crates/aether/src/config.rs) | `crates/aether/src/config/tests/wg_key_form.rs::one_peer_written_in_both_forms_is_refused_as_a_duplicate` | relue | vérifiée |
 | SRS-ADM-043 | SEQ-10 | [`helios-api/src/routes/network.rs`](../../crates/helios-api/src/routes/network.rs) | `crates/helios-api/src/security_tests.rs::a_network_body_prepared_from_an_older_configuration_is_refused` | relue | vérifiée |
+| SRS-ADM-044 | MEC-16 | [`heliosd/src/commands/peer.rs`](../../crates/heliosd/src/commands/peer.rs) | `crates/heliosd/src/commands/peer.rs::peer_add_takes_its_pins_from_the_two_leaves`<br>`crates/heliosd/src/commands/peer.rs::peer_add_refuses_leaves_that_do_not_match_the_admission` | non relue | à relire |
 
 ### PKI — Certificats, Astra et autorité opérateur
 
@@ -522,6 +523,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ORI-025 | MEC-19 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::a_disconnection_unmounts` | non relue | à relire |
 | SRS-ORI-026 | MEC-19 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests/access.rs::a_failed_connection_gives_the_access_back`<br>`crates/orion-core/src/backend/tests/access.rs::a_classic_connection_nobody_answers_gives_the_access_back`<br>`crates/orion-core/src/backend/tests/access.rs::an_adapter_that_cannot_be_removed_is_said` | non relue | à relire |
 | SRS-ORI-027 | MEC-19 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs)<br>[`orion-core/src/backend/wireguard.rs`](../../crates/orion-core/src/backend/wireguard.rs) | `crates/orion-core/src/backend/negotiation/tests.rs::a_gateway_is_only_asked_at_the_addresses_its_tunnel_leaves_out`<br>`crates/orion-core/src/backend/tests/access.rs::a_gateway_inside_the_tunnel_is_named_and_never_asked`<br>`crates/orion-core/src/backend/tests/access.rs::a_repair_names_the_network_that_swallows_the_gateway`<br>`crates/orion-core/src/backend/wireguard/sequence_tests.rs::a_split_tunnel_that_swallows_its_gateway_fails_and_names_the_network`<br>`crates/orion-core/src/backend/wireguard.rs::the_driver_refuses_a_split_tunnel_that_swallows_its_gateway` | non relue | à relire |
+| SRS-ORI-028 | MEC-15 | [`orion-core/src/certificate_inventory.rs`](../../crates/orion-core/src/certificate_inventory.rs) | `crates/orion-core/src/certificate_renewal/tests/sealed_store.rs::the_inventory_shows_the_gateway_identity_the_trust_state_holds` | non relue | à relire |
 
 ### OPS — Exploitation et observabilité
 

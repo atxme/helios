@@ -25,7 +25,7 @@ l'écart est à corriger ici, ou à inscrire au
 | --- | --- | --- | --- |
 | [CONOPS](CONOPS.md) | Concept of Operations | contexte d'exploitation, acteurs, cas d'utilisation, modes | rédigé |
 | [SyRS](SyRS.md) | System Requirements Specification | exigences du système entier, modes, hypothèses, contraintes | rédigé, 32 exigences |
-| [SRS](SRS.md) | Software Requirements Specification | exigences logicielles avec critère d'acceptation, paramètres, glossaire | rédigé, 415 exigences |
+| [SRS](SRS.md) | Software Requirements Specification | exigences logicielles avec critère d'acceptation, paramètres, glossaire | rédigé, 417 exigences |
 | [SAD](SAD.md) | Software Architecture Description | contexte, composants, processus et privilèges, domaines de panne | rédigé |
 | [SDD](SDD.md) | Software Design Description | états, séquences, données, mécanismes, limites | rédigé |
 | [ICD](ICD.md) | Interface Control Document | ports, routes, messages, fichiers, commandes | rédigé, hors options secondaires |
@@ -35,7 +35,7 @@ l'écart est à corriger ici, ou à inscrire au
 | [VTP](VTP.md) | Verification Test Plan | méthodes, environnements, campagnes, essais système, critères | rédigé |
 | [REGRESSION](REGRESSION.md) | Régression sélective | audit, choix, mesures et limites | expérimentation locale |
 | [VTR](VTR.md) | Verification Test Report | résultats | tests automatisés concluants ; aucun essai sur cible |
-| [RTM](RTM.md) | Requirements Traceability Matrix | exigence → conception → code → test → verdict | complète ; 248 lignes dont les tests restent à relire |
+| [RTM](RTM.md) | Requirements Traceability Matrix | exigence → conception → code → test → verdict | complète ; 250 lignes dont les tests restent à relire |
 | [PERF](PERF.md) | Performance Documentation | objectifs, limites, méthodes, mesures | 13 objectifs à chiffrer ; presque aucune mesure |
 | [SBOM](SBOM.md) | Software Bill of Materials | dépendances, licences, contrôles | rédigé ; pas de fichier normalisé |
 | [FORMAL-MAPPING](FORMAL-MAPPING.md) | Formal verification mapping | obligations, hypothèses, menaces et écarts de la campagne formelle, face à ce dossier | provisoire ; aucune preuve disponible |

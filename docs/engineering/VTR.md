@@ -93,6 +93,7 @@ la campagne précédente.
 | VTR-47 | texte de la gateway écarté d'Orion (ECA-79), `main` `e53942de` fusionnée, commit `93aa070e` | `scripts/regression.sh` sur ce poste avec Rust 1.100 ; relecture distincte du commit `dfd25f7d` ; ses réserves ont été suivies par `c5b1bc91`, sauf l'essai de bout en bout d'une nouvelle tentative d'Orion, établie par lecture | 7 600 tests Rust passés, 0 échec, 15 ignorés ; audit et politique des dépendances respectés. Sans la correction, `the_text_a_gateway_closes_with_is_neither_returned_nor_journalled` et `the_identity_a_gateway_announces_is_not_repeated` échouent |
 | VTR-48 | compteur et réponses d'une gateway à révoquer (ECA-80, D-205), `main` `96b4eb13` fusionnée, commit `5b9e7cf8` | `scripts/regression.sh` sur ce poste avec Rust 1.100 ; relecture distincte en deux passes ; ses réserves ont été suivies par `c4acab60` et `1078d6df` ; seuls des documents ont changé ensuite | 7 611 tests Rust passés, 0 échec, 15 ignorés ; interfaces : 265 et 693 ; audit et politique des dépendances respectés. Dix des treize tests nouveaux ou réécrits (dix nouveaux, trois réécrits) échouent quand leur correction est retirée. `an_expected_gateway_counter_is_not_told` et `a_gateway_revocation_at_another_counter_is_never_hidden` gardent un comportement voulu et passent aussi sans elle ; `a_counter_that_does_not_follow_names_both_numbers` ne vérifie que le texte de l'avertissement. Aucun test ne voit : la borne de 5 s de la lecture faite avant l'envoi et le cas où cette lecture échoue, le fait qu'elle précède l'envoi, une révocation qui nomme l'ancienne feuille TLS et la feuille PQ active, et l'affichage de l'avertissement sur la console. Gateway réelle : non essayée |
 | VTR-49 | gateway prise dans un tunnel partagé sous Linux (ECA-81, D-197), `main` `00b1b014` fusionnée, commit `918092f6` | `scripts/regression.sh` sur ce poste avec Rust 1.100, en deux fois : arrêtée à la construction d'Orion `--features headless`, dont le script de construction gardé en cache visait un dossier de travail supprimé, puis cette étape et les suivantes rejouées sur le même commit après recompilation du script ; 14 essais du pilote Linux (`scripts/orion-driver-trial.sh`) ; relecture distincte en trois passes, dont les réserves ont été suivies | 7 615 tests Rust passés, 0 échec, 16 ignorés, dont les 14 essais de pilote, joués à part et réussis ; interfaces : 265 et 693 ; audit et politique des dépendances respectés. Sans la vérification, `a_split_tunnel_that_swallows_its_gateway_fails_and_names_the_network` et l'essai du pilote échouent ; sans la cause rendue à l'écran, `nothing_is_negotiated_while_the_traffic_cannot_be_held` échoue. Sans le contrôle avant la négociation, `a_gateway_inside_the_tunnel_is_named_and_never_asked` et `a_repair_names_the_network_that_swallows_the_gateway` échouent ; si les adresses prises dans le tunnel restent candidates, `a_gateway_is_only_asked_at_the_addresses_its_tunnel_leaves_out` échoue. Aucun test ne voit : la liste filtrée effectivement transmise à la négociation, un refus après une négociation réussie, un réseau local qui change entre deux essais, et une vraie connexion à double pile |
+| VTR-50 | sortie d'urgence de la gateway de bout en bout (D-185, ECA-82, ECA-83), commit `f95c6663` | `scripts/emergency_exit_trial.py`, hors CI : `heliosd`, Astra et Orion réels, vrai tunnel WireGuard, puce TPM et clés de sécurité simulées ; `scripts/regression.sh` sur ce poste avec Rust 1.100 | essai : dix contrôles sur dix. `peer_add_takes_its_pins_from_the_two_leaves` et `the_inventory_shows_the_gateway_identity_the_trust_state_holds` échouent sans leur correction |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
 tous été exécutés et sont passés. La RTM en nomme 599 au 25
@@ -102,7 +103,7 @@ celles de VTR-29, trois par celles de VTR-30, sept par celle de VTR-34 et 53 par
 corrections de la campagne.
 Au 26 décembre elle en nommait 630, tous exécutés et passés dans VTR-36 ; elle en nomme 639 depuis,
 les neuf ajoutés passés avant fusion, dont deux dans VTR-37, un dans VTR-38 et quatre dans VTR-39.
-Au 27 décembre elle en nomme 694, tous exécutés et passés dans VTR-41 ; puis 695, le dernier passé dans VTR-42 ; puis 700, les cinq ajoutés passés dans VTR-43 ; puis 701, le dernier passé dans VTR-44 ; puis 706, les cinq ajoutés passés dans VTR-45 ; puis 708, les deux ajoutés passés dans VTR-46 ; puis 711, les trois ajoutés passés dans VTR-47 ; puis 713, les deux ajoutés passés dans VTR-48 ; puis 718, les cinq ajoutés passés dans VTR-49, dont l'essai de pilote, joué à part.
+Au 27 décembre elle en nomme 694, tous exécutés et passés dans VTR-41 ; puis 695, le dernier passé dans VTR-42 ; puis 700, les cinq ajoutés passés dans VTR-43 ; puis 701, le dernier passé dans VTR-44 ; puis 706, les cinq ajoutés passés dans VTR-45 ; puis 708, les deux ajoutés passés dans VTR-46 ; puis 711, les trois ajoutés passés dans VTR-47 ; puis 713, les deux ajoutés passés dans VTR-48 ; puis 718, les cinq ajoutés passés dans VTR-49, dont l'essai de pilote, joué à part ; puis 721, les trois ajoutés passés dans VTR-50.
 
 N'ont pas été joués : les contrôles de construction en `release`, l'audit des
 dépendances et `cargo deny`, joué en partie pour VTR-32, VTR-35 et VTR-36. La campagne de provisioning simulée ne l'a été que
@@ -138,11 +139,11 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 | vérifiée | 81 |
 | à jouer sur cible | 33 |
 | à inspecter | 14 |
-| à relire | 248 |
+| à relire | 250 |
 | partielle | 39 |
 | non vérifiée | 0 |
 | non conforme | 0 |
-| **total** | **415** |
+| **total** | **417** |
 
 - **Non conformes** : aucune. Écarts soldés : [ECARTS §4](ECARTS.md#4-écarts-soldés).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
