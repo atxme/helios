@@ -17,6 +17,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 
 import * as api from '../../api'
+import { rememberedAddress } from '../../gatewayAddress'
 import type { EnrollmentGesture, InvitationView, OperatorStatus } from '../../types'
 import { FileField } from '../../components/FileField'
 import { InfoHint } from '../../components/InfoHint'
@@ -439,10 +440,10 @@ function DeliveryFields({
   )
 }
 
-/** The endpoint field starts from the connected profile's, until the operator edits it. */
+/** The connected profile's endpoint, else the last one used, until the operator edits it. */
 function useEndpoint(prefill: string): [string, (value: string) => void] {
   const [typed, setTyped] = useState<string | null>(null)
-  return [typed ?? prefill, setTyped]
+  return [typed ?? (prefill || rememberedAddress()), setTyped]
 }
 
 function AcceptForm({

@@ -37,6 +37,7 @@ const click = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 describe('AddDevicePanel', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    window.localStorage.clear()
     api.operatorOverview.mockResolvedValue({ exists: true })
     api.deviceCodeState.mockResolvedValue({ state: 'closed' })
     api.joiningState.mockResolvedValue({ state: 'idle' })
@@ -90,6 +91,29 @@ describe('AddDevicePanel', () => {
     click('Autoriser')
     await screen.findByText('Appareil ajouté')
     expect(onDocument).not.toHaveBeenCalled()
+  })
+
+  it('a_known_gateway_is_not_typed_again_and_a_bare_ip_takes_the_default_port', async () => {
+    api.beginOpenCodeCeremony.mockResolvedValue(status('open_code'))
+    api.operatorArtifacts.mockResolvedValue([
+      { file_name: 'device-code', contents: 'AB12-CD34-EF56-GH78', encoding: 'text' },
+    ])
+    render(
+      <AddDevicePanel
+        allowed={async () => true}
+        onDocument={vi.fn()}
+        knownAddress="203.0.113.7:51820"
+      />,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Ajouter un appareil' }))
+    const field = await screen.findByLabelText<HTMLInputElement>('Adresse de la gateway')
+    expect(field.value).toBe('203.0.113.7')
+    click('Un autre appareil')
+    click('Afficher un code')
+
+    await screen.findByText('AB12-CD34-EF56-GH78')
+    expect(api.beginOpenCodeCeremony).toHaveBeenCalledWith('203.0.113.7:51820')
+    expect(window.localStorage.getItem('helios.gateway-address')).toBe('203.0.113.7:51820')
   })
 
   it('a_code_used_twice_cannot_be_authorised', async () => {

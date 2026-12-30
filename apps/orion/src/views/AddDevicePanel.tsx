@@ -13,6 +13,7 @@ import Typography from '@mui/material/Typography'
 import { MonitorSmartphone } from 'lucide-react'
 
 import * as api from '../api'
+import { fullAddress, rememberAddress, rememberedAddress, shortAddress } from '../gatewayAddress'
 import type { CodeWait, OperatorStatus } from '../types'
 import { OperatorCeremonyPanel } from './OperatorCeremony'
 
@@ -34,10 +35,13 @@ const ended = (status: OperatorStatus) =>
 export function AddDevicePanel({
   allowed,
   onDocument,
+  knownAddress = '',
 }: {
   /** Whether this machine may keep a profile; the caller says why when not. */
   allowed: () => Promise<boolean>
   onDocument: (document: File) => Promise<void>
+  /** A gateway address a profile of this machine already carries. */
+  knownAddress?: string
 }) {
   const [vault, setVault] = useState<boolean | null>(null)
   const [open, setOpen] = useState(false)
@@ -83,6 +87,7 @@ export function AddDevicePanel({
   useEffect(() => {
     if (status?.gesture !== 'done' || delivered.current === status.session_id) return
     delivered.current = status.session_id
+    if (endpoint) rememberAddress(fullAddress(endpoint))
     void (async () => {
       try {
         const [artifact] = await api.operatorArtifacts()
@@ -106,7 +111,7 @@ export function AddDevicePanel({
         setError(String(cause))
       }
     })()
-  }, [status, other, onDocument])
+  }, [status, other, onDocument, endpoint])
 
   // The operator waits for the other device.
   useEffect(() => {
@@ -180,6 +185,7 @@ export function AddDevicePanel({
 
   const show = async () => {
     reset()
+    setEndpoint((typed) => typed || shortAddress(rememberedAddress() || knownAddress))
     if (vault) {
       // A code still open is picked up where it was.
       const found = await api.deviceCodeState().catch(() => null)
@@ -197,7 +203,7 @@ export function AddDevicePanel({
   const joinForm = !vault
   const form = !status && !wait && !added && !joining
   const ready =
-    ENDPOINT.test(endpoint.trim()) &&
+    ENDPOINT.test(fullAddress(endpoint)) &&
     ((!joinForm && other) || NAME.test(name.trim())) &&
     (!joinForm || CODE.test(code.trim()))
 
@@ -205,14 +211,15 @@ export function AddDevicePanel({
     run(async () => {
       if (joinForm) {
         if (!(await allowed())) return
-        await api.joinWithCode(endpoint.trim(), code.trim(), name.trim())
+        await api.joinWithCode(fullAddress(endpoint), code.trim(), name.trim())
+        rememberAddress(fullAddress(endpoint))
         setCode('')
         setJoining(true)
       } else if (other) {
-        setStatus(await api.beginOpenCodeCeremony(endpoint.trim()))
+        setStatus(await api.beginOpenCodeCeremony(fullAddress(endpoint)))
       } else {
         if (!(await allowed())) return
-        setStatus(await api.beginAddDeviceCeremony(name.trim(), endpoint.trim()))
+        setStatus(await api.beginAddDeviceCeremony(name.trim(), fullAddress(endpoint)))
       }
     })
 
@@ -256,7 +263,7 @@ export function AddDevicePanel({
               size="small"
               margin="dense"
               label="Adresse de la gateway"
-              placeholder="vpn.exemple.fr:51820"
+              placeholder="203.0.113.7"
               value={endpoint}
               onChange={(event) => setEndpoint(event.target.value)}
               slotProps={{ htmlInput: { spellCheck: false, autoComplete: 'off' } }}
