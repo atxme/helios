@@ -1356,6 +1356,8 @@ NUL final, normalisation ni encodage de longueur :
 | invitation d'enrôlement v5 | `helios-key-negotiation-enrollment-invitation-v5` |
 | demande d'enrôlement v5 | `helios-key-negotiation-enrollment-request-v5` |
 | document `.orion` v5 | `helios-key-negotiation-orion-document-v5` |
+| admission signée (ADR-010) | `helios-key-negotiation-admission-v5` |
+| réponse du guichet (ADR-010) | `helios-key-negotiation-enrolment-answer-v5` |
 
 Le message `M` conserve ce même domaine comme préfixe : `ctx` et le préfixe
 interne sont deux contrôles distincts. Les deux signatures d'un même type
@@ -3510,6 +3512,10 @@ règle v4 « sans certificat PQ, le défaut est `classic` » est supprimée : un
 admission sans certificat PQ est refusée
 ([§19](#19-fin-des-chemins-hérités)).
 
+Une admission vient de la console, de l'API d'administration, ou d'un objet
+signé `CA-PQ` présenté au guichet ([§15.5](#155-guichet-denrôlement)), qui
+n'accorde jamais `admin`.
+
 ## 15. Enrôlement
 
 ### 15.1 Principe
@@ -3745,6 +3751,37 @@ L'identité est chargée une fois au démarrage. Une rotation exige
 date d'écriture du fichier. La transition est distribuée et synchronisée avant
 ce redémarrage ; l'ordre complet est défini par la
 [spécification de rotation](ROTATION-CERTIFICATS.md).
+
+### 15.5 Guichet d'enrôlement
+
+Ajouté par l'[ADR-010](../adr/ADR-010-GUICHET-D-ENROLEMENT.md). Il remplace le
+transport des étapes d'admission et d'export quand l'opérateur ajoute son propre
+poste ; l'invitation, la demande, la consommation et le document sont ceux des
+§15.2 et §15.3.
+
+La gateway qui a un domaine de confiance écoute en QUIC sur son port de guichet
+(UDP 51822 par défaut, `enrolment_door = false` le ferme), ALPN
+`helios-enrolment/1`, sans certificat client. Le port de négociation garde son
+mTLS.
+
+1. Orion lit l'identité du guichet et vérifie le certificat PQ sous la `CA-PQ`
+   de son coffre, puis son nom et sa clé WireGuard contre le relais de domaine.
+2. Sous une seule ouverture du coffre, il signe l'invitation, reçoit la demande
+   du poste, la consomme, émet les certificats et signe l'**admission** : domaine,
+   époque, gateway, `invitation_id`, `request_id`, nom, clé, certificats,
+   `allow_readmission`, fenêtre de 15 minutes au plus.
+3. La gateway vérifie la signature, le domaine, l'époque, sa clé, la fenêtre et
+   le certificat PQ du poste ; elle enregistre `request_id`, puis admet par le
+   même écrivain que `peer add`, **jamais avec `admin`**, au plancher `ml_kem`.
+   Une clé retirée exige `allow_readmission`.
+4. Elle répond par l'export d'enrôlement, signé par sa clé ML-DSA-87 sur
+   l'empreinte de l'admission et les octets de l'export.
+5. Orion vérifie cette signature **avant** de lire l'export, puis le contrôle
+   comme un export transporté à la main, et signe le document.
+
+La même admission renvoyée rend le même export tant que le pair est admis. Tout
+refus est le même ; le motif va au journal de la gateway. Les octets signés sont
+préfixés par leur domaine ([CRYPTO-SPEC §6](../engineering/CRYPTO-SPEC.md#6-enrôlement)).
 
 ## 16. Hygiène mémoire
 

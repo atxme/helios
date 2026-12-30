@@ -116,6 +116,8 @@ pub enum OperationKind {
     InviteEnrollment,
     /// §15.2: the acceptance of an invitation, which issues the first leaves.
     AcceptEnrollment,
+    /// ADR-010: this device added through the gateway's enrolment door.
+    AddDevice,
     /// The first vault of a domain, created with two operator keys.
     CreateDomain,
     /// A further operator key registered in the vault.
@@ -379,6 +381,10 @@ pub enum Refusal {
     /// The peer is admitted, but its document could not be built or signed:
     /// the acceptance is resumed, not redone.
     DocumentNotSigned,
+    /// The gateway's enrolment door did not answer: nothing reached it.
+    DoorUnreachable,
+    /// The enrolment door refused: the gateway's journal says why.
+    DoorRefused,
     /// The file is not a `heliosd export-enrolment` export: nothing was read from it.
     ExportUnreadable,
     /// The export describes another gateway than the invitation pins, by key, name
@@ -532,6 +538,7 @@ pub enum AstraManifest {
     KeyMarking(KeyMarkingManifest),
     DomainFinalization(DomainFinalizationManifest),
     GatewayBootstrap(GatewayBootstrapManifest),
+    DeviceAddition(DeviceAdditionManifest),
 }
 
 impl AstraManifest {
@@ -551,6 +558,7 @@ impl AstraManifest {
             Self::KeyMarking(_) => OperationKind::MarkKey,
             Self::DomainFinalization(_) => OperationKind::FinalizeDomain,
             Self::GatewayBootstrap(_) => OperationKind::IssueGatewayBootstrap,
+            Self::DeviceAddition(_) => OperationKind::AddDevice,
         }
     }
 
@@ -573,7 +581,8 @@ impl AstraManifest {
             | Self::KeyRemoval(_)
             | Self::KeyMarking(_)
             | Self::DomainFinalization(_)
-            | Self::GatewayBootstrap(_) => None,
+            | Self::GatewayBootstrap(_)
+            | Self::DeviceAddition(_) => None,
         }
     }
 }
@@ -680,6 +689,17 @@ pub struct AcceptanceManifest {
     /// The SSH target the document will carry, shown because it is signed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ssh_target: Option<String>,
+}
+
+/// ADR-010, this device added through the gateway's enrolment door.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceAdditionManifest {
+    pub server_name: String,
+    pub requested_name: String,
+    pub endpoint: String,
+    pub leaves_not_after_unix: u64,
+    pub ca_pq_fingerprint: Fingerprint,
 }
 
 /// §7.5, and the only ceremony held by two parties at once.
@@ -860,8 +880,10 @@ pub struct OperatorStatus {
     /// operator is told before the keys that no new key is asked for it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub request_reused: bool,
-    /// The plan's sentence for a refused chain step: set with [`Refusal::ChainStepRefused`]
-    /// and no other refusal.
+    /// The cause of a refusal whose kind alone does not name it: set with
+    /// [`Refusal::ChainStepRefused`], and by an enrolment with
+    /// [`Refusal::HandoffMismatch`], [`Refusal::ExportIncomplete`] or
+    /// [`Refusal::DocumentNotSigned`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure_sentence: Option<String>,
 }
@@ -1364,6 +1386,7 @@ mod tests {
             (OperationKind::VerifyKey, "verify_key"),
             (OperationKind::InviteEnrollment, "invite_enrollment"),
             (OperationKind::AcceptEnrollment, "accept_enrollment"),
+            (OperationKind::AddDevice, "add_device"),
         ] {
             let encoded = serde_json::to_value(kind).expect("kind");
             assert_eq!(encoded, serde_json::json!(wire));

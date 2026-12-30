@@ -191,3 +191,17 @@ bench = false
 # letting the fuzzer spend its time on the inputs.
 [profile.dev.package.aws-lc-sys]
 opt-level = 3
+
+[[bin]]
+name = "enrolment_door"
+path = "fuzz_targets/enrolment_door.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "enrolment_admission"
+path = "fuzz_targets/enrolment_admission.rs"
+test = false
+doc = false
+bench = false

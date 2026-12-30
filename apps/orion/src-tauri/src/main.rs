@@ -1032,6 +1032,7 @@ fn main() {
             adopt_connected_gateway,
             operator_domain_defaults,
             begin_enrollment_ceremony,
+            begin_add_device_ceremony,
             operator_artifacts,
             operator_invitations,
             revoke_invitation,

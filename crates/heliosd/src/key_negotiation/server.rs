@@ -3,6 +3,22 @@
 
 use super::*;
 
+/// The enrolment door's socket, with the port it holds. `None` without a trust
+/// domain, with the door off, or when the port cannot be had.
+pub fn bind_door(
+    trust_domain: bool,
+    network: &NetworkConfig,
+) -> Option<(u16, std::net::UdpSocket)> {
+    let port = network.enrolment_door_port().filter(|_| trust_domain)?;
+    match aether_key_negotiation::bind_door_socket(port) {
+        Ok(socket) => Some((port, socket)),
+        Err(error) => {
+            tracing::warn!(port, %error, "enrolment door not opened");
+            None
+        }
+    }
+}
+
 /// Starts the negotiation service, and hands back what the internal API needs.
 ///
 /// The returned handler is the **same** object the QUIC listener serves, not a
@@ -29,6 +45,7 @@ pub async fn start(
     boot: &BootDecision,
     dry_run: bool,
     CeilingFeed(ceiling): CeilingFeed,
+    door_socket: Option<std::net::UdpSocket>,
 ) -> Result<Option<Arc<GatewayHandler>>> {
     let (port, gateway_private_key, static_psks) = {
         let network = network.read().await;
@@ -116,6 +133,16 @@ pub async fn start(
         gateway_identity_slot = ?slot,
         "key-negotiation identity selected at startup and served until this daemon restarts"
     );
+    // The enrolment door presents the same TLS identity, on the socket the
+    // daemon bound. Refusing it would leave an open port with nothing of ours
+    // behind it, so it stops the start, as it would for negotiation.
+    let door = door_socket
+        .map(|socket| aether_key_negotiation::door_endpoint(socket, &identity.tls))
+        .transpose()
+        .context("opening the enrolment door")?;
+    if door.is_some() {
+        tracing::info!("enrolment door listening");
+    }
     // Recorded so the lifecycle sweep can tell when the registry has moved
     // past it. Set once: a second listener in one process would be two
     // identities, which nothing here builds.
@@ -168,6 +195,13 @@ pub async fn start(
         endpoint,
         Arc::clone(&handler) as Arc<dyn NegotiationHandler>,
     ));
+    if let Some(endpoint) = door {
+        let door = crate::enrolment_door::EnrolmentDoor::new(
+            Arc::clone(&handler),
+            helios_provisioning::certificates::CertificateRegistry::path(),
+        );
+        tokio::spawn(aether_key_negotiation::serve_door(endpoint, Arc::new(door)));
+    }
     Ok(Some(handler))
 }
 
@@ -249,5 +283,41 @@ fn listener_anchor(path: &str) -> std::path::PathBuf {
                 .expect("an anchor path names a file"),
         ),
         None => path.into(),
+    }
+}
+
+impl crate::enrolment_door::DoorGateway for GatewayHandler {
+    fn identity(&self) -> Option<aether::key_negotiation::DoorIdentity> {
+        use base64::Engine as _;
+
+        let leaf = &self.gateway_pq_certificate;
+        Some(aether::key_negotiation::DoorIdentity {
+            server_name: leaf.subject.clone(),
+            wireguard_public_key: leaf.wireguard_public_key.clone(),
+            pq_certificate: base64::engine::general_purpose::STANDARD
+                .encode(serde_json::to_vec(leaf).ok()?),
+        })
+    }
+
+    /// The served PQ leaf, so that the export names the key that signs it.
+    fn export_material(&self) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
+        let material =
+            super::public_material()?.context("this gateway has no key-negotiation material")?;
+        let leaf = serde_json::to_vec(&self.gateway_pq_certificate)
+            .context("encoding the served PQ leaf")?;
+        Ok((material.certificate_der, leaf))
+    }
+
+    fn sign(
+        &self,
+        export: String,
+        admission: &aether::key_negotiation::SignedAdmission,
+    ) -> anyhow::Result<aether::key_negotiation::EnrolmentAnswer> {
+        aether::key_negotiation::EnrolmentAnswer::sign(
+            export,
+            admission,
+            &self.gateway_pq_private_key,
+        )
+        .map_err(|error| anyhow::anyhow!("{error}"))
     }
 }

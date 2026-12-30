@@ -264,7 +264,7 @@ Il faut un chemin local, sinon rien ne peut démarrer : aucune mutation distante
 n'est autorisée tant qu'aucun administrateur n'est déclaré (ADR-003 §3).
 
 ```sh
-sudo heliosd peer add --name poste-admin --public-key <clé publique> --admin
+sudo /opt/helios/current/heliosd peer add --name poste-admin --public-key <clé publique> --admin
 sudo systemctl restart heliosd     # la config locale est relue au démarrage
 ```
 
@@ -437,8 +437,8 @@ F14. Le parcours dans Orion est à valider en recette sous Windows.
    Si aucune gateway ne répond, ou si elle refuse l'admission, le geste s'arrête
    après les feuilles. Les artefacts sont alors les deux feuilles (la feuille
    `.der` est remise en octets bruts) et `admission.txt`, dont les trois lignes
-   sont : `heliosd peer add … --minimum-mode ml-kem` ;
-   `heliosd export-enrolment --public-key <clé> > <nom>.enrolment.json` ; et
+   sont : `sudo /opt/helios/current/heliosd peer add … --minimum-mode ml-kem` ;
+   `sudo /opt/helios/current/heliosd export-enrolment --public-key <clé> > <nom>.enrolment.json` ; et
    « Ajouter --admin à la première ligne pour le premier administrateur, puis
    « Reprendre » avec ce fichier. ». Le premier administrateur sans tunnel est
    décrit à la suite de la reprise (étape 4).
@@ -470,10 +470,10 @@ d'administration. Le parcours se fait en trois temps :
    `poste-admin` :
 
    ```sh
-   sudo heliosd peer add --name poste-admin --public-key <clé> \
+   sudo /opt/helios/current/heliosd peer add --name poste-admin --public-key <clé> \
      --certificate <id>-client-cert.der --pq-certificate <id>-client-pq-cert.json \
      --minimum-mode ml-kem --admin
-   sudo heliosd export-enrolment --public-key <clé> > poste-admin.enrolment.json
+   sudo /opt/helios/current/heliosd export-enrolment --public-key <clé> > poste-admin.enrolment.json
    ```
 
    Sans les deux feuilles, `peer add` refuse sur une gateway qui a un domaine de

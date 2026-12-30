@@ -45,7 +45,7 @@ Read only the documents relevant to the touched area:
 | WireGuard, routing, firewall    | `docs/adr/ADR-001-WIREGUARD.md`, `docs/ARCHITECTURE.md`                                        |
 | Publisher signatures / recovery | `docs/adr/ADR-002-SIGNATURES-PQ.md`                                                            |
 | Application updates             | `docs/adr/ADR-003-MISES-A-JOUR-APPLICATIVES.md`                                                |
-| Delivery, admission, secrets    | `docs/adr/ADR-004-CHAINE-DE-LIVRAISON.md`                                                      |
+| Delivery, admission, secrets    | `docs/adr/ADR-004-CHAINE-DE-LIVRAISON.md`, `docs/adr/ADR-010-GUICHET-D-ENROLEMENT.md` |
 | Pre-WireGuard key negotiation   | `docs/adr/ADR-005-NEGOCIATION-DE-CLE.md`, `docs/specification/NEGOCIATION-DE-CLE-V5.md`        |
 | Secrets at rest                 | `docs/adr/ADR-006-SECRETS-AU-REPOS.md`                                                         |
 | TPM update window               | `docs/adr/ADR-007-FENETRE-DE-MISE-A-JOUR.md`                                                   |

@@ -884,7 +884,8 @@ impl RotationsOverview {
             local_ca_epoch: vault
                 .as_ref()
                 .and_then(|vault| vault.domain.as_ref())
-                .and_then(|domain| domain.ca_epoch),
+                // Only an anchor rotation records it: absent, it is the first.
+                .map(|domain| domain.ca_epoch.unwrap_or(1)),
             local_ca_tls_epoch: vault
                 .as_ref()
                 .and_then(|vault| vault.domain.as_ref())

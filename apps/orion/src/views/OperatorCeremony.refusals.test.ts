@@ -62,6 +62,14 @@ describe('refusalSentence for an offline export', () => {
     expect(refusalSentence({ refusal: 'export_incomplete' })).toMatch(/export-enrolment/)
   })
 
+  it('says_the_cause_an_enrolment_refusal_carries', () => {
+    for (const refusal of ['handoff_mismatch', 'export_incomplete', 'document_not_signed'] as const) {
+      expect(
+        refusalSentence({ refusal }, null, 'accept_enrollment', true, 'astra-domain.json est absent'),
+      ).toMatch(/astra-domain\.json est absent/)
+    }
+  })
+
   it('names_each_relay_family_that_differs', () => {
     expect(refusalSentence({ refusal: 'export_relay_unavailable' })).toMatch(/relais du domaine/)
     expect(refusalSentence({ refusal: 'export_relay_rp_id' })).toMatch(/RP ID WebAuthn/)

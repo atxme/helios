@@ -111,6 +111,7 @@ sources abrégées sont : `V5` = [négociation v5](../specification/NEGOCIATION-
 | SRS-FW-026 | **Portail et clients du tunnel.** L'ouverture de portail captif ne doit jamais s'appliquer au trafic entrant par le tunnel. | Dans `captive_portal`, le HTTP d'un client du tunnel est rejeté. | FW2 « Rejet explicite » | T |
 | SRS-FW-027 | **Port de négociation.** Le port de négociation ne doit être ouvert que sur les interfaces WAN et sur celle du tunnel. | PAR-02 est accepté sur ces interfaces et refusé sur un LAN. | ADR-005 amendement du 9 octobre | T C |
 | SRS-FW-028 | **Maintenance visible.** L'exploitation sans pare-feu doit être visible dans l'état publié. | Le marqueur `/run/helios/ready` et l'état de l'API portent ce mode. | ADR-001 §3 ter | T C |
+| SRS-FW-029 | **Port du guichet.** Le port du guichet ne doit être ouvert que sur les WAN d'une gateway qui le sert. | Sans domaine de confiance, avec `enrolment_door = false`, ou si le daemon n'a pas obtenu le port, PAR-62 est refusé partout ; un port changé à chaud n'est pas ouvert avant le redémarrage. | ADR-010, V5 §15.5 | T C |
 
 ### 4.3 NET — Adressage et DNS des clients
 
@@ -318,6 +319,14 @@ désigne la signature par laquelle la gateway rend ce candidat définitif.
 | SRS-ADM-042 | **Une clé, un pair.** Une configuration qui déclare deux fois la même clé WireGuard doit être refusée, quelle que soit son écriture. | Base64 et hexadécimal désignent la même clé. | V5 §11.1 | T |
 | SRS-ADM-043 | **Configuration lue avant d'écrire.** `POST /api/network` ne doit rien écrire si la configuration a changé depuis la lecture dont son corps est parti. | Réponse `409` si la version renvoyée est dépassée, `428` si elle manque. Un retrait et un changement d'interface montante changent la version. | V5 §11.2 | T |
 | SRS-ADM-044 | **Admission par les feuilles.** Sur une gateway qui a un domaine de confiance, `heliosd peer add` doit tirer des deux feuilles du poste les empreintes qu'il épingle. | La ligne donnée par Orion, sans empreinte, admet le poste. Une empreinte donnée qui ne désigne pas la feuille est refusée. | OPERATOR-TOOLING, premier administrateur | T |
+| SRS-ADM-045 | **Admission signée.** La gateway ne doit admettre par le guichet que sur une admission que sa `CA-PQ` a signée pour elle. | Une autre autorité, un autre domaine, une autre époque, une autre gateway, une fenêtre dépassée ou de plus de PAR-61 sont refusés ; rien n'est écrit. | ADR-010, V5 §15.5 | T |
+| SRS-ADM-046 | **Guichet sans droit d'administration.** La gateway ne doit jamais accorder `admin` par le guichet. | Le pair admis n'est pas administrateur ; l'admission n'a pas de champ pour le demander. | ADR-010, V5 §15.5 | T |
+| SRS-ADM-047 | **Admission à usage unique.** La gateway doit enregistrer `request_id` durablement avant d'admettre. | Après un retrait, la même admission est refusée ; un autre objet sous le même `request_id` l'est aussi. | ADR-010, V5 §15.5 | T |
+| SRS-ADM-048 | **Réadmission par le guichet.** La gateway doit refuser au guichet une clé retirée sans `allow_readmission`. | Une admission ordinaire est refusée ; une admission qui autorise la réadmission aboutit. | ADR-010, V5 §15.5 | T |
+| SRS-ADM-049 | **Réponse perdue.** La gateway doit rendre le même export à une admission renvoyée dont le pair est toujours admis. | La table des pairs ne change pas. | ADR-010, V5 §15.5 | T |
+| SRS-ADM-050 | **Réponse signée.** Orion ne doit lire un export reçu du guichet qu'après avoir vérifié la signature de la gateway. | La clé vient d'un certificat PQ vérifié sous la `CA-PQ` du coffre ; la signature couvre l'empreinte de l'admission et les octets de l'export. | ADR-010, V5 §15.5 | T |
+| SRS-ADM-051 | **Refus unique.** Le guichet doit répondre le même refus quelle qu'en soit la cause. | La réponse ne dit ni motif ni état d'admission ; le motif va au journal de la gateway. | ADR-010, V5 §15.5 | T |
+| SRS-ADM-052 | **Bornes du guichet.** La gateway doit borner les connexions au guichet à PAR-63, PAR-64 et PAR-65. | Une source au-delà de son quota n'est plus servie ; un message de plus de PAR-67 est refusé ; une connexion ne dure pas plus de PAR-66. | ADR-010, V5 §15.5 | T |
 
 ### 4.7 PKI — Certificats, Astra et autorité opérateur
 
@@ -520,6 +529,7 @@ certificat PQ.
 | SRS-ORI-026 | **Rétablissement après échec.** L'échec d'une connexion demandée par l'utilisateur doit rétablir l'accès réseau normal du poste. | Au plus tard quand l'échec s'affiche, l'adaptateur est retiré, sans geste de l'utilisateur. Vrai avec un port bloqué comme avec un handshake jamais obtenu. La reprise automatique d'un tunnel établi relève de SRS-PSK-050. | ADR-001 §3 bis | T C |
 | SRS-ORI-027 | **Gateway prise dans le tunnel.** Sous Linux, Orion doit faire échouer la connexion d'un tunnel partagé qui renvoie dans le tunnel les paquets destinés à la gateway. | Le noyau envoie par le tunnel toutes les adresses de la gateway : la connexion échoue sans rien lui demander, et le message nomme le réseau du profil en cause ; vrai aussi pour la reprise d'un tunnel perdu. Une adresse restée dehors suffit à se connecter. | V5 §11.4 | T |
 | SRS-ORI-028 | **Identité de la gateway montrée.** L'écran des certificats d'Orion doit montrer l'identité active de la gateway dans l'état de confiance du poste. | Après un remplacement, c'est la nouvelle et non celle du profil. Si elle est révoquée ou si l'état est illisible, aucune n'est montrée et l'écran le dit. Celle du profil ne sert que si le poste n'a pas d'état ou pas l'identité protégée. | ROTATION §12.2 | T |
+| SRS-ORI-029 | **Ajouter ce PC.** Orion doit ajouter ce poste par le guichet avec une seule ouverture du coffre. | Un toucher de clé ; le document signé est importé ; un refus du guichet ne livre aucun document. | ADR-010, V5 §15.5 | T C |
 
 ### 4.13 OPS — Exploitation et observabilité
 
@@ -607,6 +617,13 @@ nomme la constante qui fait foi.
 | PAR-58 | période d'interrogation d'Orion pour la confiance | 6 h, moins 10 min au plus | `TrustSchedule` |
 | PAR-59 | relais vers Astra par poste et par minute | 3 | `AUTHORITY_CHECKS_PER_INTERVAL` |
 | PAR-60 | attente du premier handshake d'une connexion classique | 30 s | `PROVISION_HANDSHAKE_TIMEOUT` |
+| PAR-61 | fenêtre d'une admission signée | 15 min au plus | `MAX_ADMISSION_LIFETIME_SECS` |
+| PAR-62 | port UDP du guichet par défaut | 51822 | `DEFAULT_ENROLMENT_PORT` |
+| PAR-63 | connexions au guichet par source et par minute | 8 | `MAX_DOOR_CONNECTIONS_PER_SOURCE` |
+| PAR-64 | connexions simultanées au guichet, par source et en tout | 4 et 16 | `MAX_ACTIVE_DOOR_CONNECTIONS_PER_SOURCE`, `MAX_ACTIVE_DOOR_CONNECTIONS` |
+| PAR-65 | connexions au guichet par minute, toutes sources | 120 | `MAX_DOOR_CONNECTIONS` |
+| PAR-66 | durée d'une connexion au guichet | 30 s | `DOOR_CONNECTION_LIFETIME` |
+| PAR-67 | taille d'un message du guichet | 128 Kio au plus | `MAX_ENROLMENT_DOOR_MESSAGE_BYTES` |
 
 ## 6. Glossaire
 

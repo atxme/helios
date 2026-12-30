@@ -39,7 +39,23 @@ RUN test -f "$HELIOS_PUBLISHER_KEYRING_PATH" || { \
         echo "  il est déposé par scripts/deploy.sh depuis \$HELIOS_PUBLISHER_EPOCH" >&2; \
         exit 1; \
     }
-RUN cargo build --release -p astra
+# Le registre de crates et `target/` vivent dans des caches BuildKit, conservés
+# d'une construction à l'autre sur la machine qui construit : modifier une
+# source ne retélécharge ni ne recompile plus les dépendances.
+#
+# Le `touch` est obligatoire avec un `target/` conservé. Cargo compare les dates
+# des sources à celle de sa dernière compilation, or `git archive` leur donne la
+# date du commit : revenir à un commit plus ancien laisserait sinon l'ancien
+# binaire en place. Toutes les sources du dépôt sont donc recompilées, les
+# dépendances du registre ne le sont pas.
+#
+# Le binaire sort du cache dans la même instruction : un cache n'entre dans
+# aucune couche.
+RUN --mount=type=cache,id=helios-astra-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=helios-astra-target,target=/src/target,sharing=locked \
+    find /src -path /src/target -prune -o -type f -exec touch {} + \
+ && cargo build --release --locked -p astra \
+ && cp target/release/astra /usr/local/bin/astra
 
 FROM debian:trixie-slim
 
@@ -50,7 +66,7 @@ RUN useradd --system --uid 10001 --user-group --no-create-home --shell /usr/sbin
  && chown astra:astra /var/lib/astra \
  && chmod 0700 /var/lib/astra
 
-COPY --from=build /src/target/release/astra /usr/local/bin/astra
+COPY --from=build /usr/local/bin/astra /usr/local/bin/astra
 
 USER astra:astra
 ENV ASTRA_STATE_DIR=/var/lib/astra

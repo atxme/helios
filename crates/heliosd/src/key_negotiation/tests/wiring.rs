@@ -162,6 +162,7 @@ async fn daemon(now: u64, records: Option<ServedIdentitySlot>) -> Daemon {
         &BootDecision::Disabled,
         true,
         CeilingFeed::of(&helios_api::ConsoleFeeds::default()),
+        None,
     )
     .await
     .expect("start")

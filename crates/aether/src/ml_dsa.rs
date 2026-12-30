@@ -85,6 +85,9 @@ const SUPPORTED_CONTEXTS: &[&[u8]] = &[
     b"helios-key-negotiation-enrollment-invitation-v5",
     b"helios-key-negotiation-enrollment-request-v5",
     b"helios-key-negotiation-orion-document-v5",
+    // ADR-010.
+    b"helios-key-negotiation-admission-v5",
+    b"helios-key-negotiation-enrolment-answer-v5",
     // ROTATION-CERTIFICATS §2.3.1.
     b"helios-trust-base-state-v5",
     b"helios-gateway-bootstrap-request-v5",

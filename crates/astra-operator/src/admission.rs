@@ -17,6 +17,9 @@ pub fn shell_word(value: &str) -> String {
     }
 }
 
+/// The daemon as installed on a gateway: not on the `PATH` that `sudo` keeps.
+pub const GATEWAY_HELIOSD: &str = "sudo /opt/helios/current/heliosd";
+
 /// The `heliosd peer add` line that admits a client from its two leaves.
 pub fn admission_command_line(
     name: &str,
@@ -25,8 +28,8 @@ pub fn admission_command_line(
     pq_file: &str,
 ) -> String {
     format!(
-        "heliosd peer add --name {} --public-key {} --certificate {} --pq-certificate {} \
-         --minimum-mode ml-kem",
+        "{GATEWAY_HELIOSD} peer add --name {} --public-key {} --certificate {} \
+         --pq-certificate {} --minimum-mode ml-kem",
         shell_word(name),
         shell_word(public_key),
         shell_word(tls_file),

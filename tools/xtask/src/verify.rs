@@ -745,7 +745,7 @@ mod tests {
             .arg(
                 r##"#!/bin/sh
 set -eu
-if [ "$1" = info ] || [ "$1" = build ]; then exit 0; fi
+if [ "$1" = info ] || [ "$1" = buildx ]; then exit 0; fi
 if [ "$1" = image ]; then exit 0; fi
 src=
 out=

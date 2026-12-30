@@ -262,6 +262,29 @@ sequenceDiagram
     U->>U: vérifier contre la demande, enregistrer
 ```
 
+### SDD-SEQ-12 — Ajouter ce PC par le guichet
+
+```mermaid
+sequenceDiagram
+    participant O as Orion (ce PC, coffre)
+    participant G as Gateway, port PAR-62
+    O->>G: identité ?
+    G-->>O: nom, clé WireGuard, certificat PQ
+    O->>O: vérifier sous la CA-PQ du coffre et le relais de domaine
+    O->>O: un toucher : invitation, demande, consommation, certificats, admission signée
+    O->>G: admission signée
+    G->>G: vérifier, enregistrer request_id, admettre sans admin
+    G-->>O: export signé par la clé PQ de la gateway
+    O->>O: vérifier la signature puis l'export, signer le document, l'importer
+```
+
+Le daemon réserve la socket avant de construire la politique : le pare-feu
+n'ouvre que le port qu'il écoute. Un seul échange d'admission à la fois. Le registre des `request_id` est à côté
+du registre des certificats (`enrolment-door.json`) et purgé à la fin de chaque
+fenêtre. L'admission passe par l'écrivain de `peer add` ; le daemon enregistre
+les certificats depuis la file, puis l'export est construit
+([ADR-010](../adr/ADR-010-GUICHET-D-ENROLEMENT.md)).
+
 ### SDD-SEQ-07 — Renouvellement de certificat client
 
 Orion crée la génération suivante, la scelle, puis envoie dans le tunnel une

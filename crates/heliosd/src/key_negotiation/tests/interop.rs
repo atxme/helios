@@ -430,6 +430,7 @@ async fn negotiate_past_a_revocation(test: &str, replaced: bool, cut: Cut) {
         &BootDecision::Disabled,
         true,
         CeilingFeed::of(&helios_api::ConsoleFeeds::default()),
+        None,
     )
     .await
     .expect("start")

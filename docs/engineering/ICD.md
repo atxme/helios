@@ -35,6 +35,7 @@ limitent aux commandes principales. Les octets signés sont dans
 | --- | --- | --- | --- |
 | PAR-01 | UDP | noyau | chaque WAN |
 | PAR-02 | UDP | `heliosd`, IPv4 et IPv6 | chaque WAN et le tunnel |
+| PAR-62 | UDP | `heliosd`, IPv4 et IPv6, si un domaine de confiance existe et `enrolment_door` n'est pas `false` | chaque WAN |
 | PAR-03 | TCP | `heliosd`, adresse de tunnel | le tunnel |
 | PAR-04 | TCP et UDP | `heliosd`, adresse de tunnel | le tunnel |
 | 8443 | TCP | Astra, HTTP en clair, publié sur `127.0.0.1` | la machine ; Internet seulement par un relais HTTPS que l'opérateur installe |
@@ -116,6 +117,22 @@ Contextes de signature : `helios-key-negotiation-pq-request-v5`,
 `…-pq-response-v5`, `…-pq-confirmation-v5`, `…-pq-commit-v5`,
 `…-pq-in-tunnel-release-v5`. Dérivation du PSK :
 `helios-key-negotiation-psk-v5`.
+
+### 4.1 Guichet d'enrôlement
+
+QUIC sur PAR-62, ALPN `helios-enrolment/1`, sans certificat client. Un flux
+bidirectionnel par connexion, un message JSON strict dans chaque sens, PAR-67 au
+plus.
+
+| Demande | Réponse |
+| --- | --- |
+| `identity` | `identity` : `server_name`, `wireguard_public_key`, `pq_certificate` |
+| `admit` : admission signée | `admitted` : `export`, `gateway_signature` |
+| l'une ou l'autre | `refused`, sans motif |
+
+Le transport n'authentifie personne : les octets signés sont au
+[CRYPTO-SPEC §6](CRYPTO-SPEC.md#6-enrôlement). `network.toml` porte
+`enrolment_port` et `enrolment_door`.
 
 ## 5. ICD-03 — API d'administration
 

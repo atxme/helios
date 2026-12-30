@@ -64,6 +64,11 @@ if [ "$BUILD_NATIVE" = "0" ] && ! docker info >/dev/null 2>&1; then
     echo "Docker indisponible : installer Docker, ou relancer avec --build-natif" >&2
     exit 1
 fi
+if [ "$BUILD_NATIVE" = "0" ] && ! docker buildx version >/dev/null 2>&1; then
+    echo "Docker Buildx absent : sudo apt-get install docker-buildx" >&2
+    echo "(dépôt Docker officiel : docker-buildx-plugin), ou relancer avec --build-natif" >&2
+    exit 1
+fi
 
 [ -n "$SEQUENCE" ] || SEQUENCE="$(date +%s)"
 case "$SEQUENCE" in

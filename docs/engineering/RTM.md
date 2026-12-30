@@ -38,16 +38,16 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 
 | Verdict | Exigences |
 | --- | --- |
-| vérifiée | 81 |
-| à jouer sur cible | 33 |
+| vérifiée | 86 |
+| à jouer sur cible | 35 |
 | à inspecter | 14 |
 | à relire | 250 |
-| partielle | 39 |
+| partielle | 42 |
 | non vérifiée | 0 |
 | non conforme | 0 |
-| **total** | **417** |
+| **total** | **427** |
 
-La matrice cite 721 tests distincts, passés du 24 au 29 décembre 2026
+La matrice cite 741 tests distincts, passés du 24 au 30 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -121,6 +121,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-FW-026 | ETA-01 MEC-01 | [`helios-firewall/src/ruleset/kill_switch.rs`](../../crates/helios-firewall/src/ruleset/kill_switch.rs) | `crates/helios-firewall/src/ruleset/tests/ipv6_relay.rs::no_captive_portal_forward_is_reachable_from_the_tunnel_or_a_wan` | relue | vérifiée |
 | SRS-FW-027 | CTX-02 | [`helios-firewall/src/ruleset/transport.rs`](../../crates/helios-firewall/src/ruleset/transport.rs) | `crates/helios-firewall/src/ruleset/tests/packets.rs::the_tunnel_ports_are_open_on_their_interfaces_only` | relue | à jouer sur cible |
 | SRS-FW-028 | MEC-02 | [`helios-firewall/src/netlink/maintenance.rs`](../../crates/helios-firewall/src/netlink/maintenance.rs)<br>[`heliosd/src/main.rs`](../../crates/heliosd/src/main.rs) | `crates/heliosd/src/orchestrator/tests.rs::readiness_marker_reports_real_dry_run_and_maintenance_modes`<br>`crates/helios-api/src/routes/tests.rs::the_status_and_the_rules_say_whether_the_firewall_is_enforced`<br>`crates/heliosd/src/daemon.rs::the_api_is_told_when_the_firewall_is_disabled_for_maintenance` | relue | à jouer sur cible |
+| SRS-FW-029 | MEC-13 | [`helios-firewall/src/ruleset/transport.rs`](../../crates/helios-firewall/src/ruleset/transport.rs) | `crates/helios-firewall/src/ruleset/tests/transport.rs::the_enrolment_door_opens_on_the_wan_only_when_it_is_served`<br>`crates/aether/src/config/tests.rs::the_enrolment_door_port_follows_its_settings`<br>`crates/aether/src/config/tests.rs::the_firewall_opens_only_the_door_port_that_is_listened_on`<br>`crates/aether-key-negotiation/src/tests/door.rs::a_port_another_program_holds_is_not_bound` | relue | à jouer sur cible |
 
 ### NET — Adressage et DNS des clients
 
@@ -325,6 +326,14 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ADM-042 | SEQ-10 | [`aether/src/config.rs`](../../crates/aether/src/config.rs) | `crates/aether/src/config/tests/wg_key_form.rs::one_peer_written_in_both_forms_is_refused_as_a_duplicate` | relue | vérifiée |
 | SRS-ADM-043 | SEQ-10 | [`helios-api/src/routes/network.rs`](../../crates/helios-api/src/routes/network.rs) | `crates/helios-api/src/security_tests.rs::a_network_body_prepared_from_an_older_configuration_is_refused` | relue | vérifiée |
 | SRS-ADM-044 | MEC-16 | [`heliosd/src/commands/peer.rs`](../../crates/heliosd/src/commands/peer.rs) | `crates/heliosd/src/commands/peer.rs::peer_add_takes_its_pins_from_the_two_leaves`<br>`crates/heliosd/src/commands/peer.rs::peer_add_refuses_leaves_that_do_not_match_the_admission` | non relue | à relire |
+| SRS-ADM-045 | SEQ-12 | [`heliosd/src/enrolment_door.rs`](../../crates/heliosd/src/enrolment_door.rs) | `crates/aether/src/key_negotiation/enrollment/admission/tests.rs::an_admission_for_another_domain_epoch_or_gateway_is_refused`<br>`crates/aether/src/key_negotiation/enrollment/admission/tests.rs::every_signed_field_is_covered`<br>`crates/aether/src/key_negotiation/enrollment/admission/tests.rs::a_window_longer_than_the_bound_is_never_signed`<br>`crates/heliosd/src/enrolment_door/tests.rs::an_admission_another_ca_signed_changes_nothing` | relue | vérifiée |
+| SRS-ADM-046 | SEQ-12 | [`heliosd/src/enrolment_door.rs`](../../crates/heliosd/src/enrolment_door.rs) | `crates/heliosd/src/enrolment_door/tests.rs::a_signed_admission_admits_a_plain_peer_and_answers_a_signed_export` | relue | vérifiée |
+| SRS-ADM-047 | SEQ-12 | [`heliosd/src/enrolment_door.rs`](../../crates/heliosd/src/enrolment_door.rs) | `crates/heliosd/src/enrolment_door/tests.rs::a_removed_peer_returns_only_under_an_admission_that_allows_it`<br>`crates/heliosd/src/enrolment_door/tests.rs::a_taken_name_and_a_reused_request_id_are_refused` | partielle | partielle |
+| SRS-ADM-048 | SEQ-12 | [`heliosd/src/enrolment_door.rs`](../../crates/heliosd/src/enrolment_door.rs) | `crates/heliosd/src/enrolment_door/tests.rs::a_removed_peer_returns_only_under_an_admission_that_allows_it` | relue | vérifiée |
+| SRS-ADM-049 | SEQ-12 | [`heliosd/src/enrolment_door.rs`](../../crates/heliosd/src/enrolment_door.rs) | `crates/heliosd/src/enrolment_door/tests.rs::a_signed_admission_admits_a_plain_peer_and_answers_a_signed_export` | relue | vérifiée |
+| SRS-ADM-050 | SEQ-12 | [`orion-core/src/enrolment_door.rs`](../../crates/orion-core/src/enrolment_door.rs) | `crates/orion-core/src/enrolment_door/tests.rs::an_answer_another_key_signed_is_never_returned`<br>`crates/orion-core/src/enrolment_door/tests.rs::an_identity_another_ca_certified_is_not_a_door`<br>`crates/aether/src/key_negotiation/enrollment/admission/tests.rs::an_answer_is_bound_to_its_gateway_key_admission_and_bytes` | relue | vérifiée |
+| SRS-ADM-051 | SEQ-12 | [`aether-key-negotiation/src/door.rs`](../../crates/aether-key-negotiation/src/door.rs) | `crates/aether-key-negotiation/src/tests/door.rs::whatever_the_gateway_declines_is_one_same_refusal` | partielle | partielle |
+| SRS-ADM-052 | SEQ-12 | [`aether-key-negotiation/src/door.rs`](../../crates/aether-key-negotiation/src/door.rs) | `crates/aether-key-negotiation/src/tests/door.rs::a_source_past_its_window_quota_is_no_longer_served`<br>`crates/aether/src/key_negotiation/enrollment/admission/tests.rs::the_door_messages_are_bounded_and_strict` | partielle | partielle |
 
 ### PKI — Certificats, Astra et autorité opérateur
 
@@ -524,6 +533,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ORI-026 | MEC-19 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests/access.rs::a_failed_connection_gives_the_access_back`<br>`crates/orion-core/src/backend/tests/access.rs::a_classic_connection_nobody_answers_gives_the_access_back`<br>`crates/orion-core/src/backend/tests/access.rs::an_adapter_that_cannot_be_removed_is_said` | non relue | à relire |
 | SRS-ORI-027 | MEC-19 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs)<br>[`orion-core/src/backend/wireguard.rs`](../../crates/orion-core/src/backend/wireguard.rs) | `crates/orion-core/src/backend/negotiation/tests.rs::a_gateway_is_only_asked_at_the_addresses_its_tunnel_leaves_out`<br>`crates/orion-core/src/backend/tests/access.rs::a_gateway_inside_the_tunnel_is_named_and_never_asked`<br>`crates/orion-core/src/backend/tests/access.rs::a_repair_names_the_network_that_swallows_the_gateway`<br>`crates/orion-core/src/backend/wireguard/sequence_tests.rs::a_split_tunnel_that_swallows_its_gateway_fails_and_names_the_network`<br>`crates/orion-core/src/backend/wireguard.rs::the_driver_refuses_a_split_tunnel_that_swallows_its_gateway` | non relue | à relire |
 | SRS-ORI-028 | MEC-15 | [`orion-core/src/certificate_inventory.rs`](../../crates/orion-core/src/certificate_inventory.rs) | `crates/orion-core/src/certificate_renewal/tests/sealed_store.rs::the_inventory_shows_the_gateway_identity_the_trust_state_holds` | non relue | à relire |
+| SRS-ORI-029 | SEQ-12 | [`apps/orion/src-tauri/src/operator/ceremony/device.rs`](../../apps/orion/src-tauri/src/operator/ceremony/device.rs) | `apps/orion/src-tauri/src/operator/ceremony/tests/device.rs::a_device_is_added_under_one_touch_and_receives_its_signed_document`<br>`apps/orion/src-tauri/src/operator/ceremony/tests/device.rs::a_door_that_refuses_delivers_no_document`<br>`apps/orion/src-tauri/src/operator/ceremony/tests/device.rs::a_device_is_added_on_a_domain_whose_anchor_never_rotated` | relue | à jouer sur cible |
 
 ### OPS — Exploitation et observabilité
 
@@ -556,6 +566,9 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ADM-009 | Consommer avant d'émettre | l'ordre et l'échec entre les deux étapes sont essayés ; la synchronisation sur disque n'est pas observée |
 | SRS-ADM-038 | Demandes concurrentes | les deux demandes sont essayées l'une après l'autre, pas en même temps |
 | SRS-ADM-039 | Certificats uniques au chargement | le contrôle est essayé seul ; ni un démarrage ni un rechargement ne sont joués |
+| SRS-ADM-047 | Admission à usage unique | l'ordre d'écriture est lu dans le code ; une coupure entre l'enregistrement et l'admission n'est pas provoquée |
+| SRS-ADM-051 | Refus unique | un seul refus du transport est essayé ; les causes côté daemon ne sont pas comparées une à une |
+| SRS-ADM-052 | Bornes du guichet | le quota par source et la taille sont essayés ; ni le budget global, ni les connexions simultanées, ni la durée |
 | SRS-API-006 | JSON obligatoire | une seule route est essayée |
 | SRS-FW-017 | Maintenance sans pare-feu | l'option de commande et le déploiement sont essayés ; une erreur du noyau ou l'absence du module ne sont pas provoquées |
 | SRS-FW-022 | Source SSH | les lignes du journal, au démarrage et quand une relecture change le sort d'une source, ne sont pas observées ; de l'installation, seule la fusion du fichier est essayée, pas le choix fait par `target-bootstrap.sh`, qui ne compare que le réseau IPv4 du tunnel |

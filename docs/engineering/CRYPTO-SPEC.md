@@ -295,6 +295,32 @@ rejeté si l'adresse est déjà prise ; les deux familles comptent séparément,
 la limite PAR-28. Vecteur : 32 octets `0x07`, `n = 0`, donnent
 `iid = 0xf545e4780e887a7f`.
 
+### 6.6 Admission signée
+
+Domaine `helios-key-negotiation-admission-v5`, signée par `CA-PQ` (ADR-010).
+
+```text
+domaine || format_version:u16 || protocol_version:u16
+|| trust_domain_id:16 || ca_epoch:u64 || gateway_wg_public_key:32
+|| invitation_id:16 || request_id:16
+|| len(peer_name):u32 || peer_name || peer_wg_public_key:32
+|| len(tls_certificate_der):u32 || tls_certificate_der
+|| len(pq_certificate_b64):u32 || pq_certificate_b64
+|| allow_readmission:u8 || not_before_unix:u64 || not_after_unix:u64
+```
+
+### 6.7 Réponse du guichet
+
+Domaine `helios-key-negotiation-enrolment-answer-v5`, signée par la clé ML-DSA-87
+de négociation de la gateway.
+
+```text
+domaine || empreinte_de_l'admission:32 || len(export):u32 || export
+```
+
+L'empreinte est le SHA-256 des octets signés de l'admission suivis de sa
+signature préfixée par sa longueur.
+
 ## 7. Cycle de vie des certificats
 
 Relu contre `crates/aether/src/certificates/` au commit `a254446c`.

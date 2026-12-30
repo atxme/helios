@@ -105,6 +105,12 @@ pub struct DomainHandoff {
 }
 
 impl DomainHandoff {
+    /// The `CA-PQ` epoch of the domain. Only an anchor rotation records it, so
+    /// a domain that never rotated is at its first one.
+    pub fn ca_epoch_in_force(&self) -> u64 {
+        self.ca_epoch.unwrap_or(1)
+    }
+
     /// A hand-off carrying only what the vault itself knows.
     pub fn of(vault: &AuthorityVault) -> Result<Self> {
         let mut handoff = Self {
@@ -212,7 +218,7 @@ pub fn identity_of(handoff: &DomainHandoff) -> Result<DomainIdentity> {
         trust_domain_id: TrustDomainId::parse_hex(&handoff.trust_domain_id)?,
         gateway_wg_public_key: WireGuardKey::parse(gateway)?,
         server_name: server_name.clone(),
-        ca_epoch: handoff.ca_epoch.unwrap_or(1),
+        ca_epoch: handoff.ca_epoch_in_force(),
         ca_tls_epoch: handoff.ca_tls_epoch.unwrap_or(1),
     })
 }

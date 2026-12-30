@@ -5,6 +5,7 @@ use aether::certificates::operator_session::{
 };
 use astra_operator::enrollment::InvitationRegistry;
 
+mod device;
 mod recovery;
 mod resumption;
 
@@ -263,6 +264,42 @@ fn fixed_primary_opening() -> astra_operator::authenticator::Opened {
         credential_id: vec![1; 64],
         secret: astra_operator::vault::SlotSecret::new(vec![1; 32]),
     }
+}
+
+/// The request a new device makes of `invitation`, with keys of its own.
+fn signed_request(
+    invitation: &aether::key_negotiation::EnrollmentInvitation,
+    name: &str,
+    csr: DerCertificate,
+) -> aether::key_negotiation::EnrollmentRequest {
+    use aether::certificates::encoding::{MlDsa87Signature, WireGuardKey};
+    use aether::key_negotiation::{
+        wireguard_proof, EnrollmentRequest, ENROLLMENT_FORMAT_VERSION, ENROLLMENT_PROTOCOL_VERSION,
+    };
+
+    let device = aether::wg::generate_keypair().expect("device keys");
+    let device_private = *WireGuardKey::parse(device.private_key.expose())
+        .expect("device private")
+        .as_bytes();
+    let (ml_dsa_private, ml_dsa_public) =
+        aether::certificates::encoding::generate_ml_dsa_87_keypair().expect("ml-dsa");
+    let mut request = EnrollmentRequest {
+        format_version: ENROLLMENT_FORMAT_VERSION,
+        protocol_version: ENROLLMENT_PROTOCOL_VERSION,
+        invitation_id: invitation.invitation_id,
+        invitation_fingerprint: invitation.fingerprint(),
+        request_id: Id16::new(aether::random::public_bytes().expect("random")).expect("id"),
+        timestamp_unix: now_unix(),
+        requested_name: name.into(),
+        client_wg_public_key: WireGuardKey::parse(&device.public_key).expect("device"),
+        tls_csr: csr,
+        client_ml_dsa_87_public_key: ml_dsa_public,
+        wireguard_proof: [0; 32],
+        client_signature: MlDsa87Signature::placeholder(),
+    };
+    request.wireguard_proof =
+        wireguard_proof(&device_private, invitation, &request).expect("proof");
+    request.sign(&ml_dsa_private).expect("signed request")
 }
 
 impl Domain {
@@ -739,6 +776,37 @@ fn an_unreachable_gateway_falls_back_to_the_supplied_leaf_and_it_is_verified() {
     assert!(domain.registry_is_empty());
 }
 
+/// A vault copied without its domain relay says so, and the page gets the cause.
+#[test]
+fn a_vault_without_its_domain_relay_is_named_before_a_key() {
+    let domain = Domain::new("relay-left-behind");
+    std::fs::remove_file(astra_operator::handoff::path_beside(&domain.vault_path))
+        .expect("remove the relay");
+    let (_, received) = std::sync::mpsc::channel::<Press>();
+    let mut published = Vec::new();
+    run_enrollment_with(
+        Id16::new([2; 16]).expect("id"),
+        EnrollmentGesture::Invite {
+            valid_for_hours: 2,
+            allow_readmission: false,
+            name: "laptop".into(),
+            gateway_pq_certificate: None,
+        },
+        None,
+        received,
+        &mut |status| published.push(status),
+        &mut |_| {},
+        &domain.vault_path,
+        &domain.registry,
+        &|_| Err((Refusal::KeyDeclined, "no key is reached".to_string())),
+    )
+    .expect_err("the relay is required");
+    let last = published.last().expect("status");
+    assert_eq!(last.refusal, Some(Refusal::HandoffMismatch));
+    assert_eq!(last.failure_sentence.as_deref(), Some(RELAY_LEFT_BEHIND));
+    assert!(domain.registry_is_empty());
+}
+
 /// A signed invitation recorded in the domain's registry, and the device's
 /// request for it, built from real keys.
 struct Enrolment {
@@ -775,8 +843,8 @@ impl Domain {
     fn enrolment_with_csr(&self, name: &str, recorded: bool, csr: DerCertificate) -> Enrolment {
         use aether::certificates::encoding::{MlDsa87Signature, WireGuardKey};
         use aether::key_negotiation::{
-            wireguard_proof, EnrollmentInvitation, EnrollmentRequest, ProtectionMode,
-            ENROLLMENT_FORMAT_VERSION, ENROLLMENT_PROTOCOL_VERSION, MAX_INVITATION_LIFETIME_SECS,
+            EnrollmentInvitation, ProtectionMode, ENROLLMENT_FORMAT_VERSION,
+            ENROLLMENT_PROTOCOL_VERSION, MAX_INVITATION_LIFETIME_SECS,
         };
 
         let now = now_unix();
@@ -807,29 +875,7 @@ impl Domain {
                 .expect("recorded");
         }
 
-        let device = aether::wg::generate_keypair().expect("device keys");
-        let device_private = *WireGuardKey::parse(device.private_key.expose())
-            .expect("device private")
-            .as_bytes();
-        let (ml_dsa_private, ml_dsa_public) =
-            aether::certificates::encoding::generate_ml_dsa_87_keypair().expect("ml-dsa");
-        let mut request = EnrollmentRequest {
-            format_version: ENROLLMENT_FORMAT_VERSION,
-            protocol_version: ENROLLMENT_PROTOCOL_VERSION,
-            invitation_id: invitation.invitation_id,
-            invitation_fingerprint: invitation.fingerprint(),
-            request_id: Id16::new(aether::random::public_bytes().expect("random")).expect("id"),
-            timestamp_unix: now,
-            requested_name: name.into(),
-            client_wg_public_key: WireGuardKey::parse(&device.public_key).expect("device"),
-            tls_csr: csr,
-            client_ml_dsa_87_public_key: ml_dsa_public,
-            wireguard_proof: [0; 32],
-            client_signature: MlDsa87Signature::placeholder(),
-        };
-        request.wireguard_proof =
-            wireguard_proof(&device_private, &invitation, &request).expect("proof");
-        let request = request.sign(&ml_dsa_private).expect("signed request");
+        let request = signed_request(&invitation, name, csr);
         Enrolment {
             invitation,
             request,
@@ -2064,7 +2110,8 @@ fn export_of(domain: &Domain, device: &str) -> aether::key_negotiation::Enrollme
     let relay = domain.relay();
     let trust = orion_core::TrustMaterial {
         trust_domain_id: DOMAIN_ID_HEX.into(),
-        ca_epoch: relay.ca_epoch.expect("the relay's CA-PQ epoch"),
+        // What a gateway reports before any anchor rotation.
+        ca_epoch: relay.ca_epoch.unwrap_or(1),
         ca_pq_public_key: domain.ca_public_key.to_base64(),
         ca_tls_epoch: relay.ca_tls_epoch.expect("the relay's CA-TLS epoch"),
         client_tls_ca_der: relay
@@ -2542,14 +2589,16 @@ fn resume_offline_refuses_an_export_that_cannot_draft_a_document() {
         export.negotiation_port = None;
     });
     let error = refused_offline(&domain, id, &text, Refusal::ExportIncomplete);
-    assert_eq!(error, INCOMPLETE_EXPORT);
+    assert!(error.starts_with(INCOMPLETE_EXPORT), "{error}");
+    assert!(error.contains("negotiation port"), "{error}");
 }
 
 /// An edit of the relay, as one case of the relay checks.
 type RelayEdit = Box<dyn Fn(&mut astra_operator::handoff::DomainHandoff)>;
 
 /// The export is checked against the relay beside the vault, family by family:
-/// each value the relay holds is compared, and a missing one is a mismatch.
+/// each value the relay holds is compared, and a missing one is a mismatch,
+/// except the `CA-PQ` epoch, which is then the first.
 #[test]
 fn resume_offline_refuses_what_the_relay_does_not_hold() {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -2608,6 +2657,14 @@ fn resume_offline_refuses_what_the_relay_does_not_hold() {
         let error = refused_offline(&domain, id, &text, refusal);
         assert_eq!(error, relay_mismatch(refusal));
     }
+    // A relay with no epoch holds the first one, and no other.
+    let mut never_rotated = original.clone();
+    never_rotated.ca_epoch = None;
+    domain.save_relay(&never_rotated);
+    let second_epoch = export_text(&domain, &device, |export| {
+        export.trust["ca_epoch"] = 2.into();
+    });
+    refused_offline(&domain, id, &second_epoch, Refusal::ExportRelayEpochs);
     domain.save_relay(&original);
     // The export the relay holds is the one that passes: the same check, unedited.
     let (outcome, published, _) = run_resume_of(
@@ -2693,7 +2750,7 @@ fn admission_artifact_names_the_export_command() {
     assert_eq!(
         lines[1],
         format!(
-            "heliosd export-enrolment --public-key {} > {}.enrolment.json",
+            "sudo /opt/helios/current/heliosd export-enrolment --public-key {} > {}.enrolment.json",
             enrolment.request.client_wg_public_key.to_base64(),
             enrolment.request.request_id.to_hex()
         )

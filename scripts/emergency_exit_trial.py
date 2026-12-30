@@ -356,7 +356,9 @@ def trial(work, operator, vault, heliosd, gateway, authority_service, orion, aut
     (work / "poste.helios-request").write_text(request)
     # The very line Orion gives, `--admin` added for the first workstation.
     peer, line = operator("accept", vault, work / "poste.helios-request", work).splitlines()
-    inside("gw", heliosd, *shlex.split(line)[1:], "--admin", cwd=work)
+    # Orion names the installed binary, under `sudo`: the bench has its own.
+    arguments = shlex.split(line)
+    inside("gw", heliosd, *arguments[arguments.index("peer"):], "--admin", cwd=work)
     # The running gateway takes the admission from its queue within seconds.
     export = until(lambda: subprocess.run(
         ["ip", "netns", "exec", "gw", heliosd, "export-enrolment", "--public-key", peer],

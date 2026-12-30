@@ -115,6 +115,8 @@ def build_helios(directory, number, commit, options):
         raise ReleaseError(
             "Docker ne répond pas à ce compte : le bundle publié se construit dans le conteneur épinglé (ADR-004)"
         )
+    if subprocess.run(["docker", "buildx", "version"], capture_output=True, check=False).returncode != 0:
+        raise ReleaseError("Docker Buildx absent : sudo apt-get install docker-buildx (ou docker-buildx-plugin)")
     keyring = epoch / "publisher-keyring.json"
     cargo = ["env", f"HELIOS_PUBLISHER_KEYRING_PATH={keyring}", ROOT / "scripts" / "wsl-cargo"]
     name = f"helios-{number}-{GATEWAY_TARGET}"

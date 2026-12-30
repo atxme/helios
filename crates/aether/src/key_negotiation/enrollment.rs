@@ -25,12 +25,14 @@ use zeroize::Zeroizing;
 
 use super::ProtectionMode;
 
+mod admission;
 mod document;
 use crate::certificates::encoding::{
     verify_ml_dsa_87, CanonicalBytes, DerCertificate, Fingerprint, Id16, MlDsa87PublicKey,
     MlDsa87Signature, WireGuardKey,
 };
 use crate::x25519::{self, X25519Error};
+pub use admission::*;
 pub use document::*;
 
 /// Version of the invitation and request formats.

@@ -1,6 +1,6 @@
 [package]
 name = "orion"
-version = "7.11.32"
+version = "7.12.2"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
@@ -65,6 +65,11 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
+# « Ajouter ce PC » is tested against a real enrolment door.
+aether-key-negotiation = { workspace = true }
+async-trait = { workspace = true }
+quinn = { workspace = true }
+rcgen = { workspace = true }
 # Exercise command entry points without a native window.
 tauri = { version = "2", features = ["test"] }
 # Signature de test d'une autorisation de récupération, avec les graines de développement.

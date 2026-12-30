@@ -299,7 +299,7 @@ pub fn dual_stack_server_endpoint(
 }
 
 /// `[::]:port`, accepting IPv4 clients as mapped addresses.
-fn dual_stack_socket(port: u16) -> std::io::Result<std::net::UdpSocket> {
+pub(crate) fn dual_stack_socket(port: u16) -> std::io::Result<std::net::UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
 
     let socket = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP))?;

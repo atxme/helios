@@ -49,6 +49,13 @@ méthode `P` reste réservée.
 
 Bilan : 49 complètes, 2 divergences, déjà tranchées.
 
+Le guichet d'enrôlement (ADR-010) n'a pas encore d'obligation au catalogue. Deux
+sont à y ajouter avant que la campagne n'écrive les propriétés d'enrôlement :
+**ENR-09** (admission seulement sous la `CA-PQ` du domaine, pour cette gateway,
+dans la fenêtre, une fois, jamais `admin` : ADM-045 à ADM-048) et **ENR-10**
+(sans signature, aucun état changé ni admission révélée : ADM-045, ADM-051).
+ENR-04 et ENR-05 s'étendent au contrôle fait par la gateway.
+
 | Obligation | Correspondance | Exigences | Remarque |
 | --- | --- | --- | --- |
 | ENR-01 | complète | ADM-008, ADM-010, ADM-012 | dépend de SYRS-ENV-08 |
