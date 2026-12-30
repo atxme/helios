@@ -1,7 +1,7 @@
 # ADR 011 — Ajouter un autre appareil par code
 
-**Statut** : accepté (2026-12-29). Le code n'est pas fusionné avant la
-relecture cryptographique (§7).
+**Statut** : accepté (2026-12-29). Points du §7 validés par l'opérateur le
+2026-12-30, avant la fusion.
 
 **Portée** : enrôler un appareil qui n'a pas le coffre, sans fichier ni console.
 C'est le lot 2 de la
@@ -92,7 +92,7 @@ Dans *Profils*, « Ajouter un appareil » : « Ce PC » quand le coffre est pré
 avec « Autoriser », terminé. Sur le nouvel appareil : adresse et code. Les
 parcours par fichiers restent dans *Astra › Enrôlement*.
 
-### 7. À relire avant le code
+### 7. Points relus avant la fusion
 
 * la longueur de `S` : la seule valeur publique dérivée est `invitation_id`, et
   la retrouver demande environ 2⁸⁰ dérivations en 15 minutes ;
