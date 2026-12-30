@@ -17,7 +17,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 
 import * as api from '../../api'
-import { rememberedAddress } from '../../gatewayAddress'
+import { fullAddress, rememberAddress, rememberedAddress } from '../../gatewayAddress'
 import type { EnrollmentGesture, InvitationView, OperatorStatus } from '../../types'
 import { FileField } from '../../components/FileField'
 import { InfoHint } from '../../components/InfoHint'
@@ -440,10 +440,17 @@ function DeliveryFields({
   )
 }
 
-/** The connected profile's endpoint, else the last one used, until the operator edits it. */
+/** The address already entered, else the connected profile's, until the operator edits it. */
 function useEndpoint(prefill: string): [string, (value: string) => void] {
   const [typed, setTyped] = useState<string | null>(null)
-  return [typed ?? (prefill || rememberedAddress()), setTyped]
+  return [typed ?? (rememberedAddress() || prefill), setTyped]
+}
+
+/** What is sent, and kept so that no later step asks for it again. */
+function keptAddress(typed: string): string {
+  const address = fullAddress(typed)
+  rememberAddress(address)
+  return address
 }
 
 function AcceptForm({
@@ -519,7 +526,7 @@ function AcceptForm({
                 gesture: 'accept',
                 request,
                 validity_days: validity,
-                endpoint: endpoint.trim(),
+                endpoint: keptAddress(endpoint),
                 ...(optional(allowedIps) ? { allowed_ips: optional(allowedIps) } : {}),
                 ...(optional(sshTarget) ? { ssh_target: optional(sshTarget) } : {}),
               })
@@ -628,7 +635,7 @@ function ResumeDialog({
             void onSubmit({
               gesture: 'resume',
               invitation_id: entry.invitation_id,
-              endpoint: endpoint.trim(),
+              endpoint: keptAddress(endpoint),
               ...(optional(allowedIps) ? { allowed_ips: optional(allowedIps) } : {}),
               ...(optional(sshTarget) ? { ssh_target: optional(sshTarget) } : {}),
               ...(exportText !== null ? { enrolment_export: exportText } : {}),

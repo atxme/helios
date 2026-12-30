@@ -87,7 +87,6 @@ export function AddDevicePanel({
   useEffect(() => {
     if (status?.gesture !== 'done' || delivered.current === status.session_id) return
     delivered.current = status.session_id
-    if (endpoint) rememberAddress(fullAddress(endpoint))
     void (async () => {
       try {
         const [artifact] = await api.operatorArtifacts()
@@ -111,7 +110,7 @@ export function AddDevicePanel({
         setError(String(cause))
       }
     })()
-  }, [status, other, onDocument, endpoint])
+  }, [status, other, onDocument])
 
   // The operator waits for the other device.
   useEffect(() => {
@@ -209,10 +208,11 @@ export function AddDevicePanel({
 
   const submit = () =>
     run(async () => {
+      // Kept from the first time it is entered, not only once it worked.
+      rememberAddress(fullAddress(endpoint))
       if (joinForm) {
         if (!(await allowed())) return
         await api.joinWithCode(fullAddress(endpoint), code.trim(), name.trim())
-        rememberAddress(fullAddress(endpoint))
         setCode('')
         setJoining(true)
       } else if (other) {

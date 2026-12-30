@@ -1,6 +1,6 @@
 /** The gateway's WireGuard port, supplied when only a host is typed. */
 const DEFAULT_PORT = '51820'
-/** The last address an enrolment succeeded with. Public, not a secret. */
+/** The last address entered. Public, not a secret. */
 const KEY = 'helios.gateway-address'
 
 /** `host:port` from what was typed: a bare IP or name takes the default port. */
