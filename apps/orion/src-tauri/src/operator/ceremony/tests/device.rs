@@ -4,8 +4,10 @@
 
 use std::sync::Arc;
 
+use aether::certificates::encoding::MlDsa87PublicKey;
 use aether::key_negotiation::{
-    decode_enrolment_export_file, DoorIdentity, EnrolmentAnswer, SignedAdmission,
+    decode_enrolment_export_file, CodeBoard, CodeRequest, CodeResponse, DoorIdentity,
+    EnrolmentAnswer, SignedAdmission,
 };
 use aether_key_negotiation::{door_server_config, serve_door, DoorHandler, TlsIdentity};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -14,6 +16,9 @@ use super::super::device::{add_device, AddDevice, DeviceRequest};
 use super::*;
 
 struct FakeDoor {
+    /// The codes open at this door, and the authority that signs them.
+    codes: std::sync::Mutex<CodeBoard>,
+    ca_pq: MlDsa87PublicKey,
     identity: DoorIdentity,
     private: Vec<u8>,
     /// An export of this gateway, completed with the admitted peer's key.
@@ -26,6 +31,14 @@ impl DoorHandler for FakeDoor {
         Some(self.identity.clone())
     }
 
+    async fn code(&self, request: CodeRequest) -> Option<CodeResponse> {
+        let gateway = WireGuardKey::parse(&self.identity.wireguard_public_key).ok()?;
+        self.codes
+            .lock()
+            .ok()?
+            .answer(request, &self.ca_pq, &gateway, now_unix())
+    }
+
     async fn admit(&self, admission: SignedAdmission) -> Option<EnrolmentAnswer> {
         let mut export = decode_enrolment_export_file(self.export.as_deref()?).ok()?;
         export.peer_public_key = admission.peer_wg_public_key.to_base64();
@@ -36,7 +49,7 @@ impl DoorHandler for FakeDoor {
 
 /// Gives the domain a gateway leaf whose private half the door holds, and serves
 /// that door on loopback.
-fn serve(domain: &mut Domain, admits: bool) -> u16 {
+pub(super) fn serve(domain: &mut Domain, admits: bool) -> u16 {
     use aether::key_negotiation::{PqCertificate, PqCertificateRole, PQ_CERTIFICATE_VERSION};
 
     let (private, public) =
@@ -60,6 +73,8 @@ fn serve(domain: &mut Domain, admits: bool) -> u16 {
     .expect("gateway leaf");
     domain.gateway_leaf = serde_json::to_string(&leaf).expect("json");
     let gateway = FakeDoor {
+        codes: Default::default(),
+        ca_pq: domain.ca_public_key.clone(),
         identity: DoorIdentity {
             server_name: SERVER_NAME.into(),
             wireguard_public_key: domain.gateway_key.clone(),
@@ -87,7 +102,7 @@ fn serve(domain: &mut Domain, admits: bool) -> u16 {
 
 /// The device's own side. The engine seals its keys under DPAPI, which only
 /// Windows has: here the request is built from the same invitation.
-fn device_request() -> DeviceRequest {
+pub(super) fn device_request() -> DeviceRequest {
     Box::new(|invitation, fingerprint, name| {
         let invitation = aether::key_negotiation::decode_invitation_file(invitation)
             .map_err(|error| error.to_string())?;

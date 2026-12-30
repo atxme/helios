@@ -88,6 +88,8 @@ const SUPPORTED_CONTEXTS: &[&[u8]] = &[
     // ADR-010.
     b"helios-key-negotiation-admission-v5",
     b"helios-key-negotiation-enrolment-answer-v5",
+    // ADR-011.
+    b"helios-key-negotiation-code-deposit-v5",
     // ROTATION-CERTIFICATS §2.3.1.
     b"helios-trust-base-state-v5",
     b"helios-gateway-bootstrap-request-v5",

@@ -12,6 +12,7 @@ import type {
 
 const api = vi.hoisted(() => ({
   operatorOverview: vi.fn().mockResolvedValue({ exists: false }),
+  joiningState: vi.fn().mockResolvedValue({ state: 'idle' }),
   certificateActions: vi.fn(),
   certificateInventory: vi.fn(),
   lastCertificateError: vi.fn(),

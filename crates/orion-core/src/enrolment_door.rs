@@ -9,7 +9,8 @@ use std::net::SocketAddr;
 use aether::{
     certificates::encoding::MlDsa87PublicKey,
     key_negotiation::{
-        DoorIdentity, DoorRequest, DoorResponse, PqCertificate, PqCertificateRole, SignedAdmission,
+        CodeRequest, CodeResponse, DoorIdentity, DoorRequest, DoorResponse, PqCertificate,
+        PqCertificateRole, SignedAdmission,
     },
 };
 use aether_key_negotiation::door_request;
@@ -49,7 +50,9 @@ pub async fn door_identity(
 ) -> Result<VerifiedDoor, DoorError> {
     match ask(host, port, &DoorRequest::Identity {}).await? {
         DoorResponse::Identity(identity) => verify_identity(identity, ca_pq_public_key, now_unix),
-        DoorResponse::Admitted(_) | DoorResponse::Refused {} => Err(DoorError::Refused),
+        DoorResponse::Admitted(_) | DoorResponse::Code(_) | DoorResponse::Refused {} => {
+            Err(DoorError::Refused)
+        }
     }
 }
 
@@ -69,7 +72,27 @@ pub async fn admit_at_door(
             .verified_export(admission, &door.public_key)
             .map(str::to_string)
             .map_err(|_| DoorError::Answer),
-        DoorResponse::Identity(_) | DoorResponse::Refused {} => Err(DoorError::Refused),
+        DoorResponse::Identity(_) | DoorResponse::Code(_) | DoorResponse::Refused {} => {
+            Err(DoorError::Refused)
+        }
+    }
+}
+
+/// Asks the door about a device code (ADR-011).
+///
+/// Nothing in the answer is authenticated: hold an offer to the code with
+/// `CodeKeys::anchor`, a request with `CodeKeys::verify_request`, and a
+/// document to the anchor the offer gave.
+pub async fn code_at_door(
+    host: &str,
+    port: u16,
+    request: CodeRequest,
+) -> Result<CodeResponse, DoorError> {
+    match ask(host, port, &DoorRequest::Code(Box::new(request))).await? {
+        DoorResponse::Code(response) => Ok(*response),
+        DoorResponse::Identity(_) | DoorResponse::Admitted(_) | DoorResponse::Refused {} => {
+            Err(DoorError::Refused)
+        }
     }
 }
 

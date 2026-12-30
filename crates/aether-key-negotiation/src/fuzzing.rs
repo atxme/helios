@@ -87,6 +87,7 @@ pub fn door(request: &[u8]) {
     match decode_door_request(request) {
         Ok(DoorRequest::Identity {}) => assert_eq!(calls, (1, 0)),
         Ok(DoorRequest::Admit(_)) => assert_eq!(calls, (0, 1)),
+        Ok(DoorRequest::Code(_)) => assert_eq!(calls, (0, 0)),
         Err(_) => assert_eq!(calls, (0, 0)),
     }
 

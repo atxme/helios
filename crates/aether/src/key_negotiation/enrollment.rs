@@ -26,6 +26,7 @@ use zeroize::Zeroizing;
 use super::ProtectionMode;
 
 mod admission;
+mod device_code;
 mod document;
 use crate::certificates::encoding::{
     verify_ml_dsa_87, CanonicalBytes, DerCertificate, Fingerprint, Id16, MlDsa87PublicKey,
@@ -33,6 +34,7 @@ use crate::certificates::encoding::{
 };
 use crate::x25519::{self, X25519Error};
 pub use admission::*;
+pub use device_code::*;
 pub use document::*;
 
 /// Version of the invitation and request formats.

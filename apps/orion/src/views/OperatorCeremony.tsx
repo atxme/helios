@@ -46,7 +46,8 @@ const TITLES: Record<OperationKind, string> = {
   verify_key: 'Vérifier la clé opérateur',
   invite_enrollment: 'Inviter un poste',
   accept_enrollment: 'Accepter une demande',
-  add_device: 'Ajouter ce PC',
+  add_device: 'Ajouter un appareil',
+  open_code: 'Créer un code',
   create_domain: 'Créer un domaine',
   add_key: 'Ajouter une clé',
   remove_key: 'Retirer une clé',
@@ -68,6 +69,7 @@ const VERBS: Record<OperationKind, string> = {
   invite_enrollment: 'Inviter avec la clé',
   accept_enrollment: 'Accepter avec la clé',
   add_device: 'Ajouter avec la clé',
+  open_code: 'Créer avec la clé',
   create_domain: 'Créer avec les clés',
   add_key: 'Ajouter avec les clés',
   remove_key: 'Retirer avec la clé',
@@ -264,6 +266,13 @@ export function rowsOf(manifest: AstraManifest): [string, string][] {
         ['gateway', manifest.server_name],
         ['adresse', manifest.endpoint],
         ['échéance', instant(manifest.leaves_not_after_unix)],
+        ['CA-PQ', groupedHex(manifest.ca_pq_fingerprint)],
+      ]
+    case 'device_code':
+      return [
+        ['gateway', manifest.server_name],
+        ['adresse', manifest.endpoint],
+        ['échéance', instant(manifest.expires_at_unix)],
         ['CA-PQ', groupedHex(manifest.ca_pq_fingerprint)],
       ]
     case 'domain_creation':

@@ -20,10 +20,11 @@ use super::*;
 
 use aether::certificates::encoding::Id16;
 use aether::key_negotiation::{
-    AdmittingGateway, EnrollmentDocument, EnrollmentInvitation, EnrollmentRequest, PqCertificate,
-    PqCertificateRole, ProtectionMode, SignedAdmission, ENROLLMENT_FORMAT_VERSION,
-    ENROLLMENT_PROTOCOL_VERSION, MAX_ADMISSION_LIFETIME_SECS, MAX_PQ_CERTIFICATE_LIFETIME_DAYS,
-    MAX_PQ_CERTIFICATE_LIFETIME_SECS,
+    token_hash, AdmittingGateway, CodeDeposit, CodeKeys, CodeOffer, EnrollmentDocument,
+    EnrollmentInvitation, EnrollmentRequest, PqCertificate, PqCertificateRole, ProtectionMode,
+    SignedAdmission, ENROLLMENT_FORMAT_VERSION, ENROLLMENT_PROTOCOL_VERSION,
+    MAX_ADMISSION_LIFETIME_SECS, MAX_CODE_INVITATION_LIFETIME_SECS,
+    MAX_PQ_CERTIFICATE_LIFETIME_DAYS, MAX_PQ_CERTIFICATE_LIFETIME_SECS,
 };
 use rcgen::ExtendedKeyUsagePurpose;
 use zeroize::Zeroizing;
@@ -95,6 +96,77 @@ pub fn sign_invitation(
     registry: &InvitationRegistry,
     now_unix: u64,
 ) -> Result<EnrollmentInvitation> {
+    let invitation_id = Id16::new(
+        aether::random::public_bytes()
+            .map_err(|_| GestureError::Anchors("aléa indisponible".into()))?,
+    )?;
+    invitation_with(
+        vault,
+        openings,
+        draft,
+        invitation_id,
+        registry,
+        now_unix,
+        |_, _| Ok(()),
+    )
+    .map(|(invitation, ())| invitation)
+}
+
+/// Signs, under one opening, the invitation a device code names and the
+/// deposit that opens the code at the door (ADR-011).
+///
+/// The code is only derived from: neither it nor its MAC key is signed or
+/// recorded.
+pub fn sign_code_deposit(
+    vault: &AuthorityVault,
+    opening: &crate::authenticator::Opened,
+    draft: &InvitationDraft<'_>,
+    keys: &CodeKeys,
+    registry: &InvitationRegistry,
+    now_unix: u64,
+) -> Result<CodeDeposit> {
+    if draft.allow_readmission
+        || draft.not_after_unix.saturating_sub(draft.not_before_unix)
+            > MAX_CODE_INVITATION_LIFETIME_SECS
+    {
+        return Err(GestureError::Anchors(
+            "un code d'appareil dure 15 minutes au plus et ne réadmet pas".into(),
+        ));
+    }
+    invitation_with(
+        vault,
+        &[opening],
+        draft,
+        keys.invitation_id,
+        registry,
+        now_unix,
+        |invitation, ca_pq_private_key| {
+            CodeDeposit {
+                offer: CodeOffer {
+                    mac: keys.invitation_mac(invitation),
+                    invitation: invitation.clone(),
+                },
+                token_hash: token_hash(&keys.deposit_token),
+                operator_signature: MlDsa87Signature::placeholder(),
+            }
+            .sign(ca_pq_private_key)
+            .map_err(|error| GestureError::Anchors(format!("code d'appareil : {error}")))
+        },
+    )
+    .map(|(_, deposit)| deposit)
+}
+
+/// An invitation signed and recorded, with whatever else `also` signs under
+/// the same opening of the vault.
+fn invitation_with<T>(
+    vault: &AuthorityVault,
+    openings: &[&crate::authenticator::Opened],
+    draft: &InvitationDraft<'_>,
+    invitation_id: Id16,
+    registry: &InvitationRegistry,
+    now_unix: u64,
+    also: impl FnOnce(&EnrollmentInvitation, &[u8]) -> Result<T>,
+) -> Result<(EnrollmentInvitation, T)> {
     require_distinct_credentials(enrollment_credentials(draft.allow_readmission), openings)?;
     let opening = openings
         .first()
@@ -129,14 +201,9 @@ pub fn sign_invitation(
         return Err(GestureError::Anchors("clé de preuve illisible".into()));
     }
     proof_private_key.copy_from_slice(&proof_private);
-    let invitation_id = Id16::new(
-        aether::random::public_bytes()
-            .map_err(|_| GestureError::Anchors("aléa indisponible".into()))?,
-    )?;
-
-    let invitation = with_anchors(vault, opening, |secrets| {
+    let (invitation, extra) = with_anchors(vault, opening, |secrets| {
         let ca_pq_private_key = decode(&secrets.ca_pq_private_key, "clé privée CA-PQ")?;
-        EnrollmentInvitation {
+        let invitation = EnrollmentInvitation {
             format_version: ENROLLMENT_FORMAT_VERSION,
             protocol_version: ENROLLMENT_PROTOCOL_VERSION,
             invitation_id,
@@ -152,7 +219,9 @@ pub fn sign_invitation(
             operator_signature: MlDsa87Signature::placeholder(),
         }
         .sign(&ca_pq_private_key)
-        .map_err(|error| GestureError::Anchors(format!("invitation : {error}")))
+        .map_err(|error| GestureError::Anchors(format!("invitation : {error}")))?;
+        let extra = also(&invitation, &ca_pq_private_key)?;
+        Ok((invitation, extra))
     })?;
     invitation
         .verify(&ca_pq_public_key, now_unix)
@@ -161,7 +230,7 @@ pub fn sign_invitation(
     registry
         .issue(&invitation, proof_private_key)
         .map_err(registry_error)?;
-    Ok(invitation)
+    Ok((invitation, extra))
 }
 
 /// Accepts a request: consume, then issue (§15.2).

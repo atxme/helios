@@ -118,6 +118,8 @@ pub enum OperationKind {
     AcceptEnrollment,
     /// ADR-010: this device added through the gateway's enrolment door.
     AddDevice,
+    /// Open a device code at the enrolment door (ADR-011).
+    OpenCode,
     /// The first vault of a domain, created with two operator keys.
     CreateDomain,
     /// A further operator key registered in the vault.
@@ -539,6 +541,7 @@ pub enum AstraManifest {
     DomainFinalization(DomainFinalizationManifest),
     GatewayBootstrap(GatewayBootstrapManifest),
     DeviceAddition(DeviceAdditionManifest),
+    DeviceCode(DeviceCodeManifest),
 }
 
 impl AstraManifest {
@@ -559,6 +562,7 @@ impl AstraManifest {
             Self::DomainFinalization(_) => OperationKind::FinalizeDomain,
             Self::GatewayBootstrap(_) => OperationKind::IssueGatewayBootstrap,
             Self::DeviceAddition(_) => OperationKind::AddDevice,
+            Self::DeviceCode(_) => OperationKind::OpenCode,
         }
     }
 
@@ -582,7 +586,8 @@ impl AstraManifest {
             | Self::KeyMarking(_)
             | Self::DomainFinalization(_)
             | Self::GatewayBootstrap(_)
-            | Self::DeviceAddition(_) => None,
+            | Self::DeviceAddition(_)
+            | Self::DeviceCode(_) => None,
         }
     }
 }
@@ -699,6 +704,16 @@ pub struct DeviceAdditionManifest {
     pub requested_name: String,
     pub endpoint: String,
     pub leaves_not_after_unix: u64,
+    pub ca_pq_fingerprint: Fingerprint,
+}
+
+/// ADR-011, a device code opened at the gateway's door.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceCodeManifest {
+    pub server_name: String,
+    pub endpoint: String,
+    pub expires_at_unix: u64,
     pub ca_pq_fingerprint: Fingerprint,
 }
 
@@ -1387,6 +1402,7 @@ mod tests {
             (OperationKind::InviteEnrollment, "invite_enrollment"),
             (OperationKind::AcceptEnrollment, "accept_enrollment"),
             (OperationKind::AddDevice, "add_device"),
+            (OperationKind::OpenCode, "open_code"),
         ] {
             let encoded = serde_json::to_value(kind).expect("kind");
             assert_eq!(encoded, serde_json::json!(wire));

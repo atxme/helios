@@ -22,9 +22,9 @@ use aether::certificates::encoding::{
     DerCertificate, Id16, MlDsa87PublicKey, TrustDomainId, WireGuardKey,
 };
 use aether::certificates::operator_session::{
-    AcceptanceManifest, AstraManifest, DeviceAdditionManifest, GestureState, InvitationManifest,
-    KeyCheckManifest, KeyPurpose, KeySlotLabel, OperationKind, OperationLocator, OperatorAction,
-    OperatorStatus, Refusal, RemoteState,
+    AcceptanceManifest, AstraManifest, DeviceAdditionManifest, DeviceCodeManifest, GestureState,
+    InvitationManifest, KeyCheckManifest, KeyPurpose, KeySlotLabel, OperationKind,
+    OperationLocator, OperatorAction, OperatorStatus, Refusal, RemoteState,
 };
 use aether::key_negotiation::{
     decode_enrolment_export_file, decode_request_file, encode_invitation_file,
@@ -39,6 +39,7 @@ use orion_core::enrollment_draft::{Admission, GatewayMaterial};
 
 use super::{dialog_owner, now_unix, ArtifactEncoding, EnrollmentGesture, OperatorArtifact};
 
+mod code;
 mod device;
 mod gateway;
 mod issuer;
@@ -46,6 +47,9 @@ mod revocation;
 mod rotation;
 mod vault;
 mod wait;
+pub use code::{
+    code_wait, join, join_state, leave, run_authorize_device, run_open_code, CodeWait, JoinState,
+};
 pub use device::{run_add_device, AddDevice, DeviceRequest};
 pub use gateway::run_gateway;
 pub(crate) use gateway::{

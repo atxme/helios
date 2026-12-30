@@ -309,6 +309,22 @@ domaine || format_version:u16 || protocol_version:u16
 || allow_readmission:u8 || not_before_unix:u64 || not_after_unix:u64
 ```
 
+### 6.7 Dépôt de code d'appareil
+
+Domaine `helios-key-negotiation-code-deposit-v5`, signé par `CA-PQ` (ADR-011).
+
+```text
+domaine
+|| len(invitation_signee):u32 || invitation_signee
+|| len(signature_invitation):u32 || signature_invitation
+|| len(mac):u32 || mac
+|| len(token_hash):u32 || token_hash
+```
+
+`invitation_signee` désigne les octets signés de l'invitation, `mac` leur
+HMAC-SHA-384 sous la clé dérivée du code et `token_hash` le SHA-384 du jeton de
+dépôt.
+
 ### 6.7 Réponse du guichet
 
 Domaine `helios-key-negotiation-enrolment-answer-v5`, signée par la clé ML-DSA-87

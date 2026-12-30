@@ -11,8 +11,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    validate_requested_name, validate_versions, CanonicalBytes, EnrollmentError,
-    ENROLLMENT_CLOCK_SKEW_SECS,
+    validate_requested_name, validate_versions, CanonicalBytes, CodeRequest, CodeResponse,
+    EnrollmentError, ENROLLMENT_CLOCK_SKEW_SECS,
 };
 use crate::certificates::encoding::{
     verify_ml_dsa_87, DerCertificate, Fingerprint, Id16, MlDsa87PublicKey, MlDsa87Signature,
@@ -208,12 +208,14 @@ impl EnrolmentAnswer {
 }
 
 /// What the door may be asked.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "snake_case")]
 pub enum DoorRequest {
     /// The gateway's public identity, to be verified under `CA-PQ`.
     Identity {},
     Admit(Box<SignedAdmission>),
+    /// Enrolment through a device code (ADR-011).
+    Code(Box<CodeRequest>),
 }
 
 /// The door's public identity of its gateway. Unsigned: the PQ leaf it carries
@@ -228,11 +230,12 @@ pub struct DoorIdentity {
 }
 
 /// What the door answers.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "snake_case")]
 pub enum DoorResponse {
     Identity(DoorIdentity),
     Admitted(Box<EnrolmentAnswer>),
+    Code(Box<CodeResponse>),
     /// One refusal for every cause: no admission state, no policy detail.
     Refused {},
 }
