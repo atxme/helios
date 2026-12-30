@@ -200,6 +200,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "enrolment_code"
+path = "fuzz_targets/enrolment_code.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "enrolment_admission"
 path = "fuzz_targets/enrolment_admission.rs"
 test = false
