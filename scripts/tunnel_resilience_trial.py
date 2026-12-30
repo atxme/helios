@@ -49,6 +49,21 @@ def trial(work, operator, vault, heliosd, gateway, authority_service, orion, aut
         route = client("ip", "route", "get", "100.64.0.1").stdout
         return "dev orion0" in route
 
+    def routes():
+        return client("ip", "-4", "route", "show", "table", "all").stdout
+
+    def normal():
+        """Back on the workstation's own link, with no guard and no adapter
+        route left in any table."""
+        return ("dev eth0" in client("ip", "route", "get", "100.64.0.1").stdout
+                and "unreachable" not in routes() and "orion0" not in routes())
+
+    def pings():
+        return client("ping", "-c", "1", "-W", "2", "100.64.0.1").returncode == 0
+
+    def relayed():
+        return inside("gw", "wg", "show", "helios0", "peers").split()
+
     def connect():
         orion.call({"command": "connect", "name": bench.PROFILE}, timeout=60)
         return until(lambda: state() if state() in ("up", "failed", "down") else None, 75)
@@ -97,7 +112,7 @@ def trial(work, operator, vault, heliosd, gateway, authority_service, orion, aut
     gateway.ready(lambda: "web interface on" in gateway.since_start())
     delay = back(200)
     print(f"      API de retour après {delay} s", flush=True)
-    check("le tunnel reporte l'API sans geste", delay is not None, state())
+    check("le tunnel reporte l'API sans geste", delay is not None and held(), state())
 
     step("Le réseau est coupé 40 s")
     inside("cl", "ip", "link", "set", "eth0", "down")
@@ -107,19 +122,17 @@ def trial(work, operator, vault, heliosd, gateway, authority_service, orion, aut
     client("ip", "route", "replace", "default", "via", bench.GATEWAY)
     delay = back(240)
     print(f"      API de retour après {delay} s", flush=True)
-    check("le tunnel reporte l'API au retour du réseau", delay is not None, state())
-
-    def pings():
-        return client("ping", "-c", "1", "-W", "2", "100.64.0.1").returncode == 0
+    check("le tunnel reporte l'API au retour du réseau", delay is not None and held(), state())
 
     step("heliosd arrêté, noyau intact")
     gateway.stop()
-    check("le tunnel transporte encore : « up » reste juste", pings() and state() == "up", state())
+    check("le tunnel transporte encore : « up » reste juste", held() and pings() and state() == "up", state())
     gateway.start()
     gateway.ready(lambda: "web interface on" in gateway.since_start())
-    check("l'API revient", back(200) is not None, state())
+    check("l'API revient", back(200) is not None and held(), state())
 
     step("La gateway devient injoignable")
+    check("le tunnel est « up » avant la coupure", state() == "up" and pings(), state())
     inside("gw", "ip", "link", "set", "wan0", "down")
     mark = time.monotonic()
     lost = until(lambda: state() != "up", 420, 5)
@@ -128,26 +141,30 @@ def trial(work, operator, vault, heliosd, gateway, authority_service, orion, aut
     final = until(lambda: state() == "failed", 180, 5)
     check("la reprise s'arrête sur un échec affiché", final, state())
     check("l'adaptateur reste monté : la route est toujours dans le tunnel", held())
+    inside("gw", "ip", "link", "set", "wan0", "up")
     orion.call({"command": "disconnect"}, timeout=60)
     until(lambda: state() == "down", 20)
-    check("une déconnexion rend la route normale", state() == "down" and not held(), state())
+    check("une déconnexion rend les routes normales", state() == "down" and normal(),
+          routes() or state())
 
     step("Le poste est retiré, tunnel monté")
-    inside("gw", "ip", "link", "set", "wan0", "up")
-    client("ping", "-c", "1", "-W", "1", bench.GATEWAY)
     outcome = connect()
-    check("le tunnel remonte", outcome == "up" and api(), outcome)
+    check("le tunnel remonte", outcome == "up" and api() and peer in relayed(), outcome)
     inside("gw", heliosd, "peer", "remove", "--name", bench.PROFILE)
     mark = time.monotonic()
-    cut = until(lambda: not api(), 30, 1)
-    check("plus rien n'est relayé en quelques secondes", cut, f"{time.monotonic() - mark:.0f} s")
+    cut = until(lambda: peer not in relayed(), 30, 1)
+    check("la gateway ôte le pair de son plan de données en quelques secondes", cut,
+          f"{time.monotonic() - mark:.0f} s")
+    check("plus aucun paquet ne passe alors qu'Orion dit encore « up »",
+          not any([pings(), pings(), pings()]) and state() == "up", state())
     lost = until(lambda: state() != "up", 420, 5)
     print(f"      « up » quitté après {round(time.monotonic() - mark)} s : {bool(lost)}", flush=True)
     check("le poste retiré cesse d'afficher « up »", lost, state())
     final = until(lambda: state() == "failed", 180, 5)
     check("il finit sur un échec affiché", final, state())
     check("rien n'est retombé hors du tunnel", held())
-    check("aucun paquet du poste retiré n'est relayé", not api())
+    check("le pair retiré n'est pas revenu au plan de données",
+          peer not in relayed() and not pings(), relayed())
     orion.call({"command": "disconnect"}, timeout=60)
     until(lambda: state() == "down", 20)
 

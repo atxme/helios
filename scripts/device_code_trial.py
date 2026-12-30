@@ -10,7 +10,8 @@ la fenêtre elle-même n'est pas exercée.
 
     scripts/device_code_trial.py [--no-build]
 
-Hors CI.
+Hors CI. Avec `--no-build`, le binaire de test reste recompilé si ses sources
+ont changé.
 """
 
 import json
@@ -117,7 +118,10 @@ def trial(work, operator, vault, heliosd, gateway, authority_service, orion, aut
                 now = device.call({"command": "get_state"})["value"]
                 return now if now in ("up", "failed", "down") else None
             outcome = until(settled, 75) or "sans issue"
-            check("son tunnel monte", outcome == "up", outcome)
+            through = subprocess.run(
+                ["ip", "netns", "exec", "cl", "ping", "-c", "1", "-W", "3", "100.64.0.1"],
+                capture_output=True, check=False).returncode == 0
+            check("son tunnel monte et porte un paquet", outcome == "up" and through, outcome)
             device.call({"command": "disconnect"}, timeout=60)
             until(lambda: device.call({"command": "get_state"})["value"] == "down", 20)
     finally:
