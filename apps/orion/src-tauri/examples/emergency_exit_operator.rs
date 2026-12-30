@@ -15,9 +15,11 @@
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use aether::certificates::encoding::{DerCertificate, TrustDomainId};
+use aether::certificates::encoding::{
+    DerCertificate, MlDsa87PublicKey, TrustDomainId, WireGuardKey,
+};
 use aether::key_negotiation::{
-    decode_enrolment_export_file, decode_request_file, encode_invitation_file,
+    decode_enrolment_export_file, decode_request_file, encode_invitation_file, SignedAdmission,
 };
 use anyhow::{bail, Context, Result};
 use astra_operator::admission::admission_command_line;
@@ -28,11 +30,14 @@ use astra_operator::operations::fixtures::TestKey;
 use astra_operator::operations::gateway_identity::GatewayRefusal;
 use astra_operator::operations::gateway_revocation::{carry_revocation, open_gateway_revocation};
 use astra_operator::operations::revocation::RevocationReasonChoice;
-use astra_operator::signing::{accept_request, sign_document, sign_invitation, InvitationDraft};
+use astra_operator::signing::{
+    accept_request, sign_admission, sign_document, sign_invitation, InvitationDraft,
+};
 use astra_operator::tunnel::Tunnel;
 use astra_operator::vault::SlotRole;
 use astra_operator::vault_gestures::{add_key_with, create_first_key, write_relay, RelayUpdate};
 use astra_operator::{bootstrap, handoff, store};
+use orion_core::enrolment_door::{admit_at_door, door_identity, VerifiedDoor};
 
 const DAY: u64 = 86_400;
 const BACKDATE: u64 = 300;
@@ -56,6 +61,13 @@ fn main() -> Result<()> {
             out,
         ),
         ["revoke-gateway", vault, heliosd] => revoke_gateway(Path::new(vault), heliosd),
+        ["door-invite", vault, host, port, out] => door_invite(Path::new(vault), host, port, out),
+        ["door-admission", vault, request, age, out] => {
+            door_admission(Path::new(vault), request, age, out)
+        }
+        ["door-send", vault, host, port, admission, out] => {
+            door_send(Path::new(vault), host, port, admission, out)
+        }
         _ => bail!("unknown trial step"),
     }
 }
@@ -286,6 +298,109 @@ fn revoke_gateway(vault: &Path, heliosd: &str) -> Result<()> {
             }
             other => bail!("{round}: unexpected outcome {other:?}"),
         }
+    }
+    Ok(())
+}
+
+/// The door's identity, held to the vault's relay as « Ajouter ce PC » holds it.
+fn door(vault_path: &Path, host: &str, port: &str) -> Result<VerifiedDoor> {
+    let relay = handoff::load(&handoff::path_beside(vault_path))?;
+    let ca_pq = MlDsa87PublicKey::parse(&relay.ca_pq_public_key)?;
+    let door = tauri::async_runtime::block_on(door_identity(host, port.parse()?, &ca_pq, now()))?;
+    let identity = handoff::identity_of(&relay)?;
+    if door.server_name != identity.server_name
+        || door.wireguard_public_key.trim() != identity.gateway_wg_public_key.to_base64()
+    {
+        bail!("the gateway at this address is not the domain's");
+    }
+    Ok(door)
+}
+
+/// The invitation « Ajouter ce PC » signs, pinned to what the door presented.
+fn door_invite(vault_path: &Path, host: &str, port: &str, out: &str) -> Result<()> {
+    let vault = store::load(vault_path)?;
+    let door = door(vault_path, host, port)?;
+    let [first, _] = open(vault_path)?;
+    let invitation = sign_invitation(
+        &vault,
+        &[&first],
+        &InvitationDraft {
+            gateway_certificate: &door.certificate,
+            gateway_wg_public_key: WireGuardKey::parse(&door.wireguard_public_key)?,
+            server_name: &door.server_name,
+            not_before_unix: now(),
+            not_after_unix: now() + 15 * 60,
+            allow_readmission: false,
+        },
+        &registry(vault_path),
+        now(),
+    )?;
+    std::fs::write(out, encode_invitation_file(&invitation))?;
+    println!(
+        "{}",
+        invitation.operator_ca_public_key.authority_fingerprint()
+    );
+    Ok(())
+}
+
+/// The leaves, then the admission `age` seconds old.
+fn door_admission(vault_path: &Path, request: &str, age: &str, out: &str) -> Result<()> {
+    let vault = store::load(vault_path)?;
+    let relay = handoff::load(&handoff::path_beside(vault_path))?;
+    let ca_tls = DerCertificate::parse(relay.ca_tls_certificate.as_ref().context("CA-TLS")?)?;
+    let request = decode_request_file(&std::fs::read_to_string(request)?)?;
+    let registry = registry(vault_path);
+    let [first, _] = open(vault_path)?;
+    let id = request.invitation_id;
+    if registry.accepted(&id)?.is_none() {
+        let validity = (now() - BACKDATE, now() + 90 * DAY);
+        let leaves = accept_request(
+            &vault,
+            &first,
+            &registry,
+            &ca_tls,
+            &request,
+            validity,
+            now(),
+        )?;
+        registry.store_accepted(
+            &id,
+            &AcceptedEnrollment {
+                request,
+                tls_certificate: leaves.tls_certificate,
+                pq_certificate: leaves.pq_certificate,
+            },
+        )?;
+    }
+    let admission = sign_admission(
+        &vault,
+        &first,
+        &registry,
+        &id,
+        relay.ca_epoch_in_force(),
+        now() - age.parse::<u64>()?,
+    )?;
+    std::fs::write(out, serde_json::to_vec(&admission)?)?;
+    Ok(())
+}
+
+/// The admission at the door: « admitted », or what Orion says of the refusal.
+fn door_send(vault_path: &Path, host: &str, port: &str, admission: &str, out: &str) -> Result<()> {
+    let admission: SignedAdmission = serde_json::from_slice(&std::fs::read(admission)?)?;
+    let answer = door(vault_path, host, port).and_then(|door| {
+        Ok(tauri::async_runtime::block_on(admit_at_door(
+            host,
+            port.parse()?,
+            &door,
+            &admission,
+        ))?)
+    });
+    match answer {
+        Ok(export) => {
+            std::fs::write(out, export)?;
+            println!("admitted");
+        }
+        Err(error) => println!("{error:#}"),
     }
     Ok(())
 }

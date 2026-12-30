@@ -172,6 +172,25 @@ fn a_device_is_added_under_one_touch_and_receives_its_signed_document() {
 }
 
 #[test]
+fn a_device_is_added_on_a_domain_whose_anchor_never_rotated() {
+    let mut domain = Domain::new_with_real_authority("add-device-first-epoch");
+    // As a created and bootstrapped domain leaves its relay: only an anchor
+    // rotation writes `ca_epoch`.
+    let path = astra_operator::handoff::path_beside(&domain.vault_path);
+    let mut relay = astra_operator::handoff::load(&path).expect("relay");
+    relay.ca_epoch = None;
+    astra_operator::handoff::save(&path, &relay).expect("save relay");
+    let port = serve(&mut domain, true);
+    let (outcome, published, artifacts) = add(&domain, port);
+    outcome.expect("added");
+    assert_eq!(
+        published.last().expect("status").gesture,
+        GestureState::Done
+    );
+    assert_eq!(artifacts.len(), 1);
+}
+
+#[test]
 fn a_door_that_refuses_delivers_no_document() {
     let mut domain = Domain::new_with_real_authority("add-device-refused");
     let port = serve(&mut domain, false);

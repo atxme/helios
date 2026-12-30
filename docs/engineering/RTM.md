@@ -47,7 +47,7 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | non conforme | 0 |
 | **total** | **427** |
 
-La matrice cite 740 tests distincts, passés du 24 au 29 décembre 2026
+La matrice cite 741 tests distincts, passés du 24 au 30 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -533,7 +533,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ORI-026 | MEC-19 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests/access.rs::a_failed_connection_gives_the_access_back`<br>`crates/orion-core/src/backend/tests/access.rs::a_classic_connection_nobody_answers_gives_the_access_back`<br>`crates/orion-core/src/backend/tests/access.rs::an_adapter_that_cannot_be_removed_is_said` | non relue | à relire |
 | SRS-ORI-027 | MEC-19 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs)<br>[`orion-core/src/backend/wireguard.rs`](../../crates/orion-core/src/backend/wireguard.rs) | `crates/orion-core/src/backend/negotiation/tests.rs::a_gateway_is_only_asked_at_the_addresses_its_tunnel_leaves_out`<br>`crates/orion-core/src/backend/tests/access.rs::a_gateway_inside_the_tunnel_is_named_and_never_asked`<br>`crates/orion-core/src/backend/tests/access.rs::a_repair_names_the_network_that_swallows_the_gateway`<br>`crates/orion-core/src/backend/wireguard/sequence_tests.rs::a_split_tunnel_that_swallows_its_gateway_fails_and_names_the_network`<br>`crates/orion-core/src/backend/wireguard.rs::the_driver_refuses_a_split_tunnel_that_swallows_its_gateway` | non relue | à relire |
 | SRS-ORI-028 | MEC-15 | [`orion-core/src/certificate_inventory.rs`](../../crates/orion-core/src/certificate_inventory.rs) | `crates/orion-core/src/certificate_renewal/tests/sealed_store.rs::the_inventory_shows_the_gateway_identity_the_trust_state_holds` | non relue | à relire |
-| SRS-ORI-029 | SEQ-12 | [`apps/orion/src-tauri/src/operator/ceremony/device.rs`](../../apps/orion/src-tauri/src/operator/ceremony/device.rs) | `apps/orion/src-tauri/src/operator/ceremony/tests/device.rs::a_device_is_added_under_one_touch_and_receives_its_signed_document`<br>`apps/orion/src-tauri/src/operator/ceremony/tests/device.rs::a_door_that_refuses_delivers_no_document` | relue | à jouer sur cible |
+| SRS-ORI-029 | SEQ-12 | [`apps/orion/src-tauri/src/operator/ceremony/device.rs`](../../apps/orion/src-tauri/src/operator/ceremony/device.rs) | `apps/orion/src-tauri/src/operator/ceremony/tests/device.rs::a_device_is_added_under_one_touch_and_receives_its_signed_document`<br>`apps/orion/src-tauri/src/operator/ceremony/tests/device.rs::a_door_that_refuses_delivers_no_document`<br>`apps/orion/src-tauri/src/operator/ceremony/tests/device.rs::a_device_is_added_on_a_domain_whose_anchor_never_rotated` | relue | à jouer sur cible |
 
 ### OPS — Exploitation et observabilité
 

@@ -123,10 +123,9 @@ fn prepare(
     })?;
     let ca_tls_certificate =
         DerCertificate::parse(ca_tls_certificate).map_err(|error| mismatch(error.to_string()))?;
-    let (Some(gateway_key), Some(server_name), Some(ca_epoch)) = (
+    let (Some(gateway_key), Some(server_name)) = (
         relay.gateway_wg_public_key.as_deref(),
         relay.server_name.as_deref(),
-        relay.ca_epoch,
     ) else {
         return Err(mismatch(
             "le relais de domaine ne nomme encore aucune gateway".to_string(),
@@ -153,7 +152,7 @@ fn prepare(
         vault,
         ca_tls_certificate,
         ca_pq_public_key,
-        ca_epoch,
+        ca_epoch: relay.ca_epoch_in_force(),
         host: host.to_string(),
         door,
     })

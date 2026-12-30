@@ -2110,7 +2110,8 @@ fn export_of(domain: &Domain, device: &str) -> aether::key_negotiation::Enrollme
     let relay = domain.relay();
     let trust = orion_core::TrustMaterial {
         trust_domain_id: DOMAIN_ID_HEX.into(),
-        ca_epoch: relay.ca_epoch.expect("the relay's CA-PQ epoch"),
+        // What a gateway reports before any anchor rotation.
+        ca_epoch: relay.ca_epoch.unwrap_or(1),
         ca_pq_public_key: domain.ca_public_key.to_base64(),
         ca_tls_epoch: relay.ca_tls_epoch.expect("the relay's CA-TLS epoch"),
         client_tls_ca_der: relay

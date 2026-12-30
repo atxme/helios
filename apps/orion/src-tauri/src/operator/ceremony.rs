@@ -1091,7 +1091,8 @@ fn check_export_against_relay(
     if !same_ca_tls {
         return Err(Refusal::ExportRelayCaTls);
     }
-    if relay.ca_epoch != Some(trust.ca_epoch) || relay.ca_tls_epoch != Some(trust.ca_tls_epoch) {
+    if relay.ca_epoch_in_force() != trust.ca_epoch || relay.ca_tls_epoch != Some(trust.ca_tls_epoch)
+    {
         return Err(Refusal::ExportRelayEpochs);
     }
     let same_service_key = relay
