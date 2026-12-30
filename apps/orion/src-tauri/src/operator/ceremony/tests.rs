@@ -2597,7 +2597,8 @@ fn resume_offline_refuses_an_export_that_cannot_draft_a_document() {
 type RelayEdit = Box<dyn Fn(&mut astra_operator::handoff::DomainHandoff)>;
 
 /// The export is checked against the relay beside the vault, family by family:
-/// each value the relay holds is compared, and a missing one is a mismatch.
+/// each value the relay holds is compared, and a missing one is a mismatch,
+/// except the `CA-PQ` epoch, which is then the first.
 #[test]
 fn resume_offline_refuses_what_the_relay_does_not_hold() {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -2656,6 +2657,14 @@ fn resume_offline_refuses_what_the_relay_does_not_hold() {
         let error = refused_offline(&domain, id, &text, refusal);
         assert_eq!(error, relay_mismatch(refusal));
     }
+    // A relay with no epoch holds the first one, and no other.
+    let mut never_rotated = original.clone();
+    never_rotated.ca_epoch = None;
+    domain.save_relay(&never_rotated);
+    let second_epoch = export_text(&domain, &device, |export| {
+        export.trust["ca_epoch"] = 2.into();
+    });
+    refused_offline(&domain, id, &second_epoch, Refusal::ExportRelayEpochs);
     domain.save_relay(&original);
     // The export the relay holds is the one that passes: the same check, unedited.
     let (outcome, published, _) = run_resume_of(

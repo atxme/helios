@@ -3,8 +3,9 @@
 
 Même banc que `emergency_exit_trial.py` : un vrai `heliosd`, un vrai Astra et de
 vrais Orion (`--headless`), entre espaces réseau privés. Les clés de sécurité de
-l'opérateur et la puce TPM sont simulées ; « Ajouter ce PC » est rejoué pas à pas
-avec les fonctions qu'Orion livre.
+l'opérateur et la puce TPM sont simulées. « Ajouter ce PC » est refait pas à pas
+par `examples/emergency_exit_operator.rs` : l'essai éprouve la gateway et les
+bibliothèques d'Orion, pas la cérémonie de la fenêtre, que ses tests couvrent.
 
     scripts/enrolment_door_trial.py [--no-build]
 
@@ -60,7 +61,8 @@ def trial(work, operator, vault, heliosd, gateway, authority_service, orion, aut
         lines = [line for line in journal.splitlines() if "admission refused" in line]
         check(label, outcome != "admitted" and any(cause in line for line in lines),
               f"{outcome} ; journal : {lines}")
-        check("  Orion n'en apprend pas la cause", cause not in outcome, outcome)
+        check("  Orion n'en apprend que le refus",
+              outcome == "the gateway refused: its journal says why", outcome)
 
     def engine(name):
         directory = work / f"vault-{name}"
@@ -127,17 +129,19 @@ def trial(work, operator, vault, heliosd, gateway, authority_service, orion, aut
         check("son tunnel monte", outcome == "up", outcome)
         disconnect(first)
         admitted = peers()
+        check("le pair est dans la table", admitted == ["portable"], admitted)
         check("aucun droit d'administration n'est donné",
               "admin = true" not in network_toml.read_text())
 
         step("Réponse perdue, rejeu, falsification")
         admission = work / "portable.admission.json"
+        table = network_toml.read_text()
         outcome = send(admission, work / "again.export")
         check("la même admission rend le même export",
               outcome == "admitted"
               and (work / "again.export").read_text() == (work / "portable.export").read_text(),
               outcome)
-        check("la table des pairs n'a pas changé", peers() == admitted, peers())
+        check("le fichier des pairs n'a pas changé", network_toml.read_text() == table)
         forged = json.loads(admission.read_text())
         forged["peer_name"] = "intrus"
         (work / "forged.json").write_text(json.dumps(forged))
@@ -145,7 +149,7 @@ def trial(work, operator, vault, heliosd, gateway, authority_service, orion, aut
         operator("door-admission", vault, work / "portable.helios-request", 1200,
                  work / "stale.json")
         refused("une admission périmée est refusée", work / "stale.json", "window")
-        check("rien n'a été écrit", peers() == admitted, peers())
+        check("le fichier des pairs n'a toujours pas changé", network_toml.read_text() == table)
 
         step("Pair retiré")
         inside("gw", heliosd, "peer", "remove", "--name", "portable")
@@ -196,9 +200,13 @@ def trial(work, operator, vault, heliosd, gateway, authority_service, orion, aut
             outcome = add_device("apres", late)
         except SystemExit as error:
             outcome = str(error)
-        # ECA-85, open: nothing on this path reads what the vault revoked. Printed,
+        # ECA-85, open: nothing on this path reads what the vault revoked. Shown,
         # not counted, until it is decided where Orion keeps that.
-        print(f"    OUVERT (ECA-85)  guichet sous l'identité révoquée : {outcome}", flush=True)
+        if outcome == "admitted":
+            print("    OUVERT (ECA-85)  le guichet sous l'identité révoquée admet", flush=True)
+        else:
+            check("le guichet sous l'identité révoquée est refusé (ECA-85 à revoir)",
+                  outcome == "the gateway refused: its journal says why", outcome)
     finally:
         for device in devices:
             device.close()

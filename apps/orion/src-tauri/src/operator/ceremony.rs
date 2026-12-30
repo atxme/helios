@@ -1073,7 +1073,9 @@ fn same_ml_dsa_key(left: &str, right: &str) -> bool {
 /// The export's trust block against the relay beside the vault, family by family.
 ///
 /// Every value the relay holds is compared; a value the relay does not hold is a
-/// mismatch, never a pass. The first family that differs names the refusal.
+/// mismatch, never a pass. The one exception is the `CA-PQ` epoch, which only an
+/// anchor rotation records: absent, it is the first. The first family that
+/// differs names the refusal.
 fn check_export_against_relay(
     relay: &DomainHandoff,
     trust: &orion_core::TrustMaterial,
