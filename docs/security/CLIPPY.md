@@ -100,7 +100,7 @@ Par ordre de préférence :
    (« longueur vérifiée égale à 32 ci-dessus »), pas une généralité. `expect`
    échoue quand le lint ne se déclenche plus, ce qui retire les exceptions
    devenues inutiles ; `allow` reste réservé aux lints qui ne se déclenchent
-   que sur une plateforme ou une feature.
+   que sur une plateforme, une feature ou une version de la toolchain.
 
 Les lints de style et de complexité qui ne font pas partie de ces règles
 (`too_many_arguments`, `large_enum_variant`…) gardent les exceptions qui
