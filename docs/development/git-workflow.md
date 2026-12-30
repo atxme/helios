@@ -61,7 +61,7 @@ publié. `--channel testing` au build marque la release comme préversion.
 
 Prérequis, contrôlés avant la compilation :
 
-- **Helios** : Docker accessible au compte, et l'époque éditeur dans
+- **Helios** : Docker et son greffon Buildx accessibles au compte, et l'époque éditeur dans
   `~/.helios/publisher-epoch-1` (ou `--epoch-dir`) ;
 - **Orion** : sous Windows, Rust et Node aux versions du dépôt, les Build Tools
   MSVC et le certificat installé par

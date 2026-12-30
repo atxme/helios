@@ -1,0 +1,14 @@
+# Lu par BuildKit pour une construction depuis un poste (le contexte est la
+# racine du dépôt). `deploy.sh` envoie un `git archive`, déjà propre.
+# Rien de suivi par git n'est exclu.
+.git
+.cache
+.worktrees
+target
+**/target
+**/node_modules
+web/dist
+apps/orion/dist
+**/.env
+*.orion
+orion-client-ca

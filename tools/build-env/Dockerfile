@@ -26,13 +26,10 @@ ARG NODE_SHA256=5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864
 
 FROM debian:trixie-slim@sha256:${DEBIAN_DIGEST}
 
+# Chaque ARG est redéclaré juste avant l'étape qui l'emploie : un ARG déclaré
+# entre dans la clé de cache de toutes les instructions RUN qui le suivent, et
+# monter Node réinstallerait sinon les paquets apt et la toolchain Rust.
 ARG SNAPSHOT
-ARG RUSTUP_VERSION
-ARG RUSTUP_INIT_SHA256
-ARG RUST_VERSION
-ARG NODE_VERSION
-ARG NODE_SHA256
-
 # Paquets apt figés sur l'instantané Debian : même liste et mêmes dépôts à chaque build.
 # Check-Valid-Until est désactivé car un instantané ancien a des index expirés.
 RUN rm -f /etc/apt/sources.list.d/debian.sources \
@@ -70,6 +67,9 @@ RUN rm -f /etc/apt/sources.list.d/debian.sources \
 # Rust : rustup-init vérifié par SHA-256, toolchain épinglée. Les binaires
 # (proxies rustup) vivent dans /usr/local/cargo/bin ; CARGO_HOME passe sur le
 # volume helios-build-cargo à l'exécution.
+ARG RUSTUP_VERSION
+ARG RUSTUP_INIT_SHA256
+ARG RUST_VERSION
 ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/usr/local/cargo
 RUN curl --proto '=https' --tlsv1.2 -sSfL \
@@ -83,6 +83,8 @@ RUN curl --proto '=https' --tlsv1.2 -sSfL \
 ENV PATH=/usr/local/cargo/bin:/usr/local/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 # Node : archive officielle vérifiée par SHA-256, dans /usr/local/node.
+ARG NODE_VERSION
+ARG NODE_SHA256
 RUN curl --proto '=https' --tlsv1.2 -sSfL \
       "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
       -o /tmp/node.tar.xz \

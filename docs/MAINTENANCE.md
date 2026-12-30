@@ -391,11 +391,29 @@ et sort avec le code 0. Tout autre résultat sort avec le code 1 :
 La livraison (`cargo xtask bundle`, `cargo xtask app` et `verify`) compile dans
 un conteneur. Il faut un démon Docker local, en mode *rootful*, et l'utilisateur
 dans le groupe `docker` ; Docker sans démon root et podman ne sont pas pris en
-charge. L'image `helios-build:<12 premiers hex du SHA-256 de tools/build-env/Dockerfile>`
+charge.
+
+Le greffon **Buildx** est exigé, sans quoi `docker build` retombe sur le
+constructeur historique, déprécié. `xtask`, `deploy.sh`, `deploy-app.sh` et
+`release.py` le vérifient et s'arrêtent en le nommant.
+
+```sh
+sudo apt-get install docker-buildx      # paquets Debian/Ubuntu (docker.io)
+sudo apt-get install docker-buildx-plugin   # dépôt officiel de Docker
+docker buildx version
+```
+
+Une session ouverte avant l'ajout au groupe `docker` n'en hérite pas : la
+rouvrir (sous WSL, `wsl --shutdown` depuis Windows). Ne faire tourner qu'un
+démon : le snap `docker` et le paquet `docker.io` ont chacun leurs images, leurs
+volumes et leurs caches, et se disputent `/var/run/docker.sock`.
+
+L'image `helios-build:<12 premiers hex du SHA-256 de tools/build-env/Dockerfile>`
 est construite au premier usage, puis réutilisée tant que le Dockerfile ne
 change pas. Le cache Cargo et la cible de build vivent dans les volumes Docker
 `helios-build-cargo` et `helios-build-target`. `scripts/clean-wsl-targets` les
-supprime avec les cibles locales.
+supprime avec les cibles locales. Il ne touche pas au cache de BuildKit
+(couches et caches `RUN --mount`), que `docker buildx du` mesure.
 
 ### `--build-natif`
 
