@@ -128,7 +128,13 @@ plus.
 | --- | --- |
 | `identity` | `identity` : `server_name`, `wireguard_public_key`, `pq_certificate` |
 | `admit` : admission signée | `admitted` : `export`, `gateway_signature` |
-| l'une ou l'autre | `refused`, sans motif |
+| `code.open` : dépôt signé | `code.done` |
+| `code.invitation` : `invitation_id` | `code.invitation` : invitation, MAC |
+| `code.submit` : jeton, demande, MAC | `code.done` |
+| `code.requests` : `invitation_id`, jeton | `code.requests` |
+| `code.deliver` : document signé | `code.done` |
+| `code.document` : `invitation_id`, jeton | `code.document` |
+| toute demande | `refused`, sans motif |
 
 Le transport n'authentifie personne : les octets signés sont au
 [CRYPTO-SPEC §6](CRYPTO-SPEC.md#6-enrôlement). `network.toml` porte

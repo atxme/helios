@@ -3784,6 +3784,28 @@ La même admission renvoyée rend le même export tant que le pair est admis. To
 refus est le même ; le motif va au journal de la gateway. Les octets signés sont
 préfixés par leur domaine ([CRYPTO-SPEC §6](../engineering/CRYPTO-SPEC.md#6-enrôlement)).
 
+### 15.6 Code d'appareil
+
+Ajouté par l'[ADR-011](../adr/ADR-011-CODE-D-APPAREIL.md). Il enrôle un appareil
+sans coffre, sans fichier transporté. La dérivation du code et le dépôt signé
+sont au [CRYPTO-SPEC §6.7](../engineering/CRYPTO-SPEC.md#67-dépôt-de-code-dappareil).
+
+1. L'opérateur ouvre son coffre, signe une invitation de 15 minutes au plus et
+   son dépôt, et les remet au guichet (§15.5). Le code s'affiche.
+2. Le nouvel appareil dérive du code l'identifiant, lit l'invitation et vérifie
+   son MAC. La `CA-PQ` qu'elle porte devient son ancre : elle remplace sur ce
+   chemin la comparaison hors bande de l'empreinte.
+3. Il dépose sa demande, son MAC et le jeton.
+4. L'opérateur lit les demandes et écarte celles dont le MAC est faux. Deux
+   demandes justes et différentes annulent le code.
+5. Après une seconde ouverture du coffre, sous le nom demandé, il consomme
+   l'invitation, fait admettre (§15.5), signe le document et le dépose.
+6. Le nouvel appareil lit le document avec le jeton et le vérifie sous son
+   ancre avant de l'importer.
+
+La porte garde en mémoire quatre codes au plus et quatre demandes par code ; un
+redémarrage les oublie. Elle ne détient ni le code ni la clé des MAC.
+
 ## 16. Hygiène mémoire
 
 La zéroïsation n'est plus laissée aux destructeurs par défaut. Chaque secret

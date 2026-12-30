@@ -41,13 +41,13 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 86 |
 | à jouer sur cible | 35 |
 | à inspecter | 14 |
-| à relire | 250 |
+| à relire | 256 |
 | partielle | 42 |
 | non vérifiée | 0 |
 | non conforme | 0 |
-| **total** | **427** |
+| **total** | **433** |
 
-La matrice cite 741 tests distincts, passés du 24 au 30 décembre 2026
+La matrice cite 748 tests distincts, passés du 24 au 30 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -334,6 +334,9 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ADM-050 | SEQ-12 | [`orion-core/src/enrolment_door.rs`](../../crates/orion-core/src/enrolment_door.rs) | `crates/orion-core/src/enrolment_door/tests.rs::an_answer_another_key_signed_is_never_returned`<br>`crates/orion-core/src/enrolment_door/tests.rs::an_identity_another_ca_certified_is_not_a_door`<br>`crates/aether/src/key_negotiation/enrollment/admission/tests.rs::an_answer_is_bound_to_its_gateway_key_admission_and_bytes` | relue | vérifiée |
 | SRS-ADM-051 | SEQ-12 | [`aether-key-negotiation/src/door.rs`](../../crates/aether-key-negotiation/src/door.rs) | `crates/aether-key-negotiation/src/tests/door.rs::whatever_the_gateway_declines_is_one_same_refusal` | partielle | partielle |
 | SRS-ADM-052 | SEQ-12 | [`aether-key-negotiation/src/door.rs`](../../crates/aether-key-negotiation/src/door.rs) | `crates/aether-key-negotiation/src/tests/door.rs::a_source_past_its_window_quota_is_no_longer_served`<br>`crates/aether/src/key_negotiation/enrollment/admission/tests.rs::the_door_messages_are_bounded_and_strict` | partielle | partielle |
+| SRS-ADM-053 | SEQ-13 | [`aether/src/key_negotiation/enrollment/device_code.rs`](../../crates/aether/src/key_negotiation/enrollment/device_code.rs) | `crates/aether/src/key_negotiation/enrollment/device_code/tests.rs::a_code_opens_only_on_a_deposit_of_this_domain_for_this_gateway` | non relue | à relire |
+| SRS-ADM-054 | SEQ-13 | [`aether/src/key_negotiation/enrollment/device_code.rs`](../../crates/aether/src/key_negotiation/enrollment/device_code.rs) | `crates/aether/src/key_negotiation/enrollment/device_code/tests.rs::nothing_is_read_or_kept_without_the_token` | non relue | à relire |
+| SRS-ADM-055 | SEQ-13 | [`aether/src/key_negotiation/enrollment/device_code.rs`](../../crates/aether/src/key_negotiation/enrollment/device_code.rs) | `crates/aether/src/key_negotiation/enrollment/device_code/tests.rs::the_door_holds_a_bounded_number_of_codes_and_requests` | non relue | à relire |
 
 ### PKI — Certificats, Astra et autorité opérateur
 
@@ -534,6 +537,9 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ORI-027 | MEC-19 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs)<br>[`orion-core/src/backend/wireguard.rs`](../../crates/orion-core/src/backend/wireguard.rs) | `crates/orion-core/src/backend/negotiation/tests.rs::a_gateway_is_only_asked_at_the_addresses_its_tunnel_leaves_out`<br>`crates/orion-core/src/backend/tests/access.rs::a_gateway_inside_the_tunnel_is_named_and_never_asked`<br>`crates/orion-core/src/backend/tests/access.rs::a_repair_names_the_network_that_swallows_the_gateway`<br>`crates/orion-core/src/backend/wireguard/sequence_tests.rs::a_split_tunnel_that_swallows_its_gateway_fails_and_names_the_network`<br>`crates/orion-core/src/backend/wireguard.rs::the_driver_refuses_a_split_tunnel_that_swallows_its_gateway` | non relue | à relire |
 | SRS-ORI-028 | MEC-15 | [`orion-core/src/certificate_inventory.rs`](../../crates/orion-core/src/certificate_inventory.rs) | `crates/orion-core/src/certificate_renewal/tests/sealed_store.rs::the_inventory_shows_the_gateway_identity_the_trust_state_holds` | non relue | à relire |
 | SRS-ORI-029 | SEQ-12 | [`apps/orion/src-tauri/src/operator/ceremony/device.rs`](../../apps/orion/src-tauri/src/operator/ceremony/device.rs) | `apps/orion/src-tauri/src/operator/ceremony/tests/device.rs::a_device_is_added_under_one_touch_and_receives_its_signed_document`<br>`apps/orion/src-tauri/src/operator/ceremony/tests/device.rs::a_door_that_refuses_delivers_no_document`<br>`apps/orion/src-tauri/src/operator/ceremony/tests/device.rs::a_device_is_added_on_a_domain_whose_anchor_never_rotated` | relue | à jouer sur cible |
+| SRS-ORI-030 | SEQ-13 | [`aether/src/key_negotiation/enrollment/device_code.rs`](../../crates/aether/src/key_negotiation/enrollment/device_code.rs) | `crates/aether/src/key_negotiation/enrollment/device_code/tests.rs::the_new_device_takes_its_anchor_only_from_an_offer_the_code_authenticates`<br>`apps/orion/src-tauri/src/operator/ceremony/tests/device_code.rs::a_wrong_code_deposits_nothing` | non relue | à relire |
+| SRS-ORI-031 | SEQ-13 | [`apps/orion/src-tauri/src/operator/ceremony/code.rs`](../../apps/orion/src-tauri/src/operator/ceremony/code.rs) | `apps/orion/src-tauri/src/operator/ceremony/tests/device_code.rs::two_devices_on_one_code_cancel_it` | non relue | à relire |
+| SRS-ORI-032 | SEQ-13 | [`apps/orion/src-tauri/src/operator/ceremony/code.rs`](../../apps/orion/src-tauri/src/operator/ceremony/code.rs) | `apps/orion/src-tauri/src/operator/ceremony/tests/device_code.rs::another_device_is_added_with_a_code_and_receives_its_signed_document` | non relue | à relire |
 
 ### OPS — Exploitation et observabilité
 

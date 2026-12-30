@@ -321,6 +321,18 @@ domaine
 || len(token_hash):u32 || token_hash
 ```
 
+Le code `S` (80 bits) donne par HKDF-SHA-384, sel
+`helios-key-negotiation-device-code-v5` :
+
+| Valeur | `info` | Taille |
+| --- | --- | --- |
+| `invitation_id` | `invitation-id` | 16 octets |
+| `K`, clé des MAC | `mac` | 48 octets |
+| `T`, jeton | `deposit` | 48 octets |
+
+Les MAC de l'invitation et de la demande sont des HMAC-SHA-384 sous `K` sur
+leurs octets signés, précédés d'une étiquette propre à chacun.
+
 `invitation_signee` désigne les octets signés de l'invitation, `mac` leur
 HMAC-SHA-384 sous la clé dérivée du code et `token_hash` le SHA-384 du jeton de
 dépôt.

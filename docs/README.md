@@ -73,6 +73,8 @@ foi en cas de doute (voir [AGENTS.md](../AGENTS.md)).
   seul, en une seule version, et ses exceptions.
 - [ADR-010 — Guichet d'enrôlement](adr/ADR-010-GUICHET-D-ENROLEMENT.md) —
   admission sur signature `CA-PQ`.
+- [ADR-011 — Code d'appareil](adr/ADR-011-CODE-D-APPAREIL.md) — ajouter un
+  appareil sans coffre par un code à usage unique.
 
 ## Spécifications
 
