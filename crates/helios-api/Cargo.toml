@@ -13,7 +13,7 @@ default = []
 # `npm run build` dans web/ au préalable.
 # Les horodatages des fichiers ne sont pas embarqués : deux builds du même
 # arbre produisent le même binaire.
-embed-ui = ["dep:rust-embed", "rust-embed/deterministic-timestamps"]
+embed-ui = ["dep:mime_guess", "dep:rust-embed", "rust-embed/deterministic-timestamps"]
 
 [dependencies]
 aether.workspace = true
@@ -37,7 +37,7 @@ socket2 = "0.6"
 anyhow.workspace = true
 async-trait = { workspace = true }
 futures-util.workspace = true
-mime_guess.workspace = true
+mime_guess = { workspace = true, optional = true }
 hyper.workspace = true
 hyper-util.workspace = true
 rust-embed = { version = "8", optional = true }
