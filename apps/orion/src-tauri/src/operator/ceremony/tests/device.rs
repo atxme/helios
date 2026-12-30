@@ -206,6 +206,34 @@ fn a_device_is_added_on_a_domain_whose_anchor_never_rotated() {
 }
 
 #[test]
+fn no_device_is_added_at_a_door_presenting_a_revoked_identity() {
+    let mut domain = Domain::new_with_real_authority("add-device-revoked");
+    let port = serve(&mut domain, true);
+    let leaf: aether::key_negotiation::PqCertificate =
+        serde_json::from_str(&domain.gateway_leaf).expect("leaf");
+    let path = astra_operator::handoff::path_beside(&domain.vault_path);
+    let mut relay = astra_operator::handoff::load(&path).expect("relay");
+    relay.revoke_gateway_leaf(
+        aether::certificates::gateway::pq_certificate_fingerprint(&leaf).expect("fingerprint"),
+    );
+    astra_operator::handoff::save(&path, &relay).expect("save relay");
+
+    let (outcome, published, artifacts) = add(&domain, port);
+    outcome.expect_err("revoked");
+    assert_eq!(
+        published.last().expect("status").refusal,
+        Some(Refusal::HandoffMismatch)
+    );
+    assert!(artifacts.is_empty());
+    assert!(
+        !published
+            .iter()
+            .any(|status| matches!(status.gesture, GestureState::AwaitingKey { .. })),
+        "refused before any key is asked for"
+    );
+}
+
+#[test]
 fn a_door_that_refuses_delivers_no_document() {
     let mut domain = Domain::new_with_real_authority("add-device-refused");
     let port = serve(&mut domain, false);

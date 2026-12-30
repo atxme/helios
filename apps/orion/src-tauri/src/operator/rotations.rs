@@ -1183,6 +1183,7 @@ mod overview_tests {
             astra_service_public_key: None,
             astra_service_key_epoch: None,
             astra_authority_url: origin.map(String::from),
+            revoked_gateway_leaves: Vec::new(),
         };
         let read = |vault: &Path| read_local(&Ok(vault.to_path_buf()), 0).relay_names_origin;
         let path = astra_operator::handoff::path_beside(&vault);

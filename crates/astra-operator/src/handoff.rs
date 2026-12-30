@@ -35,6 +35,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::vault::AuthorityVault;
+use aether::certificates::encoding::Fingerprint;
 use aether::certificates::encoding::{MlDsa87PublicKey, TrustDomainId, WireGuardKey};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -102,6 +103,15 @@ pub struct DomainHandoff {
     /// tunnel then says so and names the command that records it.
     #[serde(default)]
     pub astra_authority_url: Option<String>,
+    /// Fingerprints of the gateway PQ leaves this vault has revoked. No device
+    /// is added at a door presenting one of them.
+    ///
+    /// Absent until a first revocation, so that a relay which never saw one
+    /// stays readable by a version that does not know the field. A later
+    /// version refusal is the closed side: that version would admit at the
+    /// revoked door.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub revoked_gateway_leaves: Vec<Fingerprint>,
 }
 
 impl DomainHandoff {
@@ -109,6 +119,13 @@ impl DomainHandoff {
     /// a domain that never rotated is at its first one.
     pub fn ca_epoch_in_force(&self) -> u64 {
         self.ca_epoch.unwrap_or(1)
+    }
+
+    /// Keeps a revoked gateway leaf. Nothing ever takes one off the list.
+    pub fn revoke_gateway_leaf(&mut self, leaf: Fingerprint) {
+        if !self.revoked_gateway_leaves.contains(&leaf) {
+            self.revoked_gateway_leaves.push(leaf);
+        }
     }
 
     /// A hand-off carrying only what the vault itself knows.
@@ -126,6 +143,7 @@ impl DomainHandoff {
             astra_service_public_key: None,
             astra_service_key_epoch: None,
             astra_authority_url: None,
+            revoked_gateway_leaves: Vec::new(),
         };
         handoff.adopt(vault)?;
         Ok(handoff)
