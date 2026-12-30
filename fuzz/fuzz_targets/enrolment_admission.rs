@@ -50,8 +50,8 @@ static AUTHENTIC: LazyLock<Authentic> = LazyLock::new(|| {
     }
     .sign(&ca_private)
     .expect("signed admission");
-    let answer = EnrolmentAnswer::sign(EXPORT.into(), &admission, &gateway_private)
-        .expect("signed answer");
+    let answer =
+        EnrolmentAnswer::sign(EXPORT.into(), &admission, &gateway_private).expect("signed answer");
     Authentic {
         admission,
         answer,

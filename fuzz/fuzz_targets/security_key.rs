@@ -209,8 +209,8 @@ fn mode_authentic_enrolment(key: &SoftwareKey, payload: &[u8]) {
 
 /// The `clientDataJSON` of the genuine approval, with `edit` applied to it.
 fn client_data_with(edit: impl FnOnce(&mut Value)) -> Vec<u8> {
-    let mut value: Value =
-        serde_json::from_slice(&client_data_json(&challenge(), ORIGIN)).expect("client data is JSON");
+    let mut value: Value = serde_json::from_slice(&client_data_json(&challenge(), ORIGIN))
+        .expect("client data is JSON");
     edit(&mut value);
     serde_json::to_vec(&value).expect("client data is JSON")
 }
@@ -356,8 +356,7 @@ fn mutate(algorithm: Algorithm, k: u8, material: u8) -> (WebAuthnAssertion, Vec<
             signature[index] = !signature[index];
         }
         10 => {
-            authenticator_data[33..37]
-                .copy_from_slice(&(u32::from(material) + 2).to_be_bytes());
+            authenticator_data[33..37].copy_from_slice(&(u32::from(material) + 2).to_be_bytes());
         }
         11 => {
             client_data = client_data_with(|value| value["note"] = json!(material.to_string()));

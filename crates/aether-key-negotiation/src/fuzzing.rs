@@ -47,8 +47,8 @@ pub fn door(request: &[u8]) {
     };
 
     use aether::key_negotiation::{
-        decode_door_request, decode_door_response, CodeRequest, CodeResponse, DoorIdentity, DoorRequest, DoorResponse,
-        EnrolmentAnswer, SignedAdmission,
+        decode_door_request, decode_door_response, CodeRequest, CodeResponse, DoorIdentity,
+        DoorRequest, DoorResponse, EnrolmentAnswer, SignedAdmission,
     };
 
     #[derive(Default)]
