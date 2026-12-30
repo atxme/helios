@@ -2914,8 +2914,8 @@ properties:
     validations_remaining: RUST-08.
 - id: ETAT-07-P07
   kind: elementary
-  summary: Un pair retiré du plan de données n’y est pas reposé par une transaction de l’ancienne admission, avant même la
-    révocation du slot.
+  summary: Après le retrait d’un pair du plan de données, aucune écriture d’une transaction de l’ancienne admission n’y prend
+    effet.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §11.1
@@ -2947,19 +2947,19 @@ properties:
     events:
     - SlotReserved
     - PeerRemovedFromDataPlane
-    - InstallCallIssued
-    - RestoreCallIssued
+    - InstallEffectApplied
+    - RestoreEffectApplied
     scope: retrait puis réadmission pendant chaque pas d’une transaction
     quantifiers: universel sur les traces bornées
-    statement: ∀ p,t,i,j,k. SlotReserved(p,t,…)@j ∧ PeerRemovedFromDataPlane(p,_)@i ∧ j<i<k ⇒ ¬InstallCallIssued(p,t,…)@k
-      ∧ ¬RestoreCallIssued(p,t,_)@k.
-    nominal_trace: SlotReserved, PeerRemovedFromDataPlane, rollback refusé sans écriture.
+    statement: ∀ p,t,i,j,k. SlotReserved(p,t,…)@j ∧ PeerRemovedFromDataPlane(p,_)@i ∧ j<i<k ⇒ ¬InstallEffectApplied(p,candidat(t),_)@k,
+      et aucun RestoreEffectApplied(p,…)@k issu d’une restauration de t.
+    nominal_trace: SlotReserved, PeerRemovedFromDataPlane, demande de restauration refusée sans écriture.
   antecedent:
   - SlotReserved
   - PeerRemovedFromDataPlane
   reachability:
   - ETAT-07-E06
-  refutation: Une pose ou une restauration émise entre le retrait et la révocation.
+  refutation: Un effet de pose ou de restauration d’une transaction antérieure après le retrait.
   mutation:
     custom: Ne vérifier que l’état du slot, pas l’admission, avant d’écrire au plan de données.
     expected: ETAT-07-P07 contredite.
@@ -2975,7 +2975,8 @@ properties:
   rust:
     status: correspondance_proposée
     revision: null
-    correspondence: l’admission est revérifiée avant toute écriture, settle_admission règle le slot (crates/heliosd/src/key_negotiation/transaction.rs).
+    correspondence: l’époque d’admission est comparée au traitement de la demande (crates/heliosd/src/orchestrator/data_plane.rs)
+      ; settle_admission règle le slot.
     tests: []
     gaps: Un appel émis avant le retrait et dont l’effet arrive après n’est pas couvert.
     validations_remaining: RUST-08.
@@ -3068,11 +3069,12 @@ properties:
     - SlotRestoredLogically
     - SlotRevoked
     - GatewaySlotsClearedAtStartup
+    - GenerationCounterExhausted
     scope: backend refusant puis acceptant
     quantifiers: universel sur les traces bornées
-    statement: '∀ p,t,i. SlotReserved(p,t,…)@i ⇒ ◇ après i : SlotCommittedLogically(p,t,…) ∨ SlotRestoredLogically(p,t,…)
-      ∨ SlotRevoked(p,…) ∨ redémarrage (GatewaySlotsClearedAtStartup), sous équité des échéances et de la boucle (HYP-06)
-      et acceptation finale du backend (HYP-16).'
+    statement: '∀ p,t,i. SlotReserved(p,t,…)@i ∧ ¬GenerationCounterExhausted(p,_) ⇒ ◇ après i : SlotCommittedLogically(p,t,…)
+      ∨ SlotRestoredLogically(p,t,…) ∨ SlotRevoked(p,…) ∨ redémarrage (GatewaySlotsClearedAtStartup), sous équité des échéances
+      et de la boucle (HYP-06) et acceptation finale du backend (HYP-16).'
     nominal_trace: SlotReserved, TransactionTaskCancelled, SlotRestoredLogically.
   antecedent:
   - SlotReserved
@@ -3109,8 +3111,7 @@ limits:
 - 'Aucune phrase du contrat ne dit qu’Orion n’accepte que le commit de sa transaction courante : le catalogue le dit (ETAT-06),
   le §7.4 n’exige que la signature.'
 - 'Échéance et récupération (SlotClearCallIssued) n’ont pas de propriété ici : à énoncer avec TIM et ETAT-08.'
-- Une restauration demandée avant la signature dont l’effet arrive après, et un appel émis avant un retrait dont l’effet arrive
-  après, ne sont pas énoncés.
+- Une restauration demandée avant la signature dont l’effet arrive après n’est pas énoncée.
 - Le rejeu refusé d’une demande pendant une transaction en cours (RPL-21, transmis par PROP-FRA) est porté par FRA-02 ; aucun
   événement ne nomme un refus de demande.
 - Le plancher runtime n’est énoncé que pour les réservations après une élévation (ETAT-07-P04).
