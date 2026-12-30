@@ -6,13 +6,13 @@ batch: B16
 repo_sha: 6496a1a837adf763704b2a279f6ad8a87aed1be6
 obligations:
 - ETAT-01
-- ETAT-04
-- ETAT-06
-pending:
 - ETAT-02
-- ETAT-03
+- ETAT-04
 - ETAT-05
+- ETAT-06
 - ETAT-07
+pending:
+- ETAT-03
 - ETAT-08
 - ETAT-09
 properties:
@@ -1338,6 +1338,1588 @@ properties:
     tests: []
     gaps: Non relu.
     validations_remaining: RUST-08.
+- id: ETAT-02-P01
+  kind: elementary
+  summary: La réponse part après l’acquittement de la pose puis la lecture de la référence.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.2
+    clause: Côté gateway, le contrôleur mémorise la valeur brute du
+  threats:
+  - MEN-16
+  obligation:
+    id: ETAT-02
+    objective: La réponse n’annonce le candidat qu’après sa pose côté gateway.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - ResponseSent
+    - InstallAcknowledged
+    - ReferenceObservationRead
+    scope: un pair, pose lente, lecture qui échoue
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,t,c,i. ResponseSent(c,t)@i ⇒ ∃ j<k<i. InstallAcknowledged(p,t,succès)@j ∧ ReferenceObservationRead(p,t,_,_)@k.
+    nominal_trace: InstallCallIssued, InstallAcknowledged, ReferenceObservationRead, ResponseSent.
+  antecedent:
+  - ResponseSent
+  reachability:
+  - ETAT-02-E01
+  refutation: Une réponse envoyée avant l’acquittement, ou une référence lue avant la pose.
+  mutation:
+    custom: Lire la référence avant d’appeler la pose (défaut ETAT-03 du 5 décembre 2026).
+    expected: ETAT-02-P01 contredite.
+  carriers:
+  - TLA-04
+  - TLA-08
+  tool_symbols:
+    tla: ETAT_02_P01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: pose attendue puis observation lue avant l’envoi de la réponse (crates/heliosd/src/key_negotiation/protocol.rs,
+      crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-02-P02
+  kind: elementary
+  summary: Quand la réponse part, le candidat est effectif au plan de données, sauf remplacement écrit au contrat.
+  normative_spec:
+    document: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+    section: ETAT-02
+    clause: La réponse n’annonce le candidat qu’après sa pose côté gateway.
+  threats:
+  - MEN-16
+  - MEN-17
+  obligation:
+    id: ETAT-02
+    objective: La réponse n’annonce le candidat qu’après sa pose côté gateway.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - ResponseSent
+    - InstallEffectApplied
+    - RestoreEffectApplied
+    - SlotClearEffectApplied
+    - PeerRemovedFromDataPlane
+    - SlotRevoked
+    scope: un pair, échéance, récupération et rechargement pendant la préparation
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,t,c,i. ResponseSent(c,t)@i ∧ ¬SlotRevoked(p,…) entre la pose et i ∧ ¬psk_operateur(p) entre la pose et
+      i ⇒ ∃ j<i. InstallEffectApplied(p,candidat(t),complet)@j, sans RestoreEffectApplied, SlotClearEffectApplied ni PeerRemovedFromDataPlane
+      de p entre j et i ; psk_operateur étant un PSK neuf de l’opérateur publié (§11.1 point 4, fait de modèle proposé).
+    nominal_trace: InstallEffectApplied, ResponseSent.
+  antecedent:
+  - ResponseSent
+  reachability:
+  - ETAT-02-E01
+  refutation: Une réponse qui annonce un candidat que le plan de données ne porte pas, hors retrait et PSK d’opérateur.
+  mutation:
+    custom: Laisser la récupération vider un slot preparing.
+    expected: ETAT-02-P02 contredite.
+  carriers:
+  - TLA-04
+  - TLA-08
+  tool_symbols:
+    tla: ETAT_02_P02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Effacements concurrents non relus.
+    validations_remaining: RUST-08.
+- id: ETAT-02-P03
+  kind: elementary
+  summary: Sur la cible, un acquittement de succès suit un effet complet au plan de données.
+  normative_spec:
+    document: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+    section: ETAT-02
+    clause: Le modèle distingue pose réelle, acquittement backend et publication de l’état logique
+  threats:
+  - MEN-16
+  obligation:
+    id: ETAT-02
+    objective: La réponse n’annonce le candidat qu’après sa pose côté gateway.
+    natures:
+    - Cible
+  hypotheses:
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - InstallAcknowledged
+    - InstallEffectApplied
+    - InstallCallIssued
+    scope: chaque backend réel
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,t,i. InstallAcknowledged(p,t,succès)@i ⇒ ∃ j<i. InstallCallIssued(p,t,k,_) ∧ InstallEffectApplied(p,k,complet)@j.
+    nominal_trace: InstallCallIssued, InstallEffectApplied, InstallAcknowledged.
+  antecedent:
+  - InstallAcknowledged
+  reachability:
+  - ETAT-02-E01
+  refutation: Un backend qui acquitte avant d’avoir posé la clé.
+  mutation:
+    custom: Acquitter avant l’effet.
+    expected: ETAT-02-P03 contredite.
+  carriers:
+  - EXP-07
+  tool_symbols:
+    tla: ETAT_02_P03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Aucune mesure sur cible.
+    validations_remaining: RUST-08.
+- id: ETAT-02-E01
+  kind: reachability
+  summary: Pose, acquittement, référence puis réponse.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §13
+    clause: installer le slot candidat
+  threats:
+  - MEN-16
+  obligation:
+    id: ETAT-02
+    objective: La réponse n’annonce le candidat qu’après sa pose côté gateway.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - InstallCallIssued
+    - InstallEffectApplied
+    - InstallAcknowledged
+    - ReferenceObservationRead
+    - ResponseSent
+    scope: nominal
+    quantifiers: existence d’une trace
+    statement: ∃ p,t. InstallCallIssued(p,t,k,_), InstallEffectApplied(p,k,complet), InstallAcknowledged(p,t,succès), ReferenceObservationRead(p,t,_,_)
+      puis ResponseSent(_,t).
+    nominal_trace: ''
+  carriers:
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_02_E01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-02-E02
+  kind: reachability
+  summary: L’effet a lieu et l’appel rend une erreur.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.3
+    clause: Après un rollback survenu une fois l’installation du candidat tentée
+  threats:
+  - MEN-16
+  obligation:
+    id: ETAT-02
+    objective: La réponse n’annonce le candidat qu’après sa pose côté gateway.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - InstallEffectApplied
+    - InstallAcknowledged
+    - RestoreCallIssued
+    - ResponseSent
+    scope: écriture réussie avant annulation ou erreur
+    quantifiers: existence d’une trace
+    statement: ∃ p,t. InstallEffectApplied(p,candidat(t),_) puis InstallAcknowledged(p,t,erreur) puis RestoreCallIssued(p,t,_),
+      sans ResponseSent(_,t).
+    nominal_trace: ''
+  carriers:
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_02_E02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-05-P01
+  kind: elementary
+  summary: La restauration rend au slot l’état qu’il avait à la réservation.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.3
+    clause: La restauration réinstalle le PSK précédent ou vide le slot
+  threats:
+  - MEN-16
+  obligation:
+    id: ETAT-05
+    objective: Avant le point de non-retour, un échec restaure ou vide le slot selon l’état de départ et la génération.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - SlotRestoredLogically
+    - SlotReserved
+    scope: départ depuis empty, configured_static et committed
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,t,s,r,i,k. SlotReserved(p,t,_,_,s,_)@i ∧ SlotRestoredLogically(p,t,r,_,_)@k ⇒ r = s.
+    nominal_trace: SlotReserved(s=committed), échec, SlotRestoredLogically(r=committed).
+  antecedent:
+  - SlotRestoredLogically
+  reachability:
+  - ETAT-05-E01
+  refutation: Un état restauré différent de l’état de départ.
+  mutation:
+    custom: Restaurer toujours vers empty.
+    expected: ETAT-05-P01 contredite.
+  carriers:
+  - TLA-04
+  - TLA-05
+  tool_symbols:
+    tla: ETAT_05_P01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: previous conservé dans SlotState::Preparing et remis par abandon (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: 'Le PSK remis peut être un PSK d’opérateur plus récent (§11.1 point 4) : état identique, valeur différente.'
+    validations_remaining: RUST-08.
+- id: ETAT-05-P02
+  kind: elementary
+  summary: Le slot n’est rendu qu’après l’acceptation de l’écriture de restauration.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.3
+    clause: Si l’écriture de restauration elle-même échoue, l’état du PSK au plan de
+  threats:
+  - MEN-16
+  obligation:
+    id: ETAT-05
+    objective: Avant le point de non-retour, un échec restaure ou vide le slot selon l’état de départ et la génération.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - SlotRestoredLogically
+    - RestoreAcknowledged
+    - RestoreCallIssued
+    scope: restauration refusée, tâche détruite, puis reprise
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,t,i. SlotRestoredLogically(p,t,…)@i ⇒ ∃ j<k<i. RestoreCallIssued(p,t,_)@j ∧ RestoreAcknowledged(p,t,succès)@k.
+    nominal_trace: RestoreCallIssued, RestoreAcknowledged, SlotRestoredLogically.
+  antecedent:
+  - SlotRestoredLogically
+  reachability:
+  - ETAT-05-E01
+  refutation: Un slot libéré alors que le plan de données n’a pas accepté la restauration.
+  mutation:
+    custom: Rendre le slot sans attendre l’acquittement.
+    expected: ETAT-05-P02 contredite.
+  carriers:
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_05_P02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: abandon n’écrit l’état restauré qu’après le succès de write_slot (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-05-P03
+  kind: elementary
+  summary: Une restauration refusée laisse le pair réservé.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.3
+    clause: reste alors `preparing` et le pair reste réservé, en échec fermé
+  threats:
+  - MEN-16
+  obligation:
+    id: ETAT-05
+    objective: Avant le point de non-retour, un échec restaure ou vide le slot selon l’état de départ et la génération.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - RestoreFailed
+    - SlotReserved
+    - SlotRestoredLogically
+    - SlotCommittedLogically
+    - SlotRevoked
+    - GatewaySlotsClearedAtStartup
+    scope: restauration refusée deux fois, nouvelle demande
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,t,t2,i,k. RestoreFailed(p,t,_)@i ∧ SlotReserved(p,t2,…)@k ∧ i<k ⇒ ∃ j∈(i,k). SlotRestoredLogically(p,t,…)
+      ∨ SlotCommittedLogically(p,t,…) ∨ SlotRevoked(p,…) ∨ redémarrage (GatewaySlotsClearedAtStartup).
+    nominal_trace: RestoreFailed, demande refusée.
+  antecedent:
+  - RestoreFailed
+  reachability:
+  - ETAT-05-E02
+  refutation: Une nouvelle préparation acceptée alors que la restauration précédente n’a pas abouti.
+  mutation:
+    custom: Libérer la réservation sur échec de restauration.
+    expected: ETAT-05-P03 contredite.
+  carriers:
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_05_P03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: le slot reste Preparing et resume_refused_restores le reprend (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-05-P04
+  kind: elementary
+  summary: Une restauration refusée est redemandée jusqu’à une issue.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.3
+    clause: redemande la
+  threats:
+  - MEN-16
+  - MEN-17
+  obligation:
+    id: ETAT-05
+    objective: Avant le point de non-retour, un échec restaure ou vide le slot selon l’état de départ et la génération.
+    natures:
+    - Vivacité
+  hypotheses:
+  - id: HYP-06
+    parameters: la boucle de récupération restant exécutable est planifiée
+    conditions_result: true
+  - id: HYP-16
+    parameters: le backend accepte finalement une écriture redemandée
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - RestoreFailed
+    - SlotRestoredLogically
+    - SlotCommittedLogically
+    - SlotRevoked
+    - GatewaySlotsClearedAtStartup
+    - RestoreCallIssued
+    scope: backend refusant puis acceptant
+    quantifiers: universel sur les traces bornées
+    statement: '∀ p,t,i. RestoreFailed(p,t,_)@i ⇒ ◇ après i : SlotRestoredLogically(p,t,…) ∨ SlotCommittedLogically(p,t,…)
+      ∨ SlotRevoked(p,…) ∨ redémarrage (GatewaySlotsClearedAtStartup), sous équité de la boucle (HYP-06) et acceptation finale
+      du backend (HYP-16).'
+    nominal_trace: RestoreFailed, RestoreCallIssued, SlotRestoredLogically.
+  antecedent:
+  - RestoreFailed
+  reachability:
+  - ETAT-05-E02
+  refutation: Sous ces équités, un slot qui reste preparing pour toujours.
+  mutation:
+    custom: Retirer la reprise périodique.
+    expected: ETAT-05-P04 contredite.
+  carriers:
+  - TLA-05
+  tool_symbols:
+    tla: ETAT_05_P04
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: resume_refused_restores (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-05-P05
+  kind: elementary
+  summary: Après un rollback suivant une tentative de pose, le pair se repose dix secondes.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.3
+    clause: de dix secondes de §4.5 avant d’accepter une nouvelle pose
+  threats:
+  - MEN-23
+  obligation:
+    id: ETAT-05
+    objective: Avant le point de non-retour, un échec restaure ou vide le slot selon l’état de départ et la génération.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - SlotRestoredLogically
+    - InstallCallIssued
+    - SlotReserved
+    - SlotRevoked
+    - GatewaySlotsClearedAtStartup
+    - RestPeriodStarted
+    scope: redemandes immédiates après un échec
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,t,i,j,k. InstallCallIssued(p,t,…)@i ∧ SlotRestoredLogically(p,t,…)@j ∧ i<j<k ∧ InstallCallIssued(p,_,…)@k
+      ∧ τ(k)−τ(j) < 10 s ⇒ ∃ l∈(j,k). SlotRevoked(p,…) ∨ redémarrage (GatewaySlotsClearedAtStartup).
+    nominal_trace: SlotRestoredLogically, RestPeriodStarted, InstallCallIssued après 10 s.
+  antecedent:
+  - SlotRestoredLogically
+  reachability:
+  - ETAT-05-E03
+  refutation: Une nouvelle pose moins de dix secondes après le rollback.
+  mutation:
+    custom: Ne pas armer le repos.
+    expected: ETAT-05-P05 contredite.
+  carriers:
+  - TLA-05
+  - TIM-01
+  tool_symbols:
+    tla: ETAT_05_P05
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: resting_until armé par abandon, testé avant la réservation (crates/heliosd/src/key_negotiation/transaction.rs,
+      crates/heliosd/src/key_negotiation/protocol.rs).
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-05-P06
+  kind: elementary
+  summary: Un échec après la réservation et avant la pose rend le slot sans armer de repos.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §13
+    clause: gateway abandonne alors la transaction. Elle réécrit au plan de données le PSK
+  threats:
+  - MEN-16
+  obligation:
+    id: ETAT-05
+    objective: Avant le point de non-retour, un échec restaure ou vide le slot selon l’état de départ et la génération.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - RollbackTriggered
+    - InstallCallIssued
+    - RestPeriodStarted
+    - SlotRestoredLogically
+    scope: contrôles 14 et 15 de l’étape 4 qui échouent (transmis par PROP-FRA)
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,t,i. RollbackTriggered(p,t,…)@i ∧ ¬∃ j<i. InstallCallIssued(p,t,…)@j ⇒ ◇ ni InstallCallIssued(p,t,…) ni
+      RestPeriodStarted(p,_) du fait de t, et toute issue logique de t est SlotRestoredLogically(p,t,…) ou un retrait.
+    nominal_trace: SlotReserved, RollbackTriggered, SlotRestoredLogically.
+  antecedent:
+  - RollbackTriggered
+  reachability:
+  - ETAT-05-E04
+  refutation: Un repos armé ou un candidat posé pour une demande refusée aux contrôles 14 ou 15.
+  mutation:
+    custom: Armer le repos à tout rollback.
+    expected: ETAT-05-P06 contredite.
+  carriers:
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_05_P06
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: install_attempted gouverne le repos dans abandon (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-05-P07
+  kind: elementary
+  summary: Un refus de restauration est journalisé avec sa cause.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.3
+    clause: le journal nomme la cause
+  threats:
+  - MEN-25
+  obligation:
+    id: ETAT-05
+    objective: Avant le point de non-retour, un échec restaure ou vide le slot selon l’état de départ et la génération.
+    natures:
+    - Audit
+  hypotheses:
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - RestoreFailed
+    scope: refus du backend
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,t,c,i. RestoreFailed(p,t,c)@i ⇒ journal(p,t,c), fait de modèle proposé, sans clé ni secret.
+    nominal_trace: RestoreFailed.
+  antecedent:
+  - RestoreFailed
+  reachability:
+  - ETAT-05-E02
+  refutation: Un refus silencieux.
+  mutation:
+    custom: Ignorer l’erreur d’écriture.
+    expected: ETAT-05-P07 contredite.
+  carriers:
+  - RUST-08
+  tool_symbols:
+    tla: ETAT_05_P07
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: tracing::error! dans abandon (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-05-E01
+  kind: reachability
+  summary: Un échec avant signature restaure un slot committed.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.3
+    clause: le délai de confirmation expire
+  threats:
+  - MEN-16
+  obligation:
+    id: ETAT-05
+    objective: Avant le point de non-retour, un échec restaure ou vide le slot selon l’état de départ et la génération.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - SlotReserved
+    - InstallCallIssued
+    - RollbackTriggered
+    - RestoreCallIssued
+    - RestoreAcknowledged
+    - SlotRestoredLogically
+    - CommitSigned
+    scope: départ committed
+    quantifiers: existence d’une trace
+    statement: ∃ p,t. SlotReserved(p,t,_,_,committed,_), InstallCallIssued(p,t,…), RollbackTriggered(p,t,…), RestoreCallIssued,
+      RestoreAcknowledged(p,t,succès), SlotRestoredLogically(p,t,committed,…), sans CommitSigned(p,t,…).
+    nominal_trace: ''
+  carriers:
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_05_E01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-05-E02
+  kind: reachability
+  summary: Une restauration est refusée puis acceptée.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.3
+    clause: Sur échec de l’écriture du PSK d’un pair
+  threats:
+  - MEN-16
+  obligation:
+    id: ETAT-05
+    objective: Avant le point de non-retour, un échec restaure ou vide le slot selon l’état de départ et la génération.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - RestoreFailed
+    - RestoreCallIssued
+    - SlotRestoredLogically
+    scope: backend d’abord refusant
+    quantifiers: existence d’une trace
+    statement: ∃ p,t. RestoreFailed(p,t,_) puis RestoreCallIssued(p,t,_) puis SlotRestoredLogically(p,t,…).
+    nominal_trace: ''
+  carriers:
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_05_E02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-05-E03
+  kind: reachability
+  summary: Une nouvelle pose est acceptée après le repos.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.3
+    clause: de dix secondes de §4.5 avant d’accepter une nouvelle pose
+  threats:
+  - MEN-23
+  obligation:
+    id: ETAT-05
+    objective: Avant le point de non-retour, un échec restaure ou vide le slot selon l’état de départ et la génération.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - InstallCallIssued
+    - SlotRestoredLogically
+    - RestPeriodStarted
+    scope: deux essais
+    quantifiers: existence d’une trace
+    statement: ∃ p,t,t2. InstallCallIssued(p,t,…), SlotRestoredLogically(p,t,…), RestPeriodStarted(p,u) puis InstallCallIssued(p,t2,…)
+      après u.
+    nominal_trace: ''
+  carriers:
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_05_E03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-05-E04
+  kind: reachability
+  summary: Une demande refusée après réservation rend le slot.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §13
+    clause: gateway abandonne alors la transaction.
+  threats:
+  - MEN-16
+  obligation:
+    id: ETAT-05
+    objective: Avant le point de non-retour, un échec restaure ou vide le slot selon l’état de départ et la génération.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - SlotReserved
+    - RollbackTriggered
+    - SlotRestoredLogically
+    - InstallCallIssued
+    scope: engagement static_psk faux ou clé d’encapsulation refusée
+    quantifiers: existence d’une trace
+    statement: ∃ p,t. SlotReserved(p,t,…), RollbackTriggered(p,t,…), SlotRestoredLogically(p,t,…), sans InstallCallIssued(p,t,…).
+    nominal_trace: ''
+  carriers:
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_05_E04
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-07-P01
+  kind: elementary
+  summary: Après la révocation, aucune transaction antérieure n’écrit, ne restaure ni ne signe.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: Aucun rollback antérieur ne peut recréer le pair
+  threats:
+  - MEN-17
+  obligation:
+    id: ETAT-07
+    objective: Aucune opération obsolète ne restaure un pair retiré, son ancien PSK ou un état moins protecteur.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - SlotRevoked
+    - SlotReserved
+    - InstallCallIssued
+    - RestoreCallIssued
+    - SlotRestoredLogically
+    - CommitSigned
+    scope: retrait puis réadmission pendant chaque pas d’une transaction
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,t,i,j,k. SlotReserved(p,t,…)@j ∧ SlotRevoked(p,…)@i ∧ j<i<k ⇒ ¬InstallCallIssued(p,t,…)@k ∧ ¬RestoreCallIssued(p,t,_)@k
+      ∧ ¬SlotRestoredLogically(p,t,…)@k ∧ ¬CommitSigned(p,t,…)@k.
+    nominal_trace: SlotReserved, SlotRevoked, aucune suite pour t.
+  antecedent:
+  - SlotRevoked
+  reachability:
+  - ETAT-07-E01
+  refutation: Un pair retiré reposé par une transaction antérieure.
+  mutation:
+    custom: 'MUT-07 : révoquer sans changer la génération ni le propriétaire.'
+    expected: ETAT-07-P01 contredite.
+  carriers:
+  - TLA-01
+  - TLA-08
+  - TAM-09
+  tool_symbols:
+    tla: ETAT_07_P01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: revoke incrémente et vide le slot, gardes relues sous le verrou (crates/heliosd/src/key_negotiation/transaction.rs,
+      crates/heliosd/src/key_negotiation/protocol.rs).
+    tests: []
+    gaps: Un appel émis avant le retrait et dont l’effet arrive après n’est pas couvert.
+    validations_remaining: RUST-08.
+- id: ETAT-07-P02
+  kind: elementary
+  summary: La révocation d’un slot suit le retrait effectif du pair au plan de données.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: '`peer remove` retire le pair du plan de données, puis révoque son slot'
+  threats:
+  - MEN-17
+  - MEN-20
+  obligation:
+    id: ETAT-07
+    objective: Aucune opération obsolète ne restaure un pair retiré, son ancien PSK ou un état moins protecteur.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - SlotRevoked
+    - PeerRemovedFromDataPlane
+    - PeerAdmitted
+    - BackendSyncPeersFailed
+    scope: retrait, changement d’identité, publication refusée par le pare-feu
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,i. SlotRevoked(p,…)@i ∧ ¬BackendSyncPeersFailed pour ce retrait ⇒ ∃ j<i. PeerRemovedFromDataPlane(p,_)@j,
+      sans PeerAdmitted(p,…) entre j et i.
+    nominal_trace: PeerRemoveIssued, PeerRemovedFromDataPlane, SlotRevoked.
+  antecedent:
+  - SlotRevoked
+  reachability:
+  - ETAT-07-E01
+  refutation: Un slot révoqué alors que le pair reste servi par le plan de données.
+  mutation:
+    custom: Révoquer avant de retirer, et échouer entre les deux.
+    expected: ETAT-07-P02 contredite.
+  carriers:
+  - TLA-07
+  - EXP-07
+  tool_symbols:
+    tla: ETAT_07_P02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Ordre réel non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-07-P03
+  kind: elementary
+  summary: La première réservation après une réadmission part d’un slot vide.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: Une réadmission ne réutilise jamais la baseline de
+  threats:
+  - MEN-17
+  obligation:
+    id: ETAT-07
+    objective: Aucune opération obsolète ne restaure un pair retiré, son ancien PSK ou un état moins protecteur.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - PeerAdmitted
+    - SlotRevoked
+    - SlotReserved
+    scope: retrait et réadmission sans balayage entre les deux
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,i,k. SlotRevoked(p,…)@i ∧ PeerAdmitted(p,…)@j ∧ SlotReserved(p,_,_,_,s,_)@k ∧ i<j<k ∧ k est la première
+      réservation après i ⇒ s = empty.
+    nominal_trace: SlotRevoked, PeerAdmitted, SlotReserved(empty).
+  antecedent:
+  - PeerAdmitted
+  reachability:
+  - ETAT-07-E02
+  refutation: Un état committed de l’ancienne admission retrouvé par la nouvelle.
+  mutation:
+    custom: Réadmettre sans révoquer.
+    expected: ETAT-07-P03 contredite.
+  carriers:
+  - TLA-07
+  tool_symbols:
+    tla: ETAT_07_P03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: settle_admission révoque avant de servir une requête (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-07-P04
+  kind: elementary
+  summary: Un rechargement ne fait pas accepter un mode sous le plancher élevé en mémoire.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: Le plancher et les épingles sont de nouveau adoptés à l’application
+  threats:
+  - MEN-26
+  - MEN-17
+  obligation:
+    id: ETAT-07
+    objective: Aucune opération obsolète ne restaure un pair retiré, son ancien PSK ou un état moins protecteur.
+    natures:
+    - État
+    - Persistance
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - FloorElevatedInMemory
+    - SlotReserved
+    - SlotRevoked
+    - GatewaySlotsClearedAtStartup
+    scope: publication construite avant l’élévation et appliquée après
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,m,m2,i,k. FloorElevatedInMemory(p,_,m)@i ∧ SlotReserved(p,_,_,_,_,m2)@k ∧ i<k ∧ aucun redémarrage (GatewaySlotsClearedAtStartup)
+      ni SlotRevoked(p,…) entre i et k ⇒ m2 ≥ m.
+    nominal_trace: FloorElevatedInMemory, rechargement, demande plus faible refusée.
+  antecedent:
+  - FloorElevatedInMemory
+  reachability:
+  - ETAT-07-E03
+  refutation: Une réservation sous le plancher déjà élevé, sans redémarrage ni retrait.
+  mutation:
+    custom: Publier la vue du fichier sans réadopter le plancher.
+    expected: ETAT-07-P04 contredite.
+  carriers:
+  - TLA-07
+  tool_symbols:
+    tla: ETAT_07_P04
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: NetworkConfig::adopt_runtime_secrets_from à l’application et à la publication.
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-07-P05
+  kind: elementary
+  summary: Une révocation au compteur épuisé retire le pair et ferme son slot jusqu’au redémarrage.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: l’état devient terminal `revoked` sans retour à zéro
+  threats:
+  - MEN-17
+  obligation:
+    id: ETAT-07
+    objective: Aucune opération obsolète ne restaure un pair retiré, son ancien PSK ou un état moins protecteur.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-15
+    parameters: compteur borné et petit dans le modèle
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - SlotRevoked
+    - SlotReserved
+    - GatewaySlotsClearedAtStartup
+    - InstallCallIssued
+    scope: révocation puis réadmission au compteur maximal
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,i,k. SlotRevoked(p,MAX,MAX,_)@i ∧ i<k ∧ aucun redémarrage (GatewaySlotsClearedAtStartup) entre i et k ⇒
+      ¬SlotReserved(p,…)@k ∧ ¬InstallCallIssued(p,…)@k.
+    nominal_trace: SlotRevoked(MAX,MAX), demande refusée.
+  antecedent:
+  - SlotRevoked
+  reachability:
+  - ETAT-07-E04
+  refutation: Un jeton réutilisé après l’épuisement.
+  mutation:
+    custom: Remettre la génération à zéro à la réadmission.
+    expected: ETAT-07-P05 contredite.
+  carriers:
+  - TLA-01
+  tool_symbols:
+    tla: ETAT_07_P05
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: revoke au compteur épuisé (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-07-P06
+  kind: elementary
+  summary: Un release ne retire que le slot committed qu’il nomme.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: Un `release` reçu dans WireGuard retire seulement un état `committed` dont
+  threats:
+  - MEN-20
+  obligation:
+    id: ETAT-07
+    objective: Aucune opération obsolète ne restaure un pair retiré, son ancien PSK ou un état moins protecteur.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - ReleaseApplied
+    - SlotCommittedLogically
+    - SlotReserved
+    - SlotClearedLogically
+    - SlotRevoked
+    - GatewaySlotsClearedAtStartup
+    scope: release périmé, release pendant preparing et en configured_static
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,id,i. ReleaseApplied(p,id,_)@i ⇒ ∃ j<i. SlotCommittedLogically(p,id,committed,_,_)@j, sans SlotReserved,
+      SlotClearedLogically, SlotRevoked de p ni redémarrage (GatewaySlotsClearedAtStartup) entre j et i.
+    nominal_trace: SlotCommittedLogically(id), ReleaseReceivedByGateway, ReleaseApplied.
+  antecedent:
+  - ReleaseApplied
+  reachability:
+  - ETAT-07-E05
+  refutation: Un release ancien qui retire le slot d’un successeur.
+  mutation:
+    custom: Ne pas comparer l’identifiant nommé au propriétaire.
+    expected: ETAT-07-P06 contredite.
+  carriers:
+  - TLA-05
+  - TAM-09
+  tool_symbols:
+    tla: ETAT_07_P06
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: release_owned_slot compare le propriétaire sous le verrou (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-07-E01
+  kind: reachability
+  summary: Un pair est retiré pendant une transaction.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: Aucun rollback antérieur ne peut recréer le pair
+  threats:
+  - MEN-17
+  obligation:
+    id: ETAT-07
+    objective: Aucune opération obsolète ne restaure un pair retiré, son ancien PSK ou un état moins protecteur.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - SlotReserved
+    - PeerRemoveIssued
+    - PeerRemovedFromDataPlane
+    - SlotRevoked
+    scope: retrait concurrent
+    quantifiers: existence d’une trace
+    statement: ∃ p,t. SlotReserved(p,t,…), PeerRemoveIssued(p,_), PeerRemovedFromDataPlane(p,_) puis SlotRevoked(p,…).
+    nominal_trace: ''
+  carriers:
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_07_E01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-07-E02
+  kind: reachability
+  summary: Un pair retiré est réadmis et renégocie.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: Une réadmission ne réutilise jamais la baseline de
+  threats:
+  - MEN-17
+  obligation:
+    id: ETAT-07
+    objective: Aucune opération obsolète ne restaure un pair retiré, son ancien PSK ou un état moins protecteur.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - SlotRevoked
+    - PeerAdmitted
+    - SlotReserved
+    scope: réadmission
+    quantifiers: existence d’une trace
+    statement: ∃ p,t. SlotRevoked(p,…), PeerAdmitted(p,…) puis SlotReserved(p,t,_,_,empty,_).
+    nominal_trace: ''
+  carriers:
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_07_E02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-07-E03
+  kind: reachability
+  summary: Un plancher élevé est suivi d’un rechargement et d’une réservation.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: Le plancher et les épingles sont de nouveau adoptés à l’application
+  threats:
+  - MEN-26
+  obligation:
+    id: ETAT-07
+    objective: Aucune opération obsolète ne restaure un pair retiré, son ancien PSK ou un état moins protecteur.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - FloorElevatedInMemory
+    - SlotReserved
+    scope: rechargement concurrent
+    quantifiers: existence d’une trace
+    statement: ∃ p,m,t. FloorElevatedInMemory(p,_,m), rechargement, puis SlotReserved(p,t,_,_,_,m).
+    nominal_trace: ''
+  carriers:
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_07_E03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-07-E04
+  kind: reachability
+  summary: Une révocation survient au compteur maximal.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: Si le compteur est épuisé au moment d’une révocation, le retrait reste
+  threats:
+  - MEN-17
+  obligation:
+    id: ETAT-07
+    objective: Aucune opération obsolète ne restaure un pair retiré, son ancien PSK ou un état moins protecteur.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - SlotRevoked
+    - GenerationCounterExhausted
+    scope: compteur borné
+    quantifiers: existence d’une trace
+    statement: ∃ p. GenerationCounterExhausted(p,_) puis SlotRevoked(p,MAX,MAX,_).
+    nominal_trace: ''
+  carriers:
+  - TLA-01
+  tool_symbols:
+    tla: ETAT_07_E04
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-07-E05
+  kind: reachability
+  summary: Un release nommant le propriétaire est appliqué.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: Un `release` reçu dans WireGuard retire seulement un état `committed` dont
+  threats:
+  - MEN-20
+  obligation:
+    id: ETAT-07
+    objective: Aucune opération obsolète ne restaure un pair retiré, son ancien PSK ou un état moins protecteur.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - SlotCommittedLogically
+    - ReleaseReceivedByGateway
+    - ReleaseApplied
+    scope: release nominal
+    quantifiers: existence d’une trace
+    statement: ∃ p,id. SlotCommittedLogically(p,id,committed,_,_), ReleaseReceivedByGateway(_,p,_,id) puis ReleaseApplied(p,id,_).
+    nominal_trace: ''
+  carriers:
+  - TLA-05
+  tool_symbols:
+    tla: ETAT_07_E05
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
 limits:
 - Aucun modèle exécuté ; les énoncés ne sont pas évalués sur des traces.
 - Les fonctions proprietaire, plancher_durable et transaction_courante sont définies sur l’historique des événements ; un
@@ -1346,10 +2928,14 @@ limits:
 - 'ETAT-04 ne vaut qu’en ml_kem : static_psk est le plus bas plancher admis, aucune transaction de ce mode n’élève un plancher.'
 - Sous la limite écrite du §11.2 (révocation écrite sans verrou), les formes strictes de ETAT-04-P01, P02 et P04 sont contredites
   ; les formes énoncées l’excluent par ecrase(p), qui n’a pas d’événement dans events.yaml (ajout proposé).
-- 'release, échéance et récupération (SlotClearCallIssued) n’ont pas de propriété de propriétaire ici : à énoncer par ETAT-07.'
 - L’incrément de génération à la réadmission (revoked vers empty) n’a pas d’événement.
-- 'Une restauration demandée avant la signature et dont l’effet arrive après n’est pas énoncée (§11.3 : le propriétaire peut
-  confirmer après une restauration refusée) : ETAT-05.'
-- 'Le plancher runtime qui ne descend pas avant un redémarrage n’est pas énoncé ici : ETAT-08.'
 - 'Aucune phrase du contrat ne dit qu’Orion n’accepte que le commit de sa transaction courante : le catalogue le dit (ETAT-06),
   le §7.4 n’exige que la signature.'
+- 'Échéance et récupération (SlotClearCallIssued) n’ont pas de propriété ici : à énoncer avec TIM et ETAT-08.'
+- Une restauration demandée avant la signature dont l’effet arrive après, et un appel émis avant un retrait dont l’effet arrive
+  après, ne sont pas énoncés.
+- Le rejeu refusé d’une demande pendant une transaction en cours (RPL-21, transmis par PROP-FRA) est porté par FRA-02 ; aucun
+  événement ne nomme un refus de demande.
+- Le plancher runtime n’est énoncé que pour les réservations après une élévation (ETAT-07-P04).
+- 'Les publications de PSK (rechargement, API) n’ont pas d’événement : « une publication ancienne ne repose ni le candidat
+  ni le PSK relâché » (§11.3) n’est pas énoncée ; psk_operateur est un fait de modèle proposé.'
