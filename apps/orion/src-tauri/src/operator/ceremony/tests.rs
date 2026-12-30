@@ -6,6 +6,8 @@ use aether::certificates::operator_session::{
 use astra_operator::enrollment::InvitationRegistry;
 
 mod device;
+mod device_code;
+mod real_gateway;
 mod recovery;
 mod resumption;
 

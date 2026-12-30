@@ -327,6 +327,9 @@ désigne la signature par laquelle la gateway rend ce candidat définitif.
 | SRS-ADM-050 | **Réponse signée.** Orion ne doit lire un export reçu du guichet qu'après avoir vérifié la signature de la gateway. | La clé vient d'un certificat PQ vérifié sous la `CA-PQ` du coffre ; la signature couvre l'empreinte de l'admission et les octets de l'export. | ADR-010, V5 §15.5 | T |
 | SRS-ADM-051 | **Refus unique.** Le guichet doit répondre le même refus quelle qu'en soit la cause. | La réponse ne dit ni motif ni état d'admission ; le motif va au journal de la gateway. | ADR-010, V5 §15.5 | T |
 | SRS-ADM-052 | **Bornes du guichet.** La gateway doit borner les connexions au guichet à PAR-63, PAR-64 et PAR-65. | Une source au-delà de son quota n'est plus servie ; un message de plus de PAR-67 est refusé ; une connexion ne dure pas plus de PAR-66. | ADR-010, V5 §15.5 | T |
+| SRS-ADM-053 | **Ouverture d'un code.** La gateway ne doit ouvrir un code d'appareil que sur un dépôt que sa `CA-PQ` a signé pour elle. | Une autre gateway, un dépôt altéré, une invitation expirée ou de plus de PAR-68 sont refusés. | ADR-011, V5 §15.6 | T |
+| SRS-ADM-054 | **Jeton du code.** La gateway ne doit ni garder une demande, ni rendre les demandes ou le document d'un code, sans son jeton. | Un jeton faux reçoit le refus unique ; seule l'invitation se lit sans jeton. | ADR-011, V5 §15.6 | T |
+| SRS-ADM-055 | **Bornes des codes.** La gateway doit borner les codes ouverts à PAR-69 et les demandes par code à PAR-70. | Au-delà, le dépôt est refusé ; la même demande redéposée compte pour une. | ADR-011, V5 §15.6 | T |
 
 ### 4.7 PKI — Certificats, Astra et autorité opérateur
 
@@ -530,6 +533,9 @@ certificat PQ.
 | SRS-ORI-027 | **Gateway prise dans le tunnel.** Sous Linux, Orion doit faire échouer la connexion d'un tunnel partagé qui renvoie dans le tunnel les paquets destinés à la gateway. | Le noyau envoie par le tunnel toutes les adresses de la gateway : la connexion échoue sans rien lui demander, et le message nomme le réseau du profil en cause ; vrai aussi pour la reprise d'un tunnel perdu. Une adresse restée dehors suffit à se connecter. | V5 §11.4 | T |
 | SRS-ORI-028 | **Identité de la gateway montrée.** L'écran des certificats d'Orion doit montrer l'identité active de la gateway dans l'état de confiance du poste. | Après un remplacement, c'est la nouvelle et non celle du profil. Si elle est révoquée ou si l'état est illisible, aucune n'est montrée et l'écran le dit. Celle du profil ne sert que si le poste n'a pas d'état ou pas l'identité protégée. | ROTATION §12.2 | T |
 | SRS-ORI-029 | **Ajouter ce PC.** Orion doit ajouter ce poste par le guichet avec une seule ouverture du coffre. | Un toucher de clé ; le document signé est importé ; un refus du guichet ne livre aucun document. | ADR-010, V5 §15.5 | T C |
+| SRS-ORI-030 | **Ancre par le code.** Orion ne doit prendre pour ancre la `CA-PQ` d'une invitation que si son MAC sous le code est juste. | Une autre autorité, un MAC altéré ou un code faux ne déposent aucune demande. | ADR-011, V5 §15.6 | T |
+| SRS-ORI-031 | **Code utilisé deux fois.** Orion doit abandonner un code pour lequel deux demandes différentes ont un MAC juste. | Aucune n'est proposée ni autorisée. | ADR-011, V5 §15.6 | T |
+| SRS-ORI-032 | **Ajouter un autre appareil.** Orion doit admettre l'appareil d'un code par une seconde ouverture du coffre, après avoir montré son nom. | Deux touchers ; le nouvel appareil reçoit le document signé sans fichier transporté. | ADR-011, V5 §15.6 | T C |
 
 ### 4.13 OPS — Exploitation et observabilité
 
@@ -619,11 +625,14 @@ nomme la constante qui fait foi.
 | PAR-60 | attente du premier handshake d'une connexion classique | 30 s | `PROVISION_HANDSHAKE_TIMEOUT` |
 | PAR-61 | fenêtre d'une admission signée | 15 min au plus | `MAX_ADMISSION_LIFETIME_SECS` |
 | PAR-62 | port UDP du guichet par défaut | 51822 | `DEFAULT_ENROLMENT_PORT` |
-| PAR-63 | connexions au guichet par source et par minute | 8 | `MAX_DOOR_CONNECTIONS_PER_SOURCE` |
+| PAR-63 | connexions au guichet par source et par minute | 30 | `MAX_DOOR_CONNECTIONS_PER_SOURCE` |
 | PAR-64 | connexions simultanées au guichet, par source et en tout | 4 et 16 | `MAX_ACTIVE_DOOR_CONNECTIONS_PER_SOURCE`, `MAX_ACTIVE_DOOR_CONNECTIONS` |
 | PAR-65 | connexions au guichet par minute, toutes sources | 120 | `MAX_DOOR_CONNECTIONS` |
 | PAR-66 | durée d'une connexion au guichet | 30 s | `DOOR_CONNECTION_LIFETIME` |
 | PAR-67 | taille d'un message du guichet | 128 Kio au plus | `MAX_ENROLMENT_DOOR_MESSAGE_BYTES` |
+| PAR-68 | validité de l'invitation d'un code d'appareil | 15 min | `MAX_CODE_INVITATION_LIFETIME_SECS` |
+| PAR-69 | codes d'appareil ouverts à la fois | 4 | `MAX_OPEN_CODES` |
+| PAR-70 | demandes gardées par code | 4 | `MAX_REQUESTS_PER_CODE` |
 
 ## 6. Glossaire
 

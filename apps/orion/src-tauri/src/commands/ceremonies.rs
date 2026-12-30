@@ -135,17 +135,10 @@ pub(crate) async fn begin_enrollment_ceremony(
         .await
 }
 
-/// Opens « Ajouter ce PC »: the gateway is reached at its enrolment door, and
-/// this device generates its own keys through the engine.
-#[tauri::command]
-pub(crate) async fn begin_add_device_ceremony(
-    state: State<'_, AppState>,
-    app: tauri::AppHandle,
-    name: String,
-    endpoint: String,
-) -> Result<aether::certificates::operator_session::OperatorStatus, String> {
-    let vault_path = state.vault_location.path()?;
-    let request: crate::operator::DeviceRequest = Box::new(move |invitation, fingerprint, name| {
+/// How this device makes its enrolment request: through the engine, which
+/// generates and seals its keys.
+pub(super) fn device_request(app: tauri::AppHandle) -> crate::operator::DeviceRequest {
+    Box::new(move |invitation, fingerprint, name| {
         tauri::async_runtime::block_on(async {
             let client = &app.state::<AppState>().client;
             crate::commands::enrollment::begin_enrollment_for_vault(
@@ -156,7 +149,20 @@ pub(crate) async fn begin_add_device_ceremony(
             )
             .await
         })
-    });
+    })
+}
+
+/// Opens « Ajouter ce PC »: the gateway is reached at its enrolment door, and
+/// this device generates its own keys through the engine.
+#[tauri::command]
+pub(crate) async fn begin_add_device_ceremony(
+    state: State<'_, AppState>,
+    app: tauri::AppHandle,
+    name: String,
+    endpoint: String,
+) -> Result<aether::certificates::operator_session::OperatorStatus, String> {
+    let vault_path = state.vault_location.path()?;
+    let request = device_request(app);
     state
         .operator
         .begin_add_device(name, endpoint, request, vault_path)

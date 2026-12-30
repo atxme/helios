@@ -19,8 +19,8 @@ use std::{
 use aether::{
     certificates::encoding::WireGuardKey,
     key_negotiation::{
-        encode_enrolment_export_file, AdmittingGateway, DoorIdentity, EnrolmentAnswer,
-        PqCertificate, PqCertificateRole, SignedAdmission,
+        encode_enrolment_export_file, AdmittingGateway, CodeBoard, CodeRequest, CodeResponse,
+        DoorIdentity, EnrolmentAnswer, PqCertificate, PqCertificateRole, SignedAdmission,
     },
     NetworkConfig,
 };
@@ -58,6 +58,8 @@ pub(crate) trait DoorGateway: Send + Sync + 'static {
 pub(crate) struct EnrolmentDoor<G> {
     gateway: Arc<G>,
     registry_path: PathBuf,
+    /// Device codes in progress, forgotten at restart.
+    codes: std::sync::Mutex<CodeBoard>,
     /// One admission at a time: the ledger is read, then written.
     one: tokio::sync::Mutex<()>,
     record_wait: Duration,
@@ -77,6 +79,7 @@ impl<G: DoorGateway> EnrolmentDoor<G> {
         Self {
             gateway,
             registry_path,
+            codes: std::sync::Mutex::default(),
             one: tokio::sync::Mutex::new(()),
             record_wait: RECORD_WAIT,
         }
@@ -226,6 +229,19 @@ impl<G: DoorGateway> EnrolmentDoor<G> {
 impl<G: DoorGateway> DoorHandler for EnrolmentDoor<G> {
     async fn identity(&self) -> Option<DoorIdentity> {
         self.gateway.identity()
+    }
+
+    async fn code(&self, request: CodeRequest) -> Option<CodeResponse> {
+        let registry = self.registry().ok()?;
+        let anchors = &registry.state().gateway;
+        let now = now_unix().ok()?;
+        // A poisoned lock refuses.
+        self.codes.lock().ok()?.answer(
+            request,
+            &anchors.current_ca_public_key,
+            &anchors.gateway_wg_public_key,
+            now,
+        )
     }
 
     async fn admit(&self, admission: SignedAdmission) -> Option<EnrolmentAnswer> {

@@ -215,14 +215,16 @@ fn mutate(fixture: &CampaignFixture, k: u8, material: u8) -> (Value, Value) {
         3 => view["signer_request_token"] = Value::Null,
         4 => view["signer_result_token"] = Value::Null,
         5 => {
-            view["campaign_fingerprint"] =
-                json!(Fingerprint::of(&[material]).to_hex());
+            view["campaign_fingerprint"] = json!(Fingerprint::of(&[material]).to_hex());
         }
         6 => {
             let campaign = &mut answer["campaign"];
             match material % 7 {
                 0 => {
-                    let text = campaign["server_name"].as_str().unwrap_or_default().to_owned();
+                    let text = campaign["server_name"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned();
                     campaign["server_name"] =
                         json!(format!("{text}{}", char::from(b'a' + material % 26)));
                 }
@@ -232,7 +234,10 @@ fn mutate(fixture: &CampaignFixture, k: u8, material: u8) -> (Value, Value) {
                         json!(format!("{text}{}", char::from(b'a' + material % 26)));
                 }
                 2 => {
-                    let text = campaign["requested_by"].as_str().unwrap_or_default().to_owned();
+                    let text = campaign["requested_by"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned();
                     campaign["requested_by"] =
                         json!(format!("{text}{}", char::from(b'a' + material % 26)));
                 }
@@ -247,7 +252,9 @@ fn mutate(fixture: &CampaignFixture, k: u8, material: u8) -> (Value, Value) {
                 5 => {
                     // A `u8`: the shift wraps within it, so the field still
                     // decodes and the fingerprint is what refuses it.
-                    let value = campaign["required_credentials"].as_u64().unwrap_or_default();
+                    let value = campaign["required_credentials"]
+                        .as_u64()
+                        .unwrap_or_default();
                     campaign["required_credentials"] = json!((value + offset) % 256);
                 }
                 _ => {

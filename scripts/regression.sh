@@ -33,6 +33,9 @@ for app in web apps/orion; do
   echo "==> Audit de sécurité : $app"
   npm audit --prefix "$app" --audit-level=moderate
 done
+# Comme la CI : le verrou des outils de fuzzing bloque une fusion lui aussi.
+echo '==> Audit de sécurité : fuzz/frontend'
+npm audit --prefix fuzz/frontend --audit-level=high
 
 echo '==> Campagne de provisioning post-quantique (dry-run)'
 # Monte un daemon isolé et joue la campagne de bout en bout : c'est le seul

@@ -285,6 +285,31 @@ fenêtre. L'admission passe par l'écrivain de `peer add` ; le daemon enregistre
 les certificats depuis la file, puis l'export est construit
 ([ADR-010](../adr/ADR-010-GUICHET-D-ENROLEMENT.md)).
 
+### SDD-SEQ-13 — Ajouter un autre appareil par code
+
+```mermaid
+sequenceDiagram
+    participant O as Orion (coffre)
+    participant G as Gateway, port PAR-62
+    participant N as Nouvel appareil
+    O->>O: un toucher : code S, invitation et dépôt signés
+    O->>G: dépôt (invitation, MAC, SHA-384 du jeton)
+    O-->>N: S, lu sur l'écran
+    N->>G: invitation ?
+    N->>N: vérifier le MAC, prendre la CA-PQ pour ancre
+    N->>G: demande, MAC, jeton
+    O->>G: demandes ?
+    O->>O: une seule demande valide, un toucher : admission (SEQ-12)
+    O->>G: document signé
+    N->>G: document ?
+    N->>N: vérifier sous l'ancre, importer
+```
+
+La porte garde les codes en mémoire seulement. Orion opérateur garde la clé
+de MAC et le jeton (`device-code.pending`), le nouvel appareil le jeton
+(`device-code.joining`) ; aucun des deux n'écrit le code
+([ADR-011](../adr/ADR-011-CODE-D-APPAREIL.md)).
+
 ### SDD-SEQ-07 — Renouvellement de certificat client
 
 Orion crée la génération suivante, la scelle, puis envoie dans le tunnel une

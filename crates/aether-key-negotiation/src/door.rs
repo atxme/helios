@@ -17,8 +17,9 @@ use std::{
 };
 
 use aether::key_negotiation::{
-    decode_door_request, decode_door_response, DoorIdentity, DoorRequest, DoorResponse,
-    EnrolmentAnswer, SignedAdmission, ENROLMENT_DOOR_ALPN, MAX_ENROLMENT_DOOR_MESSAGE_BYTES,
+    decode_door_request, decode_door_response, CodeRequest, CodeResponse, DoorIdentity,
+    DoorRequest, DoorResponse, EnrolmentAnswer, SignedAdmission, ENROLMENT_DOOR_ALPN,
+    MAX_ENROLMENT_DOOR_MESSAGE_BYTES,
 };
 use async_trait::async_trait;
 use quinn::Endpoint;
@@ -42,7 +43,7 @@ pub const MAX_ACTIVE_DOOR_CONNECTIONS: usize = 16;
 /// Connections one source may hold at once.
 pub const MAX_ACTIVE_DOOR_CONNECTIONS_PER_SOURCE: usize = 4;
 /// Connections one source may open per rate window.
-pub const MAX_DOOR_CONNECTIONS_PER_SOURCE: u32 = 8;
+pub const MAX_DOOR_CONNECTIONS_PER_SOURCE: u32 = 30;
 /// Connections the door accepts per rate window, all sources together: each
 /// admission offered costs an ML-DSA-87 verification.
 pub const MAX_DOOR_CONNECTIONS: u32 = 120;
@@ -55,6 +56,10 @@ pub const DOOR_CONNECTION_LIFETIME: Duration = Duration::from_secs(30);
 pub trait DoorHandler: Send + Sync {
     async fn identity(&self) -> Option<DoorIdentity>;
     async fn admit(&self, admission: SignedAdmission) -> Option<EnrolmentAnswer>;
+    /// Enrolment through a device code. A door that does not serve it refuses.
+    async fn code(&self, _request: CodeRequest) -> Option<CodeResponse> {
+        None
+    }
 }
 
 /// The door's QUIC server: a certificate is presented, none is asked for.
@@ -193,6 +198,10 @@ pub(crate) async fn answer(request: &[u8], handler: &dyn DoorHandler) -> DoorRes
             .admit(*admission)
             .await
             .map(|answer| DoorResponse::Admitted(Box::new(answer))),
+        Ok(DoorRequest::Code(request)) => handler
+            .code(*request)
+            .await
+            .map(|answer| DoorResponse::Code(Box::new(answer))),
         Err(_) => None,
     };
     response.unwrap_or(DoorResponse::Refused {})

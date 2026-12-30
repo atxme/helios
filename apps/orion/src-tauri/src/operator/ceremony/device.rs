@@ -14,7 +14,7 @@ use orion_core::enrolment_door::{admit_at_door, door_identity, DoorError, Verifi
 use super::*;
 
 /// The validity of the leaves of a device added here.
-const DEVICE_VALIDITY_DAYS: u64 = 365;
+pub(super) const DEVICE_VALIDITY_DAYS: u64 = 365;
 /// How long the invitation this gesture signs and consumes itself stays open.
 const DEVICE_INVITATION_SECS: u64 = 15 * 60;
 /// Attempts at a door that does not answer: sending an admission again is safe.
@@ -74,17 +74,17 @@ pub struct AddDevice {
 }
 
 /// Everything verified before a key is asked for.
-struct Ready {
-    vault: AuthorityVault,
-    ca_tls_certificate: DerCertificate,
-    ca_pq_public_key: MlDsa87PublicKey,
-    ca_epoch: u64,
-    host: String,
-    door: VerifiedDoor,
+pub(super) struct Ready {
+    pub(super) vault: AuthorityVault,
+    pub(super) ca_tls_certificate: DerCertificate,
+    pub(super) ca_pq_public_key: MlDsa87PublicKey,
+    pub(super) ca_epoch: u64,
+    pub(super) host: String,
+    pub(super) door: VerifiedDoor,
 }
 
 /// The host of `host:port`, without the brackets of an IPv6 address.
-fn endpoint_host(endpoint: &str) -> Option<&str> {
+pub(super) fn endpoint_host(endpoint: &str) -> Option<&str> {
     let (host, port) = endpoint.trim().rsplit_once(':')?;
     port.parse::<u16>().ok()?;
     let host = host
@@ -94,7 +94,7 @@ fn endpoint_host(endpoint: &str) -> Option<&str> {
     (!host.is_empty()).then_some(host)
 }
 
-fn door_refusal(error: &DoorError) -> Refusal {
+pub(super) fn door_refusal(error: &DoorError) -> Refusal {
     match error {
         DoorError::Unreachable(_) => Refusal::DoorUnreachable,
         DoorError::Refused => Refusal::DoorRefused,
@@ -103,7 +103,7 @@ fn door_refusal(error: &DoorError) -> Refusal {
 }
 
 /// The vault, its relay, and the door's identity held to both.
-fn prepare(
+pub(super) fn prepare(
     vault_path: &Path,
     endpoint: &str,
     door_port: u16,
@@ -233,14 +233,56 @@ pub(super) fn add_device(
         Ok(request) => request,
         Err(message) => return stop(ceremony, publish, Refusal::Internal, message),
     };
+    let delivered = accept_and_deliver(
+        ceremony,
+        publish,
+        deposit,
+        vault_path,
+        registry,
+        &ready,
+        door_port,
+        &opened,
+        &invitation,
+        request,
+        leaf_validity,
+        &adding.endpoint,
+    )?;
+    if let Some(artifact) = delivered {
+        deposit(artifact);
+        ceremony.gesture = GestureState::Done;
+        publish(ceremony.status());
+    }
+    Ok(())
+}
+
+/// Consume, issue, admit at the door and sign the document, under `opened`.
+/// `None` once a refusal has been published without an error to report.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the step takes each collaborator it reaches as its own parameter, as the other ceremonies do"
+)]
+pub(super) fn accept_and_deliver(
+    ceremony: &mut Ceremony,
+    publish: &mut dyn FnMut(OperatorStatus),
+    deposit: &mut dyn FnMut(OperatorArtifact),
+    vault_path: &Path,
+    registry: &InvitationRegistry,
+    ready: &Ready,
+    door_port: u16,
+    opened: &astra_operator::authenticator::Opened,
+    invitation: &aether::key_negotiation::EnrollmentInvitation,
+    request: aether::key_negotiation::EnrollmentRequest,
+    leaf_validity: (u64, u64),
+    endpoint: &str,
+) -> Result<Option<OperatorArtifact>, String> {
     let leaves = astra_operator::signing::accept_request(
         &ready.vault,
-        &opened,
+        opened,
         registry,
         &ready.ca_tls_certificate,
         &request,
         leaf_validity,
-        now,
+        now_unix(),
     );
     let accepted = match leaves {
         Ok(leaves) => AcceptedEnrollment {
@@ -249,14 +291,14 @@ pub(super) fn add_device(
             pq_certificate: leaves.pq_certificate,
         },
         Err(error) => {
-            return stop(ceremony, publish, Refusal::Internal, format!("{error:#}"));
+            return stop(ceremony, publish, Refusal::Internal, format!("{error:#}")).map(|()| None);
         }
     };
     keep_leaves(ceremony, publish, deposit, registry, &accepted)?;
 
     let admission = match astra_operator::signing::sign_admission(
         &ready.vault,
-        &opened,
+        opened,
         registry,
         &invitation.invitation_id,
         ready.ca_epoch,
@@ -264,41 +306,36 @@ pub(super) fn add_device(
     ) {
         Ok(admission) => admission,
         Err(error) => {
-            return stop(ceremony, publish, Refusal::Internal, format!("{error:#}"));
+            return stop(ceremony, publish, Refusal::Internal, format!("{error:#}")).map(|()| None);
         }
     };
-    let export = match admit(&ready, door_port, &admission) {
+    let export = match admit(ready, door_port, &admission) {
         Ok(export) => export,
         Err(error) => {
-            return stop(ceremony, publish, door_refusal(&error), error.to_string());
+            return stop(ceremony, publish, door_refusal(&error), error.to_string()).map(|()| None);
         }
     };
 
     let delivery = Delivery {
-        endpoint: &adding.endpoint,
+        endpoint,
         allowed_ips: None,
         ssh_target: None,
         gateway: None,
     };
-    let pin = GatewayPin::of(&invitation);
+    let pin = GatewayPin::of(invitation);
     let delivered = draft_from_export(
         &export,
         &accepted,
         &ready.vault,
         vault_path,
-        &invitation,
+        invitation,
         &pin,
         &delivery,
     )
-    .and_then(|draft| sign_artifact(registry, &ready.vault, &opened, &accepted, draft));
+    .and_then(|draft| sign_artifact(registry, &ready.vault, opened, &accepted, draft));
     match delivered {
-        Ok(artifact) => {
-            deposit(artifact);
-            ceremony.gesture = GestureState::Done;
-            publish(ceremony.status());
-            Ok(())
-        }
-        Err((refusal, message)) => stop(ceremony, publish, refusal, message),
+        Ok(artifact) => Ok(Some(artifact)),
+        Err((refusal, message)) => stop(ceremony, publish, refusal, message).map(|()| None),
     }
 }
 
@@ -316,7 +353,7 @@ fn admit(ready: &Ready, port: u16, admission: &SignedAdmission) -> Result<String
 }
 
 /// Publishes a refusal and returns its cause, for the log.
-fn stop(
+pub(super) fn stop(
     ceremony: &mut Ceremony,
     publish: &mut dyn FnMut(OperatorStatus),
     refusal: Refusal,

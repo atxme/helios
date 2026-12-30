@@ -1421,7 +1421,16 @@ export function ProfilesView({
             >
               {importing ? 'Chargement…' : 'Importer'}
             </Button>
-            <AddDevicePanel allowed={() => volumeAllows('device')} onDocument={importFile} />
+            <AddDevicePanel
+              allowed={() => volumeAllows('device')}
+              onDocument={importFile}
+              knownAddress={
+                (
+                  config.profiles.find((p) => p.name === config.selected && p.endpoint) ??
+                  config.profiles.find((p) => p.endpoint)
+                )?.endpoint
+              }
+            />
             <EnrollmentPanel />
             <Button
               size="small"

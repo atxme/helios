@@ -54,6 +54,8 @@ import type {
   SpeedTestProgress,
   TunnelState,
   VaultPosture,
+  CodeWait,
+  JoinState,
 } from './types'
 
 export const getState = () => invoke<TunnelState>('get_state')
@@ -416,6 +418,17 @@ export const operatorCeremonyStatus = () =>
 /** « Ajouter ce PC » : la cérémonie se suit par `operatorCeremonyStatus`. */
 export const beginAddDeviceCeremony = (name: string, endpoint: string) =>
   invoke<OperatorStatus>('begin_add_device_ceremony', { name, endpoint })
+
+/* « Un autre appareil » (ADR-011). */
+export const beginOpenCodeCeremony = (endpoint: string) =>
+  invoke<OperatorStatus>('begin_open_code_ceremony', { endpoint })
+export const beginAuthorizeDeviceCeremony = () =>
+  invoke<OperatorStatus>('begin_authorize_device_ceremony')
+export const deviceCodeState = () => invoke<CodeWait>('device_code_state')
+export const joinWithCode = (endpoint: string, code: string, name: string) =>
+  invoke<void>('join_with_code', { endpoint, code, name })
+export const joiningState = () => invoke<JoinState>('joining_state')
+export const leaveJoining = () => invoke<void>('leave_joining')
 
 /** Les invitations de ce poste ; `peer_admitted` vient de la gateway connectée, si elle répond. */
 export const operatorInvitations = () => invoke<InvitationView[]>('operator_invitations')

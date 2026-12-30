@@ -396,7 +396,14 @@ Relancer `heliosd` pour que l'admission locale prenne effet.
 Une gateway qui a un domaine de confiance ouvre aussi le port **UDP 51822**
 ([ADR-010](../adr/ADR-010-GUICHET-D-ENROLEMENT.md)). Derrière une box,
 rediriger ce port vers la gateway, comme 51820 et 51821. Sur le poste qui porte
-le coffre : *Profils › Ajouter ce PC*, un nom, `<hôte>:51820`, un toucher.
+le coffre : *Profils › Ajouter un appareil › Ce PC*, un nom, un toucher.
+L'adresse de la gateway est préremplie ; sinon son IP ou son nom suffit, le
+port 51820 est ajouté.
+
+Pour un autre appareil : *Ajouter un appareil › Un autre appareil*, un toucher,
+un code s'affiche. Sur l'appareil : *Ajouter ce PC*, son nom, l'adresse et le
+code. Revenir au premier poste, vérifier le nom et *Autoriser*, second toucher.
+Le code vaut 15 minutes ; un redémarrage de `heliosd` l'oublie.
 
 Le poste ajouté n'est pas administrateur. `enrolment_door = false` dans
 `network.toml` ferme le guichet ; `enrolment_port` en change le port, que

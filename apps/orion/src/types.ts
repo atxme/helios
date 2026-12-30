@@ -717,6 +717,7 @@ export type OperationKind =
   | 'invite_enrollment'
   | 'accept_enrollment'
   | 'add_device'
+  | 'open_code'
   | 'create_domain'
   | 'add_key'
   | 'remove_key'
@@ -983,6 +984,27 @@ export interface DeviceAdditionManifest {
   ca_pq_fingerprint: string
 }
 
+export interface DeviceCodeManifest {
+  operation: 'device_code'
+  server_name: string
+  endpoint: string
+  expires_at_unix: number
+  ca_pq_fingerprint: string
+}
+
+/** Où en est le code ouvert par ce poste. */
+export type CodeWait =
+  | { state: 'closed' }
+  | { state: 'waiting'; expires_at_unix: number }
+  | { state: 'asked'; name: string }
+  | { state: 'exposed' }
+
+/** Où en est le nouvel appareil. */
+export type JoinState =
+  | { state: 'idle' }
+  | { state: 'waiting' }
+  | { state: 'ready'; document: string }
+
 /** Rôle d'une clé, sous les noms que donne l'aperçu du coffre. */
 export type KeyRole = 'principale' | 'recuperation'
 
@@ -1049,6 +1071,7 @@ export type AstraManifest =
   | InvitationManifest
   | AcceptanceManifest
   | DeviceAdditionManifest
+  | DeviceCodeManifest
   | DomainCreationManifest
   | KeyAdditionManifest
   | KeyRemovalManifest

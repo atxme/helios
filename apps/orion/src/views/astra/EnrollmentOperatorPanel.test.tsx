@@ -45,6 +45,7 @@ const invitation = (id: string, over: Record<string, unknown> = {}) => ({
 const status = { session_id: 's', revision: 1, operation: 'invite_enrollment', gesture: 'verifying' }
 
 beforeEach(() => {
+    window.localStorage.clear()
   vi.clearAllMocks()
   api.operatorOverview.mockResolvedValue(overview)
   api.operatorInvitations.mockResolvedValue([])

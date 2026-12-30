@@ -54,6 +54,11 @@ sont à y ajouter avant que la campagne n'écrive les propriétés d'enrôlement
 **ENR-09** (admission seulement sous la `CA-PQ` du domaine, pour cette gateway,
 dans la fenêtre, une fois, jamais `admin` : ADM-045 à ADM-048) et **ENR-10**
 (sans signature, aucun état changé ni admission révélée : ADM-045, ADM-051).
+
+Le code d'appareil (ADR-011) n'a pas d'obligation non plus. Il amende ENR-01
+sur son chemin : l'ancre vient d'un MAC sous un secret de 80 bits saisi par
+l'utilisateur, et non d'une empreinte comparée (ADM-053 à ADM-055, ORI-030 à
+ORI-032).
 ENR-04 et ENR-05 s'étendent au contrôle fait par la gateway.
 
 | Obligation | Correspondance | Exigences | Remarque |

@@ -58,7 +58,7 @@ Elles sont écartées volontairement ; aucune exigence ne prétend les traiter.
 | --- | --- | --- |
 | port WireGuard | tout Internet | WireGuard : silence face à une clé inconnue |
 | port de négociation | tout Internet | SDD-MEC-08, TLS mutuel, ML-DSA-87 |
-| guichet d'enrôlement | tout Internet, si un domaine de confiance existe | signature `CA-PQ` de l'admission, quotas, refus unique ; `enrolment_door = false` le ferme |
+| guichet d'enrôlement | tout Internet, si un domaine de confiance existe | signature `CA-PQ` de l'admission et du dépôt d'un code, jeton du code, quotas, refus unique ; `enrolment_door = false` le ferme |
 | origine publique d'Astra | tout Internet, si l'opérateur l'expose | preuve de clé PQ, pas d'ouverture de campagne |
 | API de la gateway | pairs admis | adresse de tunnel, drapeau `admin` |
 | console web | navigateur d'un administrateur | contrôle d'origine, JSON obligatoire |
@@ -86,6 +86,8 @@ Elles sont écartées volontairement ; aucune exigence ne prétend les traiter.
 | SEC-SCN-22 | s'interposer au guichet d'enrôlement | SEC-ADV-02 | ADM-045, ADM-050 | il peut bloquer l'ajout, pas le détourner |
 | SEC-SCN-23 | rejouer une admission après un retrait | SEC-ADV-02, SEC-ADV-04 | ADM-047, ADM-048 | le registre des `request_id` doit survivre au redémarrage |
 | SEC-SCN-24 | inonder ou sonder le guichet | SEC-ADV-02 | ADM-051, ADM-052 | des sources distribuées peuvent épuiser le budget global et retarder un ajout |
+| SEC-SCN-25 | lire le code sur l'écran et s'enrôler à la place de l'appareil | SEC-ADV-02 | ORI-031, ORI-032 | si l'appareil attendu ne dépose rien, l'intrus peut être autorisé sous le nom attendu (SEC-RIS-13) |
+| SEC-SCN-26 | substituer son autorité au nouvel appareil, ou occuper les places d'un code | SEC-ADV-02 | ORI-030, ADM-054, ADM-055 | qui lit le jeton sur le transport peut bloquer l'ajout, pas forger |
 | SEC-SCN-08 | viser un autre pair depuis un tunnel valide | SEC-ADV-04 | NEG-006, PSK-019, PSK-020, API-002, API-005 | trafic entre clients selon la politique déclarée |
 | SEC-SCN-09 | faire passer du trafic pendant une panne | SEC-ADV-02 | TUN-001, TUN-006, TUN-007, FW-001, FW-002 | si le processus d'Orion meurt, le poste repart en clair (SDD-LIM-01) |
 | SEC-SCN-10 | continuer après un retrait | SEC-ADV-04 | ADM-006, ADM-013, PSK-010 | une édition à la main, sans verrou, peut encore réécrire le poste |
@@ -119,6 +121,7 @@ Ces points demandent une décision du responsable. Deux acceptations sont consig
 | SEC-RIS-10 | trafic du poste en clair après l'échec affiché d'une connexion, qu'un attaquant réseau peut provoquer en bloquant le port | SYS-12 | ADR-001 §3 bis | **accepté le 24 décembre 2026**. Sous Windows, le trafic repart environ deux secondes avant l'affichage, le temps du retrait : **accepté le 26 décembre 2026** |
 | SEC-RIS-11 | le temps de réponse à un refus n'est pas constant et peut aider à deviner sa cause | SRS-NEG-025 | V5 §17.3 | accepter : le sondeur est déjà admis, et les quotas bornent ses essais |
 | SEC-RIS-12 | une ancienne copie du coffre, ouverte par une clé retirée depuis, admet un appareil depuis Internet | SRS-ADM-045 | ADR-010 | **accepté avec l'ADR-010** : copies du coffre traitées comme sensibles ; seule la rotation de `CA-PQ` les révoque |
+| SEC-RIS-13 | le code vaut le droit de demander : volé, il laisse un intrus proposer un appareil sous le nom attendu | SRS-ORI-032 | ADR-011 | **accepté avec l'ADR-011** : second toucher sous le nom ; si l'appareil attendu ne reçoit rien, retirer le pair |
 
 ## 7. Vérifications de sécurité
 

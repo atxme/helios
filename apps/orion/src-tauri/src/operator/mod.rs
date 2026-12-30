@@ -50,8 +50,8 @@ use aether::certificates::transport::OperatorOpened;
 use aether::key_negotiation::MAX_PQ_CERTIFICATE_LIFETIME_DAYS;
 use aether_fido::authenticator::DialogOwner;
 use astra_operator::operations::rotation::RotationTerms;
-pub use ceremony::DeviceRequest;
 use ceremony::Press;
+pub use ceremony::{code_wait, join, join_state, leave, CodeWait, DeviceRequest, JoinState};
 use serde::{Deserialize, Deserializer, Serialize};
 use tokio::sync::{watch, Mutex};
 
@@ -958,6 +958,48 @@ impl OperatorCeremony {
                 ceremony::run_add_device(
                     session_id,
                     adding,
+                    presses,
+                    publish,
+                    &mut |artifact| deposit(artifacts, artifact),
+                    &vault_path,
+                )
+            },
+        )
+        .await
+    }
+
+    /// Opens a device code at the door of the gateway at `endpoint`.
+    pub async fn begin_open_code(
+        &self,
+        endpoint: String,
+        vault_path: PathBuf,
+    ) -> Result<OperatorStatus, String> {
+        self.open(
+            OperationKind::OpenCode,
+            move |session_id, presses, publish, artifacts| {
+                ceremony::run_open_code(
+                    session_id,
+                    endpoint,
+                    presses,
+                    publish,
+                    &mut |artifact| deposit(artifacts, artifact),
+                    &vault_path,
+                )
+            },
+        )
+        .await
+    }
+
+    /// Admits the device that used the open code.
+    pub async fn begin_authorize_device(
+        &self,
+        vault_path: PathBuf,
+    ) -> Result<OperatorStatus, String> {
+        self.open(
+            OperationKind::AddDevice,
+            move |session_id, presses, publish, artifacts| {
+                ceremony::run_authorize_device(
+                    session_id,
                     presses,
                     publish,
                     &mut |artifact| deposit(artifacts, artifact),
