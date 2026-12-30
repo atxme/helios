@@ -601,6 +601,33 @@ fn an_unreadable_gateway_without_a_leaf_file_names_the_missing_leaf() {
     assert_eq!(refused.0, Refusal::GatewayLeafUnavailable);
 }
 
+/// A sheet kept from before the revocation still verifies under `CA-PQ`: no
+/// invitation pins it (ECA-85).
+#[test]
+fn an_invitation_never_pins_a_revoked_leaf() {
+    let domain = Domain::new("revoked-leaf");
+    let leaf = domain.leaf(SERVER_NAME, &domain.gateway_key);
+    let parsed: aether::key_negotiation::PqCertificate = serde_json::from_str(&leaf).expect("leaf");
+    let path = astra_operator::handoff::path_beside(&domain.vault_path);
+    let mut relay = astra_operator::handoff::load(&path).expect("relay");
+    relay.revoke_gateway_leaf(
+        aether::certificates::gateway::pq_certificate_fingerprint(&parsed).expect("fingerprint"),
+    );
+    astra_operator::handoff::save(&path, &relay).expect("save relay");
+
+    let (presses, received) = std::sync::mpsc::channel::<Press>();
+    drop(presses);
+    let (outcome, published, artifacts) = domain.invite(false, Some(leaf), received);
+    let message = outcome.expect_err("revoked");
+    assert!(message.contains("que ce coffre a révoquée"), "{message}");
+    assert_eq!(
+        published.last().expect("a status").refusal,
+        Some(Refusal::HandoffMismatch)
+    );
+    assert!(artifacts.is_empty());
+    assert!(domain.registry_is_empty());
+}
+
 /// A leaf this domain issued, but for another gateway, would pin the wrong
 /// machine: refused before a key is asked for, and nothing is recorded.
 #[test]

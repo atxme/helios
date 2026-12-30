@@ -217,6 +217,9 @@ def trial(work, operator, vault, heliosd, gateway, authority_service, orion, aut
 
 
 bench.trial = trial
+# Importing the other trial has added it already; said here so the need shows.
+if build_test not in bench.EXTRA_PROGRAMS:
+    bench.EXTRA_PROGRAMS.append(build_test)
 bench.__file__ = str(pathlib.Path(__file__).resolve())
 
 if __name__ == "__main__":

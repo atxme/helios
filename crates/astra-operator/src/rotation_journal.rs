@@ -515,15 +515,28 @@ pub fn apply_local(vault_path: &Path, journal: &mut RotationJournal) -> Result<(
     if let Some(next) = &journal.next {
         // Built first: a journal that cannot name it moves nothing.
         let record = promotion_record(journal)?;
+        // The journal's relay was copied when the rotation was signed. What was
+        // revoked since is only in the one in place, read before anything moves.
+        let relay_path = handoff::path_beside(vault_path);
+        let in_place = relay_path
+            .try_exists()?
+            .then(|| handoff::load(&relay_path))
+            .transpose()?;
         store::save(vault_path, &next.vault)?;
         // The save writes a revision of its own, so the relay names the vault as
         // it landed, not the copy the journal carried.
         let mut relay = next.handoff.clone();
         relay.adopt(&store::load(vault_path)?)?;
+        for leaf in in_place
+            .iter()
+            .flat_map(|relay| &relay.revoked_gateway_leaves)
+        {
+            relay.revoke_gateway_leaf(*leaf);
+        }
         if let Some(registry) = &next.credentials {
             credentials::save(&credentials::path_beside(vault_path), registry)?;
         }
-        handoff::save(&handoff::path_beside(vault_path), &relay)?;
+        handoff::save(&relay_path, &relay)?;
         if let Some(record) = record {
             prepared::save(&prepared::path_beside(vault_path), &record)?;
         }
@@ -1989,6 +2002,26 @@ mod tests {
             apply_local(&place.vault_path, &mut accepted).expect("apply");
             assert_applied(&place, &accepted, replaced);
         }
+    }
+
+    /// The journal's relay was copied when the rotation was signed: a leaf revoked
+    /// while it waited is only in the relay on disk.
+    #[test]
+    fn apply_local_keeps_a_leaf_revoked_while_the_rotation_waited() {
+        let next = next_local();
+        let place = place();
+        let mut accepted = journal(JournalStage::Accepted);
+        save(&place.journal_path, &accepted).expect("save");
+        let relay_path = crate::handoff::path_beside(&place.vault_path);
+        let leaf = aether::certificates::encoding::Fingerprint::of(b"revoked leaf");
+        let mut in_place = next.handoff.clone();
+        in_place.revoke_gateway_leaf(leaf);
+        crate::handoff::save(&relay_path, &in_place).expect("relay");
+
+        apply_local(&place.vault_path, &mut accepted).expect("apply");
+
+        let relay = crate::handoff::load(&relay_path).expect("relay");
+        assert_eq!(relay.revoked_gateway_leaves, vec![leaf]);
     }
 
     /// The vault applied from the journal is written above the one it replaces,

@@ -37,6 +37,8 @@ use std::path::{Path, PathBuf};
 use crate::vault::AuthorityVault;
 use aether::certificates::encoding::Fingerprint;
 use aether::certificates::encoding::{MlDsa87PublicKey, TrustDomainId, WireGuardKey};
+use aether::certificates::gateway::pq_certificate_fingerprint;
+use aether::key_negotiation::PqCertificate;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
@@ -128,6 +130,13 @@ impl DomainHandoff {
         }
     }
 
+    /// Whether this vault revoked `leaf`.
+    pub fn refuses_gateway_leaf(&self, leaf: &PqCertificate) -> Result<bool> {
+        Ok(self
+            .revoked_gateway_leaves
+            .contains(&pq_certificate_fingerprint(leaf)?))
+    }
+
     /// A hand-off carrying only what the vault itself knows.
     pub fn of(vault: &AuthorityVault) -> Result<Self> {
         let mut handoff = Self {
@@ -199,9 +208,9 @@ pub fn path_beside(vault_path: &Path) -> PathBuf {
 
 /// Writes the hand-off, replacing any previous one.
 ///
-/// Replacing rather than refusing: unlike the vault, this file holds nothing
-/// that cannot be produced again from the vault it describes. Refusing to
-/// overwrite would only leave an operator with a stale one.
+/// Replacing rather than refusing: refusing to overwrite would only leave an
+/// operator with a stale one. A writer starts from the hand-off in place, since
+/// the revoked gateway leaves cannot be produced again from the vault.
 pub fn save(path: &Path, handoff: &DomainHandoff) -> Result<()> {
     if let Some(parent) = path.parent() {
         aether::private_file::create_private_dir(parent)
