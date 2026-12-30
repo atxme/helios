@@ -52,6 +52,10 @@ PACKAGES = [
 ]
 
 
+# What a trial built on this bench adds beside the programs: each gets the directory.
+EXTRA_PROGRAMS = []
+
+
 # ── Hors de l'espace isolé ──────────────────────────────────────────────────
 
 
@@ -70,6 +74,8 @@ def outer(arguments):
     binaries.mkdir()
     for name in ("heliosd", "helios", "astra", "orion", "examples/emergency_exit_operator"):
         shutil.copy2(pathlib.Path(target, "debug", name), binaries)
+    for prepare in EXTRA_PROGRAMS:
+        prepare(binaries)
     status = subprocess.run(
         ["unshare", "--user", "--map-root-user", "--net", "--mount", "--pid", "--fork",
          "--kill-child", "--mount-proc", sys.executable, "-B", __file__, "--inner", work],
