@@ -1442,8 +1442,8 @@ properties:
     - SlotRevoked
     scope: un pair, échéance, récupération et rechargement pendant la préparation
     quantifiers: universel sur les traces bornées
-    statement: ∀ p,t,c,i. ResponseSent(c,t)@i ∧ ¬SlotRevoked(p,…) entre la pose et i ∧ ¬psk_operateur(p) entre la pose et
-      i ⇒ ∃ j<i. InstallEffectApplied(p,candidat(t),complet)@j, sans RestoreEffectApplied, SlotClearEffectApplied ni PeerRemovedFromDataPlane
+    statement: ∀ p,t,c,i. ResponseSent(c,t)@i ∧ ni PeerRemovedFromDataPlane(p,_), ni SlotRevoked(p,…), ni psk_operateur(p)
+      entre la pose et i ⇒ ∃ j<i. InstallEffectApplied(p,candidat(t),complet)@j, sans RestoreEffectApplied ni SlotClearEffectApplied
       de p entre j et i ; psk_operateur étant un PSK neuf de l’opérateur publié (§11.1 point 4, fait de modèle proposé).
     nominal_trace: InstallEffectApplied, ResponseSent.
   antecedent:
@@ -1617,12 +1617,13 @@ properties:
     events:
     - InstallEffectApplied
     - InstallAcknowledged
+    - TransactionTaskCancelled
     - RestoreCallIssued
     - ResponseSent
     scope: écriture réussie avant annulation ou erreur
     quantifiers: existence d’une trace
-    statement: ∃ p,t. InstallEffectApplied(p,candidat(t),_) puis InstallAcknowledged(p,t,erreur) puis RestoreCallIssued(p,t,_),
-      sans ResponseSent(_,t).
+    statement: ∃ p,t. InstallEffectApplied(p,candidat(t),_) puis InstallAcknowledged(p,t,erreur) ou TransactionTaskCancelled(t),
+      puis RestoreCallIssued(p,t,_), sans ResponseSent(_,t).
     nominal_trace: ''
   carriers:
   - TLA-04
@@ -1674,7 +1675,8 @@ properties:
     - SlotReserved
     scope: départ depuis empty, configured_static et committed
     quantifiers: universel sur les traces bornées
-    statement: ∀ p,t,s,r,i,k. SlotReserved(p,t,_,_,s,_)@i ∧ SlotRestoredLogically(p,t,r,_,_)@k ⇒ r = s.
+    statement: '∀ p,t,s,r,i,k. SlotReserved(p,t,_,_,s,_)@i ∧ SlotRestoredLogically(p,t,r,_,_)@k ⇒ r = s, propriétaire compris
+      : un committed restauré nomme la même transaction qu’au départ.'
     nominal_trace: SlotReserved(s=committed), échec, SlotRestoredLogically(r=committed).
   antecedent:
   - SlotRestoredLogically
@@ -1861,11 +1863,12 @@ properties:
     - SlotRevoked
     - GatewaySlotsClearedAtStartup
     - RestoreCallIssued
+    - GenerationCounterExhausted
     scope: backend refusant puis acceptant
     quantifiers: universel sur les traces bornées
-    statement: '∀ p,t,i. RestoreFailed(p,t,_)@i ⇒ ◇ après i : SlotRestoredLogically(p,t,…) ∨ SlotCommittedLogically(p,t,…)
-      ∨ SlotRevoked(p,…) ∨ redémarrage (GatewaySlotsClearedAtStartup), sous équité de la boucle (HYP-06) et acceptation finale
-      du backend (HYP-16).'
+    statement: '∀ p,t,i. RestoreFailed(p,t,_)@i ∧ ¬GenerationCounterExhausted(p,_) ⇒ ◇ après i : SlotRestoredLogically(p,t,…)
+      ∨ SlotCommittedLogically(p,t,…) ∨ SlotRevoked(p,…) ∨ redémarrage (GatewaySlotsClearedAtStartup), sous équité de la boucle
+      (HYP-06) et acceptation finale du backend (HYP-16).'
     nominal_trace: RestoreFailed, RestoreCallIssued, SlotRestoredLogically.
   antecedent:
   - RestoreFailed
@@ -1989,10 +1992,14 @@ properties:
     - InstallCallIssued
     - RestPeriodStarted
     - SlotRestoredLogically
+    - SlotCommittedLogically
+    - SlotRevoked
+    - GatewaySlotsClearedAtStartup
     scope: contrôles 14 et 15 de l’étape 4 qui échouent (transmis par PROP-FRA)
     quantifiers: universel sur les traces bornées
-    statement: ∀ p,t,i. RollbackTriggered(p,t,…)@i ∧ ¬∃ j<i. InstallCallIssued(p,t,…)@j ⇒ ◇ ni InstallCallIssued(p,t,…) ni
-      RestPeriodStarted(p,_) du fait de t, et toute issue logique de t est SlotRestoredLogically(p,t,…) ou un retrait.
+    statement: ∀ p,t,i. RollbackTriggered(p,t,…)@i ∧ ¬∃ j<i. InstallCallIssued(p,t,…)@j ⇒ □ (¬InstallCallIssued(p,t,…) ∧ aucun
+      RestPeriodStarted(p,_) du fait de t) ∧ la fin de t n’est jamais SlotCommittedLogically mais SlotRestoredLogically(p,t,…),
+      SlotRevoked(p,…) ou un redémarrage (GatewaySlotsClearedAtStartup).
     nominal_trace: SlotReserved, RollbackTriggered, SlotRestoredLogically.
   antecedent:
   - RollbackTriggered
@@ -2048,7 +2055,8 @@ properties:
     - RestoreFailed
     scope: refus du backend
     quantifiers: universel sur les traces bornées
-    statement: ∀ p,t,c,i. RestoreFailed(p,t,c)@i ⇒ journal(p,t,c), fait de modèle proposé, sans clé ni secret.
+    statement: ∀ p,t,c,i. RestoreFailed(p,t,c)@i ⇒ journal(p,c′), c′ étant la cause que le backend rend, fait de modèle proposé,
+      sans clé ni secret.
     nominal_trace: RestoreFailed.
   antecedent:
   - RestoreFailed
@@ -2068,7 +2076,8 @@ properties:
   rust:
     status: correspondance_proposée
     revision: null
-    correspondence: tracing::error! dans abandon (crates/heliosd/src/key_negotiation/transaction.rs).
+    correspondence: la cause est journalisée par crates/heliosd/src/orchestrator/data_plane.rs, sans la transaction ; abandon
+      ajoute une erreur sans la cause.
     tests: []
     gaps: Non relu.
     validations_remaining: RUST-08.
@@ -2111,10 +2120,11 @@ properties:
     - RestoreAcknowledged
     - SlotRestoredLogically
     - CommitSigned
-    scope: départ committed
+    scope: départ committed, empty ou configured_static
     quantifiers: existence d’une trace
-    statement: ∃ p,t. SlotReserved(p,t,_,_,committed,_), InstallCallIssued(p,t,…), RollbackTriggered(p,t,…), RestoreCallIssued,
-      RestoreAcknowledged(p,t,succès), SlotRestoredLogically(p,t,committed,…), sans CommitSigned(p,t,…).
+    statement: ∃ p,t,s. SlotReserved(p,t,_,_,s,_), InstallCallIssued(p,t,…), RollbackTriggered(p,t,…), RestoreCallIssued,
+      RestoreAcknowledged(p,t,succès), SlotRestoredLogically(p,t,s,…), sans CommitSigned(p,t,…) ; s = committed en ml_kem,
+      empty ou configured_static en static_psk.
     nominal_trace: ''
   carriers:
   - TLA-04
@@ -2165,9 +2175,10 @@ properties:
     - RestoreFailed
     - RestoreCallIssued
     - SlotRestoredLogically
+    - SlotReserved
     scope: backend d’abord refusant
     quantifiers: existence d’une trace
-    statement: ∃ p,t. RestoreFailed(p,t,_) puis RestoreCallIssued(p,t,_) puis SlotRestoredLogically(p,t,…).
+    statement: ∃ p,t,t2. RestoreFailed(p,t,_), RestoreCallIssued(p,t,_), SlotRestoredLogically(p,t,…) puis SlotReserved(p,t2,…).
     nominal_trace: ''
   carriers:
   - TLA-04
@@ -2354,14 +2365,14 @@ properties:
   rust:
     status: correspondance_proposée
     revision: null
-    correspondence: revoke incrémente et vide le slot, gardes relues sous le verrou (crates/heliosd/src/key_negotiation/transaction.rs,
-      crates/heliosd/src/key_negotiation/protocol.rs).
+    correspondence: settle_admission passe le slot à Revoked en incrémentant la génération ; gardes relues sous le verrou
+      (crates/heliosd/src/key_negotiation/transaction.rs, crates/heliosd/src/key_negotiation/protocol.rs).
     tests: []
     gaps: Un appel émis avant le retrait et dont l’effet arrive après n’est pas couvert.
     validations_remaining: RUST-08.
 - id: ETAT-07-P02
   kind: elementary
-  summary: La révocation d’un slot suit le retrait effectif du pair au plan de données.
+  summary: La révocation d’un slot suit le retrait du pair au plan de données, même si une réadmission est déjà passée.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §11.1
@@ -2394,12 +2405,11 @@ properties:
     events:
     - SlotRevoked
     - PeerRemovedFromDataPlane
-    - PeerAdmitted
     - BackendSyncPeersFailed
     scope: retrait, changement d’identité, publication refusée par le pare-feu
     quantifiers: universel sur les traces bornées
     statement: ∀ p,i. SlotRevoked(p,…)@i ∧ ¬BackendSyncPeersFailed pour ce retrait ⇒ ∃ j<i. PeerRemovedFromDataPlane(p,_)@j,
-      sans PeerAdmitted(p,…) entre j et i.
+      sans autre SlotRevoked(p,…) entre j et i.
     nominal_trace: PeerRemoveIssued, PeerRemovedFromDataPlane, SlotRevoked.
   antecedent:
   - SlotRevoked
@@ -2453,16 +2463,18 @@ properties:
   formal:
     form: implication
     events:
+    - PeerRemovedFromDataPlane
     - PeerAdmitted
-    - SlotRevoked
     - SlotReserved
     scope: retrait et réadmission sans balayage entre les deux
     quantifiers: universel sur les traces bornées
-    statement: ∀ p,i,k. SlotRevoked(p,…)@i ∧ PeerAdmitted(p,…)@j ∧ SlotReserved(p,_,_,_,s,_)@k ∧ i<j<k ∧ k est la première
-      réservation après i ⇒ s = empty.
-    nominal_trace: SlotRevoked, PeerAdmitted, SlotReserved(empty).
+    statement: ∀ p,s,i,j,k. PeerRemovedFromDataPlane(p,_)@i ∧ PeerAdmitted(p,…)@j ∧ SlotReserved(p,_,_,_,s,_)@k ∧ i<j<k ∧
+      k est la première réservation après i ⇒ s = empty.
+    nominal_trace: PeerRemovedFromDataPlane, PeerAdmitted, SlotReserved(empty).
   antecedent:
+  - PeerRemovedFromDataPlane
   - PeerAdmitted
+  - SlotReserved
   reachability:
   - ETAT-07-E02
   refutation: Un état committed de l’ancienne admission retrouvé par la nouvelle.
@@ -2505,23 +2517,18 @@ properties:
     conditions_result: true
   modes:
   - ml_kem
-  - static_psk
-  static_psk:
-    preconditions:
-    - NV-01
-    - NV-02
-    population_may_be_empty: true
   formal:
     form: implication
     events:
     - FloorElevatedInMemory
     - SlotReserved
+    - FloorPersistFailed
     - SlotRevoked
     - GatewaySlotsClearedAtStartup
     scope: publication construite avant l’élévation et appliquée après
     quantifiers: universel sur les traces bornées
-    statement: ∀ p,m,m2,i,k. FloorElevatedInMemory(p,_,m)@i ∧ SlotReserved(p,_,_,_,_,m2)@k ∧ i<k ∧ aucun redémarrage (GatewaySlotsClearedAtStartup)
-      ni SlotRevoked(p,…) entre i et k ⇒ m2 ≥ m.
+    statement: ∀ p,m,m2,i,k. FloorElevatedInMemory(p,_,m)@i ∧ SlotReserved(p,_,_,_,_,m2)@k ∧ i<k ∧ aucun FloorPersistFailed(p,_),
+      SlotRevoked(p,…) ni redémarrage (GatewaySlotsClearedAtStartup) entre i et k ⇒ m2 ≥ m.
     nominal_trace: FloorElevatedInMemory, rechargement, demande plus faible refusée.
   antecedent:
   - FloorElevatedInMemory
@@ -2604,7 +2611,7 @@ properties:
   rust:
     status: correspondance_proposée
     revision: null
-    correspondence: revoke au compteur épuisé (crates/heliosd/src/key_negotiation/transaction.rs).
+    correspondence: settle_admission, au compteur épuisé, garde la génération et passe le slot à Revoked (crates/heliosd/src/key_negotiation/transaction.rs).
     tests: []
     gaps: Non relu.
     validations_remaining: RUST-08.
@@ -2628,25 +2635,21 @@ properties:
     conditions_result: true
   modes:
   - ml_kem
-  - static_psk
-  static_psk:
-    preconditions:
-    - NV-01
-    - NV-02
-    population_may_be_empty: true
   formal:
     form: implication
     events:
     - ReleaseApplied
     - SlotCommittedLogically
     - SlotReserved
+    - SlotRestoredLogically
     - SlotClearedLogically
     - SlotRevoked
     - GatewaySlotsClearedAtStartup
     scope: release périmé, release pendant preparing et en configured_static
     quantifiers: universel sur les traces bornées
-    statement: ∀ p,id,i. ReleaseApplied(p,id,_)@i ⇒ ∃ j<i. SlotCommittedLogically(p,id,committed,_,_)@j, sans SlotReserved,
-      SlotClearedLogically, SlotRevoked de p ni redémarrage (GatewaySlotsClearedAtStartup) entre j et i.
+    statement: '∀ p,id,i. ReleaseApplied(p,id,_)@i ⇒ ∃ j<i. SlotCommittedLogically(p,id,committed,_,_)@j, et entre j et i
+      : ni SlotClearedLogically, ni SlotRevoked de p, ni redémarrage (GatewaySlotsClearedAtStartup), et toute SlotReserved(p,t2,…)
+      a été close par SlotRestoredLogically(p,t2,…).'
     nominal_trace: SlotCommittedLogically(id), ReleaseReceivedByGateway, ReleaseApplied.
   antecedent:
   - ReleaseApplied
@@ -2751,12 +2754,12 @@ properties:
   formal:
     form: exists-trace
     events:
-    - SlotRevoked
+    - PeerRemovedFromDataPlane
     - PeerAdmitted
     - SlotReserved
     scope: réadmission
     quantifiers: existence d’une trace
-    statement: ∃ p,t. SlotRevoked(p,…), PeerAdmitted(p,…) puis SlotReserved(p,t,_,_,empty,_).
+    statement: ∃ p,t. PeerRemovedFromDataPlane(p,_), PeerAdmitted(p,…) puis SlotReserved(p,t,_,_,empty,_).
     nominal_trace: ''
   carriers:
   - TLA-04
@@ -2792,20 +2795,15 @@ properties:
     conditions_result: true
   modes:
   - ml_kem
-  - static_psk
-  static_psk:
-    preconditions:
-    - NV-01
-    - NV-02
-    population_may_be_empty: true
   formal:
     form: exists-trace
     events:
     - FloorElevatedInMemory
+    - NetworkConfigReloaded
     - SlotReserved
     scope: rechargement concurrent
     quantifiers: existence d’une trace
-    statement: ∃ p,m,t. FloorElevatedInMemory(p,_,m), rechargement, puis SlotReserved(p,t,_,_,_,m).
+    statement: ∃ p,m,t. FloorElevatedInMemory(p,_,m), NetworkConfigReloaded puis SlotReserved(p,t,_,_,_,m).
     nominal_trace: ''
   carriers:
   - TLA-04
@@ -2890,12 +2888,6 @@ properties:
     conditions_result: true
   modes:
   - ml_kem
-  - static_psk
-  static_psk:
-    preconditions:
-    - NV-01
-    - NV-02
-    population_may_be_empty: true
   formal:
     form: exists-trace
     events:
@@ -2920,6 +2912,191 @@ properties:
     tests: []
     gaps: Non relu.
     validations_remaining: RUST-08.
+- id: ETAT-07-P07
+  kind: elementary
+  summary: Un pair retiré du plan de données n’y est pas reposé par une transaction de l’ancienne admission, avant même la
+    révocation du slot.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: elle est refusée si une configuration publiée a retiré
+  threats:
+  - MEN-17
+  obligation:
+    id: ETAT-07
+    objective: Aucune opération obsolète ne restaure un pair retiré, son ancien PSK ou un état moins protecteur.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - SlotReserved
+    - PeerRemovedFromDataPlane
+    - InstallCallIssued
+    - RestoreCallIssued
+    scope: retrait puis réadmission pendant chaque pas d’une transaction
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,t,i,j,k. SlotReserved(p,t,…)@j ∧ PeerRemovedFromDataPlane(p,_)@i ∧ j<i<k ⇒ ¬InstallCallIssued(p,t,…)@k
+      ∧ ¬RestoreCallIssued(p,t,_)@k.
+    nominal_trace: SlotReserved, PeerRemovedFromDataPlane, rollback refusé sans écriture.
+  antecedent:
+  - SlotReserved
+  - PeerRemovedFromDataPlane
+  reachability:
+  - ETAT-07-E06
+  refutation: Une pose ou une restauration émise entre le retrait et la révocation.
+  mutation:
+    custom: Ne vérifier que l’état du slot, pas l’admission, avant d’écrire au plan de données.
+    expected: ETAT-07-P07 contredite.
+  carriers:
+  - TLA-01
+  - TLA-08
+  - TAM-09
+  tool_symbols:
+    tla: ETAT_07_P07
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: l’admission est revérifiée avant toute écriture, settle_admission règle le slot (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: Un appel émis avant le retrait et dont l’effet arrive après n’est pas couvert.
+    validations_remaining: RUST-08.
+- id: ETAT-07-E06
+  kind: reachability
+  summary: Un rollback est déclenché après le retrait et avant la révocation.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: Aucun rollback antérieur ne peut recréer le pair
+  threats:
+  - MEN-17
+  obligation:
+    id: ETAT-07
+    objective: Aucune opération obsolète ne restaure un pair retiré, son ancien PSK ou un état moins protecteur.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - SlotReserved
+    - PeerRemovedFromDataPlane
+    - RollbackTriggered
+    - SlotRevoked
+    scope: retrait concurrent
+    quantifiers: existence d’une trace
+    statement: ∃ p,t. SlotReserved(p,t,…), PeerRemovedFromDataPlane(p,_), RollbackTriggered(p,t,…) puis SlotRevoked(p,…).
+    nominal_trace: ''
+  carriers:
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_07_E06
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-05-P08
+  kind: elementary
+  summary: 'Une transaction réservée finit par une issue : commit, restauration, révocation ou redémarrage.'
+  normative_spec:
+    document: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+    section: ETAT-05
+    clause: échec, timeout et annulation restaurent le slot précédent ou le vident selon l’état de départ et la génération.
+  threats:
+  - MEN-16
+  - MEN-17
+  obligation:
+    id: ETAT-05
+    objective: Avant le point de non-retour, un échec restaure ou vide le slot selon l’état de départ et la génération.
+    natures:
+    - Vivacité
+  hypotheses:
+  - id: HYP-06
+    parameters: la boucle de récupération restant exécutable est planifiée
+    conditions_result: true
+  - id: HYP-16
+    parameters: le backend accepte finalement une écriture redemandée
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - SlotReserved
+    - SlotCommittedLogically
+    - SlotRestoredLogically
+    - SlotRevoked
+    - GatewaySlotsClearedAtStartup
+    scope: backend refusant puis acceptant
+    quantifiers: universel sur les traces bornées
+    statement: '∀ p,t,i. SlotReserved(p,t,…)@i ⇒ ◇ après i : SlotCommittedLogically(p,t,…) ∨ SlotRestoredLogically(p,t,…)
+      ∨ SlotRevoked(p,…) ∨ redémarrage (GatewaySlotsClearedAtStartup), sous équité des échéances et de la boucle (HYP-06)
+      et acceptation finale du backend (HYP-16).'
+    nominal_trace: SlotReserved, TransactionTaskCancelled, SlotRestoredLogically.
+  antecedent:
+  - SlotReserved
+  reachability:
+  - ETAT-05-E01
+  refutation: Une tâche détruite ou un délai expiré qui laisse le slot preparing pour toujours.
+  mutation:
+    custom: 'MUT : détruire la tâche de la connexion sans garde de rollback.'
+    expected: ETAT-05-P08 contredite.
+  carriers:
+  - TLA-05
+  tool_symbols:
+    tla: ETAT_05_P08
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: garde de rollback de la connexion (crates/aether-key-negotiation/src/server.rs), abandon et resume_refused_restores
+      (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
 limits:
 - Aucun modèle exécuté ; les énoncés ne sont pas évalués sur des traces.
 - Les fonctions proprietaire, plancher_durable et transaction_courante sont définies sur l’historique des événements ; un
@@ -2939,3 +3116,5 @@ limits:
 - Le plancher runtime n’est énoncé que pour les réservations après une élévation (ETAT-07-P04).
 - 'Les publications de PSK (rechargement, API) n’ont pas d’événement : « une publication ancienne ne repose ni le candidat
   ni le PSK relâché » (§11.3) n’est pas énoncée ; psk_operateur est un fait de modèle proposé.'
+- 'Restrictions à ml_kem d’ETAT-07-P04, P06, E03 et E05 : seul ml_kem élève un plancher au-dessus de static_psk et laisse
+  un slot committed.'
