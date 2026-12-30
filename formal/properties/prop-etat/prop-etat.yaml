@@ -1,0 +1,1072 @@
+schema_version: 1
+kind: property_registry
+example: false
+task: PROP-ETAT
+batch: B16
+repo_sha: 8dcd1b91342b70fc8dbe017d0d13c31708308493
+obligations:
+- ETAT-01
+- ETAT-04
+- ETAT-06
+pending:
+- ETAT-02
+- ETAT-03
+- ETAT-05
+- ETAT-07
+- ETAT-08
+- ETAT-09
+properties:
+- id: ETAT-01-P01
+  kind: elementary
+  summary: Deux transactions ne possèdent jamais le slot d’un même pair en même temps.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: Une seule transaction peut être `preparing` par pair.
+  threats:
+  - MEN-16
+  - MEN-17
+  obligation:
+    id: ETAT-01
+    objective: Une seule transaction possède le slot du pair et aucune écriture ne réutilise un jeton.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - SlotReserved
+    - SlotCommittedLogically
+    - SlotRestoredLogically
+    - SlotRevoked
+    - GatewaySlotsClearedAtStartup
+    scope: un pair, deux demandes concurrentes, un démarrage
+    quantifiers: universel sur les paires de réservations d’un même pair et d’un même démarrage
+    statement: ∀ p,t1,t2,i,k. SlotReserved(p,t1;…)@i ∧ SlotReserved(p,t2;…)@k ∧ i<k ∧ t1≠t2 ⇒ ∃ j. i<j<k ∧ fin(p,t1)@j, où
+      fin est le commit, la restauration logique, la révocation ou le redémarrage.
+    nominal_trace: SlotReserved(t1), SlotCommittedLogically(t1), SlotReserved(t2).
+  antecedent:
+  - SlotReserved
+  reachability:
+  - ETAT-01-E01
+  refutation: Deux réservations du même pair sans fin intermédiaire.
+  mutation:
+    custom: Séparer le test « slot libre » de la réservation en deux pas non atomiques.
+    expected: ETAT-01-P01 contredite.
+  carriers:
+  - TLA-01
+  tool_symbols:
+    tla: ETAT_01_P01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: 'start_preparing : test de PeerStatus et incrément sous le verrou du slot (crates/heliosd/src/key_negotiation/transaction.rs).'
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-01-P02
+  kind: elementary
+  summary: Aucune transaction qui n’est plus propriétaire ne signe ni ne restaure.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: toute écriture backend est validée par un compare-and-swap sur la génération réservée.
+  threats:
+  - MEN-16
+  - MEN-17
+  obligation:
+    id: ETAT-01
+    objective: Une seule transaction possède le slot du pair et aucune écriture ne réutilise un jeton.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - SlotReserved
+    - CommitSigned
+    - RestoreCallIssued
+    - SlotRevoked
+    - GatewaySlotsClearedAtStartup
+    - SlotCommittedLogically
+    - SlotRestoredLogically
+    scope: un pair, révocation et réadmission entrelacées avec une transaction en cours
+    quantifiers: universel sur les signatures et les demandes de restauration
+    statement: ∀ p,t,i. (CommitSigned(p,t,_,gen,_)@i ∨ RestoreCallIssued(p,t,_)@i) ⇒ proprietaire(p,i) = t ∧ génération(p,i)
+      = la génération réservée à t.
+    nominal_trace: SlotReserved(t), CommitSigned(t).
+  antecedent:
+  - CommitSigned
+  - RestoreCallIssued
+  reachability:
+  - ETAT-01-E01
+  - ETAT-01-E02
+  refutation: Une signature ou une restauration d’une transaction révoquée, remplacée ou d’un démarrage antérieur.
+  mutation:
+    custom: 'MUT-07 : retirer la garde de génération de la restauration.'
+    expected: ETAT-01-P02 contredite.
+  carriers:
+  - TLA-01
+  - TLA-08
+  tool_symbols:
+    tla: ETAT_01_P02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: gardes de génération avant signature et dans abandon (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: Écritures hors transaction (release, récupération) portées par ETAT-07, non énoncées ici.
+    validations_remaining: RUST-08.
+- id: ETAT-01-P03
+  kind: elementary
+  summary: La génération d’un pair croît strictement à chaque mutation de son slot.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: Chaque pair possède une génération runtime `u64`, incrémentée avant toute mutation logique de son slot
+  threats:
+  - MEN-17
+  obligation:
+    id: ETAT-01
+    objective: Une seule transaction possède le slot du pair et aucune écriture ne réutilise un jeton.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-15
+    parameters: compteur de génération borné et petit dans le modèle, pour atteindre l’épuisement
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - SlotReserved
+    - SlotCommittedLogically
+    - SlotRestoredLogically
+    - SlotClearedLogically
+    - SlotRevoked
+    scope: un pair et un même démarrage
+    quantifiers: universel sur les paires de mutations successives
+    statement: ∀ p,i,k. mutation(p;a1)@i ∧ mutation(p;a2)@k ∧ i<k ⇒ a1 < a2, a étant la génération d’arrivée ; une révocation
+      au compteur épuisé est l’exception nommée (P04).
+    nominal_trace: SlotReserved (g→g+1), SlotCommittedLogically (g+1→g+2).
+  antecedent:
+  - SlotReserved
+  - SlotCommittedLogically
+  reachability:
+  - ETAT-01-E01
+  refutation: Une génération réutilisée ou décroissante dans un même démarrage.
+  mutation:
+    custom: Ne pas incrémenter la génération au commit.
+    expected: ETAT-01-P03 contredite.
+  carriers:
+  - TLA-01
+  tool_symbols:
+    tla: ETAT_01_P03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: checked_add(1) à chaque mutation (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-01-P04
+  kind: elementary
+  summary: Au compteur épuisé, plus aucune réservation ni aucun commit pour le pair.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: Son débordement est une erreur ferme de service, jamais un retour à zéro.
+  threats:
+  - MEN-17
+  obligation:
+    id: ETAT-01
+    objective: Une seule transaction possède le slot du pair et aucune écriture ne réutilise un jeton.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-15
+    parameters: compteur de génération borné et petit dans le modèle, pour atteindre l’épuisement
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - GenerationCounterExhausted
+    - SlotReserved
+    - CommitSigned
+    - GatewaySlotsClearedAtStartup
+    scope: un pair dont le compteur borné est atteint
+    quantifiers: universel sur les réservations et signatures postérieures du même démarrage
+    statement: ∀ p,i,k. GenerationCounterExhausted(p,_)@i ∧ i<k ∧ aucun redémarrage entre i et k ⇒ ¬SlotReserved(p,…)@k ∧
+      ¬CommitSigned(p,…)@k.
+    nominal_trace: GenerationCounterExhausted puis refus.
+  antecedent:
+  - GenerationCounterExhausted
+  reachability:
+  - ETAT-01-E03
+  refutation: Une réservation ou un commit après l’épuisement, sans redémarrage.
+  mutation:
+    custom: Remplacer le débordement par un retour à zéro.
+    expected: ETAT-01-P04 et P03 contredites.
+  carriers:
+  - TLA-01
+  tool_symbols:
+    tla: ETAT_01_P04
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: checked_add(1) refusé, état revoked (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: La branche « épuisé pendant une révocation » (retrait prioritaire) relève d’ETAT-07.
+    validations_remaining: RUST-08.
+- id: ETAT-01-E01
+  kind: reachability
+  summary: Une réservation aboutit à un commit.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.2
+    clause: retrouver la transaction `preparing` et vérifier sa génération
+  threats:
+  - MEN-16
+  obligation:
+    id: ETAT-01
+    objective: Une seule transaction possède le slot du pair et aucune écriture ne réutilise un jeton.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - SlotReserved
+    - CommitSigned
+    - SlotCommittedLogically
+    scope: un pair
+    quantifiers: existence d’une trace
+    statement: ∃ p,t. SlotReserved(p,t;…) puis CommitSigned(p,t,…) puis SlotCommittedLogically(p,t;…).
+    nominal_trace: ''
+  carriers:
+  - TLA-01
+  tool_symbols:
+    tla: ETAT_01_E01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-01-E02
+  kind: reachability
+  summary: Une restauration est demandée par le propriétaire courant.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.3
+    clause: La restauration reste conditionnelle
+  threats:
+  - MEN-16
+  obligation:
+    id: ETAT-01
+    objective: Une seule transaction possède le slot du pair et aucune écriture ne réutilise un jeton.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - SlotReserved
+    - RollbackTriggered
+    - RestoreCallIssued
+    scope: un pair
+    quantifiers: existence d’une trace
+    statement: ∃ p,t. SlotReserved(p,t;…) puis RollbackTriggered(p,t,…) puis RestoreCallIssued(p,t,_).
+    nominal_trace: ''
+  carriers:
+  - TLA-01
+  tool_symbols:
+    tla: ETAT_01_E02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-01-E03
+  kind: reachability
+  summary: L’épuisement du compteur est atteint dans le modèle.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.1
+    clause: Son débordement est une erreur ferme de service
+  threats:
+  - MEN-17
+  obligation:
+    id: ETAT-01
+    objective: Une seule transaction possède le slot du pair et aucune écriture ne réutilise un jeton.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-15
+    parameters: compteur de génération borné et petit dans le modèle, pour atteindre l’épuisement
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - GenerationCounterExhausted
+    scope: compteur borné
+    quantifiers: existence d’une trace
+    statement: ∃ p,g. GenerationCounterExhausted(p,g).
+    nominal_trace: ''
+  carriers:
+  - TLA-01
+  tool_symbols:
+    tla: ETAT_01_E03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-04-P01
+  kind: elementary
+  summary: Au moment de la signature, le plancher durable du pair est au moins le mode signé.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.2
+    clause: persister le plancher et attendre la synchronisation disque
+  threats:
+  - MEN-18
+  - MEN-26
+  obligation:
+    id: ETAT-04
+    objective: Le plancher requis est durable avant la signature du commit.
+    natures:
+    - Persistance
+    - État
+  hypotheses:
+  - id: HYP-05
+    parameters: une écriture reconnue durable survit au redémarrage
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - CommitSigned
+    - FloorDurabilityEffective
+    - FloorLoweredLocally
+    scope: un pair, une panne possible à chaque pas, aucun abaissement local entre l’écriture et la signature
+    quantifiers: universel sur les signatures
+    statement: ∀ p,t,m,i. CommitSigned(p,t,_,_,m)@i ⇒ plancher_durable(p,i) ≥ m, plancher_durable étant la dernière valeur
+      rendue durable ou abaissée localement avant i, ou celle du fichier initial.
+    nominal_trace: FloorWriteRequested, FloorDurabilityEffective, CommitSigned.
+  antecedent:
+  - CommitSigned
+  reachability:
+  - ETAT-04-E01
+  refutation: Un commit signé à un mode que le stockage durable ne porte pas.
+  mutation:
+    custom: 'MUT-06 : signer avant le retour de la synchronisation.'
+    expected: ETAT-04-P01 contredite.
+  carriers:
+  - TLA-06
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_04_P01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: raise_security_floor attendu avant la signature (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: La durabilité réelle du système de fichiers est HYP-05, à mesurer (EXP-06).
+    validations_remaining: RUST-08.
+- id: ETAT-04-P02
+  kind: elementary
+  summary: Après redémarrage, le plancher chargé couvre tout commit signé avant la panne.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.2
+    clause: La persistance du plancher précède la signature, et c’est délibéré.
+  threats:
+  - MEN-18
+  - MEN-26
+  obligation:
+    id: ETAT-04
+    objective: Le plancher requis est durable avant la signature du commit.
+    natures:
+    - Persistance
+  hypotheses:
+  - id: HYP-05
+    parameters: une écriture reconnue durable survit au redémarrage
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - CommitSigned
+    - PersistedFloorLoaded
+    - FloorLoweredLocally
+    scope: un pair, arrêt à tout instant, sans abaissement local ni restauration d’une sauvegarde
+    quantifiers: universel sur les signatures suivies d’un démarrage
+    statement: ∀ p,m,f,i,k. CommitSigned(p,_,_,_,m)@i ∧ PersistedFloorLoaded(_,p,f)@k ∧ i<k ∧ ¬∃ j∈(i,k). FloorLoweredLocally(p,_)@j
+      ⇒ f ≥ m.
+    nominal_trace: CommitSigned, arrêt, PersistedFloorLoaded.
+  antecedent:
+  - CommitSigned
+  - PersistedFloorLoaded
+  reachability:
+  - ETAT-04-E02
+  refutation: Un plancher rechargé plus faible qu’un mode déjà signé.
+  mutation:
+    custom: 'MUT-06 : écriture sans synchronisation, perdue à la panne.'
+    expected: ETAT-04-P02 contredite.
+  carriers:
+  - TLA-06
+  - TLA-07
+  tool_symbols:
+    tla: ETAT_04_P02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: network.toml écrit puis synchronisé sous son verrou ; relu au démarrage.
+    tests: []
+    gaps: 'La restauration d’une sauvegarde antérieure (MEN-26) est hors de cet énoncé. La révocation sans verrou peut écraser
+      un plancher relevé (§11.2, limite écrite) : à modéliser par TLA-06.'
+    validations_remaining: RUST-08.
+- id: ETAT-04-P03
+  kind: elementary
+  summary: Un échec de persistance du plancher n’aboutit à aucun commit signé.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.3
+    clause: la persistance du plancher échoue
+  threats:
+  - MEN-18
+  obligation:
+    id: ETAT-04
+    objective: Le plancher requis est durable avant la signature du commit.
+    natures:
+    - Persistance
+    - État
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-05
+    parameters: une écriture reconnue durable survit au redémarrage
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - FloorPersistFailed
+    - CommitSigned
+    - SlotReserved
+    scope: un pair et sa transaction courante
+    quantifiers: universel sur les échecs de persistance
+    statement: ∀ p,t,i. FloorPersistFailed(p,_)@i pendant la transaction t ⇒ ¬∃ k. CommitSigned(p,t,…)@k.
+    nominal_trace: FloorPersistFailed, rollback.
+  antecedent:
+  - FloorPersistFailed
+  reachability:
+  - ETAT-04-E03
+  refutation: Un commit signé après un échec d’écriture ou de synchronisation de la même transaction.
+  mutation:
+    custom: Ignorer l’erreur de synchronisation.
+    expected: ETAT-04-P03 et P01 contredites.
+  carriers:
+  - TLA-06
+  tool_symbols:
+    tla: ETAT_04_P03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: l’erreur de raise_security_floor sort de la confirmation avant la signature (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-04-P04
+  kind: elementary
+  summary: Le plancher durable ne descend que par une édition locale suivie d’un redémarrage.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.5
+    clause: n’être desserré que par une édition locale de `network.toml` suivie d’un redémarrage
+  threats:
+  - MEN-26
+  obligation:
+    id: ETAT-04
+    objective: Le plancher requis est durable avant la signature du commit.
+    natures:
+    - Persistance
+  hypotheses:
+  - id: HYP-05
+    parameters: une écriture reconnue durable survit au redémarrage
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - FloorDurabilityEffective
+    - FloorLoweredLocally
+    - PersistedFloorLoaded
+    scope: un pair, écritures concurrentes de l’API, du commit et du rechargement
+    quantifiers: universel sur les paires de valeurs durables successives
+    statement: ∀ p,i,k. plancher_durable(p,k) < plancher_durable(p,i) ∧ i<k ⇒ ∃ j∈(i,k). FloorLoweredLocally(p,_)@j.
+    nominal_trace: FloorDurabilityEffective, redémarrage, PersistedFloorLoaded à la même valeur.
+  antecedent:
+  - FloorDurabilityEffective
+  reachability:
+  - ETAT-04-E02
+  refutation: Une publication, un rollback ou un message réseau qui abaisse le plancher durable.
+  mutation:
+    custom: Restaurer le plancher précédent avec le slot au rollback.
+    expected: ETAT-04-P04 contredite.
+  carriers:
+  - TLA-06
+  - TLA-07
+  tool_symbols:
+    tla: ETAT_04_P04
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: plancher réadopté avant écriture et publication (§11.1 point 4).
+    tests: []
+    gaps: 'Écrivains de processus distincts sans verrou : limite écrite du contrat.'
+    validations_remaining: RUST-08.
+- id: ETAT-04-E01
+  kind: reachability
+  summary: Un commit suit une élévation durable du plancher.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.2
+    clause: signer le commit — point de non-retour
+  threats:
+  - MEN-18
+  obligation:
+    id: ETAT-04
+    objective: Le plancher requis est durable avant la signature du commit.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-05
+    parameters: une écriture reconnue durable survit au redémarrage
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - FloorWriteRequested
+    - FloorDurabilityEffective
+    - CommitSigned
+    scope: un pair au plancher inférieur au mode
+    quantifiers: existence d’une trace
+    statement: ∃ p,t. FloorWriteRequested(p,m,w) puis FloorDurabilityEffective(p,m,_) puis CommitSigned(p,t,_,_,m).
+    nominal_trace: ''
+  carriers:
+  - TLA-06
+  tool_symbols:
+    tla: ETAT_04_E01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-04-E02
+  kind: reachability
+  summary: Un démarrage recharge un plancher élevé avant la panne.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.2
+    clause: Un plancher qui monte alors que le client ne verra jamais le commit reste **exact**
+  threats:
+  - MEN-18
+  obligation:
+    id: ETAT-04
+    objective: Le plancher requis est durable avant la signature du commit.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-05
+    parameters: une écriture reconnue durable survit au redémarrage
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - FloorDurabilityEffective
+    - PersistedFloorLoaded
+    - CommitVerifiedByOrion
+    scope: un pair, arrêt après la synchronisation, avant ou après la signature
+    quantifiers: existence d’une trace
+    statement: ∃ p,m. FloorDurabilityEffective(p,m,_) puis PersistedFloorLoaded(_,p,m) sans CommitVerifiedByOrion.
+    nominal_trace: ''
+  carriers:
+  - TLA-06
+  tool_symbols:
+    tla: ETAT_04_E02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-04-E03
+  kind: reachability
+  summary: La persistance échoue dans le modèle.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.3
+    clause: la persistance du plancher échoue
+  threats:
+  - MEN-18
+  obligation:
+    id: ETAT-04
+    objective: Le plancher requis est durable avant la signature du commit.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-05
+    parameters: une écriture reconnue durable survit au redémarrage
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - FloorPersistFailed
+    scope: écriture refusée
+    quantifiers: existence d’une trace
+    statement: ∃ p. FloorPersistFailed(p,_).
+    nominal_trace: ''
+  carriers:
+  - TLA-06
+  tool_symbols:
+    tla: ETAT_04_E03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-06-P01
+  kind: elementary
+  summary: Après la signature du commit, sa transaction ne restaure plus rien.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11
+    clause: '**Le commit signé est le point de non-retour.** Il n’existe aucun rollback après son émission.'
+  threats:
+  - MEN-18
+  - MEN-30
+  obligation:
+    id: ETAT-06
+    objective: Après la signature du commit, aucun rollback.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - CommitSigned
+    - RollbackTriggered
+    - RestoreCallIssued
+    - SlotRestoredLogically
+    scope: perte du commit, erreur d’envoi, fermeture QUIC et destruction de la tâche après la signature
+    quantifiers: universel sur les signatures
+    statement: ∀ p,t,i,k. CommitSigned(p,t,…)@i ∧ i<k ⇒ ¬RestoreCallIssued(p,t,_)@k ∧ ¬SlotRestoredLogically(p,t,…)@k.
+    nominal_trace: CommitSigned, fermeture de la connexion, aucun rollback.
+  antecedent:
+  - CommitSigned
+  reachability:
+  - ETAT-06-E01
+  refutation: Une restauration demandée pour une transaction déjà signée.
+  mutation:
+    custom: 'MUT-05 : laisser la garde de rollback armée après la signature.'
+    expected: ETAT-06-P01 contredite.
+  carriers:
+  - TLA-04
+  - TLA-05
+  - TAM-04
+  tool_symbols:
+    tla: ETAT_06_P01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: garde désarmée à la signature, RestorationDataDestroyed (crates/heliosd/src/key_negotiation/transaction.rs).
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-06-P02
+  kind: elementary
+  summary: Orion n’accepte un commit que pour sa transaction courante et une signature de la gateway.
+  normative_spec:
+    document: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+    section: ETAT-06
+    clause: Orion accepte le commit seulement pour sa transaction courante.
+  threats:
+  - MEN-09
+  - MEN-30
+  obligation:
+    id: ETAT-06
+    objective: Après la signature du commit, aucun rollback.
+    natures:
+    - Accord
+    - État
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-02
+    parameters: clé de signature de la gateway non divulguée
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - CommitVerifiedByOrion
+    - CommitReceivedByOrion
+    - CommitSigned
+    scope: deux essais successifs, ancien commit retardé ou rejoué
+    quantifiers: universel sur les acceptations d’Orion
+    statement: ∀ t,i. CommitVerifiedByOrion(t,accepté)@i ⇒ t = transaction_courante(Orion,i) ∧ ∃ j<i. CommitSigned(_,t,…)@j.
+    nominal_trace: CommitSigned, CommitSent, CommitReceivedByOrion, CommitVerifiedByOrion(accepté).
+  antecedent:
+  - CommitVerifiedByOrion
+  reachability:
+  - ETAT-06-E02
+  refutation: Orion déclare terminée une négociation sur le commit d’un autre essai ou sans signature de la gateway.
+  mutation:
+    custom: Ne plus comparer transaction_id à l’essai courant.
+    expected: ETAT-06-P02 contredite.
+  carriers:
+  - TLA-04
+  - TAM-04
+  tool_symbols:
+    tla: ETAT_06_P02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Correspondance côté Orion non relue.
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-NET
+    obtains: les commits passés sur le réseau
+    presents: un commit retardé ou d’un autre essai
+- id: ETAT-06-E01
+  kind: reachability
+  summary: Le commit est perdu et la gateway reste engagée.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.5
+    clause: la gateway commit unilatéralement, le client renégocie en cas de doute.
+  threats:
+  - MEN-18
+  obligation:
+    id: ETAT-06
+    objective: Après la signature du commit, aucun rollback.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - CommitSigned
+    - SlotCommittedLogically
+    - CommitReceivedByOrion
+    scope: réseau qui perd le commit
+    quantifiers: existence d’une trace
+    statement: ∃ p,t. CommitSigned(p,t,…) ∧ SlotCommittedLogically(p,t,…) ∧ ¬∃ c. CommitReceivedByOrion(c,t).
+    nominal_trace: ''
+  carriers:
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_06_E01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+- id: ETAT-06-E02
+  kind: reachability
+  summary: Une négociation nominale s’achève des deux côtés.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.4
+    clause: Le client vérifie la signature du commit avant de déclarer la négociation terminée
+  threats:
+  - MEN-30
+  obligation:
+    id: ETAT-06
+    objective: Après la signature du commit, aucun rollback.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - CommitSigned
+    - CommitSent
+    - CommitReceivedByOrion
+    - CommitVerifiedByOrion
+    scope: sans perte
+    quantifiers: existence d’une trace
+    statement: ∃ t. CommitSigned(_,t,…) puis CommitSent puis CommitReceivedByOrion puis CommitVerifiedByOrion(t,accepté).
+    nominal_trace: ''
+  carriers:
+  - TLA-04
+  tool_symbols:
+    tla: ETAT_06_E02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+limits:
+- Aucun modèle exécuté ; les énoncés ne sont pas évalués sur des traces.
+- Les fonctions proprietaire, génération, plancher_durable et transaction_courante sont des fonctions de modèle à définir
+  par TLA-01, TLA-04 et TLA-06.
+- L’atomicité de la réservation est une propriété à vérifier en la découpant dans le modèle, pas une convention.
