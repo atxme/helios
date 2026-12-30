@@ -130,6 +130,8 @@ posé sur l'élément annoté (l'expansion crée un élément frère). Sites :
   chaque commande `async`, une expansion qui contient `unreachable!`. Essayé et
   écarté : un `#[expect(clippy::unreachable)]` sur chaque fonction ne l'atteint
   pas. Les commandes elles-mêmes n'appellent pas `unreachable!`.
+  L'exception est un `allow` : clippy 1.101 ne signale plus ce code, alors que
+  la version épinglée 1.100 le signale encore.
 
 ## Limites connues
 
