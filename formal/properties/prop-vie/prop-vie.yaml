@@ -1,0 +1,2278 @@
+schema_version: 1
+kind: property_registry
+example: false
+task: PROP-VIE
+batch: B18
+repo_sha: 5a266f6634cb0e6bc84a799ca6704e86ab868675
+obligations:
+- VIE-01
+- VIE-02
+- VIE-03
+- VIE-04
+- VIE-05
+- VIE-06
+- VIE-07
+- VIE-08
+- VIE-09
+pending: []
+properties:
+- id: VIE-01-P01
+  kind: elementary
+  summary: Un renouvellement dans le tunnel n’est accepté que si la VIP, le pair mTLS et le slot concordent.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.6
+    clause: "Elle\n  n'est acceptée que si le pair de cette VIP est exactement celui que mTLS a"
+  threats:
+  - MEN-09
+  obligation:
+    id: VIE-01
+    objective: Le renouvellement automatique utilise le tunnel et exige l'accord entre identité VIP, pair mTLS et slot ml_kem
+      committé. Les vérifications du canal et du mode empêchent l'amorçage ou le downgrade par ce chemin. Aucun renouvellement
+      ne se replie sur le port public.
+    natures:
+    - Authentification
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau
+    conditions_result: true
+  - id: HYP-08
+    parameters: le tunnel WireGuard authentifie et protège
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - TunnelConnectionClassified
+    - RequestAccepted
+    scope: Un renouvellement dans le tunnel n’est accepté que si la VIP, le pair mTLS et le slot concordent.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ connexion de tunnel. RequestAccepted(g,p,s,…) ⇒ la source est la VIP /32 ou /128 de p, p étant le pair que
+      mTLS a résolu depuis l’état de confiance.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - TunnelConnectionClassified
+  reachability:
+  - VIE-01-E01
+  refutation: Une requête acceptée par le tunnel pour un autre pair que celui de la VIP source.
+  mutation:
+    custom: Chercher le pair par la clé WireGuard de la requête.
+    expected: VIE-01-P01 contredite.
+  carriers:
+  - TAM-05
+  - TLA-07
+  tool_symbols:
+    registre: VIE-01-P01
+    tla: VIE_01_P01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-01-P02
+  kind: elementary
+  summary: Le tunnel ne peut ni amorcer un premier PSK ni abaisser le mode.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.6
+    clause: Le chemin dans le tunnel ne peut donc ni amorcer un premier PSK ni abaisser le
+  threats:
+  - MEN-09
+  obligation:
+    id: VIE-01
+    objective: Le renouvellement automatique utilise le tunnel et exige l'accord entre identité VIP, pair mTLS et slot ml_kem
+      committé. Les vérifications du canal et du mode empêchent l'amorçage ou le downgrade par ce chemin. Aucun renouvellement
+      ne se replie sur le port public.
+    natures:
+    - État
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - TunnelConnectionClassified
+    - SlotReserved
+    scope: Le tunnel ne peut ni amorcer un premier PSK ni abaisser le mode.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ réservation faite pour une connexion de tunnel. l’état antérieur est committed_ml_kem et le mode demandé
+      ml_kem ; le contrôle est celui de FRA-03-P07, repris ici sous son obligation.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - TunnelConnectionClassified
+  reachability:
+  - VIE-01-E01
+  refutation: Une réservation par le tunnel sur un slot vide, statique ou en préparation.
+  mutation:
+    custom: Réserver sans contrôler l’état du slot.
+    expected: VIE-01-P02 contredite.
+  carriers:
+  - TAM-05
+  - TLA-07
+  tool_symbols:
+    registre: VIE-01-P02
+    tla: VIE_01_P02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-01-P03
+  kind: elementary
+  summary: Un renouvellement en échec est retenté dans le tunnel, jamais sur le port public, hors lien étroit décidé avant
+    la tentative.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.6
+    clause: "Un renouvellement qui échoue est retenté\n  dans le tunnel ; il n'emprunte jamais le port public"
+  threats:
+  - MEN-09
+  obligation:
+    id: VIE-01
+    objective: Le renouvellement automatique utilise le tunnel et exige l'accord entre identité VIP, pair mTLS et slot ml_kem
+      committé. Les vérifications du canal et du mode empêchent l'amorçage ou le downgrade par ce chemin. Aucun renouvellement
+      ne se replie sur le port public.
+    natures:
+    - Cible
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: audit
+    events:
+    - RenegotiationTriggered
+    - RetryScheduled
+    - RequestSent
+    scope: Un renouvellement en échec est retenté dans le tunnel, jamais sur le port public, hors lien étroit décidé avant
+      la tentative.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ tentative de renouvellement. si la MTU de l’adaptateur porte QUIC et que le reçu est vérifié, RequestSent
+      part de la VIP vers l’adresse de la gateway dans le tunnel.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - RenegotiationTriggered
+  reachability:
+  - VIE-01-E01
+  refutation: Une tentative de renouvellement envoyée au port public sur un lien qui porte QUIC.
+  mutation:
+    custom: Replier sur le port public après un échec dans le tunnel.
+    expected: VIE-01-P03 contredite.
+  carriers:
+  - TLA-07
+  - RUST-06
+  tool_symbols:
+    registre: VIE-01-P03
+    tla: VIE_01_P03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-01-E01
+  kind: reachability
+  summary: Un renouvellement dans le tunnel est commité.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.6
+    clause: 'rejoue la **transaction v5
+
+      inchangée**'
+  threats:
+  - MEN-09
+  obligation:
+    id: VIE-01
+    objective: Le renouvellement automatique utilise le tunnel et exige l'accord entre identité VIP, pair mTLS et slot ml_kem
+      committé. Les vérifications du canal et du mode empêchent l'amorçage ou le downgrade par ce chemin. Aucun renouvellement
+      ne se replie sur le port public.
+    natures:
+    - Atteignabilité
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - TunnelConnectionClassified
+    - SlotReserved
+    - CommitSigned
+    scope: Un renouvellement dans le tunnel est commité.
+    quantifiers: existence d’une trace
+    statement: ∃ connexion de tunnel, réservation sur committed_ml_kem, puis CommitSigned.
+    nominal_trace: ''
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-01-E01
+    tla: VIE_01_E01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-02-P01
+  kind: elementary
+  summary: Un renouvellement est une transaction complète, au contexte et au secret neufs.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.3
+    clause: Chaque renouvellement est une **transaction complète**
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-02
+    objective: Le renouvellement rejoue la transaction complète avec un nouveau contexte et un nouveau secret. Son échec respecte
+      l'ancien propriétaire, les échéances et les règles de reprise.
+    natures:
+    - Accord
+    - Secret
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: audit
+    events:
+    - RequestSent
+    - RequestAccepted
+    - CandidateDerivedAtOrion
+    scope: Un renouvellement est une transaction complète, au contexte et au secret neufs.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ deux transactions t≠u d’un pair. challenge, nonces, transaction_id, matériel ML-KEM et candidat de u diffèrent
+      de ceux de t.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - RequestSent
+  reachability:
+  - VIE-02-E01
+  refutation: Une valeur ou un PSK réutilisé d’un renouvellement à l’autre.
+  mutation:
+    custom: Réutiliser le matériel ML-KEM de la transaction précédente.
+    expected: VIE-02-P01 contredite.
+  carriers:
+  - TAM-05
+  - RUST-06
+  tool_symbols:
+    registre: VIE-02-P01
+    tla: VIE_02_P01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-02-P02
+  kind: elementary
+  summary: Après une preuve de handshake, Orion garde le nouveau PSK si la confirmation échoue, et renégocie.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.3
+    clause: Orion garde le nouveau PSK et planifie un nouveau renouvellement.
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-02
+    objective: Le renouvellement rejoue la transaction complète avec un nouveau contexte et un nouveau secret. Son échec respecte
+      l'ancien propriétaire, les échéances et les règles de reprise.
+    natures:
+    - État
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - OrionHandshakeProofEvaluated
+    - NegotiationAttemptFailed
+    - RetryScheduled
+    - OrionPreviousPskReinscribed
+    scope: Après une preuve de handshake, Orion garde le nouveau PSK si la confirmation échoue, et renégocie.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ renouvellement t. échec après la preuve observée par Orion ⇒ ¬ OrionPreviousPskReinscribed de t, et un renouvellement
+      est planifié.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - OrionHandshakeProofEvaluated
+  reachability:
+  - VIE-02-E02
+  refutation: L’ancien PSK remis en place après la preuve.
+  mutation:
+    custom: Ne pas désarmer la restauration à la preuve.
+    expected: VIE-02-P02 contredite.
+  carriers:
+  - TLA-07
+  - RUST-06
+  tool_symbols:
+    registre: VIE-02-P02
+    tla: VIE_02_P02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-02-P03
+  kind: elementary
+  summary: Avant la preuve, un échec remet l’ancien PSK chez Orion, sauf échéance atteinte.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.2
+    clause: Un renouvellement qui échoue avant sa confirmation alors que l'ancien PSK est
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-02
+    objective: Le renouvellement rejoue la transaction complète avec un nouveau contexte et un nouveau secret. Son échec respecte
+      l'ancien propriétaire, les échéances et les règles de reprise.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-06
+    parameters: équité de la boucle concernée
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - NegotiationAttemptFailed
+    - OrionPreviousPskReinscribed
+    - OrionPskExpired
+    scope: Avant la preuve, un échec remet l’ancien PSK chez Orion, sauf échéance atteinte.
+    quantifiers: universel sur les traces bornées
+    statement: '∀ renouvellement t en échec avant la preuve, après la pose : ◇ OrionPreviousPskReinscribed si l’ancien PSK
+      n’a pas atteint son échéance ; sinon le candidat est retiré sous une clé aléatoire. Sous HYP-06.'
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - NegotiationAttemptFailed
+  reachability:
+  - VIE-02-E02
+  refutation: Un candidat laissé sur le pilote alors que l’ancien PSK était encore valable, ou un PSK échu remis en place.
+  mutation:
+    custom: Remettre l’ancien PSK sans regarder son échéance.
+    expected: VIE-02-P03 contredite.
+  carriers:
+  - TLA-07
+  - RUST-06
+  tool_symbols:
+    registre: VIE-02-P03
+    tla: VIE_02_P03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-02-E01
+  kind: reachability
+  summary: Un pair renouvelle deux fois.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.3
+    clause: Chaque renouvellement est une **transaction complète**
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-02
+    objective: Le renouvellement rejoue la transaction complète avec un nouveau contexte et un nouveau secret. Son échec respecte
+      l'ancien propriétaire, les échéances et les règles de reprise.
+    natures:
+    - Atteignabilité
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - CommitSigned
+    - RequestSent
+    scope: Un pair renouvelle deux fois.
+    quantifiers: existence d’une trace
+    statement: ∃ p. trois CommitSigned successifs de p sous trois transactions.
+    nominal_trace: ''
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-02-E01
+    tla: VIE_02_E01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-02-E02
+  kind: reachability
+  summary: Un renouvellement échoue, avant puis après la preuve.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.3
+    clause: Orion garde le nouveau PSK et planifie un nouveau renouvellement.
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-02
+    objective: Le renouvellement rejoue la transaction complète avec un nouveau contexte et un nouveau secret. Son échec respecte
+      l'ancien propriétaire, les échéances et les règles de reprise.
+    natures:
+    - Atteignabilité
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - NegotiationAttemptFailed
+    - OrionPreviousPskReinscribed
+    - RetryScheduled
+    scope: Un renouvellement échoue, avant puis après la preuve.
+    quantifiers: existence d’une trace
+    statement: ∃ un échec avant la preuve suivi de OrionPreviousPskReinscribed, et ∃ un échec après la preuve suivi de RetryScheduled.
+    nominal_trace: ''
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-02-E02
+    tla: VIE_02_E02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-03-P01
+  kind: elementary
+  summary: 'Orion renouvelle au premier seuil atteint : 80 % de la durée ou du volume.'
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.3
+    clause: à 80 % de la durée de vie (19 h 12)
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-03
+    objective: Orion déclenche le renouvellement au premier seuil de temps ou d'octets atteint. La gateway retire au premier
+      plafond. Vérifier suspension, recul d'horloge, réinitialisation de compteur, événement différé pendant preparing et
+      latence de la boucle d'observation.
+    natures:
+    - Temps
+    - Cible
+  hypotheses:
+  - id: HYP-06
+    parameters: équité de la boucle concernée
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - AgingThresholdCrossed
+    - RenegotiationTriggered
+    scope: 'Orion renouvelle au premier seuil atteint : 80 % de la durée ou du volume.'
+    quantifiers: universel sur les traces bornées
+    statement: ∀ reçu ml_kem. âge ≥ 80 % de la durée, ou volume ≥ 80 % du plafond, constaté par la boucle d’observation ⇒
+      ◇ RenegotiationTriggered, sous HYP-06, à une période près.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - AgingThresholdCrossed
+  reachability:
+  - VIE-03-E01
+  refutation: Un seuil franchi sans renouvellement alors que la boucle tourne.
+  mutation:
+    custom: Exiger les deux seuils à la fois.
+    expected: VIE-03-P01 contredite.
+  carriers:
+  - TLA-09
+  - RUST-06
+  tool_symbols:
+    registre: VIE-03-P01
+    tla: VIE_03_P01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-03-P02
+  kind: elementary
+  summary: La gateway retire le slot committé à 100 % de la durée ou du volume, sans grâce.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.3
+    clause: retire le slot committé à 100 % du temps ou du volume
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-03
+    objective: Orion déclenche le renouvellement au premier seuil de temps ou d'octets atteint. La gateway retire au premier
+      plafond. Vérifier suspension, recul d'horloge, réinitialisation de compteur, événement différé pendant preparing et
+      latence de la boucle d'observation.
+    natures:
+    - Temps
+    - État
+  hypotheses:
+  - id: HYP-06
+    parameters: équité de la boucle concernée
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - LifetimeDeadlineReached
+    - SlotClearedLogically
+    scope: La gateway retire le slot committé à 100 % de la durée ou du volume, sans grâce.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ slot committed_ml_kem. âge ≥ 24 h ou volume ≥ 100 Gio ⇒ ◇ SlotClearedLogically, sous HYP-06 ; aucun retrait
+      à ces limites sur un candidat preparing.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - LifetimeDeadlineReached
+  reachability:
+  - VIE-03-E02
+  refutation: Un slot committé conservé au-delà d’une limite alors que la boucle tourne et que le backend répond.
+  mutation:
+    custom: Prolonger d’une grâce après l’échéance.
+    expected: VIE-03-P02 contredite.
+  carriers:
+  - TLA-09
+  - RUST-06
+  tool_symbols:
+    registre: VIE-03-P02
+    tla: VIE_03_P02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-03-P03
+  kind: elementary
+  summary: Un recul de l’horloge murale ne prolonge pas un slot.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.3
+    clause: 'Un recul de
+
+      l''horloge murale ne prolonge donc jamais un slot.'
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-03
+    objective: Orion déclenche le renouvellement au premier seuil de temps ou d'octets atteint. La gateway retire au premier
+      plafond. Vérifier suspension, recul d'horloge, réinitialisation de compteur, événement différé pendant preparing et
+      latence de la boucle d'observation.
+    natures:
+    - Temps
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - WallClockStepped
+    - HostSuspended
+    - LifetimeDeadlineReached
+    scope: Un recul de l’horloge murale ne prolonge pas un slot.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ trace avec recul mural ou suspension comptée par la source. l’échéance retenue est la plus précoce des âges
+      monotone et mural.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - WallClockStepped
+  reachability:
+  - VIE-03-E02
+  refutation: Une échéance repoussée par un recul d’horloge.
+  mutation:
+    custom: Juger l’âge à l’horloge murale seule.
+    expected: VIE-03-P03 contredite.
+  carriers:
+  - TLA-09
+  - RUST-06
+  tool_symbols:
+    registre: VIE-03-P03
+    tla: VIE_03_P03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-03-P04
+  kind: elementary
+  summary: Un compteur reparti de zéro ne rend pas de volume.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.3
+    clause: 'Si le compteur courant est inférieur au point
+
+      de départ (pair recréé), le point de départ prend la valeur courante.'
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-03
+    objective: Orion déclenche le renouvellement au premier seuil de temps ou d'octets atteint. La gateway retire au premier
+      plafond. Vérifier suspension, recul d'horloge, réinitialisation de compteur, événement différé pendant preparing et
+      latence de la boucle d'observation.
+    natures:
+    - État
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: audit
+    events:
+    - ClockRead
+    scope: Un compteur reparti de zéro ne rend pas de volume.
+    quantifiers: universel sur les traces bornées
+    statement: '∀ relevé inférieur au point de départ ⇒ le point de départ prend la valeur courante ; le volume compté n’est
+      jamais négatif. Le volume repart alors de zéro : limite écrite par le §12.3.'
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - ClockRead
+  refutation: Un volume négatif ou un débordement après recréation du pair.
+  mutation:
+    custom: Soustraire sans ramener le point de départ.
+    expected: VIE-03-P04 contredite.
+  carriers:
+  - RUST-06
+  tool_symbols:
+    registre: VIE-03-P04
+    tla: VIE_03_P04
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-03-P05
+  kind: elementary
+  summary: Un PSK non confirmé retiré à 25 h ou 120 Gio coupe le trafic de ce seul pair.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.3
+    clause: la gateway coupe par le pare-feu tout trafic du tunnel de ce pair
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-03
+    objective: Orion déclenche le renouvellement au premier seuil de temps ou d'octets atteint. La gateway retire au premier
+      plafond. Vérifier suspension, recul d'horloge, réinitialisation de compteur, événement différé pendant preparing et
+      latence de la boucle d'observation.
+    natures:
+    - Cible
+    - État
+  hypotheses:
+  - id: HYP-06
+    parameters: équité de la boucle concernée
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - LifetimeDeadlineReached
+    - SlotClearCallIssued
+    scope: Un PSK non confirmé retiré à 25 h ou 120 Gio coupe le trafic de ce seul pair.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ pair p, gateway Linux. retrait dû non confirmé à 25 h ou 120 Gio ⇒ ◇ règles de coupure pour les adresses
+      de p seulement, si le pare-feu les accepte, sous HYP-06.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - LifetimeDeadlineReached
+  reachability:
+  - VIE-03-E02
+  refutation: Un pair non coupé au-delà du plafond strict, ou un autre pair coupé.
+  mutation:
+    custom: Lever la coupure au rollback qui restaure l’ancien PSK.
+    expected: VIE-03-P05 contredite.
+  carriers:
+  - TLA-09
+  - RUST-06
+  tool_symbols:
+    registre: VIE-03-P05
+    tla: VIE_03_P05
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-03-E01
+  kind: reachability
+  summary: Le seuil de 80 % déclenche un renouvellement.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.3
+    clause: à 80 % de la durée de vie (19 h 12)
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-03
+    objective: Orion déclenche le renouvellement au premier seuil de temps ou d'octets atteint. La gateway retire au premier
+      plafond. Vérifier suspension, recul d'horloge, réinitialisation de compteur, événement différé pendant preparing et
+      latence de la boucle d'observation.
+    natures:
+    - Atteignabilité
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - AgingThresholdCrossed
+    - RenegotiationTriggered
+    - CommitSigned
+    scope: Le seuil de 80 % déclenche un renouvellement.
+    quantifiers: existence d’une trace
+    statement: ∃ AgingThresholdCrossed puis RenegotiationTriggered puis CommitSigned.
+    nominal_trace: ''
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-03-E01
+    tla: VIE_03_E01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-03-E02
+  kind: reachability
+  summary: Une échéance retire un slot.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.3
+    clause: retire le slot committé à 100 % du temps ou du volume
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-03
+    objective: Orion déclenche le renouvellement au premier seuil de temps ou d'octets atteint. La gateway retire au premier
+      plafond. Vérifier suspension, recul d'horloge, réinitialisation de compteur, événement différé pendant preparing et
+      latence de la boucle d'observation.
+    natures:
+    - Atteignabilité
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - LifetimeDeadlineReached
+    - SlotClearedLogically
+    scope: Une échéance retire un slot.
+    quantifiers: existence d’une trace
+    statement: ∃ LifetimeDeadlineReached puis SlotClearedLogically, avec un recul mural antérieur.
+    nominal_trace: ''
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-03-E02
+    tla: VIE_03_E02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-04-P01
+  kind: elementary
+  summary: Un release appliqué vient du pair de la VIP source et porte sa signature PQ.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.5
+    clause: le certificat PQ, son empreinte admise et la signature sont vérifiés
+  threats:
+  - MEN-09
+  obligation:
+    id: VIE-04
+    objective: Le release utilise le tunnel et vérifie le pair issu de la source, le certificat PQ et la signature. Il n'efface
+      que le slot ml_kem committé du propriétaire nommé, plan de données d'abord. Un retrait périmé, répété ou concernant
+      un slot statique ou en préparation est inoffensif.
+    natures:
+    - Authentification
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau
+    conditions_result: true
+  - id: HYP-08
+    parameters: le tunnel WireGuard authentifie et protège
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - ReleaseReceivedByGateway
+    - ReleaseApplied
+    scope: Un release appliqué vient du pair de la VIP source et porte sa signature PQ.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ p,t. ReleaseApplied(p,t) ⇒ un release reçu de la VIP de p, nommant les deux clés tunnel attendues, certificat
+      PQ admis et signature ML-DSA valide.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - ReleaseReceivedByGateway
+  reachability:
+  - VIE-04-E01
+  refutation: Un slot retiré par le release d’un autre pair ou sans signature valide.
+  mutation:
+    custom: Chercher le pair par la clé du corps.
+    expected: VIE-04-P01 contredite.
+  carriers:
+  - TAM-05
+  - TLA-07
+  tool_symbols:
+    registre: VIE-04-P01
+    tla: VIE_04_P01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-04-P02
+  kind: elementary
+  summary: Un release périmé, répété, ou visant un slot statique ou en préparation est sans effet.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.5
+    clause: 'Un identifiant ancien, un
+
+      slot vide ou `configured_static`, et une commande arrivée pendant `preparing`'
+  threats:
+  - MEN-09
+  obligation:
+    id: VIE-04
+    objective: Le release utilise le tunnel et vérifie le pair issu de la source, le certificat PQ et la signature. Il n'efface
+      que le slot ml_kem committé du propriétaire nommé, plan de données d'abord. Un retrait périmé, répété ou concernant
+      un slot statique ou en préparation est inoffensif.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - ReleaseReceivedByGateway
+    - ReleaseNoOp
+    scope: Un release périmé, répété, ou visant un slot statique ou en préparation est sans effet.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ release dont installed_transaction_id n’est pas le propriétaire committed courant ⇒ ReleaseNoOp et slot inchangé
+      ; rejeu compris (RPL-19). Complète ETAT-06-P01.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - ReleaseReceivedByGateway
+  reachability:
+  - VIE-04-E02
+  refutation: Un rejeu ou un identifiant ancien qui retire le PSK courant.
+  mutation:
+    custom: Retirer le slot sans comparer le propriétaire.
+    expected: VIE-04-P02 contredite.
+  carriers:
+  - TAM-05
+  - TLA-07
+  tool_symbols:
+    registre: VIE-04-P02
+    tla: VIE_04_P02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-04-P03
+  kind: elementary
+  summary: Le retrait agit sur le plan de données d’abord, l’état ensuite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.5
+    clause: respecte l'ordre « plan de données d'abord, état ensuite »
+  threats:
+  - MEN-09
+  obligation:
+    id: VIE-04
+    objective: Le release utilise le tunnel et vérifie le pair issu de la source, le certificat PQ et la signature. Il n'efface
+      que le slot ml_kem committé du propriétaire nommé, plan de données d'abord. Un retrait périmé, répété ou concernant
+      un slot statique ou en préparation est inoffensif.
+    natures:
+    - Cible
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - SlotClearCallIssued
+    - SlotClearEffectApplied
+    - SlotClearedLogically
+    scope: Le retrait agit sur le plan de données d’abord, l’état ensuite.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ release appliqué. SlotClearedLogically est précédé de SlotClearEffectApplied ; une écriture refusée garde
+      le PSK committé.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - SlotClearCallIssued
+  reachability:
+  - VIE-04-E01
+  refutation: Un slot logique vide alors que le pilote garde le PSK.
+  mutation:
+    custom: Vider l’état avant l’écriture.
+    expected: VIE-04-P03 contredite.
+  carriers:
+  - TLA-07
+  - RUST-06
+  tool_symbols:
+    registre: VIE-04-P03
+    tla: VIE_04_P03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-04-E01
+  kind: reachability
+  summary: Une déconnexion retire le slot.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.5
+    clause: Le `release` porte la déconnexion explicite
+  threats:
+  - MEN-09
+  obligation:
+    id: VIE-04
+    objective: Le release utilise le tunnel et vérifie le pair issu de la source, le certificat PQ et la signature. Il n'efface
+      que le slot ml_kem committé du propriétaire nommé, plan de données d'abord. Un retrait périmé, répété ou concernant
+      un slot statique ou en préparation est inoffensif.
+    natures:
+    - Atteignabilité
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - ReleaseRequestedByOrion
+    - ReleaseApplied
+    - SlotClearedLogically
+    scope: Une déconnexion retire le slot.
+    quantifiers: existence d’une trace
+    statement: ∃ ReleaseRequestedByOrion puis ReleaseApplied puis SlotClearedLogically.
+    nominal_trace: ''
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-04-E01
+    tla: VIE_04_E01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-04-E02
+  kind: reachability
+  summary: Un release périmé reste sans effet.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.5
+    clause: 'Un identifiant ancien, un
+
+      slot vide ou `configured_static`'
+  threats:
+  - MEN-09
+  obligation:
+    id: VIE-04
+    objective: Le release utilise le tunnel et vérifie le pair issu de la source, le certificat PQ et la signature. Il n'efface
+      que le slot ml_kem committé du propriétaire nommé, plan de données d'abord. Un retrait périmé, répété ou concernant
+      un slot statique ou en préparation est inoffensif.
+    natures:
+    - Atteignabilité
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - ReleaseNoOp
+    scope: Un release périmé reste sans effet.
+    quantifiers: existence d’une trace
+    statement: ∃ un commit plus récent puis ReleaseNoOp d’une transaction antérieure.
+    nominal_trace: ''
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-04-E02
+    tla: VIE_04_E02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-05-P01
+  kind: elementary
+  summary: La déconnexion locale n’attend pas la réponse au release au-delà de deux secondes.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.5
+    clause: 'Il
+
+      attend au plus deux secondes'
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-05
+    objective: La perte de la réponse au release ne bloque pas la déconnexion locale. Le retrait reste possible par vieillissement,
+      remplacement, révocation ou échéance. La fermeture QUIC libère les ressources de négociation et la vivacité s'appuie
+      sur WireGuard.
+    natures:
+    - Vivacité
+  hypotheses:
+  - id: HYP-06
+    parameters: équité de la boucle concernée
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - OrionDisconnectRequested
+    - ReleaseRequestedByOrion
+    - OrionReleaseOutcomeUnknown
+    - OrionAdapterTornDown
+    scope: La déconnexion locale n’attend pas la réponse au release au-delà de deux secondes.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ déconnexion. ◇ démontage de l’adaptateur, réponse reçue ou non, l’attente du release étant bornée à deux
+      secondes ; sous HYP-06 et un pilote qui répond.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - OrionDisconnectRequested
+  reachability:
+  - VIE-05-E01
+  refutation: Une déconnexion bloquée par la perte de la réponse.
+  mutation:
+    custom: Attendre la réponse sans borne.
+    expected: VIE-05-P01 contredite.
+  carriers:
+  - TLA-07
+  - RUST-06
+  tool_symbols:
+    registre: VIE-05-P01
+    tla: VIE_05_P01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-05-P02
+  kind: elementary
+  summary: La fermeture de QUIC après commit ne touche pas le slot.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.1
+    clause: Cette fermeture n'a **aucun effet sur le slot PSK**.
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-05
+    objective: La perte de la réponse au release ne bloque pas la déconnexion locale. Le retrait reste possible par vieillissement,
+      remplacement, révocation ou échéance. La fermeture QUIC libère les ressources de négociation et la vivacité s'appuie
+      sur WireGuard.
+    natures:
+    - État
+  hypotheses: []
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - CommitSigned
+    - QuicConnectionClosed
+    - SlotClearedLogically
+    scope: La fermeture de QUIC après commit ne touche pas le slot.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ t commité. QuicConnectionClosed de sa connexion ne cause aucun changement du slot ; la ressource de négociation
+      est libérée.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - CommitSigned
+  reachability:
+  - VIE-05-E01
+  refutation: Un PSK retiré parce que la connexion s’est fermée.
+  mutation:
+    custom: Libérer le slot à la fermeture, comme en v4.
+    expected: VIE-05-P02 contredite.
+  carriers:
+  - TLA-07
+  - RUST-06
+  tool_symbols:
+    registre: VIE-05-P02
+    tla: VIE_05_P02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-05-P03
+  kind: elementary
+  summary: Un slot dont le release est perdu reste retirable par vieillissement, remplacement, révocation ou échéance.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.5
+    clause: 'laisse la récupération de
+
+      §12.4 agir'
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-05
+    objective: La perte de la réponse au release ne bloque pas la déconnexion locale. Le retrait reste possible par vieillissement,
+      remplacement, révocation ou échéance. La fermeture QUIC libère les ressources de négociation et la vivacité s'appuie
+      sur WireGuard.
+    natures:
+    - État
+    - Vivacité
+  hypotheses:
+  - id: HYP-06
+    parameters: équité de la boucle concernée
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - OrionReleaseOutcomeUnknown
+    - SlotClearedLogically
+    - SlotRevoked
+    - SlotCommittedLogically
+    scope: Un slot dont le release est perdu reste retirable par vieillissement, remplacement, révocation ou échéance.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ slot committed_ml_kem d’un pair parti. ◇ SlotClearedLogically, SlotRevoked ou remplacement ; sous HYP-06
+      et un backend qui répond.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - OrionReleaseOutcomeUnknown
+  reachability:
+  - VIE-05-E01
+  refutation: Un slot d’un client parti qui reste posé indéfiniment.
+  mutation:
+    custom: Ne retirer que sur release.
+    expected: VIE-05-P03 contredite.
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-05-P03
+    tla: VIE_05_P03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-05-E01
+  kind: reachability
+  summary: La réponse au release se perd et le slot est ensuite récupéré.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.5
+    clause: 'laisse la récupération de
+
+      §12.4 agir'
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-05
+    objective: La perte de la réponse au release ne bloque pas la déconnexion locale. Le retrait reste possible par vieillissement,
+      remplacement, révocation ou échéance. La fermeture QUIC libère les ressources de négociation et la vivacité s'appuie
+      sur WireGuard.
+    natures:
+    - Atteignabilité
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - OrionReleaseOutcomeUnknown
+    - OrionAdapterTornDown
+    - SlotClearedLogically
+    scope: La réponse au release se perd et le slot est ensuite récupéré.
+    quantifiers: existence d’une trace
+    statement: ∃ OrionReleaseOutcomeUnknown puis OrionAdapterTornDown puis SlotClearedLogically.
+    nominal_trace: ''
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-05-E01
+    tla: VIE_05_E01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-06-P01
+  kind: elementary
+  summary: Un pair sans handshake depuis 300 secondes voit son PSK ml_kem retiré.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.4
+    clause: 'voit son PSK `ml_kem` retiré et
+
+      zéroïsé'
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-06
+    objective: La récupération d'un pair absent dépend d'une observation valide et de la politique de keep-alive. Un instantané
+      antérieur au commit du propriétaire courant ne retire pas prématurément son slot.
+    natures:
+    - État
+    - Temps
+  hypotheses:
+  - id: HYP-06
+    parameters: équité de la boucle concernée
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - HandshakeReadByGateway
+    - StaleHandshakeDetectedByOrion
+    - SlotClearedLogically
+    scope: Un pair sans handshake depuis 300 secondes voit son PSK ml_kem retiré.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ slot committed_ml_kem. silence ≥ 300 s constaté ⇒ ◇ SlotClearedLogically, sous HYP-06 et keep-alive posé
+      par la gateway.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - HandshakeReadByGateway
+  reachability:
+  - VIE-06-E01
+  refutation: Un pair silencieux dont le slot reste posé alors que la boucle tourne.
+  mutation:
+    custom: Juger l’âge du handshake à la seule horloge murale après un recul.
+    expected: VIE-06-P01 contredite.
+  carriers:
+  - TLA-09
+  - RUST-06
+  tool_symbols:
+    registre: VIE-06-P01
+    tla: VIE_06_P01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-06-P02
+  kind: elementary
+  summary: Le silence se compte au plus tôt depuis le commit du slot courant.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.4
+    clause: Ce silence se compte au plus tôt depuis le commit du slot.
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-06
+    objective: La récupération d'un pair absent dépend d'une observation valide et de la politique de keep-alive. Un instantané
+      antérieur au commit du propriétaire courant ne retire pas prématurément son slot.
+    natures:
+    - Cible
+    - Temps
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - HandshakeReadByGateway
+    - SlotCommittedLogically
+    - SlotClearedLogically
+    scope: Le silence se compte au plus tôt depuis le commit du slot courant.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ retrait pour silence d’un slot commité à i, à l’instant j ⇒ j - i ≥ 300 s, quel que soit l’instantané observé.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - HandshakeReadByGateway
+  reachability:
+  - VIE-06-E01
+  refutation: Un slot retiré quelques secondes après son commit sur un instantané antérieur.
+  mutation:
+    custom: Juger le silence sur le seul instantané.
+    expected: VIE-06-P02 contredite.
+  carriers:
+  - TLA-09
+  - RUST-06
+  tool_symbols:
+    registre: VIE-06-P02
+    tla: VIE_06_P02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-06-P03
+  kind: elementary
+  summary: Aucun pair négocié n’existe sans keep-alive persistant.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.1
+    clause: "refuse d'écrire un pair négocié sans\n   keep-alive"
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-06
+    objective: La récupération d'un pair absent dépend d'une observation valide et de la politique de keep-alive. Un instantané
+      antérieur au commit du propriétaire courant ne retire pas prématurément son slot.
+    natures:
+    - Cible
+  hypotheses: []
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: audit
+    events:
+    - PeerAdmitted
+    - NetworkConfigReloaded
+    - NetworkConfigReloadFailed
+    scope: Aucun pair négocié n’existe sans keep-alive persistant.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ admission, chargement ou rechargement. un pair négocié au keep-alive nul est refusé ; la gateway pose 25
+      s par défaut.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - PeerAdmitted
+  refutation: Un pair négocié actif sans keep-alive.
+  mutation:
+    custom: Accepter un 0 explicite au rechargement.
+    expected: VIE-06-P03 contredite.
+  carriers:
+  - RUST-06
+  tool_symbols:
+    registre: VIE-06-P03
+    tla: VIE_06_P03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-06-E01
+  kind: reachability
+  summary: Un pair disparu est récupéré, un pair revenu ne l’est pas.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.4
+    clause: Ce silence se compte au plus tôt depuis le commit du slot.
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-06
+    objective: La récupération d'un pair absent dépend d'une observation valide et de la politique de keep-alive. Un instantané
+      antérieur au commit du propriétaire courant ne retire pas prématurément son slot.
+    natures:
+    - Atteignabilité
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - SlotCommittedLogically
+    - SlotClearedLogically
+    scope: Un pair disparu est récupéré, un pair revenu ne l’est pas.
+    quantifiers: existence d’une trace
+    statement: ∃ un slot retiré pour silence, et ∃ un renouvellement commité après une absence d’une heure dont le slot survit
+      à 300 s de handshakes.
+    nominal_trace: ''
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-06-E01
+    tla: VIE_06_E01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-07-P01
+  kind: elementary
+  summary: Après une perte du commit, les deux PSK restent égaux et Orion renégocie.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.5
+    clause: 'les deux PSK sont identiques et le
+
+      tunnel fonctionne'
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-07
+    objective: Après perte du commit, échec ou redémarrage, le client peut rétablir l'accord sous les conditions annoncées.
+      Les tentatives sont bornées et le dernier reçu valide reste utilisable selon le contrat jusqu'à son remplacement. Expliciter
+      les hypothèses nécessaires à toute borne de récupération.
+    natures:
+    - Vivacité
+    - Temps
+  hypotheses:
+  - id: HYP-06
+    parameters: équité de la boucle concernée
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - CommitSigned
+    - CommitReceivedByOrion
+    - RenegotiationTriggered
+    scope: Après une perte du commit, les deux PSK restent égaux et Orion renégocie.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ t. CommitSigned(t) ∧ ¬ CommitReceivedByOrion(t) ⇒ slot gateway = PSK du pilote Orion, et ◇ RenegotiationTriggered
+      ou reconnexion demandée ; sous HYP-06.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - CommitSigned
+  reachability:
+  - VIE-07-E01
+  refutation: Deux PSK différents après un commit signé, ou un Orion qui reste sans relance avec un budget disponible.
+  mutation:
+    custom: Remettre l’ancien PSK chez Orion à la perte du commit.
+    expected: VIE-07-P01 contredite.
+  carriers:
+  - TLA-07
+  - RUST-06
+  tool_symbols:
+    registre: VIE-07-P01
+    tla: VIE_07_P01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-07-P02
+  kind: elementary
+  summary: Après un redémarrage de la gateway, un Orion au reçu ml_kem renégocie de lui-même.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.5
+    clause: renégocie de lui-même
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-07
+    objective: Après perte du commit, échec ou redémarrage, le client peut rétablir l'accord sous les conditions annoncées.
+      Les tentatives sont bornées et le dernier reçu valide reste utilisable selon le contrat jusqu'à son remplacement. Expliciter
+      les hypothèses nécessaires à toute borne de récupération.
+    natures:
+    - Vivacité
+    - Temps
+  hypotheses:
+  - id: HYP-06
+    parameters: équité de la boucle concernée
+    conditions_result: true
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - GatewaySlotsClearedAtStartup
+    - StaleHandshakeDetectedByOrion
+    - RenegotiationTriggered
+    - CommitSigned
+    scope: Après un redémarrage de la gateway, un Orion au reçu ml_kem renégocie de lui-même.
+    quantifiers: universel sur les traces bornées
+    statement: '∀ tunnel up au reçu vérifié. après redémarrage, sous HYP-06, gateway joignable et aucune négociation en cours
+      : ◇ RenegotiationTriggered à partir de 150 s sans handshake.'
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - GatewaySlotsClearedAtStartup
+  reachability:
+  - VIE-07-E02
+  refutation: Un tunnel muet après redémarrage sans relance.
+  mutation:
+    custom: Compter le handshake effacé par la pose comme présent.
+    expected: VIE-07-P02 contredite.
+  carriers:
+  - TLA-09
+  - RUST-06
+  tool_symbols:
+    registre: VIE-07-P02
+    tla: VIE_07_P02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-07-P03
+  kind: elementary
+  summary: Les tentatives de réparation sont bornées à trois.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.5
+    clause: 'Cette renégociation reste **bornée** : trois tentatives'
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-07
+    objective: Après perte du commit, échec ou redémarrage, le client peut rétablir l'accord sous les conditions annoncées.
+      Les tentatives sont bornées et le dernier reçu valide reste utilisable selon le contrat jusqu'à son remplacement. Expliciter
+      les hypothèses nécessaires à toute borne de récupération.
+    natures:
+    - Temps
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - RenegotiationTriggered
+    - AttemptBudgetExhausted
+    - AttemptBudgetRestored
+    scope: Les tentatives de réparation sont bornées à trois.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ panne. au plus trois réparations avant AttemptBudgetExhausted ; le budget n’est rendu que par un handshake
+      vu sur un tunnel up sans négociation en cours.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - RenegotiationTriggered
+  reachability:
+  - VIE-07-E02
+  refutation: Une quatrième tentative sans budget rendu.
+  mutation:
+    custom: Rendre le budget au handshake du candidat.
+    expected: VIE-07-P03 contredite.
+  carriers:
+  - TLA-09
+  - RUST-06
+  tool_symbols:
+    registre: VIE-07-P03
+    tla: VIE_07_P03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-07-P04
+  kind: elementary
+  summary: Le reçu précédent reste détenu jusqu’au commit vérifié de son remplaçant.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.5
+    clause: Le reçu précédent reste détenu jusqu'au commit de son remplaçant.
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-07
+    objective: Après perte du commit, échec ou redémarrage, le client peut rétablir l'accord sous les conditions annoncées.
+      Les tentatives sont bornées et le dernier reçu valide reste utilisable selon le contrat jusqu'à son remplacement. Expliciter
+      les hypothèses nécessaires à toute borne de récupération.
+    natures:
+    - Vivacité
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - OrionReceiptStored
+    - CommitVerifiedByOrion
+    - ReleaseRequestedByOrion
+    scope: Le reçu précédent reste détenu jusqu’au commit vérifié de son remplaçant.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ renouvellement non vérifié. le reçu détenu est celui du dernier commit vérifié, et un release le nomme.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - OrionReceiptStored
+  reachability:
+  - VIE-07-E01
+  refutation: Un reçu effacé ou remplacé sans commit vérifié.
+  mutation:
+    custom: Effacer le reçu au début du renouvellement.
+    expected: VIE-07-P04 contredite.
+  carriers:
+  - TLA-07
+  - RUST-06
+  tool_symbols:
+    registre: VIE-07-P04
+    tla: VIE_07_P04
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-07-E01
+  kind: reachability
+  summary: Un commit se perd puis un nouveau est vérifié.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.5
+    clause: 'La nouvelle transaction pose un
+
+      PSK neuf des deux côtés'
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-07
+    objective: Après perte du commit, échec ou redémarrage, le client peut rétablir l'accord sous les conditions annoncées.
+      Les tentatives sont bornées et le dernier reçu valide reste utilisable selon le contrat jusqu'à son remplacement. Expliciter
+      les hypothèses nécessaires à toute borne de récupération.
+    natures:
+    - Atteignabilité
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - CommitSigned
+    - RenegotiationTriggered
+    - CommitVerifiedByOrion
+    scope: Un commit se perd puis un nouveau est vérifié.
+    quantifiers: existence d’une trace
+    statement: ∃ un commit perdu, RenegotiationTriggered, puis CommitVerifiedByOrion d’une transaction ultérieure.
+    nominal_trace: ''
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-07-E01
+    tla: VIE_07_E01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-07-E02
+  kind: reachability
+  summary: La gateway redémarre et le tunnel se rétablit.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.5
+    clause: 'Un
+
+      redémarrage de gateway est donc réparé en moins de trois minutes'
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-07
+    objective: Après perte du commit, échec ou redémarrage, le client peut rétablir l'accord sous les conditions annoncées.
+      Les tentatives sont bornées et le dernier reçu valide reste utilisable selon le contrat jusqu'à son remplacement. Expliciter
+      les hypothèses nécessaires à toute borne de récupération.
+    natures:
+    - Atteignabilité
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - GatewaySlotsClearedAtStartup
+    - RenegotiationTriggered
+    - CommitVerifiedByOrion
+    scope: La gateway redémarre et le tunnel se rétablit.
+    quantifiers: existence d’une trace
+    statement: ∃ GatewaySlotsClearedAtStartup, RenegotiationTriggered, CommitVerifiedByOrion.
+    nominal_trace: ''
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-07-E02
+    tla: VIE_07_E02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-08-P01
+  kind: elementary
+  summary: Une négociation annulée quitte preparing si le backend répond.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.3
+    clause: La restauration réinstalle le PSK précédent ou vide le slot
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-08
+    objective: Une négociation annulée finit par quitter preparing si le backend répond et que le nettoyage progresse. Un
+      scénario nominal doit pouvoir aller de l'admission au commit, puis au renouvellement ou au retrait, pour chaque chemin
+      applicable.
+    natures:
+    - Vivacité
+  hypotheses:
+  - id: HYP-06
+    parameters: équité de la boucle concernée
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - SlotReserved
+    - TransactionTaskCancelled
+    - RollbackTriggered
+    - SlotRestoredLogically
+    - SlotRevoked
+    - GatewaySlotsClearedAtStartup
+    scope: Une négociation annulée quitte preparing si le backend répond.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ t. SlotReserved(p,t) puis abandon ⇒ ◇ SlotRestoredLogically, révocation ou redémarrage, sous HYP-06 et un
+      backend qui finit par accepter l’écriture. Reprend ETAT-02 pour les deux modes.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - SlotReserved
+  reachability:
+  - VIE-08-E01
+  refutation: Un pair bloqué en preparing alors que le backend répond.
+  mutation:
+    custom: Ne pas redemander une restauration refusée.
+    expected: VIE-08-P01 contredite.
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-08-P01
+    tla: VIE_08_P01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-08-E01
+  kind: reachability
+  summary: En ml_kem, admission, commit, renouvellement puis retrait.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §13
+    clause: Déroulement nominal
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-08
+    objective: Une négociation annulée finit par quitter preparing si le backend répond et que le nettoyage progresse. Un
+      scénario nominal doit pouvoir aller de l'admission au commit, puis au renouvellement ou au retrait, pour chaque chemin
+      applicable.
+    natures:
+    - Atteignabilité
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - PeerAdmitted
+    - CommitSigned
+    - ReleaseApplied
+    scope: En ml_kem, admission, commit, renouvellement puis retrait.
+    quantifiers: existence d’une trace
+    statement: ∃ PeerAdmitted, CommitSigned, CommitSigned d’un renouvellement dans le tunnel, ReleaseApplied.
+    nominal_trace: ''
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-08-E01
+    tla: VIE_08_E01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-08-E02
+  kind: reachability
+  summary: En static_psk, admission puis commit, sans release.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.2
+    clause: le commit place le slot dans l'état `configured_static`
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-08
+    objective: Une négociation annulée finit par quitter preparing si le backend répond et que le nettoyage progresse. Un
+      scénario nominal doit pouvoir aller de l'admission au commit, puis au renouvellement ou au retrait, pour chaque chemin
+      applicable.
+    natures:
+    - Atteignabilité
+  hypotheses: []
+  modes:
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - PeerAdmitted
+    - StaticPskConfigured
+    - CommitSigned
+    scope: En static_psk, admission puis commit, sans release.
+    quantifiers: existence d’une trace
+    statement: ∃ PeerAdmitted, StaticPskConfigured, CommitSigned de mode static_psk, slot configured_static.
+    nominal_trace: ''
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-08-E02
+    tla: VIE_08_E02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-09-P01
+  kind: elementary
+  summary: Un échec de négociation d’un tunnel établi garde la capture du trafic.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.4
+    clause: 'Un tunnel établi
+
+      puis perdu garde le sien'
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-09
+    objective: Un échec de négociation côté Orion conserve la protection de routage annoncée. La durée et l'effet de la coupure
+      au renouvellement relèvent aussi d'un essai sur WireGuard Linux et WireGuard-NT.
+    natures:
+    - Cible
+    - État
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - OrionNegotiationEnded
+    - NegotiationAttemptFailed
+    - OrionAdapterTornDown
+    scope: Un échec de négociation d’un tunnel établi garde la capture du trafic.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ tunnel établi puis en échec de négociation, sans déconnexion demandée ⇒ ¬ OrionAdapterTornDown ; les préfixes
+      restent captés, sous les limites écrites au §11.4.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - OrionNegotiationEnded
+  reachability:
+  - VIE-09-E01
+  refutation: Un préfixe du profil qui sort par l’interface physique après un échec de renouvellement.
+  mutation:
+    custom: Retirer l’adaptateur à la troisième tentative en échec.
+    expected: VIE-09-P01 contredite.
+  carriers:
+  - TLA-07
+  - EXP-05
+  tool_symbols:
+    registre: VIE-09-P01
+    tla: VIE_09_P01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-09-P02
+  kind: elementary
+  summary: Une première connexion en échec retire l’adaptateur et rend l’accès.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.4
+    clause: Après trois échecs, une connexion demandée par l'utilisateur est abandonnée
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-09
+    objective: Un échec de négociation côté Orion conserve la protection de routage annoncée. La durée et l'effet de la coupure
+      au renouvellement relèvent aussi d'un essai sur WireGuard Linux et WireGuard-NT.
+    natures:
+    - État
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - AttemptBudgetExhausted
+    - OrionAdapterTornDown
+    scope: Une première connexion en échec retire l’adaptateur et rend l’accès.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ connexion demandée dont les trois tentatives échouent ⇒ ◇ OrionAdapterTornDown ; sous un pilote qui répond.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - AttemptBudgetExhausted
+  reachability:
+  - VIE-09-E02
+  refutation: Un poste laissé coupé après une première connexion en échec, pilote répondant.
+  mutation:
+    custom: Garder l’adaptateur après le dernier échec.
+    expected: VIE-09-P02 contredite.
+  carriers:
+  - TLA-07
+  - RUST-06
+  tool_symbols:
+    registre: VIE-09-P02
+    tla: VIE_09_P02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-09-P03
+  kind: elementary
+  summary: À l’échéance, Orion retire le PSK sans laisser le tunnel continuer sans lui.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.2
+    clause: il ne continue jamais sans PSK
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-09
+    objective: Un échec de négociation côté Orion conserve la protection de routage annoncée. La durée et l'effet de la coupure
+      au renouvellement relèvent aussi d'un essai sur WireGuard Linux et WireGuard-NT.
+    natures:
+    - Cible
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: implication
+    events:
+    - OrionPskExpired
+    - OrionInstallCallIssued
+    scope: À l’échéance, Orion retire le PSK sans laisser le tunnel continuer sans lui.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ PSK échu. Orion réinscrit le pair sous une clé aléatoire, sans retirer adaptateur ni routes ; aucune pose
+      ultérieure ne remet le PSK échu.
+    nominal_trace: Négociation, commit puis cycle nominal du PSK.
+  antecedent:
+  - OrionPskExpired
+  reachability:
+  - VIE-09-E01
+  refutation: Un pair réinscrit sans PSK, ou le PSK échu reposé.
+  mutation:
+    custom: Réinscrire le pair sans PSK à l’échéance.
+    expected: VIE-09-P03 contredite.
+  carriers:
+  - TLA-07
+  - RUST-06
+  tool_symbols:
+    registre: VIE-09-P03
+    tla: VIE_09_P03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-09-E01
+  kind: reachability
+  summary: Un renouvellement échoue et la capture reste.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.4
+    clause: 'Un tunnel établi
+
+      puis perdu garde le sien'
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-09
+    objective: Un échec de négociation côté Orion conserve la protection de routage annoncée. La durée et l'effet de la coupure
+      au renouvellement relèvent aussi d'un essai sur WireGuard Linux et WireGuard-NT.
+    natures:
+    - Atteignabilité
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - CommitVerifiedByOrion
+    - NegotiationAttemptFailed
+    - AttemptBudgetExhausted
+    scope: Un renouvellement échoue et la capture reste.
+    quantifiers: existence d’une trace
+    statement: ∃ un tunnel établi, trois tentatives en échec, adaptateur toujours en place.
+    nominal_trace: ''
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-09-E01
+    tla: VIE_09_E01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: VIE-09-E02
+  kind: reachability
+  summary: Une première connexion échoue et l’accès est rendu.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.4
+    clause: une connexion demandée par l'utilisateur est abandonnée
+  threats:
+  - MEN-28
+  obligation:
+    id: VIE-09
+    objective: Un échec de négociation côté Orion conserve la protection de routage annoncée. La durée et l'effet de la coupure
+      au renouvellement relèvent aussi d'un essai sur WireGuard Linux et WireGuard-NT.
+    natures:
+    - Atteignabilité
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: exists-trace
+    events:
+    - AttemptBudgetExhausted
+    - OrionAdapterTornDown
+    scope: Une première connexion échoue et l’accès est rendu.
+    quantifiers: existence d’une trace
+    statement: ∃ trois tentatives en échec d’une première connexion, puis OrionAdapterTornDown.
+    nominal_trace: ''
+  carriers:
+  - TLA-07
+  tool_symbols:
+    registre: VIE-09-E02
+    tla: VIE_09_E02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-VIE ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+limits:
+- 'Énoncés seulement : aucun modèle exécuté, aucune mesure, Rust non examiné.'
+- Toute propriété de vivacité suppose HYP-06 et un backend ou un pilote qui finit par répondre ; aucune borne de temps n’est
+  promise au-delà des périodes écrites.
+- 'VIE-03 : le plafond strict n’existe que sur gateway Linux ; heliosd arrêté, rien n’est coupé (§12.3). La veille réelle
+  n’est pas mesurée.'
+- 'VIE-07 : aucune borne de récupération n’est énoncée quand le budget est épuisé, sans reçu, ou sur disparition d’interface
+  sous Windows (§12.5).'
+- 'VIE-09 : la durée et l’effet de la coupure au renouvellement relèvent de l’essai V1 sur WireGuard Linux et WireGuard-NT
+  (§12.3, §20.2), non mené.'
+- 'VIE-09 : sous Windows et macOS, sans route de garde, le trafic peut sortir un court instant quand les adresses sont reposées
+  (§11.4).'
+- 'VIE-04, VIE-05 : la révocation et le rollback gateway sont portés par ETAT-05 et ETAT-06 et ne sont pas répétés.'
+- Les événements cités comme état du pilote ou règles de pare-feu sont des faits de modèle proposés, absents d’events.yaml.
