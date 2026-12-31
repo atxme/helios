@@ -2,7 +2,7 @@
 # Cargo entry point for the WSL development checks.
 #
 # WSL's VHD grows with every distinct Cargo target directory and does not
-# automatically shrink after a clean. Keep routine checks in one bounded cache
+# automatically shrink after a clean. Keep routine checks in two bounded caches
 # instead of leaving a target directory per worktree or review task. The
 # budget itself lives in cargo-budget.sh, shared with the build scripts.
 set -euo pipefail
@@ -38,7 +38,7 @@ fi
 
 # Cargo already serializes parts of a target directory, but this lock also
 # covers the size check and prevents two independent wrappers from compiling
-# concurrently into the one WSL cache.
+# concurrently into one WSL cache.
 helios_budget_lock
 if cargo "$@"; then
     status=0

@@ -9,6 +9,7 @@ cd "$SCRIPTS/.."
 # shellcheck source=scripts/cargo-budget.sh
 source scripts/cargo-budget.sh
 helios_budget_enter "$PWD"
+helios_budget_lock
 
 URL="${HELIOS_URL:-http://100.64.0.1:8080}"
 EPOCH_DIR="$HOME/.helios/publisher-epoch-1"

@@ -91,6 +91,49 @@ flock -n "$CARGO_TARGET_DIR/.helios-build.lock" true && echo free >> "$CARGO_LOG
         free = subprocess.run(["flock", "-n", str(self.lock), "true"], check=False)
         self.assertEqual(free.returncode, 0)
 
+    def test_every_script_entering_the_budget_reserves_a_cache(self):
+        unreserved = [
+            path.name for path in sorted(SCRIPTS.glob("*.sh")) + [SCRIPTS / "wsl-cargo"]
+            if path.name != "cargo-budget.sh"
+            and "helios_budget_enter " in (text := path.read_text())
+            and "helios_budget_lock\n" not in text
+        ]
+        self.assertEqual(unreserved, [])
+
+    def test_a_second_build_takes_the_other_cache(self):
+        del self.env["HELIOS_WSL_TARGET_DIR"]
+        first, second = (self.root.parent / ".cache" / name
+                         for name in ("helios-target", "helios-target-2"))
+        first.mkdir(parents=True)
+        self.script("which.sh", """set -euo pipefail
+source scripts/cargo-budget.sh
+helios_budget_enter "$PWD"
+helios_budget_lock
+echo "$CARGO_TARGET_DIR" >> "$CARGO_LOG"
+""")
+        with subprocess.Popen(
+            ["flock", str(first / ".helios-build.lock"), "sh", "-c", "echo; cat"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        ) as other:
+            other.stdout.readline()
+            self.assertEqual(self.run_script("which.sh"), [str(second)])
+            other.stdin.close()
+        # The worktree that compiles in a cache waits for it instead of
+        # compiling the same sources in the other one.
+        with subprocess.Popen(
+            ["flock", str(second / ".helios-build.lock"), "sh", "-c", "echo; cat"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        ) as other:
+            other.stdout.readline()
+            with self.assertRaises(subprocess.TimeoutExpired):
+                subprocess.run(
+                    ["timeout", "10", "bash", "scripts/which.sh"], cwd=self.root,
+                    env=self.env, stderr=subprocess.DEVNULL, timeout=2, check=False,
+                )
+            other.stdin.close()
+        # The worktree returns to its own cache although the first is free again.
+        self.assertEqual(self.run_script("which.sh"), [str(second)] * 2)
+
     def test_a_script_waits_for_the_one_that_compiles(self):
         with subprocess.Popen(["flock", str(self.lock), "cat"], stdin=subprocess.PIPE) as other:
             while subprocess.run(["flock", "-n", str(self.lock), "true"], check=False).returncode == 0:

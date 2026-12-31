@@ -24,6 +24,14 @@ source scripts/cargo-budget.sh
 helios_budget_enter "$PWD"
 helios_budget_lock
 
+# The campaign daemon listens on a fixed port: one campaign at a time.
+mkdir -p "$HOME/.cache"
+exec 7>"$HOME/.cache/helios-campaign.lock"
+if ! flock -n 7; then
+    echo "==> Une autre campagne occupe 127.0.0.1:8080 : attente" >&2
+    flock 7
+fi
+
 TMP="$(mktemp -d)"
 DAEMON_PID=""
 
@@ -107,7 +115,7 @@ HELIOS_NETWORK_CONFIG="$TMP/network.toml" \
 HELIOS_UPDATE_STAGING="$TMP/updates" \
 HELIOS_UPDATE_CHANNEL=testing \
 HELIOS_READY_PATH="$TMP/ready" \
-    cargo run --quiet -p heliosd -- run --dev > "$TMP/daemon.log" 2>&1 9>&- &
+    cargo run --quiet -p heliosd -- run --dev > "$TMP/daemon.log" 2>&1 7>&- 9>&- &
 DAEMON_PID=$!
 
 # Attendre que l'API réponde plutôt que de dormir un délai arbitraire.

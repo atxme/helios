@@ -20,6 +20,7 @@ class CoverageDriverTests(unittest.TestCase):
         shutil.copy2(REAL_SCRIPT, scripts / "coverage.sh")
         (scripts / "cargo-budget.sh").write_text(
             'helios_budget_enter() { export CARGO_TARGET_DIR="$PWD/target"; mkdir -p "$CARGO_TARGET_DIR"; }\n'
+            'helios_budget_lock() { :; }\n'
         )
         fake_bin = base / "bin"
         fake_bin.mkdir()

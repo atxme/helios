@@ -106,9 +106,11 @@ Le développeur reste responsable de la campagne complète avant fusion/livraiso
 Les tests qui exécutent le binaire (`crates/heliosd/tests/daemon.rs` et
 `cli.rs`) lancent le `CARGO_BIN_EXE_heliosd` du répertoire cible. Un
 `CARGO_TARGET_DIR` ne se partage donc pas entre worktrees pendant ces tests :
-une autre compilation peut remplacer le binaire. Sous WSL, le cache unique
-reste partagé : `scripts/wsl-cargo` empêche un remplacement pendant un test,
-mais Cargo peut réutiliser le binaire d'un autre worktree (fraîcheur jugée sur
+une autre compilation peut remplacer le binaire. Sous WSL, deux caches
+permettent à deux compilations de tourner en même temps ; chacun reste partagé
+entre worktrees : `scripts/wsl-cargo` empêche un remplacement pendant un test,
+et un worktree reprend son dernier cache s'il est libre, mais Cargo peut
+réutiliser le binaire d'un autre worktree (fraîcheur jugée sur
 les dates). Après un changement de worktree, avant ces tests :
 `git ls-files -z '*.rs' | xargs -0 touch`.
 
@@ -380,8 +382,8 @@ rapport fournit tailles, empreintes et deltas ; la comparaison exige même
 cible, toolchain, profil, features et contrats. Codes : `0` valide, `1` borne
 de taille dépassée, `2` entrée ou comparaison invalide. Une hausse sous la
 borne reste visible sans seuil de croissance arbitraire. Les dépendances et
-fixtures des tests restent hors des binaires livrés. Le budget de **65 Gio du
-cache Cargo** reste une contrainte indépendante.
+fixtures des tests restent hors des binaires livrés. Le budget de **100 Gio des
+caches Cargo** reste une contrainte indépendante.
 
 La CI ne mesure plus la couverture : l'instrumentation et la recompilation
 complète sont trop coûteuses pour les runners disponibles. Le job Windows

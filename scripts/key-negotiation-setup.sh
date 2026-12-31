@@ -34,6 +34,7 @@ cd "$(dirname "$0")/.."
 # shellcheck source=scripts/cargo-budget.sh
 source scripts/cargo-budget.sh
 helios_budget_enter "$PWD"
+helios_budget_lock
 
 # La CA opérateur vit HORS du dépôt : c'est une clé privée, elle n'a rien à
 # faire dans un arbre versionné où un `git add -A` finirait par l'attraper.
@@ -263,8 +264,9 @@ LOCK="$CONF.lock"
 command -v flock >/dev/null 2>&1 ||
     { echo "flock(1) is required to edit $CONF" >&2; exit 1; }
 [ ! -L "$LOCK" ] || { echo "lock file is a symbolic link: $LOCK" >&2; exit 1; }
-exec 9>>"$LOCK"
-flock -x -w 2 9 || {
+# Not descriptor 9: it holds the Cargo cache.
+exec 6>>"$LOCK"
+flock -x -w 2 6 || {
     echo "$LOCK is still locked by another writer after 2 s; nothing written" >&2
     exit 1
 }

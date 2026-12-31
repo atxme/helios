@@ -190,7 +190,7 @@ Choose one local campaign for the current goal. [Selection rules](docs/testing/T
 
 Respect automatic escalation to FULL. Never narrow the base to avoid it. Report the effective mode, exclusions, skips and failures. A preview is not a run.
 
-Build disk budget (WSL): every Cargo build goes through `scripts/wsl-cargo` or a script that sources `scripts/cargo-budget.sh`. They share one cache, `~/.cache/helios-target`, and refuse to build once all Helios target directories together reach 65 GiB.
+Build disk budget (WSL): every Cargo build goes through `scripts/wsl-cargo` or a script that sources `scripts/cargo-budget.sh`. They share two caches, `~/.cache/helios-target` and `helios-target-2`, so two agents build at once, and refuse to build once all Helios target directories together reach 100 GiB.
 
 * Never open another target directory: no `CARGO_TARGET_DIR` override, no build inside a worktree's own `target/`.
 * Exceeding or raising the budget (`HELIOS_WSL_BUILD_OVER_BUDGET=1`) happens only on the user's explicit request. On a refusal, stop and report; run `scripts/clean-wsl-targets` only with the user's agreement.
