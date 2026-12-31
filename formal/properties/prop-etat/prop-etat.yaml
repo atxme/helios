@@ -3298,8 +3298,8 @@ properties:
     nominal_trace: InstallEffectApplied(p,candidat(t)), HandshakeCompleted(_,p), CommitSigned(p,t).
     quantifiers: universel sur les traces
     scope: un pair ; handshake, publication et lecture distincts
-    statement: ∀ p,t,i. CommitSigned(p,t,…)@i ⇒ ∃ a,h. a<h<i ∧ InstallEffectApplied(p,candidat(t),_)@a ∧ HandshakeCompleted(_,p,_)@h ∧ psk_du_handshake(p,h) = candidat(t) ∧ psk_du_slot(p,k) = candidat(t)
-      pour tout k∈(a,h] ; psk_du_handshake et psk_du_slot étant des faits de modèle proposés.
+    statement: ∀ p,t,i. CommitSigned(p,t,…)@i ⇒ ∃ a,h. a<h<i ∧ InstallEffectApplied(p,candidat(t),_)@a ∧ HandshakeCompleted(_,p,_)@h ∧ psk_du_handshake(p,h) = candidat(t) ; psk_du_handshake, le PSK choisi
+      au début de l’échange, étant un fait de modèle proposé.
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
@@ -3525,11 +3525,13 @@ properties:
     events:
     - StartupSyncPeersEffectApplied
     - InstallEffectApplied
+    - SlotReserved
     form: implication
     nominal_trace: InstallEffectApplied(p,candidat(t)), StartupSyncPeersEffectApplied(b,_).
     quantifiers: universel sur les traces
     scope: un pair, PSK du noyau survivant ou non à l’arrêt
-    statement: ∀ p,t,i,j,k,b. InstallEffectApplied(p,candidat(t),_)@i ∧ StartupSyncPeersEffectApplied(b,_)@j ∧ i<j<k ⇒ psk_du_slot(p,k) ≠ candidat(t) ; les deux valeurs de kernel_psk_survived sont explorées.
+    statement: ∀ p,t,i,j,k,b. InstallEffectApplied(p,candidat(t),_)@i ∧ StartupSyncPeersEffectApplied(b,_)@j ∧ i<j<k ∧ aucune nouvelle SlotReserved(p,t,…) entre j et k ⇒ psk_du_slot(p,k) ≠ candidat(t) ;
+      les deux valeurs de kernel_psk_survived sont explorées.
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
@@ -3615,7 +3617,7 @@ properties:
     natures:
     - Persistance
   reachability:
-  - ETAT-08-E02
+  - ETAT-08-E01
   refutation: Après un commit et un redémarrage, un plancher relu plus bas que le mode commité, sans aucune des exceptions.
   rust:
     status: non_examinée
@@ -3645,12 +3647,14 @@ properties:
     - RestoreEffectApplied
     - SlotClearEffectApplied
     - SlotRevoked
+    - PeerRemovedFromDataPlane
     form: implication
     nominal_trace: 'StartupSyncPeersEffectApplied(b,_) : le PSK configuré est posé.'
     quantifiers: universel sur les traces
     scope: un pair de PSK statique configuré
-    statement: '∀ p,j,k,b. StartupSyncPeersEffectApplied(b,_)@j ∧ j<k ∧ aucun InstallEffectApplied(p,…), RestoreEffectApplied(p,…), SlotClearEffectApplied(p,…) ni SlotRevoked(p,…) entre j et k ∧ restituable(p,k)
-      ⇒ psk_du_slot(p,k) = statique_configuré(p) ; restituable(p,k) : network.toml porte un PSK pour p et aucun cas du §11.1 ne l’écarte (table illisible, autre admission).'
+    statement: '∀ p,j,k,b. StartupSyncPeersEffectApplied(b,_)@j ∧ j<k ∧ aucun InstallEffectApplied(p,…), RestoreEffectApplied(p,…), SlotClearEffectApplied(p,…), SlotRevoked(p,…) ni PeerRemovedFromDataPlane(p,_)
+      entre j et k, ni psk_operateur(p), ∧ statique_au_démarrage(p,b) défini ⇒ psk_du_slot(p,k) = statique_au_démarrage(p,b) ; statique_au_démarrage(p,b) : le PSK que le démarrage b prend dans network.toml,
+      sinon dans la table scellée, indéfini dans les cas de refus du §11.1 ; psk_operateur : PSK neuf de l’opérateur publié (faits de modèle proposés).'
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
@@ -3709,8 +3713,8 @@ properties:
     nominal_trace: 'StartupSyncPeersEffectApplied(b,_) : clé aléatoire posée.'
     quantifiers: universel sur les traces
     scope: un pair de plancher ml_kem avant sa renégociation
-    statement: ∀ p,j,k,b. StartupSyncPeersEffectApplied(b,_)@j ∧ j<k ∧ aucun InstallEffectApplied(p,…), RestoreEffectApplied(p,…), SlotClearEffectApplied(p,…) ni SlotRevoked(p,…) entre j et k ∧ plancher(p,k)
-      = ml_kem ⇒ psk_du_slot(p,k) ∉ {aucun, nul}.
+    statement: ∀ p,j,k,b. StartupSyncPeersEffectApplied(b,_)@j ∧ j<k ∧ aucun InstallEffectApplied(p,…), RestoreEffectApplied(p,…), SlotClearEffectApplied(p,…), SlotRevoked(p,…) ni PeerRemovedFromDataPlane(p,_)
+      entre j et k ∧ plancher(p,j) = ml_kem ⇒ psk_du_slot(p,k) ∉ {aucun, nul}.
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
@@ -3760,13 +3764,17 @@ properties:
   formal:
     events:
     - CommitSigned
+    - ProcessStarted
+    - PersistedFloorLoaded
     - GatewaySlotsClearedAtStartup
+    - StartupSyncPeersEffectApplied
     - SlotReserved
     form: exists-trace
     nominal_trace: ''
     quantifiers: existence d’une trace
     scope: un pair, un redémarrage
-    statement: ∃ p,t,u. CommitSigned(p,t,…) puis GatewaySlotsClearedAtStartup(_,_), SlotReserved(p,u,…) et CommitSigned(p,u,…).
+    statement: ∃ p,t,u,m,b. CommitSigned(p,t,_,_,m), ProcessStarted(gateway,b), PersistedFloorLoaded(b,p,m), GatewaySlotsClearedAtStartup(b,_), StartupSyncPeersEffectApplied(b,_), puis SlotReserved(p,u,…)
+      et CommitSigned(p,u,…) ; en ml_kem, m = ml_kem ; en static_psk, statique_au_démarrage(p,b) est défini.
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
