@@ -44,7 +44,7 @@ counts:
   property_cards: 0
   obligations: 51
   obligations_with_result: 0
-  legacy_importable: 34
+  legacy_importable: 36
   legacy_not_importable: 17
 obligations:
   ENR-01:
@@ -1687,6 +1687,24 @@ legacy:
     batch: B19
     verdict: ouverte
     reviewer: Codex review_b19
+    tools:
+    - name: tamarin-prover
+      version: 1.12.0
+  - path: formal/models/tamarin/tam-02/TAM-02.md
+    importable: true
+    task: TAM-02
+    batch: B20
+    verdict: établie sous hypothèses
+    reviewer: relecteur distinct, deux passes
+    tools:
+    - name: tamarin-prover
+      version: 1.12.0
+  - path: formal/models/tamarin/tam-03/TAM-03.md
+    importable: true
+    task: TAM-03
+    batch: B20
+    verdict: établie sous hypothèses
+    reviewer: relecteur distinct, une passe ; corrections non relues
     tools:
     - name: tamarin-prover
       version: 1.12.0
