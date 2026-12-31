@@ -3915,6 +3915,15 @@ et non simplement improbable.
 - Il ne garantit pas que les deux bouts s'accordent sur le verdict d'une
   transaction : la perte du commit est tolérée, pas empêchée
   ([§11.5](#115-perte-du-commit--divergence-tolérée)).
+- Il ne lie pas la réponse de la gateway à toute la requête : elle signe
+  notamment la transaction et le challenge ([§8.3](#83-réponse)), mais pas la
+  clé ML-KEM, le nonce ni l'horodatage du client. Même si la clé ML-DSA de la
+  gateway est intacte, la garantie qu'une réponse vérifiée par Orion répond à
+  une requête que la gateway a acceptée cesse si trois clés ont fui ensemble :
+  la clé ML-DSA du client, sa clé TLS et la clé TLS de la gateway. Qui les tient
+  peut s'interposer et faire vérifier à Orion la réponse à une autre requête. En
+  `ml_kem`, les deux PSK diffèrent alors et la négociation échoue ; sans la clé
+  WireGuard du client, rien n'est committé.
 - Il ne renouvelle pas un PSK sans interrompre brièvement le trafic
   ([§12.3](#123-politique-de-renouvellement)).
 - Il ne révoque pas par CRL ni OCSP ; retirer un accès se fait par
