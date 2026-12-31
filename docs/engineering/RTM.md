@@ -47,7 +47,7 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | non conforme | 0 |
 | **total** | **434** |
 
-La matrice cite 754 tests distincts, passés du 24 au 30 décembre 2026
+La matrice cite 755 tests distincts, passés du 24 au 31 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
