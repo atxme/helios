@@ -96,7 +96,8 @@ pub mod rotation;
 pub mod session;
 
 pub use admission::{
-    admit_with_key_negotiation, revoke, Admission, AdmissionError, AdmissionOutcome,
+    admit_with_key_negotiation, returns_removed_key, revoke, Admission, AdmissionError,
+    AdmissionOutcome,
 };
 pub use ipam::{
     derive_cgnat_ip, derive_ula_iid, IpamError, LivePeer, IPV6_DOMAIN, MAX_VIP_PROBES, POOL_SIZE,

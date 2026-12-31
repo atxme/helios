@@ -33,6 +33,8 @@ struct AdmitBody<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     key_negotiation_pq_certificate: Option<&'a str>,
     minimum_key_negotiation_mode: ProtectionMode,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    allow_readmission: bool,
 }
 
 #[derive(Serialize)]
@@ -57,6 +59,8 @@ pub struct KeyNegotiationAdmission<'a> {
     /// Base64 of the client's PQ leaf, as a JSON document.
     pub pq_certificate: Option<&'a str>,
     pub minimum_mode: ProtectionMode,
+    /// Brings back a key that was removed.
+    pub allow_readmission: bool,
 }
 
 /// Admits a peer and returns the VIP the gateway derived for it.
@@ -81,6 +85,7 @@ pub async fn admit_with_policy(
             key_negotiation_certificate: key_negotiation.tls_certificate,
             key_negotiation_pq_certificate: key_negotiation.pq_certificate,
             minimum_key_negotiation_mode: key_negotiation.minimum_mode,
+            allow_readmission: key_negotiation.allow_readmission,
         },
     )
     .await
@@ -222,11 +227,14 @@ mod tests {
             key_negotiation_certificate: None,
             key_negotiation_pq_certificate: None,
             minimum_key_negotiation_mode: ProtectionMode::StaticPsk,
+            allow_readmission: false,
         };
         let value = serde_json::to_value(body).unwrap();
 
         assert_eq!(value["minimum_key_negotiation_mode"], "static_psk");
         assert!(value.get("key_negotiation_certificate_sha256").is_none());
+        // An older gateway is sent the body it already knows.
+        assert!(value.get("allow_readmission").is_none());
         assert!(value.get("key_negotiation_pq_certificate_sha256").is_none());
     }
 
@@ -241,6 +249,7 @@ mod tests {
             key_negotiation_certificate: Some("dGxz"),
             key_negotiation_pq_certificate: Some("cHE="),
             minimum_key_negotiation_mode: ProtectionMode::MlKem,
+            allow_readmission: false,
         };
         let value = serde_json::to_value(body).unwrap();
 
@@ -274,6 +283,7 @@ mod tests {
                 tls_certificate: None,
                 pq_certificate: None,
                 minimum_mode: ProtectionMode::MlKem,
+                allow_readmission: false,
             },
         )
         .await
@@ -328,6 +338,7 @@ mod tests {
                 tls_certificate: None,
                 pq_certificate: None,
                 minimum_mode: ProtectionMode::MlKem,
+                allow_readmission: false,
             },
         )
         .await

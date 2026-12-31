@@ -76,6 +76,14 @@ impl TrustUpdateHandler for CertificateService {
             .await
     }
 
+    async fn holds_record(&self, peer_wg_public_key: &str) -> bool {
+        let registry = self.registry.lock().await;
+        registry
+            .state()
+            .peers
+            .contains_key(peer_wg_public_key.trim())
+    }
+
     async fn pins_contradiction(&self, peer: &aether::WgPeer) -> Option<PinsContradiction> {
         let registry = self.registry.lock().await;
         let state = registry.state();

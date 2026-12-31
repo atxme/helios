@@ -26,10 +26,16 @@ pub fn admission_command_line(
     public_key: &str,
     tls_file: &str,
     pq_file: &str,
+    allow_readmission: bool,
 ) -> String {
+    let readmission = if allow_readmission {
+        " --allow-readmission"
+    } else {
+        ""
+    };
     format!(
         "{GATEWAY_HELIOSD} peer add --name {} --public-key {} --certificate {} \
-         --pq-certificate {} --minimum-mode ml-kem",
+         --pq-certificate {} --minimum-mode ml-kem{readmission}",
         shell_word(name),
         shell_word(public_key),
         shell_word(tls_file),

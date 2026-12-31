@@ -282,6 +282,9 @@ enum PeerCmd {
         /// Refuses every future network negotiation below this mode.
         #[arg(long, value_enum)]
         minimum_mode: Option<key_nego::Mode>,
+        /// Brings back a key that was removed. Refused without it.
+        #[arg(long)]
+        allow_readmission: bool,
     },
     /// Removes a peer from admission.
     Revoke {
@@ -755,6 +758,7 @@ async fn execute_command(api: &transport::Api, command: Cmd) -> Result<()> {
                 certificate,
                 pq_certificate,
                 minimum_mode,
+                allow_readmission,
             } => {
                 let certificate = certificate.map(read_file).transpose()?;
                 let pq_certificate = pq_certificate.map(read_file).transpose()?;
@@ -784,6 +788,7 @@ async fn execute_command(api: &transport::Api, command: Cmd) -> Result<()> {
                         tls_certificate: certificate.as_deref(),
                         pq_certificate: pq_certificate.as_deref(),
                         minimum_mode,
+                        allow_readmission,
                     },
                 )
                 .await

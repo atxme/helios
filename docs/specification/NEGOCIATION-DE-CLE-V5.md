@@ -1775,7 +1775,8 @@ Les priorités sont normatives :
    relu, le pair garde ses épingles en cours et le reste de la publication est
    appliqué, retraits compris ; le journal nomme le pair en erreur. Pour changer
    l'identité : renouveler le certificat, ou le révoquer, retirer le pair et
-   l'admettre de nouveau. Une réadmission par `peer add` remplace la fiche :
+   l'admettre de nouveau (après un retrait, `peer add` exige
+   `--allow-readmission`, §15.2). Une réadmission par `peer add` remplace la fiche :
    déjà enregistrée ou encore en attente, elle n'est pas un changement refusé.
    `peer add` la met en attente avant d'écrire `network.toml` ; si cette
    écriture échoue, l'admission reste en attente et sera enregistrée.
@@ -3642,6 +3643,11 @@ l'invitation `consumed` et synchronise ce registre **avant** d'émettre un
 certificat ou de modifier l'admission. Un échec ultérieur exige une nouvelle
 invitation : il ne rouvre jamais l'ancienne. Une clé retirée par `peer remove`
 ne peut être réadmise que par une invitation portant `allow_readmission = true`.
+`heliosd peer add` et `POST /api/peers` la refusent sauf demande explicite
+(`--allow-readmission`, `allow_readmission`), qu'Orion ne fait que si
+l'invitation l'autorise. Une clé retirée est une clé dont le registre de
+certificats a une fiche et que la table ne déclare plus. `POST /api/network` et
+le fichier la rétablissent sous les certificats de sa fiche (§11.1).
 
 « Accepter une demande… » dans Orion (« Astra › Enrôlement ») traite la demande, écrit les deux feuilles et
 imprime la ligne `heliosd peer add` qui admet le pair ; Orion assemble le brouillon

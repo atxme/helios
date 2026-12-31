@@ -174,11 +174,9 @@ impl<G: DoorGateway> EnrolmentDoor<G> {
             },
             Some(queued),
             |network| {
-                let declared = network
-                    .peers
-                    .iter()
-                    .any(|peer| peer.public_key.trim() == public_key);
-                if recorded && !declared && !allow_readmission {
+                if !allow_readmission
+                    && helios_provisioning::returns_removed_key(network, &public_key, recorded)
+                {
                     bail!("this key was removed and the admission does not allow its return");
                 }
                 Ok(())

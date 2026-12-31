@@ -174,6 +174,7 @@ fn command_line_keeps_peer_security_parameters() {
                 certificate: None,
                 pq_certificate: None,
                 minimum_mode: Some(key_nego::Mode::MlKem),
+                allow_readmission: false,
             }
         } if name == "operator" && public_key == "public" && tls == "tls" && pq == "pq"
     ));

@@ -220,6 +220,7 @@ fn accept(vault_path: &Path, request: &str, out: &Path) -> Result<()> {
             &request.client_wg_public_key.to_base64(),
             "client-tls.der",
             "client-pq.json",
+            false
         )
     );
     let id = request.invitation_id;

@@ -269,6 +269,50 @@ async fn a_removed_peer_returns_only_under_an_admission_that_allows_it() {
     assert_eq!(peers().len(), 1);
 }
 
+/// D-210: the console refuses what the door refuses.
+#[tokio::test]
+async fn peer_add_brings_a_removed_key_back_only_when_asked_for() {
+    if run_isolated("peer_add_brings_a_removed_key_back_only_when_asked_for") {
+        return;
+    }
+    let domain = domain();
+    domain.spawn_drain();
+    let first = domain.signed(3, "laptop", 7);
+    domain.door.admit_signed(&first).await.expect("admitted");
+    crate::commands::peer::peer_remove("laptop").expect("removed");
+
+    let directory = domain.door.registry_path.parent().expect("directory");
+    let (tls, pq) = (directory.join("tls.der"), directory.join("pq.json"));
+    std::fs::write(
+        &tls,
+        STANDARD
+            .decode(first.tls_certificate.to_base64())
+            .expect("DER"),
+    )
+    .expect("TLS leaf");
+    std::fs::write(&pq, STANDARD.decode(&first.pq_certificate).expect("JSON")).expect("PQ leaf");
+    let add = |allow_readmission| crate::PeerCommand::Add {
+        name: "laptop".into(),
+        public_key: first.peer_wg_public_key.to_base64(),
+        admin: false,
+        key_negotiation_certificate_sha256: None,
+        key_negotiation_pq_certificate_sha256: None,
+        certificate: Some(tls.clone()),
+        pq_certificate: Some(pq.clone()),
+        minimum_mode: None,
+        allow_readmission,
+    };
+
+    let refusal = crate::commands::peer::peer_command(add(false)).expect_err("removed");
+    assert!(
+        refusal.to_string().contains("--allow-readmission"),
+        "{refusal}"
+    );
+    assert!(peers().is_empty());
+    crate::commands::peer::peer_command(add(true)).expect("asked for");
+    assert_eq!(peers().len(), 1);
+}
+
 #[tokio::test]
 async fn a_taken_name_and_a_reused_request_id_are_refused() {
     if run_isolated("a_taken_name_and_a_reused_request_id_are_refused") {

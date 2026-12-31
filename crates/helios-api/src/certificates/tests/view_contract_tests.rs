@@ -13,6 +13,10 @@ struct Registry {
 
 #[async_trait]
 impl TrustUpdateHandler for Registry {
+    async fn holds_record(&self, _peer_wg_public_key: &str) -> bool {
+        false
+    }
+
     async fn pins_contradiction(
         &self,
         _peer: &aether::WgPeer,

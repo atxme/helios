@@ -40,6 +40,7 @@ pub(crate) fn peer_command(command: PeerCommand) -> anyhow::Result<()> {
             certificate,
             pq_certificate,
             minimum_mode,
+            allow_readmission,
         } => {
             // Read and checked before `network.toml` moves: an admission whose
             // certificates cannot be queued must not leave a peer admitted
@@ -51,6 +52,10 @@ pub(crate) fn peer_command(command: PeerCommand) -> anyhow::Result<()> {
                 certificate.as_deref(),
                 pq_certificate.as_deref(),
             )?;
+            let recorded = holds_record(
+                &helios_provisioning::certificates::CertificateRegistry::path(),
+                &public_key,
+            )?;
             let admission = admit_queued(
                 PeerDeclaration {
                     name: &name,
@@ -61,7 +66,16 @@ pub(crate) fn peer_command(command: PeerCommand) -> anyhow::Result<()> {
                     minimum_mode,
                 },
                 queued,
-                |_| Ok(()),
+                |network| {
+                    if !allow_readmission
+                        && helios_provisioning::returns_removed_key(network, &public_key, recorded)
+                    {
+                        anyhow::bail!(
+                            "this key was removed: pass --allow-readmission to admit it again"
+                        );
+                    }
+                    Ok(())
+                },
             )?;
             let peer = &admission.peer;
             match peer.address_v6 {
@@ -574,6 +588,20 @@ fn queue_console_admission(
     }))
 }
 
+/// Whether the certificate registry has a row for this key. A gateway without
+/// a trust domain records none.
+fn holds_record(registry_path: &Path, public_key: &str) -> anyhow::Result<bool> {
+    let Ok(key) = aether::certificates::encoding::WireGuardKey::parse(public_key.trim()) else {
+        // Not a key: admission refuses it on its own.
+        return Ok(false);
+    };
+    Ok(
+        helios_provisioning::certificates::CertificateRegistry::read(registry_path)
+            .with_context(|| format!("reading {}", registry_path.display()))?
+            .is_some_and(|registry| registry.peer(&key).is_some()),
+    )
+}
+
 /// Derives the floor without hiding an explicit operator one.
 ///
 /// `None` is a plain WireGuard peer: no explicit floor and no PQ identity to
@@ -774,6 +802,7 @@ mod tests {
             certificate,
             pq_certificate,
             minimum_mode: None,
+            allow_readmission: false,
         }
     }
 
@@ -825,6 +854,7 @@ mod tests {
             certificate: Some(leaves.tls.clone()),
             pq_certificate: Some(leaves.pq.clone()),
             minimum_mode: None,
+            allow_readmission: false,
         }
     }
 
@@ -1016,6 +1046,7 @@ mod tests {
             certificate: Some(leaves.tls.clone()),
             pq_certificate: Some(leaves.pq.clone()),
             minimum_mode: Some(NegotiationMode::MlKem),
+            allow_readmission: false,
         })
         .expect("the leaves are enough");
 

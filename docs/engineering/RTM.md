@@ -38,16 +38,16 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 
 | Verdict | Exigences |
 | --- | --- |
-| vérifiée | 86 |
+| vérifiée | 87 |
 | à jouer sur cible | 35 |
 | à inspecter | 14 |
 | à relire | 256 |
 | partielle | 42 |
 | non vérifiée | 0 |
 | non conforme | 0 |
-| **total** | **433** |
+| **total** | **434** |
 
-La matrice cite 748 tests distincts, passés du 24 au 30 décembre 2026
+La matrice cite 751 tests distincts, passés du 24 au 30 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -337,6 +337,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ADM-053 | SEQ-13 | [`aether/src/key_negotiation/enrollment/device_code.rs`](../../crates/aether/src/key_negotiation/enrollment/device_code.rs) | `crates/aether/src/key_negotiation/enrollment/device_code/tests.rs::a_code_opens_only_on_a_deposit_of_this_domain_for_this_gateway` | non relue | à relire |
 | SRS-ADM-054 | SEQ-13 | [`aether/src/key_negotiation/enrollment/device_code.rs`](../../crates/aether/src/key_negotiation/enrollment/device_code.rs) | `crates/aether/src/key_negotiation/enrollment/device_code/tests.rs::nothing_is_read_or_kept_without_the_token` | non relue | à relire |
 | SRS-ADM-055 | SEQ-13 | [`aether/src/key_negotiation/enrollment/device_code.rs`](../../crates/aether/src/key_negotiation/enrollment/device_code.rs) | `crates/aether/src/key_negotiation/enrollment/device_code/tests.rs::the_door_holds_a_bounded_number_of_codes_and_requests` | non relue | à relire |
+| SRS-ADM-056 | SEQ-12 | [`heliosd/src/commands/peer.rs`](../../crates/heliosd/src/commands/peer.rs) | `crates/heliosd/src/enrolment_door/tests.rs::peer_add_brings_a_removed_key_back_only_when_asked_for`<br>`crates/helios-api/src/security_tests.rs::a_removed_key_is_admitted_again_only_when_asked_for`<br>`crates/astra-operator/src/admission/tests.rs::the_line_asks_for_a_readmission_only_when_the_invitation_allows_it` | relue | vérifiée |
 
 ### PKI — Certificats, Astra et autorité opérateur
 

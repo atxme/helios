@@ -25,7 +25,7 @@ l'écart est à corriger ici, ou à inscrire au
 | --- | --- | --- | --- |
 | [CONOPS](CONOPS.md) | Concept of Operations | contexte d'exploitation, acteurs, cas d'utilisation, modes | rédigé |
 | [SyRS](SyRS.md) | System Requirements Specification | exigences du système entier, modes, hypothèses, contraintes | rédigé, 32 exigences |
-| [SRS](SRS.md) | Software Requirements Specification | exigences logicielles avec critère d'acceptation, paramètres, glossaire | rédigé, 433 exigences |
+| [SRS](SRS.md) | Software Requirements Specification | exigences logicielles avec critère d'acceptation, paramètres, glossaire | rédigé, 434 exigences |
 | [SAD](SAD.md) | Software Architecture Description | contexte, composants, processus et privilèges, domaines de panne | rédigé |
 | [SDD](SDD.md) | Software Design Description | états, séquences, données, mécanismes, limites | rédigé |
 | [ICD](ICD.md) | Interface Control Document | ports, routes, messages, fichiers, commandes | rédigé, hors options secondaires |

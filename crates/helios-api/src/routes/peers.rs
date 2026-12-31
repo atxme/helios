@@ -131,6 +131,9 @@ pub struct PeerAdmitRequest {
     /// The client's ML-DSA-87 leaf, its JSON document in base64.
     #[serde(default)]
     pub key_negotiation_pq_certificate: Option<String>,
+    /// Brings back a key that was removed. Refused without it.
+    #[serde(default)]
+    pub allow_readmission: bool,
 }
 
 #[derive(Deserialize)]
@@ -197,6 +200,19 @@ async fn admit_peer(
     )
     .map_err(admission_status)?;
     let peer = &admission.peer;
+
+    // `Admitted` means the running table does not declare the key: with a
+    // registry row, it was removed.
+    if admission.outcome == AdmissionOutcome::Admitted && !body.allow_readmission {
+        if let Some(handler) = s.trust_update.as_ref() {
+            if handler.holds_record(body.public_key.trim()).await {
+                return Err((
+                    StatusCode::CONFLICT,
+                    "this key was removed: admit it again with allow_readmission".to_string(),
+                ));
+            }
+        }
+    }
 
     // The certificate registry **before** the configuration is written: a peer
     // in `network.toml` with no registry row is a client that connects and can

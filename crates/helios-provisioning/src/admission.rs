@@ -135,6 +135,20 @@ impl Admission {
     }
 }
 
+/// Whether admitting `public_key` would bring back a removed key.
+///
+/// The certificate registry keeps a row for every key it admitted, removal
+/// included: a key with a row (`recorded`) that the peer table no longer
+/// declares was removed. Every admission path refuses it unless the return is
+/// asked for by name.
+pub fn returns_removed_key(config: &NetworkConfig, public_key: &str, recorded: bool) -> bool {
+    recorded
+        && !config
+            .peers
+            .iter()
+            .any(|peer| peer.public_key.trim() == public_key.trim())
+}
+
 /// Admits a peer with both transport and PQ identity bindings.
 ///
 /// `live` is the WireGuard table as the data plane last reported it, the

@@ -104,6 +104,9 @@ pub struct PeerAdmission {
     pub key_negotiation_certificate: String,
     /// The client's ML-DSA-87 leaf, its JSON document in base64.
     pub key_negotiation_pq_certificate: String,
+    /// The invitation allows a removed key to return. Sent only when true.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub allow_readmission: bool,
 }
 
 /// What goes on the wire: the admission and the digests of its two leaves.

@@ -538,6 +538,9 @@ pub(crate) enum PeerCommand {
         /// Refuses future negotiations below this protection level.
         #[arg(long, value_enum)]
         minimum_mode: Option<NegotiationMode>,
+        /// Brings back a key that was removed. Refused without it.
+        #[arg(long)]
+        allow_readmission: bool,
     },
     /// Lists admitted peers.
     List,
@@ -902,6 +905,7 @@ mod tests {
                         key_negotiation_certificate_sha256,
                         key_negotiation_pq_certificate_sha256,
                         minimum_mode,
+                        allow_readmission: false,
                     },
             } => {
                 assert_eq!(name, "admin");

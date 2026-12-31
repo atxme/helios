@@ -326,6 +326,9 @@ fingerprints of its TLS and ML-DSA-87 certificates. `heliosd peer` and
 PSKs — and it persists neither private key nor PSK. It also refuses an explicit
 keep-alive of `0`: without one, an idle tunnel produces no handshake and the
 liveness thresholds would read a stale timestamp on a perfectly healthy peer.
+A removed key, one the certificate registry still has a row for and the peer
+table no longer declares, is refused by `peer add`, `POST /api/peers` and the
+enrolment door unless its return is asked for by name.
 
 Admission is also the IPAM's only caller. One collision view covers both
 families — declared peers, the live WireGuard table when the caller has one

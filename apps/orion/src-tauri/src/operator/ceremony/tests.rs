@@ -1441,6 +1441,7 @@ fn keep_and_admit_on(
             &mut |status| published.push(status),
             &mut |artifact| artifacts.push(artifact),
             accepted,
+            false,
             gateway,
             &pin_of(domain, accepted),
             &read_negotiation,
@@ -1531,6 +1532,7 @@ fn the_admission_line_names_the_written_leaves() {
             &enrolment.request.client_wg_public_key.to_base64(),
             &format!("{stem}-client-cert.der"),
             &format!("{stem}-client-pq-cert.json"),
+            false
         )
     );
     assert!(line.contents.contains("'laptop $(id)'"));
@@ -1661,6 +1663,7 @@ fn a_gateway_that_changed_identity_is_not_admitted_to() {
         &mut |status| published.push(status),
         &mut |artifact| artifacts.push(artifact),
         &accepted,
+        false,
         Some("http://gateway.invalid"),
         &pin_of(&domain, &accepted),
         &|_| answer(SERVER_NAME, &other_key),

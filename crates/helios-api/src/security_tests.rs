@@ -777,6 +777,14 @@ struct RecordingTrustHandler {
 
 #[async_trait::async_trait]
 impl certificates::TrustUpdateHandler for RecordingTrustHandler {
+    async fn holds_record(&self, peer_wg_public_key: &str) -> bool {
+        self.admitted
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|key| key == peer_wg_public_key)
+    }
+
     async fn pins_contradiction(
         &self,
         _peer: &aether::WgPeer,
@@ -856,6 +864,39 @@ async fn admission_into_a_trust_domain_refuses_fingerprints_alone() {
         message.contains("certificates"),
         "the refusal names what is missing: {message}"
     );
+}
+
+/// D-210: a key the registry has a row for and the table no longer declares
+/// was removed. The route brings it back only when asked to by name.
+#[tokio::test]
+async fn a_removed_key_is_admitted_again_only_when_asked_for() {
+    let (_lock, path) = isolated_config().await;
+    let (mut state, _cmd_rx) = state();
+    state.trust_update = Some(Arc::new(RecordingTrustHandler {
+        contradiction: certificates::PinsContradiction::OtherCertificates,
+        admitted: std::sync::Mutex::new(vec![NEW_KEY.to_string()]),
+    }));
+    let app = router(state);
+    let body = |extra: &str| {
+        format!(r#"{{"name":"laptop","public_key":"{NEW_KEY}",{ADMIT_IDENTITY}{extra}}}"#)
+    };
+
+    let response = app
+        .clone()
+        .oneshot(admin_request("/api/peers", &body("")))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    assert!(!path.exists(), "nothing is written");
+
+    let response = app
+        .oneshot(admin_request(
+            "/api/peers",
+            &body(r#","allow_readmission":true,"key_negotiation_certificate":"AAAA","key_negotiation_pq_certificate":"AAAA""#),
+        ))
+        .await
+        .unwrap();
+    assert_ne!(response.status(), StatusCode::CONFLICT);
 }
 
 /// D-78: new pins for a peer the registry has another record of are refused
