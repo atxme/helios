@@ -197,9 +197,16 @@ pub(crate) fn admit_queued(
     }
     if admission.changed_config() {
         if let Err(error) = persist_peer_table(&file, &network) {
-            // The peer is not admitted: recorded later, its queued leaves
-            // would read as those of a removed key.
-            if let Some(path) = new_entry {
+            // Recorded later, the queued leaves of a peer not admitted would
+            // read as those of a removed key. A write can report a failure
+            // once the file is replaced: the file says which happened.
+            let unwritten = NetworkConfig::load().is_ok_and(|written| {
+                !written
+                    .peers
+                    .iter()
+                    .any(|peer| peer.public_key == admission.peer.public_key)
+            });
+            if let Some(path) = new_entry.filter(|_| unwritten) {
                 let _ = std::fs::remove_file(path);
             }
             return Err(error);

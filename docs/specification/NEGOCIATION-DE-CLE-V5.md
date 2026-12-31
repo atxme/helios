@@ -1778,8 +1778,9 @@ Les priorités sont normatives :
    l'admettre de nouveau (après un retrait, `peer add` exige
    `--allow-readmission`, §15.2). Une réadmission par `peer add` remplace la fiche :
    déjà enregistrée ou encore en attente, elle n'est pas un changement refusé.
-   `peer add` la met en attente avant d'écrire `network.toml` ; si cette
-   écriture échoue, l'admission reste en attente et sera enregistrée.
+   `peer add` la met en attente avant d'écrire `network.toml` ; si le fichier
+   n'a pas été écrit, l'admission qu'il venait de mettre en attente est
+   retirée.
    La fiche survit au retrait du pair : un pair ajouté par `POST /api/network`
    ou par un fichier relu lui est comparé de même. Sous des épingles qu'elle
    contredit, il n'est pas admis : `409`, ou, pour un fichier relu, il est

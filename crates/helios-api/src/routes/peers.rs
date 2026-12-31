@@ -1,6 +1,7 @@
 //! Peer admission and revocation.
 
 use super::*;
+use crate::certificates::TrustUpdateHandler;
 use crate::key_negotiation::{PeerPskView, PskSlotView};
 
 /// An authorized WireGuard peer, as exposed to the UI.
@@ -241,12 +242,10 @@ async fn admit_peer(
     if admission.changed_config() {
         if let Err(refusal) = apply_network(&s, updated, basis).await {
             // Nothing was written: a row this request created would read as
-            // a removed key. Unless the file declares the key by now.
-            let declared = aether::NetworkConfig::load()
-                .is_ok_and(|file| file.peers.iter().any(|peer| peer.public_key.trim() == key));
+            // a removed key.
             if let Some(handler) = s.trust_update.as_ref() {
-                if admission.outcome == AdmissionOutcome::Admitted && !recorded && !declared {
-                    handler.withdraw_admission(key).await;
+                if admission.outcome == AdmissionOutcome::Admitted && !recorded {
+                    withdraw_unless_declared(handler.as_ref(), key).await;
                 }
             }
             return Err(refusal);
@@ -261,6 +260,20 @@ async fn admit_peer(
         "peer admitted"
     );
     Ok(Json(summary))
+}
+
+/// Withdraws the row of `key`, unless the file declares it by now. The file is
+/// read and the row withdrawn under its lock, against the console and the door.
+/// A file that cannot be locked or read keeps the row.
+async fn withdraw_unless_declared(handler: &dyn TrustUpdateHandler, key: &str) {
+    let Ok(Ok(_file)) = tokio::task::spawn_blocking(aether::NetworkConfig::lock).await else {
+        return;
+    };
+    let undeclared = aether::NetworkConfig::load()
+        .is_ok_and(|file| !file.peers.iter().any(|peer| peer.public_key.trim() == key));
+    if undeclared {
+        handler.withdraw_admission(key).await;
+    }
 }
 
 /// Hands the peer's first generation to the certificate registry.
