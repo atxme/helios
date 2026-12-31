@@ -328,7 +328,7 @@ batches:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
   reads: Schéma PROP-SCHEMA, fiches catalogue des obligations concernées. Transmissions de PROP-FRA vers PROP-ETAT (limites et transmitted de prop-fra.yaml), rangs 14 et 15 du §13 étape 4 (FRA-03-P08 et P09, ETAT-05).
-  status: in_progress
+  status: done
 - id: B17
   title: Propriétés dérivation et observations
   tasks:
