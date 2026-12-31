@@ -86,6 +86,11 @@ pub fn queue_admission(
     Ok(path)
 }
 
+/// Whether an admission of this key waits to be recorded.
+pub fn has_queued_entry(registry_path: &Path, wg_public_key: &str) -> bool {
+    admission_file(registry_path, wg_public_key).is_file()
+}
+
 fn admission_file(registry_path: &Path, wg_public_key: &str) -> PathBuf {
     let key = aether::certificates::encoding::Fingerprint::of(wg_public_key.as_bytes()).to_hex();
     admission_inbox(registry_path).join(format!("{key}.json"))

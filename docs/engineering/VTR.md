@@ -97,6 +97,7 @@ la campagne précédente.
 | VTR-51 | « Ajouter ce PC » sur un domaine neuf (ECA-84) et essai du guichet d'enrôlement (ADR-010), commit `5aca2666` | `scripts/enrolment_door_trial.py` et `scripts/emergency_exit_trial.py`, hors CI ; `scripts/regression.sh` sur ce poste avec Rust 1.100 ; relecture distincte, dont les remarques ont été suivies. Ensuite, seuls ont changé des documents et le verrou des outils de fuzzing de l'interface (`tar` 8.2.3), que la régression locale ne lit pas | guichet : 22 contrôles passés, ECA-85 affiché ouvert ; sortie d'urgence : dix sur dix ; 7 654 tests Rust passés, 0 échec, 16 ignorés ; interfaces : 265 et 696 ; audit et politique des dépendances respectés. `a_device_is_added_on_a_domain_whose_anchor_never_rotated` échoue sans la correction |
 | VTR-52 | tunnel monté quand la gateway, le réseau ou l'admission manquent, et les deux parcours d'ajout (ADR-010, ADR-011), sur Helios 6.13.0, commit `cb0aa407` plus les essais eux-mêmes | `scripts/tunnel_resilience_trial.py` et `scripts/device_code_trial.py`, hors CI : `heliosd` et Orion headless réels, vrai tunnel WireGuard, puce TPM et clés de sécurité simulées ; les cérémonies d'ajout sont le code d'Orion (`ceremony/tests/real_gateway.rs`), sans sa fenêtre ; relecture distincte, dont les réserves ont été suivies | résilience : 19 contrôles passés. Adaptateur et routes gardés après une perte et rendus à la déconnexion (SRS-ORI-001, SRS-ORI-025) ; pair retiré ôté du plan de données, plus aucun paquet vers la gateway (SRS-ADM-006, sans essai d'un flux relayé vers un tiers) ; échec affiché quand la reprise s'arrête (SRS-PSK-050, sans compter les tentatives). Après un redémarrage de `heliosd`, l'API revient en 153 s, ce qui concorde avec la péremption à 150 s (V5 §12.5). Ajout d'appareil : 6 contrôles passés, chaque nouvel appareil monte son tunnel et y fait passer un paquet |
 | VTR-53 | refus, à « Ajouter ce PC », d'un guichet présentant une identité de gateway que le coffre a révoquée (ECA-85) | tests `signing_a_revocation_keeps_the_revoked_leaf_in_the_relay` (`astra-operator`) `no_device_is_added_at_a_door_presenting_a_revoked_identity` (Orion) et `apply_local_keeps_a_leaf_revoked_while_the_rotation_waited` (rotation reprise après la révocation), ces deux derniers vus échouer sans la correction ; `an_invitation_never_pins_a_revoked_leaf` ; `scripts/enrolment_door_trial.py`, hors CI, qui joue la cérémonie d'Orion contre `heliosd` après une révocation réelle | tests passés ; essai : refus avant toute clé, les autres contrôles du guichet inchangés |
+| VTR-54 | refus du retour d'une clé retirée par `heliosd peer add` et `POST /api/peers` sans demande explicite (SRS-ADM-056) | les tests de la RTM ; les deux tests de refus vus échouer sans la vérification | tests passés |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
 tous été exécutés et sont passés. La RTM en nomme 599 au 25
@@ -139,14 +140,14 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 
 | Verdict | Nombre |
 | --- | --- |
-| vérifiée | 86 |
+| vérifiée | 87 |
 | à jouer sur cible | 35 |
 | à inspecter | 14 |
 | à relire | 256 |
 | partielle | 42 |
 | non vérifiée | 0 |
 | non conforme | 0 |
-| **total** | **433** |
+| **total** | **434** |
 
 - **Non conformes** : aucune. Écarts soldés : [ECARTS §4](ECARTS.md#4-écarts-soldés).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle

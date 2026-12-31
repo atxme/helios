@@ -766,6 +766,7 @@ fn deliver(
             publish,
             deposit,
             accepted,
+            registry,
             delivery.gateway,
             pin,
             &read_negotiation,
@@ -858,7 +859,10 @@ fn resume(
     } = resuming;
 
     if let Some((refusal, message)) = gateway_error {
-        return stop_with_leaves(ceremony, publish, deposit, &accepted, refusal, message);
+        let allowed = readmission_allowed(registry, &accepted);
+        return stop_with_leaves(
+            ceremony, publish, deposit, &accepted, allowed, refusal, message,
+        );
     }
 
     let request = &accepted.request;
@@ -1217,6 +1221,14 @@ fn draft_from_export(
     )
 }
 
+/// Whether the invitation behind `accepted` lets a removed key return. A record
+/// that cannot be read allows nothing.
+fn readmission_allowed(registry: &InvitationRegistry, accepted: &AcceptedEnrollment) -> bool {
+    registry
+        .load(&accepted.request.invitation_id)
+        .is_ok_and(|record| record.invitation.allow_readmission)
+}
+
 /// Hands over the kept leaves and the line that admits the peer by hand, then
 /// stops with the typed refusal.
 fn stop_with_leaves(
@@ -1224,10 +1236,11 @@ fn stop_with_leaves(
     publish: &mut dyn FnMut(OperatorStatus),
     deposit: &mut dyn FnMut(OperatorArtifact),
     accepted: &AcceptedEnrollment,
+    allow_readmission: bool,
     refusal: Refusal,
     message: String,
 ) -> Result<(), String> {
-    let handed = hand_over_leaves(deposit, accepted);
+    let handed = hand_over_leaves(deposit, accepted, allow_readmission);
     ceremony.refuse(refusal);
     publish(ceremony.status());
     Err(match handed {
@@ -1383,7 +1396,8 @@ fn keep_leaves(
     match registry.store_accepted(&accepted.request.invitation_id, accepted) {
         Ok(()) => Ok(()),
         Err(error) => {
-            let handed = hand_over_leaves(deposit, accepted);
+            let allowed = readmission_allowed(registry, accepted);
+            let handed = hand_over_leaves(deposit, accepted, allowed);
             ceremony.refuse(Refusal::AcceptanceNotKept);
             publish(ceremony.status());
             Err(match handed {
@@ -1405,17 +1419,23 @@ const NO_GATEWAY_CONNECTED: &str = "aucune gateway n'est connectée : admettre l
 ///
 /// `Err` is a stop, already published as a typed refusal (the gateway's, or a
 /// pin mismatch), with the reason as the message for the log.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the step takes each collaborator it reaches as its own parameter (status and artifact sinks, leaves, registry, gateway, its pin and reader), so each call site names what it is given; a parameter struct would only hide them"
+)]
 fn admit_or_stop(
     ceremony: &mut Ceremony,
     publish: &mut dyn FnMut(OperatorStatus),
     deposit: &mut dyn FnMut(OperatorArtifact),
     accepted: &AcceptedEnrollment,
+    registry: &InvitationRegistry,
     gateway: Option<&str>,
     pin: &GatewayPin,
     read: GatewayReader<'_>,
 ) -> Result<(), String> {
     use orion_core::gateway_admin as admin;
 
+    let allow_readmission = readmission_allowed(registry, accepted);
     let admitted: Result<(), (Refusal, String)> = match gateway {
         None => Err((
             Refusal::GatewayUnavailable,
@@ -1424,7 +1444,10 @@ fn admit_or_stop(
         Some(base) => read(base)
             .map_err(|error| (gateway_refusal(&error), error.to_string()))
             .and_then(|material| pin.check(&material))
-            .and_then(|()| admission_of(accepted).map_err(|message| (Refusal::Internal, message)))
+            .and_then(|()| {
+                admission_of(accepted, allow_readmission)
+                    .map_err(|message| (Refusal::Internal, message))
+            })
             .and_then(|admission| {
                 admin::orion_client()
                     .and_then(|client| {
@@ -1436,13 +1459,22 @@ fn admit_or_stop(
     let Err((refusal, message)) = admitted else {
         return Ok(());
     };
-    stop_with_leaves(ceremony, publish, deposit, accepted, refusal, message)
+    stop_with_leaves(
+        ceremony,
+        publish,
+        deposit,
+        accepted,
+        allow_readmission,
+        refusal,
+        message,
+    )
 }
 
 /// The admission of the device: a plain peer, never an administrator, held to
 /// ML-KEM at least.
 fn admission_of(
     accepted: &AcceptedEnrollment,
+    allow_readmission: bool,
 ) -> Result<orion_core::gateway_admin::PeerAdmission, String> {
     let pq = astra_operator::signing::encode_pq_certificate(&accepted.pq_certificate)
         .map_err(|error| format!("{error:#}"))?;
@@ -1453,6 +1485,7 @@ fn admission_of(
         minimum_key_negotiation_mode: ProtectionMode::MlKem,
         key_negotiation_certificate: accepted.tls_certificate.to_base64(),
         key_negotiation_pq_certificate: pq,
+        allow_readmission,
     })
 }
 
@@ -1461,6 +1494,7 @@ fn admission_of(
 fn hand_over_leaves(
     deposit: &mut dyn FnMut(OperatorArtifact),
     accepted: &AcceptedEnrollment,
+    allow_readmission: bool,
 ) -> Result<(), String> {
     let stem = accepted.request.request_id.to_hex();
     let tls_name = format!("{stem}-client-cert.der");
@@ -1472,6 +1506,7 @@ fn hand_over_leaves(
         &accepted.request.client_wg_public_key.to_base64(),
         &tls_name,
         &pq_name,
+        allow_readmission,
     );
     deposit(OperatorArtifact {
         file_name: tls_name,

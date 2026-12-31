@@ -3438,7 +3438,7 @@ création du registre et le premier démarrage qui suit.
 La révocation bloque les nouvelles négociations. Pour couper un tunnel déjà
 ouvert, retirer le pair avec `peer remove` ou depuis Orion. Après ce retrait,
 une nouvelle admission avec de nouveaux certificats remplace la fiche.
-Avec `heliosd peer add`, la gateway peut refuser le poste jusqu'au traitement
+Avec `heliosd peer add --allow-readmission`, la gateway peut refuser le poste jusqu'au traitement
 de la file d'admission par le démon.
 
 Le compteur de révocation est persisté avec les empreintes retirées et avance

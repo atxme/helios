@@ -47,6 +47,7 @@ fn leaves() -> Leaves {
 
 fn admission_of(leaves: &Leaves) -> PeerAdmission {
     PeerAdmission {
+        allow_readmission: false,
         name: "poste d'alice".into(),
         public_key: CLIENT_KEY.into(),
         admin: false,

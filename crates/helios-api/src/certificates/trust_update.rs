@@ -64,6 +64,14 @@ pub trait TrustUpdateHandler: Send + Sync {
         pq_certificate: Box<PqCertificate>,
     ) -> Result<(), TrustUpdateRefusal>;
 
+    /// Whether the registry has a row for this key. A row outlives the removal
+    /// of its peer.
+    async fn holds_record(&self, peer_wg_public_key: &str) -> bool;
+
+    /// Removes the row of an admission that was not written to the
+    /// configuration, so that asking again is not refused as a removed key.
+    async fn withdraw_admission(&self, peer_wg_public_key: &str);
+
     /// How the registry's record of `peer` contradicts its admission pins, or
     /// `None` when it does not (V5 spec §11.1).
     async fn pins_contradiction(&self, peer: &aether::WgPeer) -> Option<PinsContradiction>;
@@ -101,7 +109,7 @@ impl PinsContradiction {
         match self {
             Self::Revoked => "the certificate registry revoked the certificates of this peer, \
                               and accepts no pins for it; remove it from the configuration, then \
-                              admit it again with `heliosd peer add` and new certificates"
+                              admit it again with `heliosd peer add --allow-readmission` and new certificates"
                 .to_string(),
             Self::OtherCertificates => format!(
                 "{PINS_HELD_BY_REGISTRY}. To keep this record, send the pins of the certificates \

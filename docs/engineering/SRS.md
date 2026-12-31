@@ -330,6 +330,7 @@ désigne la signature par laquelle la gateway rend ce candidat définitif.
 | SRS-ADM-053 | **Ouverture d'un code.** La gateway ne doit ouvrir un code d'appareil que sur un dépôt que sa `CA-PQ` a signé pour elle. | Une autre gateway, un dépôt altéré, une invitation expirée ou de plus de PAR-68 sont refusés. | ADR-011, V5 §15.6 | T |
 | SRS-ADM-054 | **Jeton du code.** La gateway ne doit ni garder une demande, ni rendre les demandes ou le document d'un code, sans son jeton. | Un jeton faux reçoit le refus unique ; seule l'invitation se lit sans jeton. | ADR-011, V5 §15.6 | T |
 | SRS-ADM-055 | **Bornes des codes.** La gateway doit borner les codes ouverts à PAR-69 et les demandes par code à PAR-70. | Au-delà, le dépôt est refusé ; la même demande redéposée compte pour une. | ADR-011, V5 §15.6 | T |
+| SRS-ADM-056 | **Réadmission hors guichet.** `heliosd peer add` et `POST /api/peers` doivent refuser une clé retirée sans demande explicite de réadmission. | Rien n'est écrit sans `--allow-readmission` ou `allow_readmission` ; Orion ne la demande que si l'invitation l'autorise. | V5 §15.2 | T |
 
 ### 4.7 PKI — Certificats, Astra et autorité opérateur
 

@@ -131,8 +131,8 @@ pub(crate) fn drain_inbox_for_test(registry_path: &std::path::Path) {
 }
 
 pub use admission::{
-    admission_is_queued, check_queued_leaves, queue_admission, queued_fingerprints,
-    spawn_admission_drain, QueuedAdmission,
+    admission_is_queued, check_queued_leaves, has_queued_entry, queue_admission,
+    queued_fingerprints, spawn_admission_drain, QueuedAdmission,
 };
 pub use service::{spawn_maintenance, CertificateService};
 pub use views::{domain_view, enrolment_view};

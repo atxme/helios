@@ -40,6 +40,7 @@ pub(crate) fn peer_command(command: PeerCommand) -> anyhow::Result<()> {
             certificate,
             pq_certificate,
             minimum_mode,
+            allow_readmission,
         } => {
             // Read and checked before `network.toml` moves: an admission whose
             // certificates cannot be queued must not leave a peer admitted
@@ -61,7 +62,22 @@ pub(crate) fn peer_command(command: PeerCommand) -> anyhow::Result<()> {
                     minimum_mode,
                 },
                 queued,
-                |_| Ok(()),
+                |network| {
+                    // Read under the lock of the file, with the table.
+                    let recorded = holds_record(
+                        &helios_provisioning::certificates::CertificateRegistry::path(),
+                        &public_key,
+                    )?;
+                    if !allow_readmission
+                        && helios_provisioning::returns_removed_key(network, &public_key, recorded)
+                    {
+                        anyhow::bail!(
+                            "this key was removed, or its admission did not finish: pass \
+                             --allow-readmission to admit it again"
+                        );
+                    }
+                    Ok(())
+                },
             )?;
             let peer = &admission.peer;
             match peer.address_v6 {
@@ -169,17 +185,32 @@ pub(crate) fn admit_queued(
     // Queued before `network.toml` is written: the daemon compares a
     // peer it is about to admit with the record of its key, and the
     // queued admission is what says the record is being replaced.
+    let mut new_entry = None;
     if admission.outcome == helios_provisioning::AdmissionOutcome::Admitted {
         if let Some(queued) = queued {
-            certificates::queue_admission(
-                &helios_provisioning::certificates::CertificateRegistry::path(),
-                &queued,
-            )
-            .context("queueing the peer's first certificate generation")?;
+            let registry = helios_provisioning::certificates::CertificateRegistry::path();
+            let already = certificates::has_queued_entry(&registry, &queued.client_wg_public_key);
+            let path = certificates::queue_admission(&registry, &queued)
+                .context("queueing the peer's first certificate generation")?;
+            new_entry = (!already).then_some(path);
         }
     }
     if admission.changed_config() {
-        persist_peer_table(&file, &network)?;
+        if let Err(error) = persist_peer_table(&file, &network) {
+            // Recorded later, the queued leaves of a peer not admitted would
+            // read as those of a removed key. A write can report a failure
+            // once the file is replaced: the file says which happened.
+            let unwritten = NetworkConfig::load().is_ok_and(|written| {
+                !written
+                    .peers
+                    .iter()
+                    .any(|peer| peer.public_key == admission.peer.public_key)
+            });
+            if let Some(path) = new_entry.filter(|_| unwritten) {
+                let _ = std::fs::remove_file(path);
+            }
+            return Err(error);
+        }
     }
     drop(file);
     Ok(admission)
@@ -574,6 +605,25 @@ fn queue_console_admission(
     }))
 }
 
+/// Whether this key was admitted: a row in the certificate registry, or an
+/// admission the daemon has not recorded yet. A gateway without a trust domain
+/// has neither.
+fn holds_record(registry_path: &Path, public_key: &str) -> anyhow::Result<bool> {
+    let public_key = public_key.trim();
+    if certificates::has_queued_entry(registry_path, public_key) {
+        return Ok(true);
+    }
+    let Ok(key) = aether::certificates::encoding::WireGuardKey::parse(public_key) else {
+        // Not a key: admission refuses it on its own.
+        return Ok(false);
+    };
+    Ok(
+        helios_provisioning::certificates::CertificateRegistry::read(registry_path)
+            .with_context(|| format!("reading {}", registry_path.display()))?
+            .is_some_and(|registry| registry.peer(&key).is_some()),
+    )
+}
+
 /// Derives the floor without hiding an explicit operator one.
 ///
 /// `None` is a plain WireGuard peer: no explicit floor and no PQ identity to
@@ -774,6 +824,7 @@ mod tests {
             certificate,
             pq_certificate,
             minimum_mode: None,
+            allow_readmission: false,
         }
     }
 
@@ -825,6 +876,7 @@ mod tests {
             certificate: Some(leaves.tls.clone()),
             pq_certificate: Some(leaves.pq.clone()),
             minimum_mode: None,
+            allow_readmission: false,
         }
     }
 
@@ -994,6 +1046,28 @@ mod tests {
         );
     }
 
+    /// D-210: a key removed before the daemon recorded it has no row yet.
+    #[test]
+    fn peer_add_remembers_a_key_whose_admission_is_still_queued() {
+        if run_isolated_scenario("peer_add_remembers_a_key_whose_admission_is_still_queued") {
+            return;
+        }
+        let registry_path = helios_provisioning::certificates::CertificateRegistry::path();
+        trust_domain(&registry_path);
+        let directory = registry_path.parent().expect("test registry directory");
+        let public_key = peer_key(39);
+        let leaves = client_leaves(directory, &public_key, |_| {});
+        peer_command(add_with("alice", &public_key, &leaves)).expect("admitted");
+        peer_remove("alice").expect("removed");
+
+        let refusal =
+            peer_command(add_with("alice", &public_key, &leaves)).expect_err("removed since");
+        assert!(
+            refusal.to_string().contains("--allow-readmission"),
+            "{refusal}"
+        );
+    }
+
     /// The line Orion gives for the first workstation of a domain names the
     /// two leaves and no fingerprint (`admission_command_line`).
     #[test]
@@ -1016,6 +1090,7 @@ mod tests {
             certificate: Some(leaves.tls.clone()),
             pq_certificate: Some(leaves.pq.clone()),
             minimum_mode: Some(NegotiationMode::MlKem),
+            allow_readmission: false,
         })
         .expect("the leaves are enough");
 

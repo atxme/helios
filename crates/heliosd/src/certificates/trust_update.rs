@@ -76,6 +76,29 @@ impl TrustUpdateHandler for CertificateService {
             .await
     }
 
+    async fn holds_record(&self, peer_wg_public_key: &str) -> bool {
+        let registry = self.registry.lock().await;
+        registry
+            .state()
+            .peers
+            .contains_key(peer_wg_public_key.trim())
+    }
+
+    async fn withdraw_admission(&self, peer_wg_public_key: &str) {
+        if let Err(error) = self
+            .registry
+            .lock()
+            .await
+            .withdraw_admission(peer_wg_public_key)
+        {
+            tracing::error!(
+                %error,
+                "the certificate registry kept the row of an admission that failed: \
+                 admit the peer again with allow_readmission"
+            );
+        }
+    }
+
     async fn pins_contradiction(&self, peer: &aether::WgPeer) -> Option<PinsContradiction> {
         let registry = self.registry.lock().await;
         let state = registry.state();

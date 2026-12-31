@@ -777,6 +777,21 @@ struct RecordingTrustHandler {
 
 #[async_trait::async_trait]
 impl certificates::TrustUpdateHandler for RecordingTrustHandler {
+    async fn withdraw_admission(&self, peer_wg_public_key: &str) {
+        self.admitted
+            .lock()
+            .unwrap()
+            .retain(|key| key != peer_wg_public_key);
+    }
+
+    async fn holds_record(&self, peer_wg_public_key: &str) -> bool {
+        self.admitted
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|key| key == peer_wg_public_key)
+    }
+
     async fn pins_contradiction(
         &self,
         _peer: &aether::WgPeer,
@@ -856,6 +871,93 @@ async fn admission_into_a_trust_domain_refuses_fingerprints_alone() {
         message.contains("certificates"),
         "the refusal names what is missing: {message}"
     );
+}
+
+/// An admission of `NEW_KEY` with two leaves and the pins that name them.
+fn laptop_admission(extra: &str) -> Request<Body> {
+    use base64::Engine as _;
+
+    // Sized like a real leaf: the route reads it, the stand-in registry
+    // verifies nothing.
+    let zeros = |length| base64::engine::general_purpose::STANDARD.encode(vec![0u8; length]);
+    let pq = aether::key_negotiation::PqCertificate {
+        version: aether::key_negotiation::PQ_CERTIFICATE_VERSION,
+        serial: [3; 16],
+        subject: "laptop".into(),
+        issuer: "CA-PQ".into(),
+        role: aether::key_negotiation::PqCertificateRole::Client,
+        wireguard_public_key: NEW_KEY.into(),
+        ml_dsa_87_public_key: zeros(2592),
+        not_before_unix: 1,
+        not_after_unix: 86_400,
+        ml_dsa_87_signature: zeros(4627),
+    };
+    let tls = aether::certificates::encoding::DerCertificate::new(vec![0; 3]).expect("TLS leaf");
+    let tls_pin = tls.fingerprint().to_hex();
+    let pq_pin = aether::certificates::gateway::pq_certificate_fingerprint(&pq)
+        .expect("PQ fingerprint")
+        .to_hex();
+    let pq =
+        base64::engine::general_purpose::STANDARD.encode(serde_json::to_vec(&pq).expect("PQ leaf"));
+    admin_request(
+        "/api/peers",
+        &format!(
+            r#"{{"name":"laptop","public_key":"{NEW_KEY}","key_negotiation_certificate_sha256":"{tls_pin}","key_negotiation_pq_certificate_sha256":"{pq_pin}","key_negotiation_certificate":"AAAA","key_negotiation_pq_certificate":"{pq}"{extra}}}"#
+        ),
+    )
+}
+
+/// D-210: a key the registry has a row for and the table no longer declares
+/// was removed. The route brings it back only when asked to by name.
+#[tokio::test]
+async fn a_removed_key_is_admitted_again_only_when_asked_for() {
+    let (_lock, path) = isolated_config().await;
+    let (mut state, _cmd_rx) = state();
+    state.trust_update = Some(Arc::new(RecordingTrustHandler {
+        contradiction: certificates::PinsContradiction::OtherCertificates,
+        admitted: std::sync::Mutex::new(vec![NEW_KEY.to_string()]),
+    }));
+    let app = router(state);
+
+    let response = app.clone().oneshot(laptop_admission("")).await.unwrap();
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    assert!(!path.exists(), "nothing is written");
+
+    let response = app
+        .oneshot(laptop_admission(r#","allow_readmission":true"#))
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+}
+
+/// D-210: an admission that wrote no configuration leaves no row behind, so
+/// the same request asked again is not taken for a removed key.
+#[tokio::test]
+async fn a_failed_first_admission_can_be_asked_again() {
+    let (_lock, path) = isolated_config().await;
+    let handler = Arc::new(RecordingTrustHandler {
+        contradiction: certificates::PinsContradiction::OtherCertificates,
+        admitted: Default::default(),
+    });
+    let (mut unreachable, cmd_rx) = state();
+    unreachable.trust_update = Some(handler.clone());
+    drop(cmd_rx);
+
+    let response = router(unreachable)
+        .oneshot(laptop_admission(""))
+        .await
+        .unwrap();
+    assert!(response.status().is_server_error());
+    assert!(!path.exists(), "nothing is written");
+    assert!(handler.admitted.lock().unwrap().is_empty());
+
+    let (mut state, _cmd_rx) = state_with_mode(true);
+    state.trust_update = Some(handler.clone());
+    let response = router(state).oneshot(laptop_admission("")).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(*handler.admitted.lock().unwrap(), [NEW_KEY]);
 }
 
 /// D-78: new pins for a peer the registry has another record of are refused

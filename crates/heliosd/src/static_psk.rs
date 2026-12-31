@@ -814,7 +814,7 @@ fn fill_missing(
             "the sealed static PSK of these peers belongs to an earlier admission and is not \
              used: they cannot connect until they negotiate a PSK, or until a new \
              `preshared_key` is written in network.toml and heliosd restarted. To drop the old \
-             one, remove the peer and admit it again while heliosd runs"
+             one, remove the peer and admit it again with --allow-readmission while heliosd runs"
         );
     }
     Ok(())

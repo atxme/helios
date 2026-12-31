@@ -1,6 +1,7 @@
 //! Peer admission and revocation.
 
 use super::*;
+use crate::certificates::TrustUpdateHandler;
 use crate::key_negotiation::{PeerPskView, PskSlotView};
 
 /// An authorized WireGuard peer, as exposed to the UI.
@@ -131,6 +132,9 @@ pub struct PeerAdmitRequest {
     /// The client's ML-DSA-87 leaf, its JSON document in base64.
     #[serde(default)]
     pub key_negotiation_pq_certificate: Option<String>,
+    /// Brings back a key that was removed. Refused without it.
+    #[serde(default)]
+    pub allow_readmission: bool,
 }
 
 #[derive(Deserialize)]
@@ -163,6 +167,9 @@ async fn admit_peer(
     s: AppState,
     body: PeerAdmitRequest,
 ) -> Result<Json<PeerSummary>, (StatusCode, String)> {
+    // One admission at a time: the row one of them withdraws is its own.
+    static ADMISSIONS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _turn = ADMISSIONS.lock().await;
     network::settle(&s).await?;
     let (mut updated, basis) = running_copy(&s).await;
     // The collision view takes the live WireGuard table as well as the
@@ -198,6 +205,22 @@ async fn admit_peer(
     .map_err(admission_status)?;
     let peer = &admission.peer;
 
+    // `Admitted` means the running table does not declare the key: with a
+    // registry row, it was removed.
+    let key = body.public_key.trim();
+    let recorded = match s.trust_update.as_ref() {
+        Some(handler) => handler.holds_record(key).await,
+        None => false,
+    };
+    if admission.outcome == AdmissionOutcome::Admitted && recorded && !body.allow_readmission {
+        return Err((
+            StatusCode::CONFLICT,
+            "this key was removed, or its admission did not finish: admit it again with \
+             allow_readmission"
+                .to_string(),
+        ));
+    }
+
     // The certificate registry **before** the configuration is written: a peer
     // in `network.toml` with no registry row is a client that connects and can
     // never renew, and nothing later says so. The reverse — a row for a peer
@@ -217,7 +240,16 @@ async fn admit_peer(
         .find(|declared| declared.name == peer.name)
         .map_or_else(|| PeerSummary::from_config(peer), PeerSummary::from_config);
     if admission.changed_config() {
-        apply_network(&s, updated, basis).await?;
+        if let Err(refusal) = apply_network(&s, updated, basis).await {
+            // Nothing was written: a row this request created would read as
+            // a removed key.
+            if let Some(handler) = s.trust_update.as_ref() {
+                if admission.outcome == AdmissionOutcome::Admitted && !recorded {
+                    withdraw_unless_declared(handler.as_ref(), key).await;
+                }
+            }
+            return Err(refusal);
+        }
     }
 
     tracing::info!(
@@ -228,6 +260,20 @@ async fn admit_peer(
         "peer admitted"
     );
     Ok(Json(summary))
+}
+
+/// Withdraws the row of `key`, unless the file declares it by now. The file is
+/// read and the row withdrawn under its lock, against the console and the door.
+/// A file that cannot be locked or read keeps the row.
+async fn withdraw_unless_declared(handler: &dyn TrustUpdateHandler, key: &str) {
+    let Ok(Ok(_file)) = tokio::task::spawn_blocking(aether::NetworkConfig::lock).await else {
+        return;
+    };
+    let undeclared = aether::NetworkConfig::load()
+        .is_ok_and(|file| !file.peers.iter().any(|peer| peer.public_key.trim() == key));
+    if undeclared {
+        handler.withdraw_admission(key).await;
+    }
 }
 
 /// Hands the peer's first generation to the certificate registry.

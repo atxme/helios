@@ -74,6 +74,16 @@ impl CertificateRegistry {
         Ok(())
     }
 
+    /// Forgets the record of an admission that never reached the peer table.
+    /// Left in place, it would read as that of a removed key.
+    pub fn withdraw_admission(&mut self, wg_public_key: &str) -> Result<(), RegistryError> {
+        let mut candidate = self.state.clone();
+        if candidate.peers.remove(wg_public_key.trim()).is_some() {
+            self.persist(candidate)?;
+        }
+        Ok(())
+    }
+
     /// Persists a candidate generation and returns the receipt to be signed.
     ///
     /// `caller_wg_public_key` is the identity the transport proved — resolved
