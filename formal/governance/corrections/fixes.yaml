@@ -6728,16 +6728,26 @@ fixes:
 - id: D-211
   source: models/tamarin/tam-03/TAM-03.md (relecture de TAM-03, reproduit par reach_response_for_a_request_never_accepted, 2026-12-31)
   nature: écart
-  status: a_classer
+  status: fusionne
   proposition: 'La réponse signée de la gateway (§8.3) ne couvre ni la clé ML-KEM ni le nonce de la requête. Avec la
     clé ML-DSA du client et le contrôle du canal, clé de la gateway intacte, Orion vérifie une réponse à une requête
     que la gateway n’a jamais acceptée : AUT-01-P22 ne tient pas sans condition sur le client. Aucune perte de secret
     établie ; handshake et commit non modélisés. Deux voies : ajouter la condition à la fiche, ou faire signer à la
     réponse une empreinte de la requête (change le format sur le fil).'
-  disposition: null
-  decided_by: null
-  rationale: null
+  disposition: contrat
+  decided_by: responsable
+  rationale: >-
+    Décidé par le responsable le 2026-12-31 : écrire la limite, sans changer le format sur le fil ; il juge le
+    vol de ces clés très difficile au vu des protections d’Orion et de Windows (appréciation non vérifiée ici).
   clauses:
   - §8.3
   adr: []
-  weakens_guarantee: null
+  weakens_guarantee: false
+  classification_review: null
+  batch: null
+  branch: fix/formal-D-211
+  commits: [a7ccee42]
+  tests: [aucun, texte seul]
+  version: aucune, texte seul
+  merged_in: a7ccee42
+  reexamen: 'Puce du §17.3 ; AUT-01-P22 ne revendique plus ADV-C-TLS-MLDSA. Régression complète, et CI verte après relance d’un essai instable du pilote WireGuard.'

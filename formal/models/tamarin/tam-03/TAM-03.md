@@ -3,7 +3,7 @@ task: TAM-03
 batch: B20
 repo_sha: cc936e25
 inputs:
-  - {path: docs/specification/NEGOCIATION-DE-CLE-V5.md, git_blob_or_sha256: dec0681ad59e4d22bbed5e60218f5ce0701fd872}
+  - {path: docs/specification/NEGOCIATION-DE-CLE-V5.md, git_blob_or_sha256: d1e06b776b8724b1ff589d250bd7c4e33c54e112}
   - {path: formal/models/tamarin/tam-00/primitives.inc, git_blob_or_sha256: 0fa819431931d12b0a56fb2e3aff184bb84fc4a4}
   - {path: formal/models/tamarin/tam-03/negotiation.spthy, git_blob_or_sha256: 6c46837bcf99eab6190be5c6961dd57b2bb874b2}
   - {path: formal/models/tamarin/tam-03/check_negotiation.py, git_blob_or_sha256: d299b65aba4416d3b723421c78d573e0c31927a1}

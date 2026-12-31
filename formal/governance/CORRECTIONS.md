@@ -816,6 +816,12 @@ bornes qui en découlent, les lots qui citent les §11.1, §11.2 et §13. Relect
 - Restent : `POST /api/network` et le fichier rétablissent la clé (D-209) ; une
   admission interrompue entre les deux écritures laisse une fiche.
 
+### D-211
+
+- La réponse signée ne lie pas toute la requête ; le §17.3 le dit et nomme les
+  trois clés dont la fuite ensemble fait cesser la garantie.
+- `AUT-01-P22` ne revendique plus `ADV-C-TLS-MLDSA`.
+
 ### Textes de gouvernance
 
 - `ETAT.md`, « Résultats à connaître avant de modéliser » : la ligne sur `ETAT-03` décrivait le code de `fced071d` ; mise à jour avec ce document.
