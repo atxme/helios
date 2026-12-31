@@ -6672,27 +6672,29 @@ fixes:
 - id: D-209
   source: properties/prop-enr/prop-enr.yaml (relecture de PROP-ENR, 2026-12-31)
   nature: écart
-  status: a_classer
+  status: fusionne
   proposition: 'Constat de lecture d’un relecteur distinct, non reproduit. Contradiction : le §15.2 dit qu’une clé
     retirée ne revient que par une invitation avec allow_readmission ; le §11.1 la fait revenir par peer add, POST
     /api/network ou le fichier. Depuis la fusion de D-210, peer add exige
     --allow-readmission : restent POST /api/network et le fichier.'
-  disposition: null
-  decided_by: null
-  rationale: null
+  disposition: contrat
+  decided_by: responsable
+  rationale: >-
+    Décidé par le responsable le 2026-12-31 : POST /api/network et le fichier continuent de rétablir une
+    clé retirée, voie de réparation réservée à l’administrateur. Le §15.2 le dit.
   clauses:
   - §15.2
   - §11.1
   adr: []
-  weakens_guarantee: null
+  weakens_guarantee: false
   classification_review: null
   batch: null
-  branch: null
-  commits: []
-  tests: []
-  version: null
-  merged_in: null
-  reexamen: null
+  branch: fix/formal-D-209
+  commits: [01606f92]
+  tests: [aucun, texte seul]
+  version: aucune, texte seul
+  merged_in: 01606f92
+  reexamen: 'Phrase du contrat seule ; régression complète et CI, après relance d’un essai instable du pilote WireGuard. Aucune fiche de propriété ne borne la voie de réparation.'
 - id: D-210
   source: properties/prop-enr/prop-enr.yaml (relecture de PROP-ENR, 2026-12-31)
   nature: écart

@@ -108,7 +108,7 @@ Aucun modèle n'est exécuté et aucune fiche ne porte de verdict : les énoncé
 | --- | --- | --- |
 | D-207 | La CSR TLS d'une demande ne nomme ni l'invitation ni la demande. | à classer |
 | D-208 | La demande d'amorçage de la gateway n'est pas authentifiée à l'opérateur. | à classer |
-| D-209 | Le contrat disait qu'une clé retirée ne revient que par invitation. | tranchée : la voie de réparation reste, le §15.2 la dit |
+| D-209 | Le contrat disait qu'une clé retirée ne revient que par invitation. | tranchée par le responsable : la voie de réparation reste, le §15.2 la dit |
 | D-210 | La console et l’API d’admission réadmettaient une clé retirée sans le demander. | corrigée sur `main` |
 
 ## Limites

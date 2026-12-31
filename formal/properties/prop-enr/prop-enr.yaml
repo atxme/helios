@@ -1014,7 +1014,7 @@ properties:
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §15.2
-    clause: ne peut être réadmise que par une invitation portant `allow_readmission = true`
+    clause: réadmet une clé retirée par `peer remove` que si elle porte `allow_readmission = true`
   obligation:
     id: ENR-05
     objective: La réadmission d’une clé révoquée exige une invitation qui l’autorise ; toute admission exige un certificat PQ et le plancher ml_kem.
@@ -1118,7 +1118,7 @@ properties:
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §15.2
-    clause: ne peut être réadmise que par une invitation portant `allow_readmission = true`
+    clause: réadmet une clé retirée par `peer remove` que si elle porte `allow_readmission = true`
   obligation:
     id: ENR-05
     objective: La réadmission d’une clé révoquée exige une invitation qui l’autorise ; toute admission exige un certificat PQ et le plancher ml_kem.

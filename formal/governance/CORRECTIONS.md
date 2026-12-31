@@ -803,6 +803,11 @@ bornes qui en découlent, les lots qui citent les §11.1, §11.2 et §13. Relect
 - Aucune entrée du référentiel ne cite ces fiches (`check_corrections.py --impacts`).
 - `PROP-OBS` : OBS-03-P06 réexaminée à `0d737402` ; les cartes qui citent F-01 (D-199, part faite) ou F-03 décrivent le code de `4e66feec` et sont à réexaminer à la nouvelle révision.
 
+### D-209
+
+- `POST /api/network` et le fichier continuent de rétablir une clé retirée,
+  voie de réparation de l'administrateur ; le §15.2 le dit.
+
 ### D-210
 
 - `heliosd peer add` et `POST /api/peers` refusent une clé retirée sans
