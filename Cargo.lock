@@ -284,7 +284,7 @@ dependencies = [
 
 [[package]]
 name = "astra-operator"
-version = "3.9.0"
+version = "3.9.1"
 dependencies = [
  "aether",
  "aether-fido",
@@ -3959,7 +3959,7 @@ dependencies = [
 
 [[package]]
 name = "orion"
-version = "7.13.2"
+version = "7.13.3"
 dependencies = [
  "aether",
  "aether-fido",
