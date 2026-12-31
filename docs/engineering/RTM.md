@@ -47,7 +47,7 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | non conforme | 0 |
 | **total** | **434** |
 
-La matrice cite 754 tests distincts, passés du 24 au 30 décembre 2026
+La matrice cite 755 tests distincts, passés du 24 au 31 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir :
 c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -195,7 +195,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-NEG-041 | SEQ-03 | [`aether/src/key_negotiation/messages.rs`](../../crates/aether/src/key_negotiation/messages.rs) | `crates/aether/src/key_negotiation/tests.rs::response_refuses_mode_downgrade_transaction_and_challenge_replay` | relue | vérifiée |
 | SRS-NEG-042 | SEQ-03 | [`aether-key-negotiation/src/server.rs`](../../crates/aether-key-negotiation/src/server.rs) | `crates/aether-key-negotiation/src/tests/connection_lifecycle.rs::a_mismatched_confirmation_is_refused_then_the_connection_is_closed` | partielle | partielle |
 | SRS-NEG-043 | SEQ-03 | [`aether-key-negotiation/src/client.rs`](../../crates/aether-key-negotiation/src/client.rs) | `crates/aether-key-negotiation/src/tests/session_rules.rs::a_signed_commit_for_another_transaction_or_challenge_is_refused` | relue | vérifiée |
-| SRS-NEG-044 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_produces_distinct_values` | partielle | partielle |
+| SRS-NEG-044 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_produces_distinct_values`, `crates/aether/src/key_negotiation/tests.rs::an_all_zero_nonce_is_refused_on_reception` | partielle | partielle |
 | SRS-NEG-045 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_matches_the_profile_the_specification_asks_for` | partielle | partielle |
 | SRS-NEG-046 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | `crates/aether/src/random.rs::the_shipped_provider_matches_the_profile_the_specification_asks_for` | partielle | partielle |
 | SRS-NEG-047 | SEQ-03 | [`aether/src/random.rs`](../../crates/aether/src/random.rs) | sans objet | — | à inspecter |
@@ -584,7 +584,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-NEG-038 | Mode vérifié par Orion | le refus est vérifié sur le message ; l'absence de pose du PSK dans le plan de données ne l'est pas |
 | SRS-NEG-040 | Signature sans ambiguïté | les octets de la confirmation et du commit ne sont pas comparés à la spécification |
 | SRS-NEG-042 | Confirmation d'une autre transaction | un autre identifiant est essayé ; un autre défi ne l'est pas |
-| SRS-NEG-044 | Valeurs neuves | deux tirages du générateur sont comparés ; les valeurs de deux négociations ne le sont pas |
+| SRS-NEG-044 | Valeurs neuves | deux tirages du générateur sont comparés et un nonce nul est refusé ; les valeurs de deux négociations ne sont pas comparées |
 | SRS-NEG-045 | Générateur admis | le test compare la description annoncée à la règle, et sa version à celle de la bibliothèque liée ; le mécanisme annoncé n'est pas comparé |
 | SRS-NEG-046 | Réamorçage | le test compare l'intervalle annoncé à la borne, pas la bibliothèque liée |
 | SRS-NEG-048 | Générateur annoncé | le contenu de la bannière est comparé à la bibliothèque liée ; son écriture au journal ne l'est pas |
