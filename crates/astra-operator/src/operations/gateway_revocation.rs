@@ -34,7 +34,7 @@
 
 use std::path::Path;
 
-use aether::certificates::encoding::MlDsa87PublicKey;
+use aether::certificates::encoding::{Fingerprint, MlDsa87PublicKey};
 use aether::certificates::gateway::GatewayIdentityTransition;
 use aether::certificates::operator_session::{AstraManifest, RevocationManifest};
 use aether::certificates::revocation::{RevocationReason, RevocationScope};
@@ -919,6 +919,10 @@ fn sign_revocation_round(
             "la révocation signée ne correspond pas à la campagne approuvée".into(),
         )
     })?;
+    // Before the revocation is recorded or sent: once it exists, no device is added at a door
+    // presenting this leaf, whatever becomes of the deposit.
+    remember_revoked_leaf(vault_path, target.active_pq_certificate_fingerprint)
+        .map_err(internal)?;
 
     let signed_revocation = SignedRevocation {
         operation_id: request.operation_id,
@@ -944,6 +948,13 @@ fn sign_revocation_round(
     };
     save(&record_path(vault_path), &signed).map_err(internal)?;
     Ok(signed)
+}
+
+fn remember_revoked_leaf(vault_path: &Path, leaf: Fingerprint) -> Result<()> {
+    let path = handoff::path_beside(vault_path);
+    let mut relay = handoff::load(&path)?;
+    relay.revoke_gateway_leaf(leaf);
+    handoff::save(&path, &relay)
 }
 
 /// Refuses the revocation of a gateway already revoked, before any campaign is opened.

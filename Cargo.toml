@@ -41,7 +41,6 @@ default-members = [
 edition = "2021"
 license = "MIT OR Apache-2.0"
 authors = ["Helios contributors"]
-repository = "https://github.com/atxme/helios"
 rust-version = "1.100"
 
 # Règles de lint communes, héritées par chaque crate (`[lints] workspace = true`).
@@ -140,7 +139,6 @@ http-body-util = "0.1"
 time = "0.3"
 futures-util = "0.3"
 bytes = "1"
-netlink-sys = { version = "0.8", features = ["tokio_socket"] }
 # Backend crypto : AWS-LC (aws-lc-sys), non-FIPS → statique, builder `cc`, aucune
 # toolchain CMake/Go/Ninja ni bindgen (bindings pré-générés). ML-KEM-768 (FIPS 203)
 # est dans l'API `kem` standard. `prebuilt-nasm` évite NASM sur Windows x86-64.
@@ -172,7 +170,6 @@ hex = "0.4"
 defguard_wireguard_rs = "0.12"
 
 aether = { path = "crates/aether" }
-astra = { path = "crates/astra" }
 astra-operator = { path = "crates/astra-operator" }
 astra-channel = { path = "crates/astra-channel" }
 helios-provisioning = { path = "crates/helios-provisioning" }

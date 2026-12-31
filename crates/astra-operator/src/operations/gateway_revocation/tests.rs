@@ -628,6 +628,26 @@ fn revocation_without_replacement_names_no_transition() {
 }
 
 #[test]
+fn signing_a_revocation_keeps_the_revoked_leaf_in_the_relay() {
+    let scenario = Scenario::new(false);
+    let remote = Remote::new(&scenario);
+    let domain = &scenario.domain;
+    let relay = || handoff::load(&handoff::path_beside(&domain.path)).expect("relay");
+    assert!(relay().revoked_gateway_leaves.is_empty());
+    let written = std::fs::read_to_string(handoff::path_beside(&domain.path)).expect("relay");
+    assert!(!written.contains("revoked_gateway_leaves"), "{written}");
+
+    let signed = sign_revocation(&remote, domain, false);
+    let TrustUpdateObject::CertificateRevocation(object) =
+        &revocation_of(&signed).result.objects[0]
+    else {
+        panic!("a revocation");
+    };
+    let revoked = object.revoked_pq_fingerprint.expect("PQ leaf");
+    assert_eq!(relay().revoked_gateway_leaves, vec![revoked]);
+}
+
+#[test]
 fn resume_applies_the_replacement_after_the_revocation() {
     let scenario = Scenario::new(true);
     let remote = Remote::new(&scenario);

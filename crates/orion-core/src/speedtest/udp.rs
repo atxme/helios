@@ -346,7 +346,7 @@ impl ArrivalJitter {
     }
 
     fn millis(&self) -> Option<f64> {
-        (self.samples != 0).then(|| self.sum.as_secs_f64() * 1_000.0 / self.samples as f64)
+        (self.samples != 0).then_some(self.sum.as_secs_f64() * 1_000.0 / self.samples as f64)
     }
 }
 

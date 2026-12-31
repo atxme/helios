@@ -174,3 +174,42 @@ fn this_pc_and_another_device_are_added_at_a_running_gateway() {
     };
     keep(&exchange, "autre", &document);
 }
+
+/// ECA-85: the daemon still serves the identity its operator has just revoked.
+/// Driven by `scripts/enrolment_door_trial.py`.
+#[test]
+#[ignore = "needs the revoked gateway of scripts/enrolment_door_trial.py"]
+fn this_pc_is_refused_at_a_running_gateway_whose_identity_was_revoked() {
+    let vault = PathBuf::from(variable("HELIOS_TRIAL_VAULT"));
+    let registry =
+        InvitationRegistry::at(PathBuf::from(variable("HELIOS_TRIAL_EXCHANGE")).join("registry"));
+    let (_send, presses) = std::sync::mpsc::channel::<Press>();
+    let mut published = Vec::new();
+    let outcome = add_device(
+        &mut Ceremony::new(
+            Id16::new([5; 16]).expect("session"),
+            OperationLocator {
+                kind: OperationKind::AddDevice,
+                operation_id: None,
+            },
+        ),
+        &presses,
+        &mut |status| published.push(status),
+        &mut |artifact| panic!("nothing is delivered, not {artifact:?}"),
+        &vault,
+        &registry,
+        AddDevice {
+            name: "apres".into(),
+            endpoint: variable("HELIOS_TRIAL_ENDPOINT"),
+            request: Box::new(|_, _, _| panic!("no invitation is handed to the device")),
+        },
+        DOOR_PORT,
+        &|_| panic!("no key is asked for"),
+    );
+    let message = outcome.expect_err("refused");
+    assert!(message.contains("que ce coffre a révoquée"), "{message}");
+    assert_eq!(
+        published.last().and_then(|status| status.refusal),
+        Some(Refusal::HandoffMismatch)
+    );
+}

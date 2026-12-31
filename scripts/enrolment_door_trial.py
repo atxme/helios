@@ -6,6 +6,7 @@ vrais Orion (`--headless`), entre espaces réseau privés. Les clés de sécurit
 l'opérateur et la puce TPM sont simulées. « Ajouter ce PC » est refait pas à pas
 par `examples/emergency_exit_operator.rs` : l'essai éprouve la gateway et les
 bibliothèques d'Orion, pas la cérémonie de la fenêtre, que ses tests couvrent.
+Seul le refus sous une identité révoquée est joué par la cérémonie d'Orion.
 
     scripts/enrolment_door_trial.py [--no-build]
 
@@ -14,6 +15,7 @@ Hors CI.
 
 import argparse
 import json
+import os
 import pathlib
 import shlex
 import subprocess
@@ -23,9 +25,11 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import emergency_exit_trial as bench  # noqa: E402
+from device_code_trial import build_test  # noqa: E402
 from orion_headless import OrionHeadless  # noqa: E402
 
 DOOR_PORT = 51822
+REFUSED_TEST = "this_pc_is_refused_at_a_running_gateway_whose_identity_was_revoked"
 FIELDS = ("name", "endpoint", "peer_public_key", "address", "address_v6", "allowed_ips",
           "persistent_keepalive", "heliosd_url", "ssh_target", "dns", "key_negotiation")
 
@@ -193,26 +197,29 @@ def trial(work, operator, vault, heliosd, gateway, authority_service, orion, aut
         check("la gateway se dit révoquée",
               "gateway certificate identity revoked" in gateway.since_start())
         disconnect(administrator)
-        late = engine("apres")
-        devices.append(late)
-        # The daemon still serves the revoked identity until it restarts.
-        try:
-            outcome = add_device("apres", late)
-        except SystemExit as error:
-            outcome = str(error)
-        # ECA-85, open: nothing on this path reads what the vault revoked. Shown,
-        # not counted, until it is decided where Orion keeps that.
-        if outcome == "admitted":
-            print("    OUVERT (ECA-85)  le guichet sous l'identité révoquée admet", flush=True)
-        else:
-            check("le guichet sous l'identité révoquée est refusé (ECA-85 à revoir)",
-                  outcome == "the gateway refused: its journal says why", outcome)
+        # The daemon still serves the revoked identity until it restarts, and
+        # Orion's own « Ajouter ce PC » refuses it (ECA-85): the ceremony's code,
+        # not this trial's step by step.
+        exchange = work / "exchange"
+        exchange.mkdir()
+        ran = subprocess.run(
+            ["ip", "netns", "exec", "cl", str(work / "bin/orion-ceremonies"), REFUSED_TEST,
+             "--ignored", "--nocapture"],
+            capture_output=True, text=True, check=False, timeout=120,
+            env={**os.environ, "HELIOS_TRIAL_VAULT": vault,
+                 "HELIOS_TRIAL_ENDPOINT": f"{bench.GATEWAY}:{bench.WG_PORT}",
+                 "HELIOS_TRIAL_EXCHANGE": str(exchange)})
+        check("« Ajouter ce PC » refuse le guichet sous l'identité révoquée",
+              ran.returncode == 0 and "1 passed" in ran.stdout, ran.stdout + ran.stderr)
     finally:
         for device in devices:
             device.close()
 
 
 bench.trial = trial
+# Importing the other trial has added it already; said here so the need shows.
+if build_test not in bench.EXTRA_PROGRAMS:
+    bench.EXTRA_PROGRAMS.append(build_test)
 bench.__file__ = str(pathlib.Path(__file__).resolve())
 
 if __name__ == "__main__":

@@ -142,6 +142,14 @@ pub(super) fn prepare(
     let door =
         tauri::async_runtime::block_on(door_identity(host, door_port, &ca_pq_public_key, now))
             .map_err(|error| (door_refusal(&error), error.to_string()))?;
+    if relay
+        .refuses_gateway_leaf(&door.certificate)
+        .map_err(|error| mismatch(error.to_string()))?
+    {
+        return Err(mismatch(
+            "la gateway à cette adresse présente une identité que ce coffre a révoquée".to_string(),
+        ));
+    }
     let same_key = door.wireguard_public_key.trim() == gateway_key.trim();
     if !same_key || door.server_name != server_name {
         return Err(mismatch(

@@ -100,7 +100,7 @@ Par ordre de préférence :
    (« longueur vérifiée égale à 32 ci-dessus »), pas une généralité. `expect`
    échoue quand le lint ne se déclenche plus, ce qui retire les exceptions
    devenues inutiles ; `allow` reste réservé aux lints qui ne se déclenchent
-   que sur une plateforme ou une feature.
+   que sur une plateforme, une feature ou une version de la toolchain.
 
 Les lints de style et de complexité qui ne font pas partie de ces règles
 (`too_many_arguments`, `large_enum_variant`…) gardent les exceptions qui
@@ -130,6 +130,8 @@ posé sur l'élément annoté (l'expansion crée un élément frère). Sites :
   chaque commande `async`, une expansion qui contient `unreachable!`. Essayé et
   écarté : un `#[expect(clippy::unreachable)]` sur chaque fonction ne l'atteint
   pas. Les commandes elles-mêmes n'appellent pas `unreachable!`.
+  L'exception est un `allow` : clippy 1.101 ne signale plus ce code, alors que
+  la version épinglée 1.100 le signale encore.
 
 ## Limites connues
 

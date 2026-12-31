@@ -52,7 +52,8 @@ de la gateway se joue lui aussi dans Orion (le lot 6a de F14, fusionné dans
 « Reprendre la gateway connectée » et « Modifier », dans « Domaine », ne font pas
 partie de ce parcours : ce sont des outils de **réparation**, pour un relais qui a
 perdu l'identité de la gateway (restauré d'une sauvegarde ancienne, réécrit à la
-main). « Reprendre » lit la feuille PQ de la gateway connectée au profil, la
+main). Un relais restauré ou reconstruit perd aussi les identités de gateway
+révoquées depuis : Orion ne refuse plus d'ajouter un appareil sous elles. « Reprendre » lit la feuille PQ de la gateway connectée au profil, la
 vérifie sous le `CA-PQ` du relais et n'inscrit l'identité que si elle y vérifie ;
 « Modifier » saisit clé WireGuard, nom de service, clé de service Astra, époque et
 origine d'Astra. Ni l'un ni l'autre ne remplace une identité déjà inscrite, ni

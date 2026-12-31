@@ -35,7 +35,10 @@
 use std::path::{Path, PathBuf};
 
 use crate::vault::AuthorityVault;
+use aether::certificates::encoding::Fingerprint;
 use aether::certificates::encoding::{MlDsa87PublicKey, TrustDomainId, WireGuardKey};
+use aether::certificates::gateway::pq_certificate_fingerprint;
+use aether::key_negotiation::PqCertificate;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
@@ -102,6 +105,15 @@ pub struct DomainHandoff {
     /// tunnel then says so and names the command that records it.
     #[serde(default)]
     pub astra_authority_url: Option<String>,
+    /// Fingerprints of the gateway PQ leaves this vault has revoked. No device
+    /// is added at a door presenting one of them.
+    ///
+    /// Absent until a first revocation, so that a relay which never saw one
+    /// stays readable by a version that does not know the field. A later
+    /// version refusal is the closed side: that version would admit at the
+    /// revoked door.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub revoked_gateway_leaves: Vec<Fingerprint>,
 }
 
 impl DomainHandoff {
@@ -109,6 +121,20 @@ impl DomainHandoff {
     /// a domain that never rotated is at its first one.
     pub fn ca_epoch_in_force(&self) -> u64 {
         self.ca_epoch.unwrap_or(1)
+    }
+
+    /// Keeps a revoked gateway leaf. Nothing ever takes one off the list.
+    pub fn revoke_gateway_leaf(&mut self, leaf: Fingerprint) {
+        if !self.revoked_gateway_leaves.contains(&leaf) {
+            self.revoked_gateway_leaves.push(leaf);
+        }
+    }
+
+    /// Whether this vault revoked `leaf`.
+    pub fn refuses_gateway_leaf(&self, leaf: &PqCertificate) -> Result<bool> {
+        Ok(self
+            .revoked_gateway_leaves
+            .contains(&pq_certificate_fingerprint(leaf)?))
     }
 
     /// A hand-off carrying only what the vault itself knows.
@@ -126,6 +152,7 @@ impl DomainHandoff {
             astra_service_public_key: None,
             astra_service_key_epoch: None,
             astra_authority_url: None,
+            revoked_gateway_leaves: Vec::new(),
         };
         handoff.adopt(vault)?;
         Ok(handoff)
@@ -181,9 +208,9 @@ pub fn path_beside(vault_path: &Path) -> PathBuf {
 
 /// Writes the hand-off, replacing any previous one.
 ///
-/// Replacing rather than refusing: unlike the vault, this file holds nothing
-/// that cannot be produced again from the vault it describes. Refusing to
-/// overwrite would only leave an operator with a stale one.
+/// Replacing rather than refusing: refusing to overwrite would only leave an
+/// operator with a stale one. A writer starts from the hand-off in place, since
+/// the revoked gateway leaves cannot be produced again from the vault.
 pub fn save(path: &Path, handoff: &DomainHandoff) -> Result<()> {
     if let Some(parent) = path.parent() {
         aether::private_file::create_private_dir(parent)

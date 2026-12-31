@@ -1685,6 +1685,15 @@ fn prepare_invitation(
                  coffre est peut-être celui d'un ancien domaine ({error})."
             ))
         })?;
+    if relay
+        .refuses_gateway_leaf(&certificate)
+        .map_err(|error| mismatch(error.to_string()))?
+    {
+        return Err(mismatch(
+            "la feuille PQ est celle d'une identité de gateway que ce coffre a révoquée"
+                .to_string(),
+        ));
+    }
 
     Ok(Prepared {
         vault,
