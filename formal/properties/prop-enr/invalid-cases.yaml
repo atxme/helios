@@ -1,4 +1,4 @@
-# One invalid case per rule of registry_check.py (B14 rules, shown by C-02, and E-02 to E-06). Patches apply to
+# One invalid case per rule of registry_check.py (B14 rules, shown by C-02, and E-02 to E-06, E-08). Patches apply to
 # prop-enr.yaml ("/"-separated, list items by id or index), md_replace to PROP-ENR.md.
 cases:
 - {id: INV-C02, expect: C-02, message: "registry needs", patch: [{set: kind, value: autre}]}
@@ -8,3 +8,4 @@ cases:
 - {id: INV-E05, expect: E-05, message: "must split", patch: [{append: pending, value: ENR-01}]}
 - {id: INV-E06a, expect: E-06, message: "differs from the registry", md_replace: ["| Obligation | Objectif | Fiches |", "| Obligation | Objectif |"]}
 - {id: INV-E06b, expect: E-06, message: "missing markers", md_replace: ["<!-- END:limites -->", ""]}
+- {id: INV-E08, expect: E-08, message: "absent from hypotheses", patch: [{set: properties/ENR-05-P01/formal/statement, value: "sous HYP-99"}]}

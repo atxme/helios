@@ -71,6 +71,9 @@ def check(doc, markdown, ref, numbers):
         with open(os.path.join(ROOT, spec["document"]), encoding="utf-8") as source:
             if flat(spec["clause"]) not in flat(source.read()):
                 errors.append(("E-02", f"{pid}: clause not found in {spec['document']}"))
+        declared = {hypothesis["id"] for hypothesis in card.get("hypotheses", [])}
+        for name in sorted(set(re.findall(r"HYP-\d+", card["formal"]["statement"])) - declared):
+            errors.append(("E-08", f"{pid}: the statement relies on {name}, absent from hypotheses"))
         written = set(re.findall(r"\b((?:[A-Z][a-z]+){2,})\b", card["formal"]["statement"]))
         for event in sorted(written):
             if event not in ref["events"]:
@@ -94,7 +97,11 @@ def replay(folder, doc, markdown, ref, numbers):
     """Each invalid case must be refused by its rule."""
     with open(os.path.join(folder, "invalid-cases.yaml"), encoding="utf-8") as source:
         cases = yaml.safe_load(source)["cases"]
-    failures = []
+    wanted = {"C-02", "E-02", "E-03", "E-04", "E-05", "E-06", "E-08"}
+    failures = [
+        ("E-07", f"no invalid case for {rule}")
+        for rule in sorted(wanted - {case["expect"] for case in cases})
+    ]
     for case in cases:
         broken_doc, broken_markdown = doc, markdown
         if "md_replace" in case:

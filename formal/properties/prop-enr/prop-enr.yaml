@@ -1825,9 +1825,9 @@ properties:
     nominal_trace: Retrait, puis peer add avec --allow-readmission, PeerAdmitted.
     quantifiers: universel sur les traces
     scope: admissions par peer add et par l’API d’admission, gateway à domaine de confiance
-    statement: '∀ p,i. PeerAdmitted(p,…)@i par peer add ou par l’API d’admission ∧ retirée(p,i) ⇒ réadmission_demandée(p,i)
-      ; retirée(p,i) : le registre de certificats a une fiche de p (ou la console une admission en attente) et la table ne
-      le déclare pas ; faits de modèle proposés.'
+    statement: '∀ p,ra,i. PeerAdmitted(p,…,ra)@i par peer add ou par l’API d’admission ∧ retirée(p,i) ⇒ ra = oui ; retirée(p,i)
+      : juste avant i, le registre de certificats a une fiche de p (ou la console une admission en attente) et la table ne
+      le déclare pas ; fait de modèle proposé.'
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
@@ -1856,7 +1856,7 @@ properties:
     natures:
     - État
   reachability:
-  - ENR-05-E01
+  - ENR-05-E02
   refutation: Une clé retirée admise par peer add ou par l’API sans demande de réadmission.
   rust:
     correspondence: returns_removed_key (crates/helios-provisioning/src/admission.rs), appelée par commands/peer.rs, routes/peers.rs
@@ -1873,9 +1873,58 @@ properties:
   tool_symbols:
     tla: ENR_05_P03
     tamarin: ENR_05_P03
+- antecedent:
+  - PeerAdmitted
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - PeerAdmitted
+    - PeerRemoveIssued
+    - SlotRevoked
+    form: exists-trace
+    nominal_trace: ''
+    quantifiers: existence d’une trace
+    scope: peer add ou API d’admission, gateway à domaine de confiance
+    statement: ∃ p. PeerAdmitted(p,…), PeerRemoveIssued(p,_), SlotRevoked(p,…) puis PeerAdmitted(p,…,oui) par peer add ou
+      par l’API d’admission.
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-05-E02
+  kind: reachability
+  modes:
+  - ml_kem
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: '`heliosd peer add` et `POST /api/peers` la refusent sauf demande explicite'
+  obligation:
+    id: ENR-05
+    objective: La réadmission d’une clé révoquée exige une invitation qui l’autorise ; toute admission exige un certificat
+      PQ et le plancher ml_kem.
+    natures:
+    - Atteignabilité
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: La réadmission demandée à la console ou à l’API aboutit.
+  threats:
+  - MEN-03
+  tool_symbols:
+    tla: ENR_05_E02
+    tamarin: ENR_05_E02
 limits:
 - Aucun modèle exécuté ; les énoncés ne sont pas évalués sur des traces.
-- 'Aucune fiche n’a été confrontée au Rust : correspondance non examinée partout.'
+- 'Aucune fiche n’a été confrontée au Rust : correspondance non examinée, sauf celle que ENR-05-P03 propose.'
 - 'Le code d’appareil (§15.6) et le guichet (§15.5) sont postérieurs au catalogue : ses obligations ne disent rien du jeton, du MAC, de l’annulation sur deux demandes justes, des quatre codes, ni de la
   signature de la réponse du guichet ; non énoncés.'
 - 'La révocation et l’expiration d’une invitation n’ont pas d’événement : révoquée est un fait de modèle.'

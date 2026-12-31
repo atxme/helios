@@ -18,7 +18,7 @@ Aucun modèle n'est exécuté et aucune fiche ne porte de verdict : les énoncé
 | ENR-02 | L’invitation signée lie la gateway, sa fenêtre, le plancher et la réadmission ; seule une invitation valide et non révoquée autorise l’émission. | ENR-02-P01, ENR-02-P02, ENR-02-P03, ENR-02-E01 |
 | ENR-03 | CSR TLS, auto-signature ML-DSA et preuve X25519/HMAC établissent la possession des trois clés de la même demande. | ENR-03-P01, ENR-03-P02, ENR-03-P03, ENR-03-E01 |
 | ENR-04 | La consommation est atomique et durable avant émission ou admission ; un échec ne rouvre pas l’invitation. | ENR-04-P01, ENR-04-P02, ENR-04-P03, ENR-04-P04, ENR-04-P05, ENR-04-E01 |
-| ENR-05 | La réadmission d’une clé révoquée exige une invitation qui l’autorise ; toute admission exige un certificat PQ et le plancher ml_kem. | ENR-05-P01, ENR-05-P02, ENR-05-E01, ENR-05-P03 |
+| ENR-05 | La réadmission d’une clé révoquée exige une invitation qui l’autorise ; toute admission exige un certificat PQ et le plancher ml_kem. | ENR-05-P01, ENR-05-P02, ENR-05-E01, ENR-05-P03, ENR-05-E02 |
 | ENR-06 | L’import vérifie la signature JCS sous l’ancre épinglée et lie le profil à la demande locale et aux trois clés. | ENR-06-P01, ENR-06-P02, ENR-06-P03, ENR-06-E01 |
 | ENR-07 | Les fichiers échangés ne contiennent aucune clé privée. | ENR-07-P01, ENR-07-P02, ENR-07-P03, ENR-07-E01 |
 | ENR-08 | L’amorçage gateway lie demande et preuve à la bonne clé WireGuard ; l’émission exige l’autorisation opérateur. | ENR-08-P01, ENR-08-P02, ENR-08-P03, ENR-08-E01 |
@@ -71,7 +71,8 @@ Aucun modèle n'est exécuté et aucune fiche ne porte de verdict : les énoncé
 | ENR-05-P01 | elementary | Une clé retirée ne revient que par une invitation qui l’autorise. | ∀ p,r,v,i. PeerAdmitted(p,…)@i ∧ admission_d’enrôlement(p,r,v,i) ∧ retirée(p,i) ⇒ ∃ j<i. EnrollmentInvitationIssued(v,…,oui)@j ; retirée(p,i) : p a été retiré et pas réadmis depuis ; faits de modèle proposés. |
 | ENR-05-P02 | elementary | Toute admission porte un certificat PQ et le plancher ml_kem. | ∀ p,tls,q,g,f,ka,ra,i. PeerAdmitted(p,tls,q,g,f,ka,ra)@i par un écrivain d’admission (peer add, API d’admission, guichet), p n’étant pas un pair déclaré à la main dans la table ⇒ q ≠ aucun ∧ f = ml_kem. |
 | ENR-05-E01 | reachability | La réadmission autorisée aboutit. | ∃ p,r,v. PeerAdmitted(p,…), PeerRemoveIssued(p,_), SlotRevoked(p,…), EnrollmentInvitationIssued(v,…,oui) puis PeerAdmitted(p,…,oui) avec admission_d’enrôlement(p,r,v,·). |
-| ENR-05-P03 | elementary | La console et l’API d’admission ne réadmettent une clé retirée que sur demande explicite. | ∀ p,i. PeerAdmitted(p,…)@i par peer add ou par l’API d’admission ∧ retirée(p,i) ⇒ réadmission_demandée(p,i) ; retirée(p,i) : le registre de certificats a une fiche de p (ou la console une admission en attente) et la table ne le déclare pas ; faits de modèle proposés. |
+| ENR-05-P03 | elementary | La console et l’API d’admission ne réadmettent une clé retirée que sur demande explicite. | ∀ p,ra,i. PeerAdmitted(p,…,ra)@i par peer add ou par l’API d’admission ∧ retirée(p,i) ⇒ ra = oui ; retirée(p,i) : juste avant i, le registre de certificats a une fiche de p (ou la console une admission en attente) et la table ne le déclare pas ; fait de modèle proposé. |
+| ENR-05-E02 | reachability | La réadmission demandée à la console ou à l’API aboutit. | ∃ p. PeerAdmitted(p,…), PeerRemoveIssued(p,_), SlotRevoked(p,…) puis PeerAdmitted(p,…,oui) par peer add ou par l’API d’admission. |
 
 ### ENR-06
 
@@ -108,13 +109,13 @@ Aucun modèle n'est exécuté et aucune fiche ne porte de verdict : les énoncé
 | D-207 | La CSR TLS d'une demande ne nomme ni l'invitation ni la demande. | à classer |
 | D-208 | La demande d'amorçage de la gateway n'est pas authentifiée à l'opérateur. | à classer |
 | D-209 | Le contrat disait qu'une clé retirée ne revient que par invitation. | tranchée : la voie de réparation reste, le §15.2 la dit |
-| D-210 | La console réadmettait une clé retirée sans le demander. | corrigée sur `main` |
+| D-210 | La console et l’API d’admission réadmettaient une clé retirée sans le demander. | corrigée sur `main` |
 
 ## Limites
 
 <!-- BEGIN:limites -->
 - Aucun modèle exécuté ; les énoncés ne sont pas évalués sur des traces.
-- Aucune fiche n’a été confrontée au Rust : correspondance non examinée partout.
+- Aucune fiche n’a été confrontée au Rust : correspondance non examinée, sauf celle que ENR-05-P03 propose.
 - Le code d’appareil (§15.6) et le guichet (§15.5) sont postérieurs au catalogue : ses obligations ne disent rien du jeton, du MAC, de l’annulation sur deux demandes justes, des quatre codes, ni de la signature de la réponse du guichet ; non énoncés.
 - La révocation et l’expiration d’une invitation n’ont pas d’événement : révoquée est un fait de modèle.
 - La destruction de la clé éphémère à l’expiration n’a lieu qu’à la commande suivante qui ouvre le registre (§15.2) : ENR-07-P03 ne l’énonce que pour la consommation.

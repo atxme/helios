@@ -92,8 +92,8 @@ Aucun modèle n'est exécuté et aucune fiche ne porte de verdict : les énoncé
 | ETAT-05-E03 | reachability | Une nouvelle pose est acceptée après le repos. | ∃ p,t,t2. InstallCallIssued(p,t,…), SlotRestoredLogically(p,t,…), RestPeriodStarted(p,u) puis InstallCallIssued(p,t2,…) après u. |
 | ETAT-05-E04 | reachability | Une demande refusée après réservation rend le slot. | ∃ p,t. SlotReserved(p,t,…), RollbackTriggered(p,t,…), SlotRestoredLogically(p,t,…), sans InstallCallIssued(p,t,…). |
 | ETAT-05-P08 | elementary | Une transaction réservée finit par une issue : commit, restauration, révocation ou redémarrage. | ∀ p,t,i. SlotReserved(p,t,…)@i ∧ ¬GenerationCounterExhausted(p,_) ⇒ ◇ après i : SlotCommittedLogically(p,t,…) ∨ SlotRestoredLogically(p,t,…) ∨ SlotRevoked(p,…) ∨ redémarrage (GatewaySlotsClearedAtStartup), sous équité des échéances et de la boucle (HYP-06) et acceptation finale du backend (HYP-16). |
-| ETAT-05-P09 | elementary | Un refus aux rangs 14 ou 15 abandonne la transaction réservée. | ∀ s,t,p,w,i,j. RequestReceived(s,t)@_ ∧ SlotReserved(p,t,…)@i ∧ RequestRejected(s,w,…)@j ∧ i<j ∧ w∈{static_commitment, kem_input} ⇒ ◇ après i : RollbackTriggered(p,t,…) ∨ SlotRevoked(p;…) ∨ redémarrage (GatewaySlotsClearedAtStartup), sous équité de la boucle (HYP-06). Aucune pose ni aucun repos ne suivent (ETAT-05-P06). |
-| ETAT-05-E05 | reachability | Une copie refusée pendant la préparation n’empêche pas la transaction en cours d’aboutir. | ∃ p,t,s,s2. SlotReserved(p,t,…) sur la requête de s, RequestReceived(s2,t) avec s2 ≠ s, RequestRejected(s2,…), puis SlotCommittedLogically(p,t;…). |
+| ETAT-05-P09 | elementary | Un refus aux rangs 14 ou 15 abandonne la transaction réservée. | ∀ s,t,p,w,i,j. RequestReceived(s,t)@_ ∧ SlotReserved(p,t,…)@i ∧ RequestRejected(s,w,…)@j ∧ i<j ∧ w∈{static_commitment, kem_input} ⇒ ◇ après i : RollbackTriggered(p,t,…) ∨ SlotRevoked(p;…) ∨ redémarrage (GatewaySlotsClearedAtStartup), sous équité de la boucle (HYP-06). |
+| ETAT-05-E05 | reachability | Une copie refusée pendant la préparation n’empêche pas la transaction en cours d’aboutir. | ∃ p,t,s,s2,i<j<k<l. RequestReceived(s,t)@_ ∧ SlotReserved(p,t,…)@i ∧ RequestReceived(s2,t)@j, s2 ≠ s, la même requête rejouée ∧ RequestRejected(s2,…)@k ∧ SlotCommittedLogically(p,t;…)@l. |
 
 ### ETAT-06
 
@@ -185,7 +185,6 @@ faute d'événement sont proposés à son responsable :
 - Aucune phrase du contrat ne dit qu’Orion n’accepte que le commit de sa transaction courante : le catalogue le dit (ETAT-06), le §7.4 n’exige que la signature.
 - Échéance et récupération (SlotClearCallIssued) n’ont pas de propriété ici : à énoncer avec TIM.
 - Une restauration demandée avant la signature dont l’effet arrive après n’est pas énoncée.
-- Le rejeu refusé d’une demande pendant une transaction en cours (RPL-21, transmis par PROP-FRA) est porté par FRA-02 ; aucun événement ne nomme un refus de demande.
 - Le plancher runtime n’est énoncé que pour les réservations après une élévation (ETAT-07-P04).
 - Les publications de PSK (rechargement, API) n’ont pas d’événement : « une publication ancienne ne repose ni le candidat ni le PSK relâché » (§11.3) n’est pas énoncée ; psk_operateur est un fait de modèle proposé.
 - Restrictions à ml_kem d’ETAT-07-P04, P06, E03 et E05 : seul ml_kem élève un plancher au-dessus de static_psk et laisse un slot committed.
