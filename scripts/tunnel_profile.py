@@ -41,7 +41,12 @@ from pathlib import Path
 
 GATEWAY_VIP = "100.64.0.1"
 SPEEDTEST_PORT = 55182
-DEFAULT_SPEEDTEST = Path.home() / ".cache/helios-target/release/examples/raw_speedtest"
+# The most recent build, whichever WSL cache it went to.
+DEFAULT_SPEEDTEST = max(
+    (Path.home() / f".cache/{cache}/release/examples/raw_speedtest"
+     for cache in ("helios-target", "helios-target-2")),
+    key=lambda path: path.stat().st_mtime if path.exists() else 0,
+)
 # Marge de collecte autour du speedtest : sa latence, son échauffement, sa fin.
 SAMPLING_MARGIN_S = 8
 # Un cœur au-delà de ce seuil pendant une seconde est saturé pour cette seconde.

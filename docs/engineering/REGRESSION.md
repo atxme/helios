@@ -79,18 +79,20 @@ l'index et le travail en cours. Les avis de sécurité, le réseau, le matériel
 les horloges et les secrets externes ne donnent pas de clé sûre ici. Aucun
 secret dans un index ou un journal de cache.
 
-Conserver le cache de compilation existant. WSL attribue au plus quatre
-jobs avec 3 Gio de réserve et 2,5 Gio par job. Avertissement à 60 Gio,
-refus à 65 Gio sur le cumul des cibles. Ne pas ouvrir de deuxième cible,
-nettoyer ou relever le plafond automatiquement. Le verrou de wsl-cargo
-couvre une invocation. `regression.sh` en mode FULL, `campaign.sh`,
-`netns-bench.sh` et `lab.sh` le tiennent jusqu'à leur fin : une autre
-compilation attend. Un `cargo` lancé directement ne le prend pas : passer
-par wsl-cargo. Les scripts de déploiement et d'installation (`deploy.sh`,
-`deploy-app.sh`, `setup-dev.sh`, `target-bootstrap.sh`,
-`key-negotiation-setup.sh`) ne le prennent pas non plus : ne pas les
-lancer pendant une campagne. `clean-wsl-targets` supprime le verrou avec
-le cache : vérifier d'abord que rien ne compile.
+Conserver les caches de compilation existants. WSL attribue au plus trois
+jobs avec 3 Gio de réserve et 2,5 Gio par job, deux pour une compilation
+démarrée pendant une autre. Avertissement à 90 Gio, refus à 100 Gio sur le
+cumul des cibles. Ne pas ouvrir de cible en plus des deux caches, nettoyer
+ou relever le plafond automatiquement. Le verrou de wsl-cargo couvre une
+invocation et prend le cache libre. `regression.sh` en mode FULL,
+`campaign.sh`, `netns-bench.sh` et `lab.sh` le tiennent jusqu'à leur fin :
+une troisième compilation attend, de même qu'une seconde lancée depuis le
+même worktree. Les campagnes, qui écoutent sur un port
+fixe, passent l'une après l'autre. Un `cargo` lancé directement ne prend
+aucun verrou : passer par wsl-cargo. Les scripts de déploiement et
+d'installation le tiennent aussi jusqu'à leur fin.
+`clean-wsl-targets` laisse un
+cache verrouillé, mais supprime les autres cibles sans vérifier.
 La vérification initiale du budget précède le verrou. Les profils
 LLVM ont un verrou distinct. Hors de ces scripts, les binaires utilisés
 après compilation peuvent être remplacés : réserver les campagnes qui les

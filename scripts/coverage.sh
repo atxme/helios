@@ -48,6 +48,7 @@ fi
 # shellcheck source=scripts/cargo-budget.sh
 source scripts/cargo-budget.sh
 helios_budget_enter "$repo_root"
+helios_budget_lock
 
 if [ "${HELIOS_AUDIT_LOCK_HELD:-0}" != 1 ]; then
   target_dir="${CARGO_TARGET_DIR:-$repo_root/target}"

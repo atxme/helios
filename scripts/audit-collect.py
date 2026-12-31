@@ -96,6 +96,8 @@ def collect(root, view, output):
         (output / "status.json").write_text('{"status":"partial"}\n')
         env = os.environ.copy()
         env["HELIOS_AUDIT_LOCK_HELD"] = "1"
+        # Every step reads what the previous one left: keep them on one cache.
+        env["CARGO_TARGET_DIR"] = target
         env["CARGO_NET_OFFLINE"] = "true"
         env["npm_config_offline"] = "true"
         overridden = [name for name in ("CARGO_BUILD_TARGET", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC_WRAPPER", "LLVM_COV", "LLVM_PROFDATA") if env.get(name)]

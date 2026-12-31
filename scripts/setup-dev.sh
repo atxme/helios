@@ -136,6 +136,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=scripts/cargo-budget.sh
 source "$REPO_ROOT/scripts/cargo-budget.sh"
 helios_budget_enter "$REPO_ROOT"
+helios_budget_lock
 for app in web apps/orion; do
     info "Installation npm verrouillée ($app)..."
     npm ci --silent --prefix "$REPO_ROOT/$app"

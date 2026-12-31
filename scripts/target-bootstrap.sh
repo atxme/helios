@@ -16,6 +16,7 @@ cd "$SCRIPTS/.."
 # shellcheck source=scripts/cargo-budget.sh
 source scripts/cargo-budget.sh
 helios_budget_enter "$PWD"
+helios_budget_lock
 
 # Un seul mot de passe sudo pour tout le déploiement, et l'adresse de la
 # gateway : voir lib-remote.sh.

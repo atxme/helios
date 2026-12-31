@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# Remove every Helios-specific Cargo target except the canonical WSL cache.
+# Remove every Helios-specific Cargo target, the two WSL caches included unless
+# a build holds them.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Keep the cleanup target fixed: unlike the build wrapper, this script performs
 # deletion and must never let an environment variable widen its scope.
 canonical_target="$HOME/.cache/helios-target"
+second_target="$HOME/.cache/helios-target-2"
 
 remove_target() {
     local target="$1"
     [ -d "$target" ] || return 0
     case "$target" in
-        "$repo_root/target"|"$repo_root/fuzz/target"|"$repo_root"/../helios-worktrees/*/target|"$HOME/.cache/helios-audit"|"$canonical_target") ;;
+        "$repo_root/target"|"$repo_root/fuzz/target"|"$repo_root"/../helios-worktrees/*/target|"$HOME/.cache/helios-audit"|"$canonical_target"|"$second_target") ;;
         *) echo "Refus : cible non autorisée : $target" >&2; exit 2 ;;
     esac
     echo "Suppression : $target"
@@ -27,10 +29,19 @@ if [ -d "$repo_root/../helios-worktrees" ]; then
     done < <(find "$repo_root/../helios-worktrees" -mindepth 2 -maxdepth 2 -type d -name target -print0)
 fi
 
-# The canonical directory is emptied too, so the next wrapper invocation is a
-# genuinely fresh single-target build. It is recreated on demand.
-remove_target "$canonical_target"
-echo "Cibles Helios nettoyées. La prochaine compilation utilisera uniquement : $canonical_target"
+# The caches are emptied too, so the next build is genuinely fresh. They are
+# recreated on demand. One held by a build is left alone.
+for slot in "$canonical_target" "$second_target"; do
+    [ -d "$slot" ] || continue
+    exec 9>"$slot/.helios-build.lock"
+    if flock -n 9; then
+        remove_target "$slot"
+    else
+        echo "Conservé, une compilation l'utilise : $slot"
+    fi
+    exec 9>&-
+done
+echo "Cibles Helios nettoyées."
 
 # Volumes Docker du build conteneurisé (cache Cargo et cible). Absents ou démon
 # arrêté : rien à faire, sans échec du nettoyage.
