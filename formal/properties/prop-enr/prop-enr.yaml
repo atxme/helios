@@ -1,0 +1,1672 @@
+schema_version: 1
+kind: property_registry
+example: false
+task: PROP-ENR
+batch: B16
+repo_sha: 42966887cfd1d9d5e6a0db1fe4cc6398917a6eb7
+obligations:
+- ENR-01
+- ENR-02
+- ENR-03
+- ENR-04
+- ENR-05
+- ENR-06
+- ENR-07
+- ENR-08
+pending: []
+properties:
+- antecedent:
+  - EnrollmentRequestCreated
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - EnrollmentRequestCreated
+    - OperatorAnchorPinned
+    form: implication
+    nominal_trace: OperatorAnchorPinned(f,d,v), EnrollmentRequestCreated(r,v,…).
+    quantifiers: universel sur les traces
+    scope: un appareil, les deux parcours d’enrôlement
+    statement: '∀ r,v,wg,tls,pq,n,i. EnrollmentRequestCreated(r,v,wg,tls,pq,n)@i ⇒ ∃ j<i,f,d. OperatorAnchorPinned(f,d,v)@j ∧ confirmée(f,v,j) ; confirmée : comparaison hors bande de l’empreinte, ou MAC
+      du code d’appareil vérifié (§15.6), fait de modèle proposé.'
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  - id: HYP-10
+    parameters: la confirmation hors bande identifie l’ancre attendue indépendamment du canal de fichiers
+    conditions_result: true
+  id: ENR-01-P01
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Produire la demande avant la confirmation de l’empreinte.
+    expected: ENR-01-P01 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.3
+    clause: confirmation hors bande bloquante de l'empreinte `CA-PQ`
+  obligation:
+    id: ENR-01
+    objective: L’ancre opérateur provient de la confirmation hors bande qui précède la demande ; un document reçu ne crée pas sa propre ancre.
+    natures:
+    - Authentification
+  reachability:
+  - ENR-01-E01
+  refutation: Une demande sans ancre confirmée.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Aucune demande avant l’épinglage d’une ancre confirmée.
+  threats: &id001
+  - MEN-01
+  tool_symbols:
+    tla: ENR_01_P01
+    tamarin: ENR_01_P01
+- antecedent:
+  - EnrollmentDocumentImported
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - EnrollmentDocumentImported
+    - OperatorAnchorPinned
+    - EnrollmentRequestCreated
+    form: implication
+    nominal_trace: OperatorAnchorPinned, EnrollmentRequestCreated, EnrollmentDocumentImported(r,succès,_).
+    quantifiers: universel sur les traces
+    scope: un document substitué sous une autre CA
+    statement: ∀ r,i. EnrollmentDocumentImported(r,succès,_)@i ⇒ ∃ j<k<i,f,d,v. OperatorAnchorPinned(f,d,v)@j ∧ EnrollmentRequestCreated(r,v,…)@k ∧ ancre_de_vérification(r,i) = f, ou une ancre atteinte
+      depuis f par des transitions valides.
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  - id: HYP-02
+    parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
+    conditions_result: true
+  id: ENR-01-P02
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Vérifier le document sous la CA qu’il apporte.
+    expected: ENR-01-P02 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.3
+    clause: une CA fournie seulement par le document n'est jamais une ancre
+  obligation:
+    id: ENR-01
+    objective: L’ancre opérateur provient de la confirmation hors bande qui précède la demande ; un document reçu ne crée pas sa propre ancre.
+    natures:
+    - Authentification
+  reachability:
+  - ENR-01-E01
+  refutation: Un import réussi sous une ancre venue du document.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Le document est vérifié sous l’ancre épinglée avant la demande, jamais sous la sienne.
+  threats: *id001
+  tool_symbols:
+    tla: ENR_01_P02
+    tamarin: ENR_01_P02
+- antecedent:
+  - OperatorAnchorPinned
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - OperatorAnchorPinned
+    - EnrollmentRequestCreated
+    - EnrollmentDocumentImported
+    form: exists-trace
+    nominal_trace: ''
+    quantifiers: existence d’une trace
+    scope: un appareil
+    statement: ∃ r,v. OperatorAnchorPinned(_,_,v), EnrollmentRequestCreated(r,v,…), puis EnrollmentDocumentImported(r,succès,_).
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-01-E01
+  kind: reachability
+  modes:
+  - ml_kem
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.3
+    clause: La confiance initiale n'est donc plus créée par un document
+  obligation:
+    id: ENR-01
+    objective: L’ancre opérateur provient de la confirmation hors bande qui précède la demande ; un document reçu ne crée pas sa propre ancre.
+    natures:
+    - Atteignabilité
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Un enrôlement aboutit sous l’ancre confirmée.
+  threats: *id001
+  tool_symbols:
+    tla: ENR_01_E01
+    tamarin: ENR_01_E01
+- antecedent:
+  - CertificatesIssued
+  carriers:
+  - TLA-06
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - CertificatesIssued
+    - EnrollmentInvitationIssued
+    - EnrollmentRequestCreated
+    form: implication
+    nominal_trace: EnrollmentInvitationIssued(v), EnrollmentRequestCreated(r,v), CertificatesIssued(r).
+    quantifiers: universel sur les traces
+    scope: invitations expirées, révoquées, d’un autre domaine
+    statement: '∀ r,i. CertificatesIssued(r,_,_)@i ⇒ ∃ j<i,v. EnrollmentInvitationIssued(v,…,w,…)@j ∧ demande(r) nomme v ∧ i_de_vérification ∈ w ∧ ¬révoquée(v,i) ; révoquée et demande(r) : faits de modèle
+      proposés.'
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  - id: HYP-02
+    parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
+    conditions_result: true
+  id: ENR-02-P01
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Ne pas vérifier la fenêtre de l’invitation.
+    expected: ENR-02-P01 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: 'invitation signée, ciblée,
+
+      vivante et encore `issued`'
+  obligation:
+    id: ENR-02
+    objective: L’invitation signée lie la gateway, sa fenêtre, le plancher et la réadmission ; seule une invitation valide et non révoquée autorise l’émission.
+    natures:
+    - Authentification
+  reachability:
+  - ENR-02-E01
+  refutation: Des certificats sans invitation vivante.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Seule une invitation émise, dans sa fenêtre et non révoquée autorise des certificats.
+  threats: &id002
+  - MEN-01
+  - MEN-02
+  - MEN-03
+  tool_symbols:
+    tla: ENR_02_P01
+    tamarin: ENR_02_P01
+- antecedent:
+  - EnrollmentDocumentImported
+  carriers:
+  - TLA-06
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - EnrollmentDocumentImported
+    - EnrollmentInvitationIssued
+    form: implication
+    nominal_trace: EnrollmentInvitationIssued(v,g,l), EnrollmentDocumentImported(r,succès,non).
+    quantifiers: universel sur les traces
+    scope: deux gateways d’un même opérateur
+    statement: ∀ r,v,g,l,i. EnrollmentDocumentImported(r,succès,non)@i ∧ demande(r) nomme v ∧ EnrollmentInvitationIssued(v,g,l,…) ⇒ clé_gateway(profil(r)) = g ∧ feuille_gateway(profil(r)) = l.
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  - id: HYP-02
+    parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
+    conditions_result: true
+  - id: HYP-12
+    parameters: empreintes sans collision dans le modèle
+    conditions_result: true
+  id: ENR-02-P02
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Ne pas comparer la gateway du document à l’invitation.
+    expected: ENR-02-P02 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.3
+    clause: tout autre changement exige une confirmation hors bande et
+  obligation:
+    id: ENR-02
+    objective: L’invitation signée lie la gateway, sa fenêtre, le plancher et la réadmission ; seule une invitation valide et non révoquée autorise l’émission.
+    natures:
+    - Authentification
+  reachability:
+  - ENR-02-E01
+  refutation: Un profil visant une autre gateway sans transition.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Sans transition de confiance, le profil importé vise la gateway que l’invitation nomme.
+  threats: *id002
+  tool_symbols:
+    tla: ENR_02_P02
+    tamarin: ENR_02_P02
+- antecedent:
+  - EnrollmentInvitationIssued
+  carriers:
+  - TLA-06
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - EnrollmentInvitationIssued
+    - EnrollmentRequestCreated
+    - CertificatesIssued
+    - EnrollmentDocumentImported
+    form: exists-trace
+    nominal_trace: ''
+    quantifiers: existence d’une trace
+    scope: une invitation
+    statement: ∃ v,r. EnrollmentInvitationIssued(v,…), EnrollmentRequestCreated(r,v,…), CertificatesIssued(r,_,_) puis EnrollmentDocumentImported(r,succès,non).
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-02-E01
+  kind: reachability
+  modes:
+  - ml_kem
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: 'Elle autorise une demande
+
+      précise vers une gateway précise'
+  obligation:
+    id: ENR-02
+    objective: L’invitation signée lie la gateway, sa fenêtre, le plancher et la réadmission ; seule une invitation valide et non révoquée autorise l’émission.
+    natures:
+    - Atteignabilité
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Une invitation vivante mène à un profil.
+  threats: *id002
+  tool_symbols:
+    tla: ENR_02_E01
+    tamarin: ENR_02_E01
+- antecedent:
+  - EnrollmentRequestChecked
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - EnrollmentRequestChecked
+    - EnrollmentRequestCreated
+    - SecretDisclosed
+    form: implication
+    nominal_trace: EnrollmentRequestCreated(r), EnrollmentRequestChecked(r,acceptée).
+    quantifiers: universel sur les traces
+    scope: demandes composées de preuves et de clés de tiers
+    statement: ∀ r,i. EnrollmentRequestChecked(r,acceptée)@i ⇒ le producteur de la demande r détient les clés privées de wg(r), tls(r) et pq(r), sauf SecretDisclosed de la clé manquante ou de la clé éphémère
+      de l’invitation avant i.
+  hypotheses:
+  - id: HYP-02
+    parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
+    conditions_result: true
+  - id: HYP-13
+    parameters: HMAC preuve de possession sous une clé confidentielle
+    conditions_result: true
+  - id: HYP-20
+    parameters: le secret X25519 d’une preuve honnête reste inconnu
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-03-P01
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Omettre la clé WireGuard ou les empreintes du HMAC.
+    expected: ENR-03-P01 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: 'Cette preuve lie la possession WireGuard aux
+
+      deux autres clés et à l''invitation'
+  obligation:
+    id: ENR-03
+    objective: CSR TLS, auto-signature ML-DSA et preuve X25519/HMAC établissent la possession des trois clés de la même demande.
+    natures:
+    - Accord
+  reachability:
+  - ENR-03-E01
+  refutation: Une demande acceptée portant une clé que son auteur ne détient pas.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Une demande acceptée prouve la possession de ses trois clés.
+  threats: &id003
+  - MEN-02
+  tool_symbols:
+    tla: ENR_03_P01
+    tamarin: ENR_03_P01
+- antecedent:
+  - CertificatesIssued
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - CertificatesIssued
+    - EnrollmentRequestChecked
+    form: implication
+    nominal_trace: EnrollmentRequestChecked(r,acceptée), CertificatesIssued(r).
+    quantifiers: universel sur les traces
+    scope: deux demandes concurrentes
+    statement: ∀ r,t,q,i. CertificatesIssued(r,t,q)@i ⇒ ∃ j<i. EnrollmentRequestChecked(r,acceptée)@j ∧ les feuilles t et q certifient exactement tls(r), pq(r) et wg(r) de la demande vérifiée.
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  - id: HYP-02
+    parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
+    conditions_result: true
+  id: ENR-03-P02
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Relire la demande après sa vérification depuis un fichier modifiable.
+    expected: ENR-03-P02 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: F["Émet les certificats TLS et PQ<br/>liés aux clés publiques reçues"]
+  obligation:
+    id: ENR-03
+    objective: CSR TLS, auto-signature ML-DSA et preuve X25519/HMAC établissent la possession des trois clés de la même demande.
+    natures:
+    - Accord
+  reachability:
+  - ENR-03-E01
+  refutation: Une feuille certifiant une clé d’une autre demande.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Les certificats portent les clés de la demande vérifiée, et d’aucune autre.
+  threats: *id003
+  tool_symbols:
+    tla: ENR_03_P02
+    tamarin: ENR_03_P02
+- antecedent:
+  - EnrollmentRequestCreated
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - EnrollmentRequestCreated
+    form: implication
+    nominal_trace: EnrollmentRequestCreated(r,v).
+    quantifiers: universel sur les traces
+    scope: une invitation portant un point d’ordre faible
+    statement: ∀ r,v,…,i. EnrollmentRequestCreated(r,v,…)@i ∧ producteur(r) honnête ⇒ la signature de l’invitation v a été vérifiée avant i ∧ X25519(wg_privée, clé_de_preuve(v)) ≠ 0.
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  - id: HYP-20
+    parameters: le secret X25519 d’une preuve honnête reste inconnu
+    conditions_result: true
+  id: ENR-03-P03
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Accepter un secret X25519 nul.
+    expected: ENR-03-P03 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: 'refuse
+
+      un secret X25519 tout nul'
+  obligation:
+    id: ENR-03
+    objective: CSR TLS, auto-signature ML-DSA et preuve X25519/HMAC établissent la possession des trois clés de la même demande.
+    natures:
+    - Fonctions
+  reachability:
+  - ENR-03-E01
+  refutation: Une demande produite sur un secret nul ou une invitation non vérifiée.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Orion vérifie l’invitation avant d’employer sa clé WireGuard et refuse un secret nul.
+  threats: *id003
+  tool_symbols:
+    tla: ENR_03_P03
+    tamarin: ENR_03_P03
+- antecedent:
+  - EnrollmentRequestCreated
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - EnrollmentRequestCreated
+    - EnrollmentRequestChecked
+    - CertificatesIssued
+    form: exists-trace
+    nominal_trace: ''
+    quantifiers: existence d’une trace
+    scope: une demande
+    statement: ∃ r. EnrollmentRequestCreated(r,…), EnrollmentRequestChecked(r,acceptée) puis CertificatesIssued(r,_,_), producteur honnête.
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-03-E01
+  kind: reachability
+  modes:
+  - ml_kem
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: Elle ne contient aucun secret.
+  obligation:
+    id: ENR-03
+    objective: CSR TLS, auto-signature ML-DSA et preuve X25519/HMAC établissent la possession des trois clés de la même demande.
+    natures:
+    - Atteignabilité
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Une demande honnête est acceptée.
+  threats: *id003
+  tool_symbols:
+    tla: ENR_03_E01
+    tamarin: ENR_03_E01
+- antecedent:
+  - CertificatesIssued
+  carriers:
+  - TLA-06
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - CertificatesIssued
+    - InvitationMarkedConsumed
+    - InvitationConsumeDurable
+    form: implication
+    nominal_trace: InvitationMarkedConsumed, InvitationConsumeDurable, CertificatesIssued.
+    quantifiers: universel sur les traces
+    scope: pannes entre consommation et émission
+    statement: ∀ r,i. CertificatesIssued(r,_,_)@i ⇒ ∃ j<k<i,v,c. InvitationMarkedConsumed(v,r)@j ∧ InvitationConsumeDurable(v,c)@k, c couvrant les pannes du périmètre.
+  hypotheses:
+  - id: HYP-05
+    parameters: une écriture reconnue durable survit au redémarrage
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-04-P01
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Émettre avant le retour de la synchronisation.
+    expected: ENR-04-P01 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: 'synchronise ce registre **avant** d''émettre un
+
+      certificat'
+  obligation:
+    id: ENR-04
+    objective: La consommation est atomique et durable avant émission ou admission ; un échec ne rouvre pas l’invitation.
+    natures:
+    - Persistance
+  reachability:
+  - ENR-04-E01
+  refutation: Des certificats émis avant la synchronisation.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: La consommation est durable avant toute émission.
+  threats: &id004
+  - MEN-03
+  - MEN-26
+  tool_symbols:
+    tla: ENR_04_P01
+    tamarin: ENR_04_P01
+- antecedent:
+  - InvitationMarkedConsumed
+  carriers:
+  - TLA-06
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - InvitationMarkedConsumed
+    - SnapshotRestored
+    form: implication
+    nominal_trace: InvitationMarkedConsumed(v,r) une fois.
+    quantifiers: universel sur les traces
+    scope: deux demandes pour la même invitation, pannes
+    statement: ∀ v,r,s,i,k. InvitationMarkedConsumed(v,r)@i ∧ InvitationMarkedConsumed(v,s)@k ∧ aucun SnapshotRestored entre i et k ⇒ r = s ∧ i = k.
+  hypotheses:
+  - id: HYP-05
+    parameters: une écriture reconnue durable survit au redémarrage
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-04-P02
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Lire l’état puis le marquer sans verrou.
+    expected: ENR-04-P02 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: 'Un échec ultérieur exige une nouvelle
+
+      invitation : il ne rouvre jamais l''ancienne'
+  obligation:
+    id: ENR-04
+    objective: La consommation est atomique et durable avant émission ou admission ; un échec ne rouvre pas l’invitation.
+    natures:
+    - État
+  reachability:
+  - ENR-04-E01
+  refutation: Deux consommations de la même invitation.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Une invitation est consommée une seule fois, demandes concurrentes comprises.
+  threats: *id004
+  tool_symbols:
+    tla: ENR_04_P02
+    tamarin: ENR_04_P02
+- antecedent:
+  - PeerAdmitted
+  carriers:
+  - TLA-06
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - PeerAdmitted
+    - EnrollmentRequestChecked
+    - InvitationConsumeDurable
+    form: implication
+    nominal_trace: InvitationConsumeDurable(v), PeerAdmitted(p).
+    quantifiers: universel sur les traces
+    scope: un pair admis par le parcours d’enrôlement
+    statement: '∀ p,i. PeerAdmitted(p,…)@i ∧ admission_d’enrôlement(p,r,v,i) ⇒ ∃ j<i. InvitationConsumeDurable(v,_)@j ∧ certificats(p) = ceux émis pour r ; admission_d’enrôlement : fait de modèle (guichet
+      ou ligne peer add du §15.2), les admissions de la console et de l’API hors enrôlement n’étant pas visées.'
+  hypotheses:
+  - id: HYP-05
+    parameters: une écriture reconnue durable survit au redémarrage
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-04-P03
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Admettre sur la demande vérifiée, avant la consommation.
+    expected: ENR-04-P03 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.1
+    clause: une demande auto-signée isolée n'admet rien
+  obligation:
+    id: ENR-04
+    objective: La consommation est atomique et durable avant émission ou admission ; un échec ne rouvre pas l’invitation.
+    natures:
+    - État
+  reachability:
+  - ENR-04-E01
+  refutation: Une admission d’enrôlement sans consommation durable.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Une admission issue d’un enrôlement suit la consommation durable.
+  threats: *id004
+  tool_symbols:
+    tla: ENR_04_P03
+    tamarin: ENR_04_P03
+- antecedent:
+  - PeerAdmitted
+  carriers:
+  - TLA-06
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - PeerAdmitted
+    - SlotRevoked
+    form: implication
+    nominal_trace: PeerAdmitted par a, retrait, a rejouée et refusée.
+    quantifiers: universel sur les traces
+    scope: rejeu d’une admission après retrait, redémarrages compris
+    statement: ∀ p,a,i,k. PeerAdmitted(p,…)@i par l’admission signée a ∧ SlotRevoked(p,…) ou retrait de p entre i et k ⇒ ¬PeerAdmitted(p,…)@k par la même admission a.
+  hypotheses:
+  - id: HYP-05
+    parameters: une écriture reconnue durable survit au redémarrage
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  - id: HYP-02
+    parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
+    conditions_result: true
+  id: ENR-04-P04
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Ne pas conserver request_id au redémarrage.
+    expected: ENR-04-P04 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.5
+    clause: "elle enregistre `request_id`, puis admet par le\n   même écrivain que `peer add`"
+  obligation:
+    id: ENR-04
+    objective: La consommation est atomique et durable avant émission ou admission ; un échec ne rouvre pas l’invitation.
+    natures:
+    - État
+  reachability:
+  - ENR-04-E01
+  refutation: Un pair retiré réadmis par la même admission.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Une admission signée ne réadmet pas un pair retiré.
+  threats: *id004
+  tool_symbols:
+    tla: ENR_04_P04
+    tamarin: ENR_04_P04
+- antecedent:
+  - InvitationMarkedConsumed
+  carriers:
+  - TLA-06
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - InvitationMarkedConsumed
+    - InvitationConsumeDurable
+    - CertificatesIssued
+    - PeerAdmitted
+    - SlotRevoked
+    form: exists-trace
+    nominal_trace: ''
+    quantifiers: existence d’une trace
+    scope: un pair
+    statement: ∃ v,r,p,a. InvitationMarkedConsumed(v,r), InvitationConsumeDurable(v,_), CertificatesIssued(r,_,_), PeerAdmitted(p,…) par a, puis SlotRevoked(p,…).
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-04-E01
+  kind: reachability
+  modes:
+  - ml_kem
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: 'Il marque ensuite
+
+      l''invitation `consumed`'
+  obligation:
+    id: ENR-04
+    objective: La consommation est atomique et durable avant émission ou admission ; un échec ne rouvre pas l’invitation.
+    natures:
+    - Atteignabilité
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Un enrôlement admet un pair, qui peut être retiré.
+  threats: *id004
+  tool_symbols:
+    tla: ENR_04_E01
+    tamarin: ENR_04_E01
+- antecedent:
+  - PeerAdmitted
+  carriers:
+  - TAM-01
+  - TLA-08
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - PeerAdmitted
+    - EnrollmentInvitationIssued
+    form: implication
+    nominal_trace: EnrollmentInvitationIssued(v,…,oui), PeerAdmitted(p,…,oui).
+    quantifiers: universel sur les traces
+    scope: console, API et guichet
+    statement: '∀ p,i. PeerAdmitted(p,…)@i ∧ retirée(p,i) ⇒ ∃ j<i,v. EnrollmentInvitationIssued(v,…,oui)@j ∧ l’admission de p à i découle de v ; retirée(p,i) : p a été retiré et pas réadmis depuis (fait
+      de modèle).'
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  - id: HYP-02
+    parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
+    conditions_result: true
+  - id: HYP-05
+    parameters: une écriture reconnue durable survit au redémarrage
+    conditions_result: true
+  id: ENR-05-P01
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Admettre une clé retirée sans lire allow_readmission.
+    expected: ENR-05-P01 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: ne peut être réadmise que par une invitation portant `allow_readmission = true`
+  obligation:
+    id: ENR-05
+    objective: La réadmission d’une clé révoquée exige une invitation qui l’autorise ; toute admission exige un certificat PQ et le plancher ml_kem.
+    natures:
+    - État
+  reachability:
+  - ENR-05-E01
+  refutation: Une clé retirée réadmise sans invitation qui le permette.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Une clé retirée ne revient que par une invitation qui l’autorise.
+  threats:
+  - MEN-03
+  tool_symbols:
+    tla: ENR_05_P01
+    tamarin: ENR_05_P01
+- antecedent:
+  - PeerAdmitted
+  carriers:
+  - TAM-01
+  - TLA-08
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - PeerAdmitted
+    form: implication
+    nominal_trace: PeerAdmitted(p,…,ml_kem,…).
+    quantifiers: universel sur les traces
+    scope: les trois voies d’admission
+    statement: ∀ p,tls,q,g,f,ka,ra,i. PeerAdmitted(p,tls,q,g,f,ka,ra)@i ⇒ q ≠ aucun ∧ f = ml_kem.
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-05-P02
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Admettre sans certificat PQ avec un plancher classic.
+    expected: ENR-05-P02 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §14
+    clause: Toute nouvelle admission reçoit `ml_kem` comme plancher, sans exception.
+  obligation:
+    id: ENR-05
+    objective: La réadmission d’une clé révoquée exige une invitation qui l’autorise ; toute admission exige un certificat PQ et le plancher ml_kem.
+    natures:
+    - État
+  reachability:
+  - ENR-05-E01
+  refutation: Une admission sans certificat PQ ou sous un autre plancher.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Toute admission porte un certificat PQ et le plancher ml_kem.
+  threats:
+  - MEN-29
+  tool_symbols:
+    tla: ENR_05_P02
+    tamarin: ENR_05_P02
+- antecedent:
+  - PeerAdmitted
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - PeerAdmitted
+    - SlotRevoked
+    - EnrollmentInvitationIssued
+    form: exists-trace
+    nominal_trace: ''
+    quantifiers: existence d’une trace
+    scope: un pair
+    statement: ∃ p. PeerAdmitted(p,…), SlotRevoked(p,…), EnrollmentInvitationIssued(_,…,oui) puis PeerAdmitted(p,…,oui).
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-05-E01
+  kind: reachability
+  modes:
+  - ml_kem
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: ne peut être réadmise que par une invitation portant `allow_readmission = true`
+  obligation:
+    id: ENR-05
+    objective: La réadmission d’une clé révoquée exige une invitation qui l’autorise ; toute admission exige un certificat PQ et le plancher ml_kem.
+    natures:
+    - Atteignabilité
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: La réadmission autorisée aboutit.
+  threats:
+  - MEN-03
+  tool_symbols:
+    tla: ENR_05_E01
+    tamarin: ENR_05_E01
+- antecedent:
+  - EnrollmentDocumentImported
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - EnrollmentDocumentImported
+    - EnrollmentDocumentIssued
+    - SecretDisclosed
+    form: implication
+    nominal_trace: EnrollmentDocumentIssued, EnrollmentDocumentImported(r,succès,_).
+    quantifiers: universel sur les traces
+    scope: documents modifiés, champs inconnus ou dupliqués
+    statement: ∀ r,i. EnrollmentDocumentImported(r,succès,_)@i ⇒ ∃ j<i. le titulaire de la CA-PQ épinglée (ou d’une ancre atteinte par transitions) a signé, sous le domaine du document, la forme JCS de
+      tous les champs importés, sauf SecretDisclosed de sa clé avant i.
+  hypotheses:
+  - id: HYP-02
+    parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-06-P01
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Signer un sous-ensemble des champs.
+    expected: ENR-06-P01 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.3
+    clause: 'Toute
+
+      modification, y compris d''un champ que l''IHM n''affiche pas, invalide la
+
+      signature.'
+  obligation:
+    id: ENR-06
+    objective: L’import vérifie la signature JCS sous l’ancre épinglée et lie le profil à la demande locale et aux trois clés.
+    natures:
+    - Authentification
+  reachability:
+  - ENR-06-E01
+  refutation: Un import réussi d’un document modifié.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Aucun champ du document importé n’est hors de la signature.
+  threats:
+  - MEN-04
+  tool_symbols:
+    tla: ENR_06_P01
+    tamarin: ENR_06_P01
+- antecedent:
+  - EnrollmentDocumentImported
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - EnrollmentDocumentImported
+    - EnrollmentRequestCreated
+    form: implication
+    nominal_trace: EnrollmentRequestCreated(r), EnrollmentDocumentImported(r,succès,_).
+    quantifiers: universel sur les traces
+    scope: documents intervertis entre deux postes
+    statement: ∀ r,i. EnrollmentDocumentImported(r,succès,_)@i ⇒ ∃ j<i,v,wg,tls,pq. EnrollmentRequestCreated(r,v,wg,tls,pq,_)@j sur ce poste ∧ le document nomme r, v et l’empreinte de cette demande ∧ ses
+      certificats portent tls et pq, sa clé cliente est wg.
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  - id: HYP-12
+    parameters: empreintes sans collision dans le modèle
+    conditions_result: true
+  id: ENR-06-P02
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Faire correspondre sur le nom du pair.
+    expected: ENR-06-P02 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: 'Sans
+
+      correspondance, le brouillon s''affiche et nomme les clés attendues, mais reste
+
+      non connectable.'
+  obligation:
+    id: ENR-06
+    objective: L’import vérifie la signature JCS sous l’ancre épinglée et lie le profil à la demande locale et aux trois clés.
+    natures:
+    - Accord
+  reachability:
+  - ENR-06-E01
+  refutation: Un profil connectable sans demande locale correspondante.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Un profil connectable correspond à une demande locale en attente et à ses trois clés.
+  threats:
+  - MEN-04
+  tool_symbols:
+    tla: ENR_06_P02
+    tamarin: ENR_06_P02
+- antecedent:
+  - EnrollmentDocumentImported
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - EnrollmentDocumentImported
+    - OrionTrustStateUpdated
+    form: implication
+    nominal_trace: EnrollmentDocumentImported avec transition valide.
+    quantifiers: universel sur les traces
+    scope: réimport sur un profil existant
+    statement: ∀ r,i. EnrollmentDocumentImported(r,succès,_)@i change la clé wg de la gateway ou la feuille PQ connues du profil ⇒ une transition signée par la CA déjà épinglée, de génération consécutive,
+      l’autorise ; la clé wg ne change par aucune transition de feuille.
+  hypotheses:
+  - id: HYP-02
+    parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-06-P03
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Accepter la feuille d’un document signé sans transition.
+    expected: ENR-06-P03 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.3
+    clause: refuse tout changement silencieux de la clé publique WireGuard gateway
+  obligation:
+    id: ENR-06
+    objective: L’import vérifie la signature JCS sous l’ancre épinglée et lie le profil à la demande locale et aux trois clés.
+    natures:
+    - Authentification
+  reachability:
+  - ENR-06-E01
+  refutation: Une identité changée sans transition.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Un réimport ne change pas silencieusement l’identité de la gateway.
+  threats:
+  - MEN-01
+  - MEN-04
+  tool_symbols:
+    tla: ENR_06_P03
+    tamarin: ENR_06_P03
+- antecedent:
+  - EnrollmentRequestCreated
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - EnrollmentRequestCreated
+    - EnrollmentDocumentIssued
+    - EnrollmentDocumentImported
+    - OrionTrustStateUpdated
+    form: exists-trace
+    nominal_trace: ''
+    quantifiers: existence d’une trace
+    scope: un poste
+    statement: ∃ r. EnrollmentRequestCreated(r,…), EnrollmentDocumentIssued(_,r,_), EnrollmentDocumentImported(r,succès,_), puis un réimport avec transition valide et OrionTrustStateUpdated.
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-06-E01
+  kind: reachability
+  modes:
+  - ml_kem
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.3
+    clause: vérifie la signature opérateur avant d'afficher le profil
+  obligation:
+    id: ENR-06
+    objective: L’import vérifie la signature JCS sous l’ancre épinglée et lie le profil à la demande locale et aux trois clés.
+    natures:
+    - Atteignabilité
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Un document honnête est importé et une transition appliquée.
+  threats:
+  - MEN-04
+  tool_symbols:
+    tla: ENR_06_E01
+    tamarin: ENR_06_E01
+- antecedent:
+  - EnrollmentRequestCreated
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - EnrollmentRequestCreated
+    - SecretDisclosed
+    form: secrecy
+    nominal_trace: Enrôlement complet sous observation.
+    quantifiers: universel sur les traces
+    scope: invitation, demande, admission, export et document observés
+    statement: ∀ r,i. EnrollmentRequestCreated(r,…)@i ∧ producteur(r) honnête ∧ aucun SecretDisclosed des clés privées de r ⇒ aucune trace ne donne à l’adversaire, qui lit tous les fichiers échangés, les
+      clés privées wg, tls ou pq de r.
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-07-P01
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Écrire la clé ML-DSA privée dans le document.
+    expected: ENR-07-P01 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: 'les trois clés privées du client naissent **sur le poste client**, dans
+
+      son stockage protégé, et n''en sortent jamais'
+  obligation:
+    id: ENR-07
+    objective: Les fichiers échangés ne contiennent aucune clé privée.
+    natures:
+    - Secret
+  reachability:
+  - ENR-07-E01
+  refutation: L’adversaire dérive une clé privée du client des fichiers.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Les clés privées du client ne sortent pas du poste par les fichiers.
+  threats: &id005
+  - MEN-04
+  - MEN-24
+  tool_symbols:
+    tla: ENR_07_P01
+    tamarin: ENR_07_P01
+- antecedent:
+  - EnrollmentInvitationIssued
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - EnrollmentInvitationIssued
+    - SecretDisclosed
+    form: secrecy
+    nominal_trace: Enrôlement complet sous observation.
+    quantifiers: universel sur les traces
+    scope: les fichiers des deux parcours
+    statement: ∀ v,i. EnrollmentInvitationIssued(v,…)@i ∧ aucun SecretDisclosed des clés de l’opérateur ⇒ ni la clé privée CA-PQ ni la clé privée X25519 de v ne figurent dans un fichier échangé.
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-07-P02
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Joindre la clé éphémère à l’invitation.
+    expected: ENR-07-P02 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.3
+    clause: 'La clé privée X25519 d''invitation et l''état `issued / consumed / revoked` sont
+
+      conservés sur le poste opérateur'
+  obligation:
+    id: ENR-07
+    objective: Les fichiers échangés ne contiennent aucune clé privée.
+    natures:
+    - Secret
+  reachability:
+  - ENR-07-E01
+  refutation: Une clé privée opérateur dans un fichier échangé.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Les fichiers échangés ne portent aucune clé privée de l’opérateur.
+  threats: *id005
+  tool_symbols:
+    tla: ENR_07_P02
+    tamarin: ENR_07_P02
+- antecedent:
+  - InvitationMarkedConsumed
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - InvitationMarkedConsumed
+    form: secrecy
+    nominal_trace: InvitationMarkedConsumed(v,r), registre sans clé.
+    quantifiers: universel sur les traces
+    scope: un registre d’invitations
+    statement: ∀ v,r,i,k. InvitationMarkedConsumed(v,r)@i ∧ k>i, après la fin de l’opération de consommation ⇒ la clé privée X25519 de v n’existe plus au registre.
+  hypotheses:
+  - id: HYP-05
+    parameters: une écriture reconnue durable survit au redémarrage
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-07-P03
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Marquer consumed sans effacer la clé.
+    expected: ENR-07-P03 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: 'La clé est détruite à la consommation, à
+
+      la révocation ou à l''expiration.'
+  obligation:
+    id: ENR-07
+    objective: Les fichiers échangés ne contiennent aucune clé privée.
+    natures:
+    - Secret
+  reachability:
+  - ENR-07-E01
+  refutation: La clé présente après consommation.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: La clé éphémère est détruite à la consommation.
+  threats:
+  - MEN-24
+  tool_symbols:
+    tla: ENR_07_P03
+    tamarin: ENR_07_P03
+- antecedent:
+  - EnrollmentInvitationIssued
+  carriers:
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - EnrollmentInvitationIssued
+    - EnrollmentRequestCreated
+    - InvitationMarkedConsumed
+    - EnrollmentDocumentImported
+    form: exists-trace
+    nominal_trace: ''
+    quantifiers: existence d’une trace
+    scope: un appareil
+    statement: ∃ v,r. EnrollmentInvitationIssued(v,…), EnrollmentRequestCreated(r,v,…), InvitationMarkedConsumed(v,r) puis EnrollmentDocumentImported(r,succès,_), l’adversaire ayant lu les fichiers.
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-07-E01
+  kind: reachability
+  modes:
+  - ml_kem
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: Elle peut circuler par un canal non maîtrisé.
+  obligation:
+    id: ENR-07
+    objective: Les fichiers échangés ne contiennent aucune clé privée.
+    natures:
+    - Atteignabilité
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Un enrôlement complet sous observation.
+  threats: *id005
+  tool_symbols:
+    tla: ENR_07_E01
+    tamarin: ENR_07_E01
+- antecedent:
+  - GatewayLeafIssued
+  carriers:
+  - TLA-06
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - GatewayLeafIssued
+    - GatewayBootstrapRequestProduced
+    form: implication
+    nominal_trace: GatewayBootstrapRequestProduced, GatewayLeafIssued.
+    quantifiers: universel sur les traces
+    scope: demandes composées d’identités distinctes
+    statement: ∀ q,a,i. GatewayLeafIssued(q,a)@i ⇒ ∃ j<i,tls,pq,wg. GatewayBootstrapRequestProduced(tls,pq,wg)@j ∧ la feuille q certifie pq et wg ∧ la preuve de possession de la demande se vérifie sous
+      pq et lie wg.
+  hypotheses:
+  - id: HYP-02
+    parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-08-P01
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Émettre sans vérifier la signature de la demande.
+    expected: ENR-08-P01 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.4
+    clause: 'produit `GatewayBootstrapRequest`, demande publique signée par la nouvelle clé
+
+      et liée à la clé WireGuard gateway'
+  obligation:
+    id: ENR-08
+    objective: L’amorçage gateway lie demande et preuve à la bonne clé WireGuard ; l’émission exige l’autorisation opérateur.
+    natures:
+    - Authentification
+  reachability:
+  - ENR-08-E01
+  refutation: Une feuille sur une clé sans preuve ou liée à une autre clé WireGuard.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: La feuille gateway certifie la clé qui a signé la demande, liée à la bonne clé WireGuard.
+  threats: &id006
+  - MEN-05
+  tool_symbols:
+    tla: ENR_08_P01
+    tamarin: ENR_08_P01
+- antecedent:
+  - GatewayLeafIssued
+  carriers:
+  - TLA-06
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - GatewayLeafIssued
+    form: implication
+    nominal_trace: GatewayLeafIssued(q,deux credentials).
+    quantifiers: universel sur les traces
+    scope: un seul credential compromis
+    statement: ∀ q,a,i. GatewayLeafIssued(q,a)@i ⇒ a porte les deux credentials du périmètre d’amorçage de la gateway, vérifiés avant i.
+  hypotheses:
+  - id: HYP-02
+    parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-08-P02
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: N’exiger qu’un credential.
+    expected: ENR-08-P02 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.4
+    clause: 'exige les deux credentials de
+
+      `CampaignScope::GatewayBootstrap`, puis émet la leaf PQ sous `CA-PQ`'
+  obligation:
+    id: ENR-08
+    objective: L’amorçage gateway lie demande et preuve à la bonne clé WireGuard ; l’émission exige l’autorisation opérateur.
+    natures:
+    - État
+  reachability:
+  - ENR-08-E01
+  refutation: Une feuille émise sous un seul credential.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: L’émission exige l’autorisation opérateur prévue.
+  threats: *id006
+  tool_symbols:
+    tla: ENR_08_P02
+    tamarin: ENR_08_P02
+- antecedent:
+  - TrustDomainInitialized
+  carriers:
+  - TLA-06
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - TrustDomainInitialized
+    - GatewayLeafIssued
+    form: implication
+    nominal_trace: GatewayLeafIssued(q), TrustDomainInitialized(d,1).
+    quantifiers: universel sur les traces
+    scope: une feuille auto-signée ou d’une autre CA
+    statement: ∀ d,e,i. TrustDomainInitialized(d,e)@i ⇒ ∃ j<i,q,a. GatewayLeafIssued(q,a)@j ∧ la feuille installée est q, vérifiée sous l’ancre fournie, non auto-signée.
+  hypotheses:
+  - id: HYP-02
+    parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  - id: HYP-10
+    parameters: la confirmation hors bande identifie l’ancre attendue indépendamment du canal de fichiers
+    conditions_result: true
+  id: ENR-08-P03
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Accepter une feuille auto-signée.
+    expected: ENR-08-P03 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.4
+    clause: 'la vérifie sous l''ancre fournie et refuse une leaf
+
+      auto-signée avant de créer le registre d''époque 1'
+  obligation:
+    id: ENR-08
+    objective: L’amorçage gateway lie demande et preuve à la bonne clé WireGuard ; l’émission exige l’autorisation opérateur.
+    natures:
+    - Authentification
+  reachability:
+  - ENR-08-E01
+  refutation: Un domaine initialisé sur une feuille auto-signée.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Le domaine n’est créé que sur une feuille vérifiée sous l’ancre.
+  threats: *id006
+  tool_symbols:
+    tla: ENR_08_P03
+    tamarin: ENR_08_P03
+- antecedent:
+  - GatewayBootstrapRequestProduced
+  carriers:
+  - TLA-06
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - GatewayBootstrapRequestProduced
+    - GatewayLeafIssued
+    - TrustDomainInitialized
+    form: exists-trace
+    nominal_trace: ''
+    quantifiers: existence d’une trace
+    scope: une gateway
+    statement: ∃ d,q. GatewayBootstrapRequestProduced(…), GatewayLeafIssued(q,_) puis TrustDomainInitialized(d,1).
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-08-E01
+  kind: reachability
+  modes:
+  - ml_kem
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.4
+    clause: 'Aucune clé privée ne revient
+
+      vers la gateway'
+  obligation:
+    id: ENR-08
+    objective: L’amorçage gateway lie demande et preuve à la bonne clé WireGuard ; l’émission exige l’autorisation opérateur.
+    natures:
+    - Atteignabilité
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: L’amorçage aboutit.
+  threats: *id006
+  tool_symbols:
+    tla: ENR_08_E01
+    tamarin: ENR_08_E01
+limits:
+- Aucun modèle exécuté ; les énoncés ne sont pas évalués sur des traces.
+- 'Aucune fiche n’a été confrontée au Rust : correspondance non examinée partout.'
+- 'Le code d’appareil (§15.6) et le guichet (§15.5) sont postérieurs au catalogue : ses obligations ne disent rien du jeton, du MAC, de l’annulation sur deux demandes justes, des quatre codes, ni de la
+  signature de la réponse du guichet ; non énoncés.'
+- 'La révocation et l’expiration d’une invitation n’ont pas d’événement : révoquée est un fait de modèle.'
+- 'La destruction de la clé éphémère à l’expiration n’a lieu qu’à la commande suivante qui ouvre le registre (§15.2) : ENR-07-P03 ne l’énonce que pour la consommation.'
+- La copie scellée du coffre envoyée à la gateway n’est pas un fichier d’enrôlement ; son secret relève des rotations.
