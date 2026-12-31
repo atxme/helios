@@ -3642,9 +3642,9 @@ vivante et encore `issued` ; auto-signature ML-DSA ; CSR TLS ; preuve
 WireGuard ; politique et absence de réadmission interdite. Il marque ensuite
 l'invitation `consumed` et synchronise ce registre **avant** d'émettre un
 certificat ou de modifier l'admission. Un échec ultérieur exige une nouvelle
-invitation : il ne rouvre jamais l'ancienne. Une clé retirée par `peer remove`
-ne peut être réadmise que par une invitation portant `allow_readmission = true`.
-`heliosd peer add` et `POST /api/peers` la refusent sauf demande explicite
+invitation : il ne rouvre jamais l'ancienne. Une invitation ne
+réadmet une clé retirée par `peer remove` que si elle porte
+`allow_readmission = true`. `heliosd peer add` et `POST /api/peers` la refusent sauf demande explicite
 (`--allow-readmission`, `allow_readmission`), qu'Orion ne fait que si
 l'invitation l'autorise. Une clé retirée est une clé dont le registre de
 certificats a une fiche et que la table ne déclare plus ; la console compte
@@ -3652,7 +3652,8 @@ aussi une admission que le démon n'a pas encore enregistrée. Une admission qui
 n'écrit pas la table retire la fiche ou le dépôt qu'elle venait de créer ;
 interrompue entre les deux écritures (arrêt, requête abandonnée), elle les
 laisse, et le réessai demande la réadmission. `POST /api/network` et
-le fichier la rétablissent sous les certificats de sa fiche (§11.1).
+le fichier la rétablissent sous les certificats de sa fiche (§11.1) : voie de
+réparation laissée à l'administrateur, décidée par le responsable.
 
 « Accepter une demande… » dans Orion (« Astra › Enrôlement ») traite la demande, écrit les deux feuilles et
 imprime la ligne `heliosd peer add` qui admet le pair ; Orion assemble le brouillon
