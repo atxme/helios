@@ -1,0 +1,42 @@
+theory Tam08Unlinkable
+begin
+
+/* CLE-03-P03, observational equivalence (--diff): two static_psk requests of
+   one client use the same PSK on the left, two distinct PSKs on the right.
+   Same visible identities, no PSK disclosed. */
+
+builtins: signing, hashing
+functions: mac/2
+
+rule Setup:
+  [ Fr(~csk), Fr(~k1), Fr(~k2) ]
+  --> [ !First(~csk, ~k1), !Second(~csk, diff(~k1, ~k2)), Out(~csk) ]
+
+#ifdef not STABLE_FINGERPRINT
+rule FirstRequest:
+  let c = mac(<'v5', ~t, ~n, chal>, k) in
+  [ !First(csk, k), In(chal), Fr(~t), Fr(~n) ]
+  --> [ Out(<~t, ~n, c, sign(<'request', ~t, ~n, chal, c>, csk)>) ]
+
+rule SecondRequest:
+  let c = mac(<'v5', ~t, ~n, chal>, k) in
+  [ !Second(csk, k), In(chal), Fr(~t), Fr(~n) ]
+  --> [ Out(<~t, ~n, c, sign(<'request', ~t, ~n, chal, c>, csk)>) ]
+
+#endif
+
+// Mutation: the v4 fingerprint of the PSK, the same at every transaction.
+#ifdef STABLE_FINGERPRINT
+rule FirstRequest:
+  let c = h(k) in
+  [ !First(csk, k), In(chal), Fr(~t), Fr(~n) ]
+  --> [ Out(<~t, ~n, c, sign(<'request', ~t, ~n, chal, c>, csk)>) ]
+
+rule SecondRequest:
+  let c = h(k) in
+  [ !Second(csk, k), In(chal), Fr(~t), Fr(~n) ]
+  --> [ Out(<~t, ~n, c, sign(<'request', ~t, ~n, chal, c>, csk)>) ]
+
+#endif
+
+end

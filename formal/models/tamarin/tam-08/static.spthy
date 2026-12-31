@@ -1,0 +1,117 @@
+theory Tam08Static
+begin
+
+/* TAM-08: static_psk mode. The adversary reads and writes every message, takes
+   the client's signature key and configured PSKs. MAC and signature are
+   perfect. */
+
+builtins: signing, hashing
+functions: mac/2, omitted/0
+
+// Each field as the commitment covers it: transaction, client nonce, challenge,
+// client and gateway tunnel keys. A mutation erases one.
+functions: m_t/1, m_n/1, m_chal/1, m_c/1, m_g/1
+
+// What the gateway installs: the configured PSK itself. A mutation derives it.
+functions: used/2
+#ifdef not DERIVE_STATIC
+equations: used(k, x) = k
+#endif
+
+#ifdef NO_CHALLENGE_IN_MAC
+equations: m_chal(x) = omitted
+#endif
+
+#ifdef NO_T
+equations: m_t(x) = omitted
+#endif
+#ifdef NO_N
+equations: m_n(x) = omitted
+#endif
+#ifdef NO_CWG
+equations: m_c(x) = omitted
+#endif
+#ifdef NO_GWG
+equations: m_g(x) = omitted
+#endif
+
+rule Gateway:
+  [ Fr(~gsk), Fr(~gwg) ] --> [ !Gw(pk(~gsk), pk(~gwg)), Out(<pk(~gsk), pk(~gwg)>) ]
+
+// The operator puts a PSK on the client and on the gateway's peer entry. A PSK
+// may serve several peers, a peer may hold several PSKs, and one client identity
+// may be configured at several gateways.
+rule NewPsk: [ Fr(~k) ] --> [ !P(~k) ]
+
+rule Identity: [ Fr(~csk), Fr(~cwg) ] --> [ !Id(~csk, ~cwg) ]
+
+rule Configure:
+  [ !Gw(gid, gwg), !Id(~csk, ~cwg), !P(~k) ]
+  --[ Configured(pk(~csk), ~k) ]->
+  [ !Client(pk(~csk), ~csk, pk(~cwg), gid, gwg, ~k)
+  , !Peer(gid, pk(~csk), pk(~cwg), ~k)
+  , Out(<pk(~csk), pk(~cwg)>) ]
+
+rule DiscloseClientKey:
+  [ !Client(cid, csk, cwg, gid, gwg, k) ] --[ DisclosedKey(cid) ]-> [ Out(csk) ]
+
+rule DisclosePsk:
+  [ !Client(cid, csk, cwg, gid, gwg, k) ] --[ DisclosedPsk(k) ]-> [ Out(k) ]
+
+rule SendRequest:
+  let c = mac(<'v5', m_t(~t), m_n(~n), m_chal(chal), m_c(cwg), m_g(gwg)>, k) in
+  [ !Client(cid, csk, cwg, gid, gwg, k), In(chal), Fr(~t), Fr(~n) ]
+  --[ Committed(k, ~t, ~n, chal, cwg, gwg) ]->
+  [ Out(<~t, ~n, chal, c, sign(<'request', ~t, ~n, chal, c, gid, cwg>, csk)>) ]
+
+// A fingerprint of a PSK with bounded entropy is found by trying the values.
+#ifdef PLAIN_FINGERPRINT
+rule Fingerprint:
+  [ !Client(cid, csk, cwg, gid, gwg, k) ] --> [ Out(h(k)) ]
+
+rule Dictionary:
+  [ !Client(cid, csk, cwg, gid, gwg, k), In(h(k)) ] --> [ Out(k) ]
+#endif
+
+rule Challenge:
+  [ !Peer(gid, cid, cwg, k), Fr(~chal) ]
+  --> [ Awaiting(gid, cid, ~chal), Out(~chal) ]
+
+rule Accept:
+  let u = used(k, <t, chal>) in
+  [ Awaiting(gid, cid, chal), !Gw(gid, gwg), !Peer(gid, cid, cwg, k)
+  , In(<t, n, chal, c, sig>) ]
+  --[ Eq(verify(sig, <'request', t, n, chal, c, gid, cwg>, cid), true)
+    , Eq(c, mac(<'v5', m_t(t), m_n(n), m_chal(chal), m_c(cwg), m_g(gwg)>, k))
+    , Accepted(cid, k, t, n, chal, cwg, gwg), Candidate(cid, t, u) ]->
+  []
+
+restriction equality: "All x y #i. Eq(x,y)@i ==> x = y"
+
+// CLE-03-E01
+lemma reach_static_negotiation: exists-trace
+  "Ex c k t n ch a b u #i #j. Configured(c,k)@i & Accepted(c,k,t,n,ch,a,b)@j
+     & Candidate(c,t,u)@j
+     & not (Ex #d. DisclosedPsk(k)@d) & not (Ex x #d. DisclosedKey(x)@d)"
+
+// CLE-03-P01
+lemma cle_03_p01_candidate_is_configured:
+  "All c t u #i. Candidate(c,t,u)@i ==> Ex #j. Configured(c,u)@j & #j < #i"
+
+// CLE-03-P01: the candidate is the PSK whose commitment was verified.
+lemma cle_03_p01_candidate_is_the_committed_psk:
+  "All c k t n ch a b u #i. Accepted(c,k,t,n,ch,a,b)@i & Candidate(c,t,u)@i ==> u = k"
+
+// CLE-03-P02
+lemma cle_03_p02_psk_secret:
+  "All c k #i. Configured(c,k)@i & not (Ex #d. DisclosedPsk(k)@d)
+     ==> not (Ex #x. K(k)@x)"
+
+// CLE-03-P05: acceptance needs a holder of the PSK to have committed to exactly
+// this context, even once the signature key is taken.
+lemma cle_03_p05_commitment_binds_context:
+  "All c k t n ch a b #i. Accepted(c,k,t,n,ch,a,b)@i
+     & not (Ex #d. DisclosedPsk(k)@d)
+     ==> Ex #j. Committed(k,t,n,ch,a,b)@j & #j < #i"
+
+end
