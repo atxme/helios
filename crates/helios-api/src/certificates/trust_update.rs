@@ -68,6 +68,10 @@ pub trait TrustUpdateHandler: Send + Sync {
     /// of its peer.
     async fn holds_record(&self, peer_wg_public_key: &str) -> bool;
 
+    /// Removes the row of an admission that was not written to the
+    /// configuration, so that asking again is not refused as a removed key.
+    async fn withdraw_admission(&self, peer_wg_public_key: &str);
+
     /// How the registry's record of `peer` contradicts its admission pins, or
     /// `None` when it does not (V5 spec §11.1).
     async fn pins_contradiction(&self, peer: &aether::WgPeer) -> Option<PinsContradiction>;

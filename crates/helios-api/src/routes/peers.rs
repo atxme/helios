@@ -166,6 +166,9 @@ async fn admit_peer(
     s: AppState,
     body: PeerAdmitRequest,
 ) -> Result<Json<PeerSummary>, (StatusCode, String)> {
+    // One admission at a time: the row one of them withdraws is its own.
+    static ADMISSIONS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _turn = ADMISSIONS.lock().await;
     network::settle(&s).await?;
     let (mut updated, basis) = running_copy(&s).await;
     // The collision view takes the live WireGuard table as well as the
@@ -203,15 +206,18 @@ async fn admit_peer(
 
     // `Admitted` means the running table does not declare the key: with a
     // registry row, it was removed.
-    if admission.outcome == AdmissionOutcome::Admitted && !body.allow_readmission {
-        if let Some(handler) = s.trust_update.as_ref() {
-            if handler.holds_record(body.public_key.trim()).await {
-                return Err((
-                    StatusCode::CONFLICT,
-                    "this key was removed: admit it again with allow_readmission".to_string(),
-                ));
-            }
-        }
+    let key = body.public_key.trim();
+    let recorded = match s.trust_update.as_ref() {
+        Some(handler) => handler.holds_record(key).await,
+        None => false,
+    };
+    if admission.outcome == AdmissionOutcome::Admitted && recorded && !body.allow_readmission {
+        return Err((
+            StatusCode::CONFLICT,
+            "this key was removed, or its admission did not finish: admit it again with \
+             allow_readmission"
+                .to_string(),
+        ));
     }
 
     // The certificate registry **before** the configuration is written: a peer
@@ -233,7 +239,18 @@ async fn admit_peer(
         .find(|declared| declared.name == peer.name)
         .map_or_else(|| PeerSummary::from_config(peer), PeerSummary::from_config);
     if admission.changed_config() {
-        apply_network(&s, updated, basis).await?;
+        if let Err(refusal) = apply_network(&s, updated, basis).await {
+            // Nothing was written: a row this request created would read as
+            // a removed key. Unless the file declares the key by now.
+            let declared = aether::NetworkConfig::load()
+                .is_ok_and(|file| file.peers.iter().any(|peer| peer.public_key.trim() == key));
+            if let Some(handler) = s.trust_update.as_ref() {
+                if admission.outcome == AdmissionOutcome::Admitted && !recorded && !declared {
+                    handler.withdraw_admission(key).await;
+                }
+            }
+            return Err(refusal);
+        }
     }
 
     tracing::info!(

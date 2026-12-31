@@ -164,8 +164,8 @@ fn leave_out_refused_additions(
             "error",
             &format!(
                 "Peer {} not admitted: {why}. Put in network.toml the pins of its current \
-                 certificates, or remove it and admit it again with `heliosd peer add` (the only \
-                 way if they are revoked); until then the API refuses every change but a \
+                 certificates, or remove it and admit it again with \
+                 `heliosd peer add --allow-readmission` (the only way if they are revoked); until then the API refuses every change but a \
                  revocation",
                 peer.public_key
             ),

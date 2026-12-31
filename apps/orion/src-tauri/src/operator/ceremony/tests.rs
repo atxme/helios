@@ -870,6 +870,16 @@ impl Domain {
     }
 
     fn enrolment_with_csr(&self, name: &str, recorded: bool, csr: DerCertificate) -> Enrolment {
+        self.invited(name, recorded, csr, false)
+    }
+
+    fn invited(
+        &self,
+        name: &str,
+        recorded: bool,
+        csr: DerCertificate,
+        allow_readmission: bool,
+    ) -> Enrolment {
         use aether::certificates::encoding::{MlDsa87Signature, WireGuardKey};
         use aether::key_negotiation::{
             EnrollmentInvitation, ProtectionMode, ENROLLMENT_FORMAT_VERSION,
@@ -893,7 +903,7 @@ impl Domain {
             not_before_unix: now - 60,
             not_after_unix: now - 60 + MAX_INVITATION_LIFETIME_SECS,
             minimum_mode: ProtectionMode::MlKem,
-            allow_readmission: false,
+            allow_readmission,
             operator_signature: MlDsa87Signature::placeholder(),
         }
         .sign(&self.ca_private_key)
@@ -1441,7 +1451,7 @@ fn keep_and_admit_on(
             &mut |status| published.push(status),
             &mut |artifact| artifacts.push(artifact),
             accepted,
-            false,
+            &domain.registry,
             gateway,
             &pin_of(domain, accepted),
             &read_negotiation,
@@ -1540,6 +1550,28 @@ fn the_admission_line_names_the_written_leaves() {
     assert!(line
         .contents
         .contains(&format!("{stem}-client-pq-cert.json")));
+}
+
+/// D-210: the invitation is what lets the line ask for a readmission.
+#[test]
+fn an_invitation_that_allows_a_readmission_asks_for_it_in_the_line() {
+    let domain = Domain::new("accept-readmit").with_ca_tls();
+    let csr = aether::certificates::x509::client_rotation_csr("laptop")
+        .expect("csr")
+        .csr;
+    let enrolment = domain.invited("laptop", true, csr, true);
+    let accepted = issued_leaves(&domain, &enrolment);
+    let (_, _, artifacts) = keep_and_admit_on(&domain, &accepted, None);
+    let line = artifacts
+        .iter()
+        .find(|artifact| artifact.file_name == "admission.txt")
+        .expect("the line is handed over");
+    assert!(line
+        .contents
+        .lines()
+        .next()
+        .expect("the line")
+        .ends_with(" --allow-readmission"));
 }
 
 /// The device names its file; the file name is not the device's to choose.
@@ -1663,7 +1695,7 @@ fn a_gateway_that_changed_identity_is_not_admitted_to() {
         &mut |status| published.push(status),
         &mut |artifact| artifacts.push(artifact),
         &accepted,
-        false,
+        &domain.registry,
         Some("http://gateway.invalid"),
         &pin_of(&domain, &accepted),
         &|_| answer(SERVER_NAME, &other_key),

@@ -766,7 +766,7 @@ fn deliver(
             publish,
             deposit,
             accepted,
-            readmission_allowed(registry, accepted),
+            registry,
             delivery.gateway,
             pin,
             &read_negotiation,
@@ -1419,18 +1419,23 @@ const NO_GATEWAY_CONNECTED: &str = "aucune gateway n'est connectée : admettre l
 ///
 /// `Err` is a stop, already published as a typed refusal (the gateway's, or a
 /// pin mismatch), with the reason as the message for the log.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the step takes each collaborator it reaches as its own parameter (status and artifact sinks, leaves, registry, gateway, its pin and reader), so each call site names what it is given; a parameter struct would only hide them"
+)]
 fn admit_or_stop(
     ceremony: &mut Ceremony,
     publish: &mut dyn FnMut(OperatorStatus),
     deposit: &mut dyn FnMut(OperatorArtifact),
     accepted: &AcceptedEnrollment,
-    allow_readmission: bool,
+    registry: &InvitationRegistry,
     gateway: Option<&str>,
     pin: &GatewayPin,
     read: GatewayReader<'_>,
 ) -> Result<(), String> {
     use orion_core::gateway_admin as admin;
 
+    let allow_readmission = readmission_allowed(registry, accepted);
     let admitted: Result<(), (Refusal, String)> = match gateway {
         None => Err((
             Refusal::GatewayUnavailable,

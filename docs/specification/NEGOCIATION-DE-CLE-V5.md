@@ -1788,16 +1788,16 @@ Les priorités sont normatives :
    déclare autrement que la configuration courante, l'API refuse toute autre
    modification, sauf la révocation : y mettre les épingles de ses certificats
    actuels (impossible si la fiche est révoquée), ou le retirer et l'admettre
-   de nouveau par `peer add`. Le journal le dit.
+   de nouveau par `peer add --allow-readmission`. Le journal le dit.
    Les épingles d'avant un renouvellement promu sont celles d'une génération
    que la fiche n'a plus : un pair retiré puis rétabli avec sa ligne est alors
-   refusé, et il faut `peer add` (comportement décidé par le responsable,
+   refusé, et il faut `peer add --allow-readmission` (comportement décidé par le responsable,
    `DEC-26`).
    Limite : un renouvellement n'écrit pas `network.toml`. Rejouer `peer add`
    sur un pair qu'il déclare (ajout de l'IPv6 compris) exige donc les épingles
    de sa ligne et les certificats qu'elles nomment, non les certificats
-   renouvelés ; sans eux, `peer remove` puis `peer add` avec les certificats
-   actuels.
+   renouvelés ; sans eux, `peer remove` puis `peer add --allow-readmission`
+   avec les certificats actuels.
    Le refus survit au redémarrage (`DEC-26`). La fiche porte pour cela une marque
    durable, `pins_refused`, écrite avec le registre : posée au retrait du pair,
    ou au démarrage suivant si le démon était arrêté, et quand une publication
@@ -3646,7 +3646,11 @@ ne peut être réadmise que par une invitation portant `allow_readmission = true
 `heliosd peer add` et `POST /api/peers` la refusent sauf demande explicite
 (`--allow-readmission`, `allow_readmission`), qu'Orion ne fait que si
 l'invitation l'autorise. Une clé retirée est une clé dont le registre de
-certificats a une fiche et que la table ne déclare plus. `POST /api/network` et
+certificats a une fiche et que la table ne déclare plus ; la console compte
+aussi une admission que le démon n'a pas encore enregistrée. Une admission qui
+n'écrit pas la table retire la fiche ou le dépôt qu'elle venait de créer ;
+interrompue entre les deux écritures (arrêt, requête abandonnée), elle les
+laisse, et le réessai demande la réadmission. `POST /api/network` et
 le fichier la rétablissent sous les certificats de sa fiche (§11.1).
 
 « Accepter une demande… » dans Orion (« Astra › Enrôlement ») traite la demande, écrit les deux feuilles et
