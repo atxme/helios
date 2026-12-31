@@ -3206,9 +3206,10 @@ properties:
   rust:
     status: correspondance_proposée
     revision: null
-    correspondence: la valeur handshake_at_pose de la transaction est celle que la confirmation compare (crates/heliosd/src/key_negotiation/protocol.rs).
+    correspondence: handshake_at_pose, lu après le retour de la pose sous le même verrou et avant la réponse (install_candidate, crates/heliosd/src/key_negotiation/transaction.rs), est la valeur que la
+      confirmation compare (protocol.rs).
     tests: []
-    gaps: Le point de lecture de la référence à la pose n’est pas relu ici.
+    gaps: Non exécuté.
     validations_remaining: RUST-08.
   static_psk:
     population_may_be_empty: true
@@ -3266,7 +3267,7 @@ properties:
     revision: null
     correspondence: (None, Some) ou after > before seuls sont des preuves (crates/heliosd/src/key_negotiation/protocol.rs).
     tests: []
-    gaps: '« inconnue » n’existe pas côté gateway : un échec de lecture défait la pose, non relu ici.'
+    gaps: '« inconnue » n’existe pas côté gateway : un échec de lecture à la pose renvoie une erreur et l’appelant abandonne la transaction.'
     validations_remaining: RUST-08.
   static_psk:
     population_may_be_empty: true
@@ -3297,14 +3298,15 @@ properties:
     nominal_trace: InstallEffectApplied(p,candidat(t)), HandshakeCompleted(_,p), CommitSigned(p,t).
     quantifiers: universel sur les traces
     scope: un pair ; handshake, publication et lecture distincts
-    statement: ∀ p,t,i. CommitSigned(p,t,…)@i ⇒ ∃ a,h. a<h<i ∧ InstallEffectApplied(p,candidat(t),_)@a ∧ HandshakeCompleted(_,p,_)@h ∧ ∀ k∈(a,i). psk_du_slot(p,k) = candidat(t) ; aucune pose, InstallEffectApplied(p,…),
-      RestoreEffectApplied(p,…) ou SlotClearEffectApplied(p,…), ne remplace le candidat entre a et i.
+    statement: ∀ p,t,i. CommitSigned(p,t,…)@i ⇒ ∃ a,h. a<h<i ∧ InstallEffectApplied(p,candidat(t),_)@a ∧ HandshakeCompleted(_,p,_)@h ∧ psk_du_handshake(p,h) = candidat(t) ∧ psk_du_slot(p,k) = candidat(t)
+      pour tout k∈(a,h] ; psk_du_handshake et psk_du_slot étant des faits de modèle proposés.
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
     conditions_result: true
   - id: HYP-09
-    parameters: un handshake WireGuard complété après la pose emploie le PSK posé, et l’observation publiée le date de ce handshake
+    parameters: 'Un handshake WireGuard réussi utilise les clés et le PSK effectivement sélectionnés par WireGuard pour ce handshake. Elle ne rattache aucun handshake observé à un candidat : ce rattachement
+      est le résultat à établir (H-ETAT03-<backend>-<mode>, non déchargées).'
     conditions_result: true
   - id: HYP-18
     parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
@@ -3315,7 +3317,7 @@ properties:
   - ml_kem
   - static_psk
   mutation:
-    custom: 'MUT-04 : rendre la signature possible sans handshake correspondant.'
+    custom: 'MUT-04 : accepter un handshake commencé sous l’ancien PSK et complété après la pose.'
     expected: ETAT-03-P04 contredite.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -3468,7 +3470,7 @@ properties:
     nominal_trace: SlotReserved(p,t), GatewaySlotsClearedAtStartup(b).
     quantifiers: universel sur les traces
     scope: un pair, un arrêt entre réservation et commit
-    statement: ∀ p,t,i,j,k,b. SlotReserved(p,t,…)@i ∧ GatewaySlotsClearedAtStartup(b,_)@j ∧ i<j<k ⇒ ¬CommitSigned(p,t,…)@k.
+    statement: ∀ p,t,i,j,k,b. SlotReserved(p,t,…)@i ∧ GatewaySlotsClearedAtStartup(b,_)@j ∧ i<j<k ∧ aucune nouvelle SlotReserved(p,t,…) entre j et k ⇒ ¬CommitSigned(p,t,…)@k.
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
@@ -3524,10 +3526,10 @@ properties:
     - StartupSyncPeersEffectApplied
     - InstallEffectApplied
     form: implication
-    nominal_trace: InstallEffectApplied(p,candidat(t)), StartupSyncPeersEffectApplied(b,non).
+    nominal_trace: InstallEffectApplied(p,candidat(t)), StartupSyncPeersEffectApplied(b,_).
     quantifiers: universel sur les traces
-    scope: un pair, noyau dont le PSK n’a pas survécu à la synchronisation
-    statement: ∀ p,t,i,j,k,b. InstallEffectApplied(p,candidat(t),_)@i ∧ StartupSyncPeersEffectApplied(b,non)@j ∧ i<j<k ⇒ psk_du_slot(p,k) ≠ candidat(t).
+    scope: un pair, PSK du noyau survivant ou non à l’arrêt
+    statement: ∀ p,t,i,j,k,b. InstallEffectApplied(p,candidat(t),_)@i ∧ StartupSyncPeersEffectApplied(b,_)@j ∧ i<j<k ⇒ psk_du_slot(p,k) ≠ candidat(t) ; les deux valeurs de kernel_psk_survived sont explorées.
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
@@ -3539,7 +3541,6 @@ properties:
   kind: elementary
   modes:
   - ml_kem
-  - static_psk
   mutation:
     custom: Persister le PSK négocié dans network.toml.
     expected: ETAT-08-P02 contredite.
@@ -3562,17 +3563,12 @@ properties:
     tests: []
     gaps: Non relu.
     validations_remaining: RUST-08.
-  static_psk:
-    population_may_be_empty: true
-    preconditions:
-    - NV-01
-    - NV-02
   summary: Aucun PSK négocié avant le démarrage ne reste ou ne revient sur le plan de données.
   threats: *id002
   tool_symbols:
     tla: ETAT_08_P02
 - antecedent:
-  - FloorDurabilityEffective
+  - CommitSigned
   carriers:
   - TLA-07
   - TLA-06
@@ -3582,18 +3578,19 @@ properties:
     reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
   formal:
     events:
-    - FloorDurabilityEffective
+    - CommitSigned
+    - ProcessStarted
     - PersistedFloorLoaded
     - FloorLoweredLocally
     - SnapshotRestored
     - PeerAdmitted
     - SlotRevoked
     form: implication
-    nominal_trace: FloorDurabilityEffective(p,ml_kem), PersistedFloorLoaded(b,p,ml_kem).
+    nominal_trace: CommitSigned(p,t,…,ml_kem), ProcessStarted(gateway,b), PersistedFloorLoaded(b,p,ml_kem).
     quantifiers: universel sur les traces
     scope: un pair, pannes du périmètre de durabilité
-    statement: ∀ p,m,m2,i,k,b. FloorDurabilityEffective(p,m,_)@i ∧ PersistedFloorLoaded(b,p,m2)@k ∧ i<k ∧ aucun FloorLoweredLocally(p,_), SnapshotRestored(_,_), PeerAdmitted(p,…), SlotRevoked(p,…) ni ecrase(p)
-      entre i et k ⇒ m2 ≥ m.
+    statement: ∀ p,t,m,m2,i,j,k,b. CommitSigned(p,t,_,_,m)@i ∧ ProcessStarted(gateway,b)@j ∧ PersistedFloorLoaded(b,p,m2)@k ∧ i<j<k, la panne entre i et j étant d’une classe du périmètre de durabilité,
+      ∧ aucun FloorLoweredLocally(p,_), SnapshotRestored(_,_), PeerAdmitted(p,…), SlotRevoked(p,…) ni ecrase(p) entre le dernier chargement ou la dernière admission qui précède i et k ⇒ m2 ≥ m.
   hypotheses:
   - id: HYP-05
     parameters: une écriture reconnue durable survit au redémarrage
@@ -3606,7 +3603,7 @@ properties:
   modes:
   - ml_kem
   mutation:
-    custom: 'MUT-06 : relever le plancher en mémoire sans attendre la synchronisation.'
+    custom: 'MUT-06 : signer sans attendre la synchronisation du plancher.'
     expected: ETAT-08-P03 contredite.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -3619,7 +3616,7 @@ properties:
     - Persistance
   reachability:
   - ETAT-08-E02
-  refutation: Un plancher relu plus bas sans aucune des exceptions.
+  refutation: Après un commit et un redémarrage, un plancher relu plus bas que le mode commité, sans aucune des exceptions.
   rust:
     status: non_examinée
     revision: null
@@ -3627,12 +3624,132 @@ properties:
     tests: []
     gaps: Non relu.
     validations_remaining: RUST-08.
-  summary: Le plancher rendu durable est relu au démarrage, sauf abaissement local, restauration, réadmission ou écrasement.
+  summary: Le plancher d’un mode commité est relu au redémarrage, sauf abaissement local, restauration, réadmission ou écrasement.
   threats:
   - MEN-18
   - MEN-26
   tool_symbols:
     tla: ETAT_08_P03
+- antecedent:
+  - StartupSyncPeersEffectApplied
+  carriers:
+  - TLA-07
+  - EXP-06
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  formal:
+    events: &id003
+    - StartupSyncPeersEffectApplied
+    - InstallEffectApplied
+    - RestoreEffectApplied
+    - SlotClearEffectApplied
+    - SlotRevoked
+    form: implication
+    nominal_trace: 'StartupSyncPeersEffectApplied(b,_) : le PSK configuré est posé.'
+    quantifiers: universel sur les traces
+    scope: un pair de PSK statique configuré
+    statement: '∀ p,j,k,b. StartupSyncPeersEffectApplied(b,_)@j ∧ j<k ∧ aucun InstallEffectApplied(p,…), RestoreEffectApplied(p,…), SlotClearEffectApplied(p,…) ni SlotRevoked(p,…) entre j et k ∧ restituable(p,k)
+      ⇒ psk_du_slot(p,k) = statique_configuré(p) ; restituable(p,k) : network.toml porte un PSK pour p et aucun cas du §11.1 ne l’écarte (table illisible, autre admission).'
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  id: ETAT-08-P04
+  kind: elementary
+  modes:
+  - static_psk
+  mutation:
+    custom: Synchroniser les pairs sans leur PSK au démarrage.
+    expected: ETAT-08-P04 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.5
+    clause: la gateway le relit à chaque démarrage
+  obligation:
+    id: ETAT-08
+    objective: Le redémarrage nettoie les slots négociés, restaure la configuration statique et conserve le plancher durable, sauf abaissement local explicite.
+    natures:
+    - Cible
+  reachability:
+  - ETAT-08-E01
+  refutation: Un pair de PSK configuré posé sans lui.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+  summary: Le redémarrage restaure le PSK statique configuré.
+  threats:
+  - MEN-18
+  - MEN-30
+  tool_symbols:
+    tla: ETAT_08_P04
+  static_psk:
+    population_may_be_empty: true
+    preconditions:
+    - NV-01
+    - NV-02
+- antecedent:
+  - StartupSyncPeersEffectApplied
+  carriers:
+  - TLA-07
+  - EXP-06
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
+  formal:
+    events: *id003
+    form: implication
+    nominal_trace: 'StartupSyncPeersEffectApplied(b,_) : clé aléatoire posée.'
+    quantifiers: universel sur les traces
+    scope: un pair de plancher ml_kem avant sa renégociation
+    statement: ∀ p,j,k,b. StartupSyncPeersEffectApplied(b,_)@j ∧ j<k ∧ aucun InstallEffectApplied(p,…), RestoreEffectApplied(p,…), SlotClearEffectApplied(p,…) ni SlotRevoked(p,…) entre j et k ∧ plancher(p,k)
+      = ml_kem ⇒ psk_du_slot(p,k) ∉ {aucun, nul}.
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
+    conditions_result: true
+  - id: HYP-18
+    parameters: écritures, acquittements et échecs du backend selon IFC ; une écriture peut réussir avant une erreur
+    conditions_result: true
+  id: ETAT-08-P05
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Poser le pair sans PSK quand aucun n’est configuré.
+    expected: ETAT-08-P05 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.5
+    clause: Un pair de plancher `ml_kem` est alors posé sous une clé aléatoire
+  obligation:
+    id: ETAT-08
+    objective: Le redémarrage nettoie les slots négociés, restaure la configuration statique et conserve le plancher durable, sauf abaissement local explicite.
+    natures:
+    - Cible
+  reachability:
+  - ETAT-08-E01
+  refutation: Un pair ml_kem sans PSK sur le plan de données.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-08.
+  summary: Un pair de plancher ml_kem n’est jamais posé sans PSK après un redémarrage.
+  threats:
+  - MEN-18
+  - MEN-30
+  tool_symbols:
+    tla: ETAT_08_P05
 - antecedent:
   - CommitSigned
   carriers:
@@ -3791,7 +3908,7 @@ properties:
     - NV-01
     - NV-02
   summary: La gateway n’accepte aucune requête sous le plancher du pair, ni pour un pair sans plancher.
-  threats: &id003
+  threats: &id004
   - MEN-10
   - MEN-11
   - MEN-29
@@ -3807,13 +3924,17 @@ properties:
   formal:
     events:
     - NetworkConfigReloaded
+    - ProcessStarted
     - SlotRevoked
     - PeerAdmitted
+    - PeerRemovedFromDataPlane
+    - CommitSigned
     form: implication
     nominal_trace: 'FloorElevatedInMemory puis NetworkConfigReloaded : plancher inchangé.'
     quantifiers: universel sur les traces
-    scope: un pair présent avant et après le rechargement
-    statement: ∀ p,i,k. i<k ∧ NetworkConfigReloaded(_,_,_,_)@j avec i<j<k ∧ aucun redémarrage, SlotRevoked(p,…) ni PeerAdmitted(p,…) entre i et k ⇒ plancher(p,k) ≥ plancher(p,i).
+    scope: un pair admis sur toute la période, sans redémarrage
+    statement: ∀ p,i,k. i<k ∧ p admis sur tout [i,k] ∧ aucun ProcessStarted(gateway,_), SlotRevoked(p,…), PeerAdmitted(p,…) ni PeerRemovedFromDataPlane(p,_) entre i et k ⇒ plancher(p,k) ≥ plancher(p,i),
+      quels que soient les CommitSigned et NetworkConfigReloaded intermédiaires.
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
@@ -3824,7 +3945,7 @@ properties:
   - ml_kem
   - static_psk
   mutation:
-    custom: Adopter le plancher du fichier rechargé sans garder le plus fort.
+    custom: Adopter le plancher du fichier rechargé, ou le mode commité, sans garder le plus fort.
     expected: ETAT-09-P02 contredite.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -3850,7 +3971,7 @@ properties:
     preconditions:
     - NV-01
     - NV-02
-  summary: Un rechargement à chaud n’abaisse jamais le plancher en vigueur.
+  summary: Aucun rechargement ni commit n’abaisse le plancher en vigueur d’un pair.
   threats:
   - MEN-11
   - MEN-26
@@ -3871,7 +3992,8 @@ properties:
     nominal_trace: OrionNegotiationStarted(pr), RequestSent(…,ml_kem).
     quantifiers: universel sur les traces
     scope: un profil Helios
-    statement: ∀ pr,c,t,n,m,i,k. OrionNegotiationStarted(pr,_,_)@i ∧ RequestSent(c,t,n,m,_)@k de cette négociation ⇒ m ≥ plancher_orion(pr,k).
+    statement: ∀ pr,c,t,n,m,i,k. OrionNegotiationStarted(pr,_,_)@i ∧ RequestSent(c,t,n,m,_)@k de cette négociation ⇒ m ≥ plancher_orion(pr,k). Le rattachement d’une requête à son profil, profil(c), est
+      un fait de modèle proposé.
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
@@ -3909,7 +4031,7 @@ properties:
     - NV-01
     - NV-02
   summary: Orion n’envoie aucune requête sous le plancher de son profil.
-  threats: *id003
+  threats: *id004
   tool_symbols:
     tla: ETAT_09_P03
 - antecedent:
@@ -3959,7 +4081,8 @@ properties:
     revision: null
     correspondence: ClientConfig::upsert refuse le changement de variante et garde le plancher le plus fort (crates/orion-core/src/config.rs).
     tests: []
-    gaps: Les autres écrivains du profil ne sont pas recensés.
+    gaps: 'ClientConfig::remove suivi d’un upsert classic du même nom passe cette fonction (§19 l’interdit pour le même identifiant stable) : le coffre n’est pas relu sur ce point. Les autres écrivains
+      du profil ne sont pas recensés.'
     validations_remaining: RUST-08.
   static_psk:
     population_may_be_empty: true
@@ -3987,7 +4110,7 @@ properties:
     nominal_trace: ''
     quantifiers: existence d’une trace
     scope: un pair
-    statement: ∃ p,t. RequestAccepted(_,p,_,_,t,ml_kem) puis CommitSigned(p,t,…).
+    statement: ∃ p,t. plancher(p) = ml_kem ∧ RequestAccepted(_,p,_,_,t,ml_kem) puis CommitSigned(p,t,…).
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
@@ -4019,7 +4142,7 @@ properties:
     - NV-01
     - NV-02
   summary: Un pair au plancher ml_kem négocie et commite.
-  threats: *id003
+  threats: *id004
   tool_symbols:
     tla: ETAT_09_E01
 - antecedent:
@@ -4069,7 +4192,7 @@ properties:
     - NV-01
     - NV-02
   summary: Le refus sous le plancher est observable.
-  threats: *id003
+  threats: *id004
   tool_symbols:
     tla: ETAT_09_E02
 - antecedent:
@@ -4120,32 +4243,28 @@ properties:
     - NV-01
     - NV-02
   summary: Un profil importé négocie au mode fort.
-  threats: *id003
+  threats: *id004
   tool_symbols:
     tla: ETAT_09_E03
 limits:
-- 'ETAT-03-P04 dépend du contrat du backend (HYP-09) : aucun événement ne porte le PSK employé par un handshake, psk_du_slot est un fait de modèle. Son verdict reste ouvert tant que HYP-09 n’est pas justifiée
-  par backend (CMP-05).'
+- 'ETAT-03-P04 est le résultat à établir : aucun événement ne porte le PSK d’un handshake (faits de modèle psk_du_handshake, psk_du_slot). Verdict ouvert tant que les fiches H-ETAT03 ne sont pas déchargées
+  (CMP-05). Un PSK opérateur publié après le handshake laisse la confirmation commiter un candidat que la gateway ne pose plus (limite écrite au §11.1).'
 - ETAT-03 n’est énoncé que côté gateway ; la référence d’Orion (§11.2) relève d’AUT-03.
-- 'ETAT-08-P02 ne dit rien du cas où le PSK du noyau survit à la synchronisation de démarrage (kernel_psk_survived = oui) : à instruire sur cible (EXP-06).'
+- 'ETAT-08-P02 : ce que le noyau garde d’un PSK quand heliosd est arrêté n’est pas connu ; verdict ouvert jusqu’à EXP-06.'
 - 'La conversion implicite d’un profil Helios par suppression puis recréation, et l’édition d’un profil, n’ont pas d’événement : helios et plancher_orion sont des fonctions de modèle.'
-- 'Le refus des formats hérités (§19) n’est pas énoncé ici : il relève de FIL-02 et ENR-06.'
+- 'Écart d’ETAT-09 : le refus qu’aucun format hérité ne contourne le mode (§19, dont POST /api/provision) n’a ni fiche ni événement ici.'
 - Aucun modèle exécuté ; les énoncés ne sont pas évalués sur des traces.
-- Les fonctions proprietaire, plancher_durable et transaction_courante sont définies sur l’historique des événements ; un
-  modèle ne les remplace pas par ses variables de garde.
+- Les fonctions proprietaire, plancher_durable et transaction_courante sont définies sur l’historique des événements ; un modèle ne les remplace pas par ses variables de garde.
 - L’atomicité de la réservation est vérifiée en séparant le test du slot de la réservation (ETAT-01-P01).
 - 'ETAT-04 ne vaut qu’en ml_kem : static_psk est le plus bas plancher admis, aucune transaction de ce mode n’élève un plancher.'
-- Sous la limite écrite du §11.2 (révocation écrite sans verrou), les formes strictes de ETAT-04-P01, P02 et P04 sont contredites
-  ; les formes énoncées l’excluent par ecrase(p), qui n’a pas d’événement dans events.yaml (ajout proposé).
+- Sous la limite écrite du §11.2 (révocation écrite sans verrou), les formes strictes de ETAT-04-P01, P02 et P04 sont contredites ; les formes énoncées l’excluent par ecrase(p), qui n’a pas d’événement
+  dans events.yaml (ajout proposé).
 - L’incrément de génération à la réadmission (revoked vers empty) n’a pas d’événement.
-- 'Aucune phrase du contrat ne dit qu’Orion n’accepte que le commit de sa transaction courante : le catalogue le dit (ETAT-06),
-  le §7.4 n’exige que la signature.'
-- 'Échéance et récupération (SlotClearCallIssued) n’ont pas de propriété ici : à énoncer avec TIM et ETAT-08.'
+- 'Aucune phrase du contrat ne dit qu’Orion n’accepte que le commit de sa transaction courante : le catalogue le dit (ETAT-06), le §7.4 n’exige que la signature.'
+- 'Échéance et récupération (SlotClearCallIssued) n’ont pas de propriété ici : à énoncer avec TIM.'
 - Une restauration demandée avant la signature dont l’effet arrive après n’est pas énoncée.
-- Le rejeu refusé d’une demande pendant une transaction en cours (RPL-21, transmis par PROP-FRA) est porté par FRA-02 ; aucun
-  événement ne nomme un refus de demande.
+- Le rejeu refusé d’une demande pendant une transaction en cours (RPL-21, transmis par PROP-FRA) est porté par FRA-02 ; aucun événement ne nomme un refus de demande.
 - Le plancher runtime n’est énoncé que pour les réservations après une élévation (ETAT-07-P04).
-- 'Les publications de PSK (rechargement, API) n’ont pas d’événement : « une publication ancienne ne repose ni le candidat
-  ni le PSK relâché » (§11.3) n’est pas énoncée ; psk_operateur est un fait de modèle proposé.'
-- 'Restrictions à ml_kem d’ETAT-07-P04, P06, E03 et E05 : seul ml_kem élève un plancher au-dessus de static_psk et laisse
-  un slot committed.'
+- 'Les publications de PSK (rechargement, API) n’ont pas d’événement : « une publication ancienne ne repose ni le candidat ni le PSK relâché » (§11.3) n’est pas énoncée ; psk_operateur est un fait de modèle
+  proposé.'
+- 'Restrictions à ml_kem d’ETAT-07-P04, P06, E03 et E05 : seul ml_kem élève un plancher au-dessus de static_psk et laisse un slot committed.'
