@@ -6675,7 +6675,8 @@ fixes:
   status: a_classer
   proposition: 'Constat de lecture d’un relecteur distinct, non reproduit. Contradiction : le §15.2 dit qu’une clé
     retirée ne revient que par une invitation avec allow_readmission ; le §11.1 la fait revenir par peer add, POST
-    /api/network ou le fichier.'
+    /api/network ou le fichier. Depuis la fusion de D-210, peer add exige
+    --allow-readmission : restent POST /api/network et le fichier.'
   disposition: null
   decided_by: null
   rationale: null
@@ -6695,7 +6696,7 @@ fixes:
 - id: D-210
   source: properties/prop-enr/prop-enr.yaml (relecture de PROP-ENR, 2026-12-31)
   nature: écart
-  status: a_classer
+  status: fusionne
   proposition: >-
     Confirmé par lecture par la session hôte à 7151e690, non reproduit. Sur le parcours par fichiers, le
     refus d’une réadmission repose sur les seules invitations consommées du poste opérateur
@@ -6704,18 +6705,21 @@ fixes:
     (enrolment_door.rs). Une clé admise à la console, ou par un autre poste opérateur, puis retirée,
     revient par une invitation sans allow_readmission. L’opérateur doit accepter la demande et lancer
     `peer add`. Lié à D-209 : la décision appartient au responsable.
-  disposition: null
-  decided_by: null
-  rationale: null
+  disposition: code
+  decided_by: responsable
+  rationale: >-
+    Décidé par le responsable le 2026-12-31 : `peer add` refuse une clé retirée. `heliosd peer add` et
+    `POST /api/peers` exigent la réadmission demandée par son nom, Orion ne la demande que si
+    l’invitation l’autorise, et le contrôle du poste opérateur n’est plus le seul.
   clauses:
   - §15.2
   adr: []
-  weakens_guarantee: null
+  weakens_guarantee: false
   classification_review: null
   batch: null
-  branch: null
-  commits: []
-  tests: []
-  version: null
-  merged_in: null
-  reexamen: null
+  branch: fix/formal-D-210
+  commits: [420aa140, 050cb8e0, 281b2e66]
+  tests: [peer_add_brings_a_removed_key_back_only_when_asked_for, a_removed_key_is_admitted_again_only_when_asked_for, a_failed_first_admission_can_be_asked_again]
+  version: helios 6.13.2, orion 7.13.4
+  merged_in: 73c56e0d
+  reexamen: 'Deux relectures distinctes avant fusion, régression complète, CI Windows et essai du guichet (23 contrôles). Limites : POST /api/network et le fichier rétablissent la clé (D-209) ; une admission interrompue entre les deux écritures laisse une fiche.'
