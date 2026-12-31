@@ -1,11 +1,11 @@
 """Replay TAM-02 and retain the complete Tamarin proof output outside Git."""
 
 from pathlib import Path
-import re
-import subprocess
-from tempfile import mkdtemp
+import sys
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from replay_strict import replay_all  # noqa: E402
 
 REACH = {
     "reach_commit", "reach_revocation_after_channel", "reach_disclosed_tls_channel",
@@ -45,31 +45,5 @@ MUTATIONS = [
 ]
 
 
-def replay(flags, negative, logs):
-    """Fail closed on warnings, missing lemmas and unexpected counterexamples."""
-    name = "+".join(flags) or "BASE"
-    result = subprocess.run(
-        ["timeout", "150", "tamarin-prover", "--quit-on-warning", "--derivcheck-timeout=80",
-         "--prove", *(f"-D={flag}" for flag in flags), "admission.spthy",
-         "+RTS", "-N2", "-M2G", "-RTS"],
-        cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-    )
-    (logs / f"admission-{name}.log").write_text(result.stdout)
-    rows = re.findall(
-        r"^  (\w+) \((?:exists-trace|all-traces)\): (verified|falsified - found trace) \(",
-        result.stdout.partition("summary of summaries:")[2], re.MULTILINE,
-    )
-    verified = {key for key, status in rows if status == "verified"}
-    falsified = {key for key, status in rows if status == "falsified - found trace"}
-    if (result.returncode or len(rows) != len(LEMMAS)
-            or verified != LEMMAS - negative or falsified != negative):
-        raise SystemExit(f"{name} failed (exit {result.returncode})\n{result.stdout[-3000:]}")
-    print(f"admission/{name}: {len(verified)} verified, expected counterexamples: {sorted(falsified)}",
-          flush=True)
-
-
 if __name__ == "__main__":
-    logs = Path(mkdtemp(prefix="helios-tam-02-"))
-    print(f"Proof logs: {logs}", flush=True)
-    for flags, negative in MUTATIONS:
-        replay(flags, negative, logs)
+    replay_all(HERE / "admission.spthy", LEMMAS, MUTATIONS)
