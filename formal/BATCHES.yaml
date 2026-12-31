@@ -385,7 +385,7 @@ batches:
   - Relecteur Sonnet indépendant
   reads: Noyau B19, propriétés PROP-IDE et PROP-CLE.
   runs: Lemmes d’atteignabilité et d’accord.
-  status: planned
+  status: partial
 - id: B21
   title: Pilote FRA-02
   tasks:

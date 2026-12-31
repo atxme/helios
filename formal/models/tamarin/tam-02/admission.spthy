@@ -174,7 +174,7 @@ rule ClientRequest:
   , !Cert(pk(pq), wg, cert), !GwLeaf(pkgw), Fr(~t) ]
   --[ RequestSent(c, ~t, pkgw), ClientSigned(p, c, ~t) ]->
   [ RequestAtGateway(c, <~t, wg, pkgw, pk(pq), wg, cert, sign(<'request',c,chal,~t,wg,pkgw>, pq)>)
-  , ClientWaits(c, ~t, p, pkgw, chal, wg) ]
+  , ClientWaits(c, ~t, p, pkgw, chal, wg), !Sent(c, ~t) ]
 
 // Over a connection it controls, the adversary chooses the request.
 rule AdversaryRequest:
@@ -185,9 +185,9 @@ rule AdversaryConfirmation:
 
 // The response is not protected by the channel: only its signature counts.
 rule AdversaryResponse:
-  [ ClientWaits(c, t, p, target, chal, wg), In(<leaf, sig>) ]
+  [ !Sent(c, t), In(<leaf, sig>) ]
   -->
-  [ ClientWaits(c, t, p, target, chal, wg), ResponseAtClient(c, <t, leaf, sig>) ]
+  [ ResponseAtClient(c, <t, leaf, sig>) ]
 
 rule ClientVerify:
   [ ClientWaits(c, t, p, target, chal, wg), ResponseAtClient(c, <t, leaf, sig>)
@@ -268,7 +268,8 @@ lemma ide_02_p01_resolve_first:
 // IDE-01-P06: a reading for this connection, before it, without the revocation.
 lemma ide_01_p06_read_at_open:
   "All c ft #i. ChannelAuthenticatedAtGateway(c,ft)@i ==>
-     (Ex p #j. GatewayTrustStateRead(c,'open',p)@j & #j < #i
+     (Ex p fp wg #a #j. PeerAdmitted(p,ft,fp,wg)@a
+        & GatewayTrustStateRead(c,'open',p)@j & #j < #i
         & not (Ex #r. Revoked(p)@r & #r < #j))"
 
 // IDE-02-P07: the only owner.

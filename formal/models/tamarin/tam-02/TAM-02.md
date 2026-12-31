@@ -5,8 +5,8 @@ repo_sha: ec219d1c
 inputs:
   - {path: docs/specification/NEGOCIATION-DE-CLE-V5.md, git_blob_or_sha256: dec0681ad59e4d22bbed5e60218f5ce0701fd872}
   - {path: formal/properties/prop-ide/prop-ide.yaml, git_blob_or_sha256: 04191da0e2084ba1501c38dab6f1e264c3986cac}
-  - {path: formal/models/tamarin/tam-02/admission.spthy, git_blob_or_sha256: 154ffab7965aec51ceea24098cbd1638387c822f}
-  - {path: formal/models/tamarin/tam-02/check_admission.py, git_blob_or_sha256: 5f2eb5f8ee2e1fe2ac1e341354b59e928c5bfc2e}
+  - {path: formal/models/tamarin/tam-02/admission.spthy, git_blob_or_sha256: 9ff5a3a1096ed7af8e7b5f8c9ac2491642c3adf4}
+  - {path: formal/models/tamarin/tam-02/check_admission.py, git_blob_or_sha256: 4b10165d4217735b2c65acc6379c94a400f0385a}
 tool:
   name: tamarin-prover
   version: "1.12.0"
@@ -14,7 +14,7 @@ command: python3 -B formal/models/tamarin/tam-02/check_admission.py
 bounds: 150 s par variante, vérification de dérivation 80 s, +RTS -N2 -M2G -RTS, sans borne de sessions ; hôte WSL2
 verdict: établie sous hypothèses  # pour les seuls lemmes contredits par une mutation
 limits: Abstraction d’admission et d’identité seulement ; voir les sections. Aucune correspondance Rust.
-reviewer: relecteur distinct, une passe sur la première version
+reviewer: relecteur distinct, deux passes
 artifacts: journaux non conservés ; la commande les régénère
 ---
 
@@ -33,11 +33,11 @@ projection est partielle : elle ne clôt aucune fiche.
 | `ide_02_p07_resolve_owner` | la résolution désigne le seul propriétaire de l'empreinte | aucun | `RESOLVE_BY_WG` |
 | `ide_02_p08_wg_of_peer` | la clé WireGuard acceptée est celle d'un pair admis sous cette identité | la résolution n'est pas répétée dans l'énoncé | `NO_WG_CHECK` avec `ANY_PQ`, `SPLIT_SETS` ou `NO_CERT_WG` |
 | `ide_02_p09_commit_owner` | un commit suit une empreinte TLS de ce pair | sans la requête intermédiaire | `RESOLVE_BY_WG` avec `NO_PEER_RECHECK` |
-| `ide_03_p01_same_admission` | TLS et PQ d'une même admission | sans génération cliente : une admission par pair | `ANY_PQ` |
+| `ide_03_p01_same_admission` | TLS et PQ d'une même admission | sans génération cliente : une admission par pair | `ANY_PQ`, `RESOLVE_BY_WG` avec `NO_PEER_RECHECK`, `NO_WG_CHECK` avec `SPLIT_SETS` |
 | `ide_03_p05_read_before_commit` | une lecture de confiance sépare l'acceptation du commit | même réserve que `ide_01_p06` ; l'horloge n'y est pas | `NO_RECHECK` |
 | `ide_03_p11_targeted_leaf` | Orion n'accepte que la feuille visée | aucune feuille frauduleuse : CA-PQ honnête | `NO_TARGET` avec `NO_GW_TARGET` |
-| `ide_04_p05_certificate_key` | la clé du certificat est celle de la requête, et son empreinte est admise | moitié cliente seulement | `ANY_PQ`, `NO_CERT_WG` avec `NO_WG_CHECK` |
-| `ide_04_p11_pq_admitted` | l'empreinte PQ acceptée est admise pour ce pair | sans rotation | `ANY_PQ` |
+| `ide_04_p05_certificate_key` | la clé du certificat est celle de la requête, et son empreinte est admise | moitié cliente seulement | `ANY_PQ`, `NO_CERT_WG` avec `NO_WG_CHECK`, `NO_WG_CHECK` avec `SPLIT_SETS` |
+| `ide_04_p11_pq_admitted` | l'empreinte PQ acceptée est admise pour ce pair | sans rotation | `ANY_PQ`, `NO_WG_CHECK` avec `SPLIT_SETS` |
 
 Cinq traces d'atteignabilité, dont une requête acceptée sur une connexion
 ouverte par l'adversaire et un commit après une révocation survenue entre la
@@ -53,13 +53,11 @@ CA) ne s'exprime pas dans ce modèle.
 
 ## Contrôles redondants
 
-Retirés seuls, `NO_TARGET`, `NO_PEER_RECHECK`, `NO_WG_CHECK`, `NO_CERT_WG` et
+Retirés seuls, `NO_TARGET`, `NO_GW_TARGET`, `NO_PEER_RECHECK`, `NO_WG_CHECK`, `NO_CERT_WG` et
 `SPLIT_SETS` ne contredisent rien : un autre contrôle tient le même fait. Cela
 dépend du modèle, où `Admit` prend la clé WireGuard et le certificat d'un même
 enrôlement et où l'empreinte admise est celle du certificat. Les mutations des
 fiches qui visent l'un de ces contrôles seul sont à relire par `REV-TAM`.
-
-`NO_GW_TARGET` seule ne termine pas en 150 s : ouverte, hors de la commande.
 
 ## Abstractions et adversaire
 

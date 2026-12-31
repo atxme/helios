@@ -29,6 +29,7 @@ MUTATIONS = [
     (("STALE_OPEN",), {P06}),
     (("NO_RECHECK",), {READ_COMMIT}),
     (("NO_TARGET",), set()),
+    (("NO_GW_TARGET",), set()),
     (("NO_TARGET", "NO_GW_TARGET"), {TARGET}),
     (("RESOLVE_BY_WG",), {P07}),
     (("NO_PEER_RECHECK",), set()),
