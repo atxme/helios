@@ -3,7 +3,7 @@ kind: property_registry
 example: false
 task: PROP-CLE
 batch: B17
-repo_sha: f96e5dbf16159ee7522f7cc2270eda5b47fd8952
+repo_sha: 342e3098b40f7035e0e0dea28c9815256a638227
 obligations:
 - CLE-01
 - CLE-02
@@ -34,6 +34,9 @@ properties:
     conditions_result: true
   - id: HYP-03
     parameters: ML-KEM protège le secret partagé
+    conditions_result: true
+  - id: HYP-04
+    parameters: valeurs fraîches honnêtes distinctes
     conditions_result: true
   - id: HYP-14
     parameters: HKDF extrait et sépare
@@ -66,6 +69,8 @@ properties:
     - ADV-G-MLDSA
     - ADV-HOST-CLI
     - ADV-HOST-GW
+    - ADV-CA-PQ
+    - ADV-ISSUER-PQ
   carriers:
   - TAM-04
   tool_symbols:
@@ -86,8 +91,8 @@ properties:
   summary: Les deux côtés associent ce PSK aux mêmes identités, au même mode et au même contexte.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-    section: §10
-    clause: '`derive_negotiated_psk` est utilisée par les deux côtés en `ml_kem`.'
+    section: §2.1
+    clause: une liaison entre identité WireGuard cliente, **identité de la gateway
   threats:
   - MEN-13
   obligation:
@@ -123,7 +128,7 @@ properties:
   - CLE-01-E01
   refutation: Le même candidat tenu sous deux contextes différents.
   mutation:
-    custom: Retirer la clé tunnel de la gateway de l’entrée d’expansion d’un seul côté.
+    custom: Retirer server_name de l’entrée d’expansion des deux côtés, Orion en tenant un autre que la gateway.
     expected: CLE-01-P02 contredite.
   carriers:
   - TAM-04
@@ -171,13 +176,61 @@ properties:
   - CLE-01-E01
   refutation: Deux contextes distincts qui produisent le même sel et la même info.
   mutation:
-    custom: Concaténer server_name et les deux clés sans préfixe de longueur.
+    custom: Omettre l’horodatage de l’info.
     expected: CLE-01-P03 contredite.
   carriers:
   - TAM-02
   tool_symbols:
     registre: CLE-01-P03
     tamarin: CLE_01_P03
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-CLE ; aucun modèle exécuté, aucune cryptanalyse.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
+- id: CLE-01-P04
+  kind: elementary
+  summary: L’entrée de la KDF suit les octets et le domaine prescrits.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §10.2
+    clause: '"helios-key-negotiation-psk-v5"'
+  threats:
+  - MEN-13
+  obligation:
+    id: CLE-01
+    objective: En ml_kem, deux transactions correspondantes obtiennent le même PSK et l’associent aux mêmes identités, au
+      mode et au contexte.
+    natures:
+    - Fonctions
+  hypotheses: []
+  modes:
+  - ml_kem
+  formal:
+    form: audit
+    events:
+    - CandidateDerivedAtGateway
+    - CandidateDerivedAtOrion
+    scope: L’entrée de la KDF suit les octets et le domaine prescrits.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ t. le candidat est HKDF-Expand-SHA-512(HKDF-Extract-SHA-512(C ‖ T ‖ N_O ‖ N_H, S), info, 32), info étant
+      l’étiquette v5, la version, le mode, l’horodatage, puis server_name, K_O et K_H préfixés de leur longueur u16.
+    nominal_trace: Vecteur de dérivation.
+  antecedent: []
+  refutation: Un octet du sel ou de l’info différent de ceux du §10.
+  mutation:
+    custom: Changer l’étiquette des deux côtés.
+    expected: CLE-01-P04 contredite.
+  carriers:
+  - RUST-06
+  tool_symbols:
+    registre: CLE-01-P04
+    tamarin: CLE_01_P04
   current_result:
     verdict: ouverte
     reason: Énoncé fixé par PROP-CLE ; aucun modèle exécuté, aucune cryptanalyse.
@@ -268,7 +321,8 @@ properties:
     scope: Le PSK négocié d’une transaction honnête n’est pas connu de l’adversaire.
     quantifiers: universel sur les traces bornées
     statement: ∀ t,k,i. CandidateDerivedAtOrion(t,ml_kem,k)@i ∧ ¬∃ SecretDisclosed d’un secret propre à t (clé ML-KEM éphémère,
-      secret partagé, PSK négocié) ∧ ¬∃ SecretDisclosed de la clé ML-DSA de la gateway avant i ⇒ ¬K(k).
+      secret partagé, PSK négocié)  ∧ ¬∃ SecretDisclosed de la clé ML-DSA de la gateway, de la CA-PQ ou de l’émetteur PQ délégué
+      avant l’acceptation de la réponse ⇒ ¬K(k), Orion, la gateway et le pair honnêtes.
     nominal_trace: Négociation honnête complète.
   antecedent:
   - CandidateDerivedAtOrion
@@ -282,19 +336,22 @@ properties:
     claimed:
     - ADV-NET
     - ADV-C-TLS
+    - ADV-G-TLS
     - ADV-C-TLS-LATE
     - ADV-G-TLS-LATE
     - ADV-C-WG
     - ADV-G-WG
-    - ADV-PSK-PAST
     not_claimed:
     - ADV-KEM-SK
     - ADV-KEM-SS
     - ADV-PSK-NEG
+    - ADV-PSK-PAST
     - ADV-G-MLDSA
     - ADV-DRBG
     - ADV-HOST-CLI
     - ADV-HOST-GW
+    - ADV-CA-PQ
+    - ADV-ISSUER-PQ
   carriers:
   - TAM-04
   tool_symbols:
@@ -312,7 +369,7 @@ properties:
     validations_remaining: RUST-08.
 - id: CLE-02-P02
   kind: elementary
-  summary: La divulgation des secrets d’une transaction n’atteint pas les autres.
+  summary: La divulgation des secrets d’une autre transaction n’atteint pas le PSK de celle-ci.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §9.2
@@ -327,6 +384,9 @@ properties:
     natures:
     - Secret
   hypotheses:
+  - id: HYP-02
+    parameters: signatures ML-DSA honnêtes non forgeables
+    conditions_result: true
   - id: HYP-03
     parameters: ML-KEM protège le secret partagé
     conditions_result: true
@@ -343,10 +403,11 @@ properties:
     events:
     - CandidateDerivedAtOrion
     - SecretDisclosed
-    scope: La divulgation des secrets d’une transaction n’atteint pas les autres.
+    scope: La divulgation des secrets d’une autre transaction n’atteint pas le PSK de celle-ci.
     quantifiers: universel sur les traces bornées
     statement: ∀ t,u,k,i. t ≠ u ∧ CandidateDerivedAtOrion(t,ml_kem,k)@i ∧ SecretDisclosed(_,_,_,u,_,_)@_ et aucune divulgation
-      propre à t ⇒ ¬K(k).
+      propre à t ∧ ¬∃ SecretDisclosed de la clé ML-DSA de la gateway, de la CA-PQ ou de l’émetteur PQ délégué avant l’acceptation
+      de la réponse ⇒ ¬K(k), Orion, la gateway et le pair honnêtes.
     nominal_trace: Négociation honnête complète.
   antecedent:
   - CandidateDerivedAtOrion
@@ -357,6 +418,19 @@ properties:
   mutation:
     custom: Réutiliser la paire ML-KEM d’une transaction à la suivante.
     expected: CLE-02-P02 contredite.
+  compromise:
+    claimed:
+    - ADV-KEM-SK
+    - ADV-KEM-SS
+    - ADV-PSK-NEG
+    - ADV-PSK-PAST
+    not_claimed:
+    - ADV-G-MLDSA
+    - ADV-DRBG
+    - ADV-HOST-CLI
+    - ADV-HOST-GW
+    - ADV-CA-PQ
+    - ADV-ISSUER-PQ
   carriers:
   - TAM-04
   tool_symbols:
@@ -388,8 +462,14 @@ properties:
     natures:
     - Secret
   hypotheses:
+  - id: HYP-02
+    parameters: signatures ML-DSA honnêtes non forgeables
+    conditions_result: true
   - id: HYP-03
     parameters: ML-KEM protège le secret partagé
+    conditions_result: true
+  - id: HYP-04
+    parameters: valeurs fraîches honnêtes distinctes
     conditions_result: true
   - id: HYP-14
     parameters: HKDF extrait et sépare
@@ -408,7 +488,8 @@ properties:
     scope: Une transcription enregistrée ne livre pas le PSK à un déchiffrement classique tardif.
     quantifiers: universel sur les traces bornées
     statement: ∀ t,k,i,j. CandidateDerivedAtOrion(t,ml_kem,k)@i ∧ LateDecryptionCapabilityGranted(_,_,j) ∧ i < j ∧ aucune
-      divulgation propre à t ⇒ ¬K(k).
+      divulgation propre à t ∧ ¬∃ SecretDisclosed de la clé ML-DSA de la gateway, de la CA-PQ ou de l’émetteur PQ délégué
+      avant l’acceptation de la réponse ⇒ ¬K(k), Orion, la gateway et le pair honnêtes.
     nominal_trace: Négociation honnête complète.
   antecedent:
   - CandidateDerivedAtOrion
@@ -428,6 +509,12 @@ properties:
     - ADV-KEM-SK
     - ADV-KEM-SS
     - ADV-PSK-NEG
+    - ADV-DRBG
+    - ADV-G-MLDSA
+    - ADV-HOST-CLI
+    - ADV-HOST-GW
+    - ADV-CA-PQ
+    - ADV-ISSUER-PQ
   carriers:
   - TAM-04
   tool_symbols:
@@ -445,11 +532,11 @@ properties:
     validations_remaining: RUST-08.
 - id: CLE-02-P04
   kind: elementary
-  summary: Le premier handshake qui prouve une transaction emploie son PSK.
+  summary: La protection du premier handshake compose le secret du PSK avec le PSK effectivement employé.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-    section: §17.1
-    clause: ML-KEM-1024 avant WireGuard
+    section: §2.1
+    clause: une protection du premier handshake contre « récolter maintenant, déchiffrer
   threats:
   - MEN-13
   obligation:
@@ -465,26 +552,26 @@ properties:
   - id: HYP-09
     parameters: un handshake utilise le PSK sélectionné
     conditions_result: true
+  - id: HYP-17
+    parameters: 'déchiffrement tardif : captures et capacités classiques déclarées'
+    conditions_result: true
   modes:
   - ml_kem
   formal:
-    form: implication
+    form: composition
     events:
-    - CandidateDerivedAtGateway
     - HandshakeProofEvaluated
-    - HandshakeCompleted
-    scope: Le premier handshake qui prouve une transaction emploie son PSK.
+    - LateDecryptionCapabilityGranted
+    scope: La protection du premier handshake compose le secret du PSK avec le PSK effectivement employé.
     quantifiers: universel sur les traces bornées
-    statement: ∀ p,t,k,i. HandshakeProofEvaluated(p,t,_,_,succès)@i ∧ CandidateDerivedAtGateway(t,ml_kem,k)@_ ⇒ le handshake
-      observé a employé k ; fait de modèle proposé, qui repose sur HYP-09.
+    statement: ∀ p,t,k. HandshakeProofEvaluated(p,t,_,_,succès)@_ ∧ psk_du_handshake = k (conclusion d’ETAT-03-P04, fiches
+      H-ETAT03 non déchargées) ∧ ¬K(k) ⇒ une capture de ce handshake ne livre pas ses données à LateDecryptionCapabilityGranted.
     nominal_trace: Négociation honnête complète.
-  antecedent:
-  - HandshakeProofEvaluated
-  reachability:
-  - CLE-02-E01
-  refutation: Une preuve acceptée sur un handshake établi sans le PSK de la transaction.
+  antecedent: []
+  refutation: Des données d’un handshake prouvé par la transaction lues par un déchiffrement tardif alors que son PSK reste
+    inconnu.
   mutation:
-    custom: Accepter un handshake antérieur à la pose.
+    custom: Poser le PSK après le handshake qui sert de preuve.
     expected: CLE-02-P04 contredite.
   carriers:
   - TAM-04
@@ -591,7 +678,7 @@ properties:
     validations_remaining: RUST-08.
 - id: CLE-03-P01
   kind: elementary
-  summary: En static_psk, le slot reçoit le PSK configuré, sans dérivation.
+  summary: En static_psk, le candidat est le PSK configuré, sans dérivation.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §9.1
@@ -619,7 +706,7 @@ properties:
     events:
     - StaticPskConfigured
     - CandidateDerivedAtGateway
-    scope: En static_psk, le slot reçoit le PSK configuré, sans dérivation.
+    scope: En static_psk, le candidat est le PSK configuré, sans dérivation.
     quantifiers: universel sur les traces bornées
     statement: ∀ t,k,i. CandidateDerivedAtGateway(t,static_psk,k)@i ⇒ ∃ j<i. StaticPskConfigured(p,k)@j, p étant le pair de
       t et k le secret dont l’engagement de la requête a été vérifié.
@@ -632,6 +719,13 @@ properties:
   mutation:
     custom: Passer le PSK configuré dans la dérivation ml_kem.
     expected: CLE-03-P01 contredite.
+  compromise:
+    claimed:
+    - ADV-NET
+    - ADV-PEER
+    not_claimed:
+    - ADV-HOST-GW
+    - ADV-STORE-WRITE
   carriers:
   - TAM-04
   tool_symbols:
@@ -682,8 +776,8 @@ properties:
     - SecretDisclosed
     scope: Sans divulgation, les messages ne livrent pas le PSK statique.
     quantifiers: universel sur les traces bornées
-    statement: ∀ p,k,i. StaticPskConfigured(p,k)@i ∧ ¬∃ SecretDisclosed du PSK statique de p ⇒ ¬K(k), transcription applicative
-      comprise.
+    statement: ∀ p,k,i. StaticPskConfigured(p,k)@i ∧ ¬∃ SecretDisclosed de la valeur k, quel que soit le pair ⇒ ¬K(k), transcription
+      applicative comprise, les détenteurs de k honnêtes.
     nominal_trace: Négociation honnête complète.
   antecedent:
   - StaticPskConfigured
@@ -833,6 +927,63 @@ properties:
     gaps: Non relu.
     tests: []
     validations_remaining: RUST-08.
+- id: CLE-03-P05
+  kind: elementary
+  summary: L’engagement lie le secret au contexte de la transaction.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §9.1
+    clause: La v5 remplace l'empreinte par un engagement lié à la transaction
+  threats:
+  - MEN-14
+  obligation:
+    id: CLE-03
+    objective: En static_psk, l’engagement lie le secret au contexte ; seul le PSK configuré est installé, sans dérivation.
+    natures:
+    - Audit
+  hypotheses:
+  - id: HYP-13
+    parameters: HMAC, clé secrète
+    conditions_result: true
+  modes:
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: audit
+    events:
+    - RequestSent
+    - RequestAccepted
+    scope: L’engagement lie le secret au contexte de la transaction.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ t. l’engagement d’une requête static_psk est HMAC-SHA-256 sous le PSK de l’étiquette v5, de transaction_id,
+      client_nonce, server_challenge et des deux clés tunnel ; la gateway n’accepte que s’il est égal pour un PSK configuré
+      du pair.
+    nominal_trace: Négociation honnête complète.
+  antecedent: []
+  refutation: Un engagement accepté pour un autre contexte.
+  mutation:
+    custom: Retirer le challenge de l’engagement.
+    expected: CLE-03-P05 contredite.
+  carriers:
+  - TAM-04
+  - RUST-06
+  tool_symbols:
+    registre: CLE-03-P05
+    tamarin: CLE_03_P05
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-CLE ; aucun modèle exécuté, aucune cryptanalyse.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
 - id: CLE-03-E01
   kind: reachability
   summary: Une négociation static_psk pose le secret configuré.
@@ -932,7 +1083,7 @@ properties:
     validations_remaining: RUST-08.
 - id: CLE-04-P02
   kind: elementary
-  summary: Aucun résultat qui dépend de la fraîcheur n’est lu sans ses hypothèses.
+  summary: Tout matériel aléatoire listé vient du pipeline source d’entropie puis DRBG.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §4.3
@@ -943,14 +1094,8 @@ properties:
     id: CLE-04
     objective: Challenges, nonces, identifiants et clés satisfont les exigences de génération et d’échec d’aléa.
     natures:
-    - Composition
-  hypotheses:
-  - id: HYP-04
-    parameters: valeurs fraîches honnêtes distinctes
-    conditions_result: true
-  - id: HYP-19
-    parameters: PSK statique tiré avec l’entropie prévue
-    conditions_result: true
+    - Audit
+  hypotheses: []
   modes:
   - ml_kem
   - static_psk
@@ -962,19 +1107,19 @@ properties:
   formal:
     form: audit
     events:
-    - CandidateDerivedAtOrion
-    scope: Aucun résultat qui dépend de la fraîcheur n’est lu sans ses hypothèses.
+    - ProcessStarted
+    scope: Tout matériel aléatoire listé vient du pipeline source d’entropie puis DRBG.
     quantifiers: universel sur les traces bornées
-    statement: 'Toute fiche dont l’énoncé suppose des valeurs fraîches ou un secret imprévisible cite HYP-04 ou HYP-19 avec
-      sa portée : entre connexions, gateways et redémarrages.'
-    nominal_trace: Négociation honnête complète.
+    statement: ∀ transaction_id, client_nonce, gateway_nonce, server_challenge, série de certificat, PSK statique, clé ML-KEM
+      ou ML-DSA produit par un acteur honnête ⇒ tiré du DRBG du fournisseur, amorcé par la source d’entropie de la plateforme.
+    nominal_trace: Démarrage puis tirage.
   antecedent: []
-  refutation: Un résultat de secret ou d’unicité sans hypothèse de fraîcheur déclarée.
+  refutation: Une de ces valeurs produite par un autre générateur.
   mutation:
-    custom: Retirer HYP-04 d’un résultat qui en dépend.
+    custom: Tirer un identifiant de l’horloge ou d’un compteur.
     expected: CLE-04-P02 contredite.
   carriers:
-  - TAM-04
+  - RUST-06
   tool_symbols:
     registre: CLE-04-P02
     tamarin: CLE_04_P02
@@ -1016,9 +1161,11 @@ properties:
     events:
     - ChallengeIssued
     - RequestSent
+    - ResponseSent
     scope: 'Un échec d’aléa est ferme : aucune valeur de remplacement.'
     quantifiers: universel sur les traces bornées
-    statement: ∀ tirage en échec ⇒ erreur, aucun ChallengeIssued ni RequestSent portant une valeur de remplacement ou partielle.
+    statement: ∀ tirage en échec ⇒ erreur, aucun ChallengeIssued, RequestSent ni ResponseSent portant une valeur de remplacement
+      ou partielle.
     nominal_trace: Négociation honnête complète.
   antecedent: []
   refutation: Un challenge ou une requête émis après un échec de tirage.
@@ -1077,6 +1224,13 @@ properties:
   mutation:
     custom: Ajouter le PSK à la confirmation.
     expected: CLE-05-P01 contredite.
+  compromise:
+    claimed:
+    - ADV-NET
+    - ADV-HNDL
+    not_claimed:
+    - ADV-HOST-CLI
+    - ADV-HOST-GW
   carriers:
   - TAM-04
   tool_symbols:
@@ -1189,7 +1343,7 @@ properties:
     validations_remaining: RUST-08.
 - id: CLE-05-P04
   kind: elementary
-  summary: Les données de restauration sont détruites à la signature du commit.
+  summary: Les données de restauration sont détruites à la signature du commit ou après la restauration.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §16
@@ -1211,16 +1365,20 @@ properties:
     form: implication
     events:
     - CommitSigned
+    - CommitSent
+    - SlotRestoredLogically
     - RestorationDataDestroyed
-    scope: Les données de restauration sont détruites à la signature du commit.
+    - ProcessStopped
+    scope: Les données de restauration sont détruites à la signature du commit ou après la restauration.
     quantifiers: universel sur les traces bornées
-    statement: '∀ p,t,i. CommitSigned(p,t,…)@i ⇒ ◇ après i : RestorationDataDestroyed(p,t), sous HYP-06.'
+    statement: '∀ p,t,i,k. (CommitSigned(p,t,…)@i ∧ CommitSent(_,t)@k ∧ i<k ⇒ ∃ j∈(i,k). RestorationDataDestroyed(p,t)@j)
+      ∧ (SlotRestoredLogically(p,t,…)@i ⇒ ◇ après i : RestorationDataDestroyed(p,t) ∨ ProcessStopped), sous HYP-06.'
     nominal_trace: Négociation honnête complète.
   antecedent:
   - CommitSigned
   reachability:
   - CLE-05-E01
-  refutation: Un PSK précédent conservé après le commit.
+  refutation: Un commit envoyé alors que le slot précédent est encore conservé.
   mutation:
     custom: Garder le slot précédent après la signature.
     expected: CLE-05-P04 contredite.
@@ -1242,7 +1400,7 @@ properties:
     validations_remaining: RUST-08.
 - id: CLE-05-P05
   kind: elementary
-  summary: Le PSK retiré d’un slot est effacé côté gateway.
+  summary: Le PSK négocié d’un slot retiré ou remplacé est effacé côté gateway.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §16
@@ -1260,27 +1418,24 @@ properties:
     conditions_result: true
   modes:
   - ml_kem
-  - static_psk
-  static_psk:
-    preconditions:
-    - NV-01
-    - NV-02
-    population_may_be_empty: true
   formal:
     form: implication
     events:
     - SlotClearedLogically
+    - SlotRevoked
+    - SlotCommittedLogically
     - GatewaySecretZeroized
-    scope: Le PSK retiré d’un slot est effacé côté gateway.
+    - ProcessStopped
+    scope: Le PSK négocié d’un slot retiré ou remplacé est effacé côté gateway.
     quantifiers: universel sur les traces bornées
-    statement: '∀ p,i. SlotClearedLogically(p,…)@i ⇒ ◇ après i : GatewaySecretZeroized(psk_du_slot,t), t étant la transaction
-      retirée, sous HYP-06 ; ou arrêt du processus.'
+    statement: '∀ p,i. (SlotClearedLogically(p,…)@i ∨ SlotRevoked(p;…)@i ∨ SlotCommittedLogically(p,…)@i remplaçant un PSK
+      négocié) ⇒ ◇ après i : GatewaySecretZeroized(psk_retiré,_) ∨ ProcessStopped, sous HYP-06.'
     nominal_trace: Négociation honnête complète.
   antecedent:
   - SlotClearedLogically
   reachability:
   - CLE-05-E02
-  refutation: Un PSK de slot retiré qui reste en mémoire.
+  refutation: Un PSK retiré ou remplacé qui reste en mémoire.
   mutation:
     custom: Retirer le slot du plan de données sans effacer la copie logique.
     expected: CLE-05-P05 contredite.
@@ -1360,12 +1515,6 @@ properties:
   hypotheses: []
   modes:
   - ml_kem
-  - static_psk
-  static_psk:
-    preconditions:
-    - NV-01
-    - NV-02
-    population_may_be_empty: true
   formal:
     form: exists-trace
     events:
@@ -1546,6 +1695,58 @@ properties:
     gaps: Non relu.
     tests: []
     validations_remaining: RUST-08.
+- id: CLE-06-P05
+  kind: elementary
+  summary: Le pipeline n’est pas présenté comme validé sans la variante validée.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §4.3
+    clause: présente le pipeline comme validé
+  threats:
+  - MEN-12
+  obligation:
+    id: CLE-06
+    objective: Le fournisseur d’aléa respecte l’instanciation, le reseed et le fork ; une panne empêche toute émission.
+    natures:
+    - Audit
+  hypotheses: []
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: audit
+    events:
+    - ProcessStarted
+    scope: Le pipeline n’est pas présenté comme validé sans la variante validée.
+    quantifiers: universel sur les traces bornées
+    statement: ∀ code, journal ou document du projet. il ne présente le pipeline comme validé que si la variante validée de
+      la bibliothèque tourne.
+    nominal_trace: Négociation honnête complète.
+  antecedent: []
+  refutation: Une bannière qui annonce une validation absente.
+  mutation:
+    custom: Annoncer un certificat depuis une constante compilée.
+    expected: CLE-06-P05 contredite.
+  carriers:
+  - RUST-06
+  tool_symbols:
+    registre: CLE-06-P05
+    tamarin: CLE_06_P05
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-CLE ; aucun modèle exécuté, aucune cryptanalyse.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    gaps: Non relu.
+    tests: []
+    validations_remaining: RUST-08.
 - id: CLE-06-P04
   kind: elementary
   summary: Les secrets tirés par le projet reçoivent une entrée additionnelle.
@@ -1609,7 +1810,12 @@ limits:
 - CLE-05 énonce les sorties du protocole et les instants d’effacement ; que la mémoire soit effectivement effacée (copies,
   pagination, bibliothèques) n’est pas une propriété de trace.
 - L’absence de secret dans les journaux et les erreurs est portée par OBS-05-P01 et n’est pas répétée.
-- L’effacement côté Orion du PSK à la déconnexion, au remplacement et à la désinstallation n’a pas de fiche propre.
+- L’effacement des autres secrets du §16 (secret partagé, PRK, clé HMAC, PSK d’Orion, PSK statique à l’arrêt) est porté par
+  OBS-05-P02.
+- 'La résistance à la prédiction n’est pas exigée (§4.3, ECA-16) : aucune fiche ne la revendique.'
+- Toute fiche qui repose sur des valeurs fraîches ou un secret imprévisible doit citer HYP-04 ou HYP-19 ; le validateur ne
+  le vérifie pas.
+- Qu’un PSK ml_kem ne passe pas sur le fil est déduit du §9.2 et du §10 ; aucune phrase du contrat ne le dit.
 - 'CLE-02-P04 repose sur HYP-09 : la preuve par handshake n’observe pas le PSK employé (ETAT-03).'
 - 'La fuite de l’état du DRBG en mémoire laisse calculer les tirages suivants jusqu’au reseed (§4.3) : aucun secret n’est
   revendiqué sous ADV-DRBG.'

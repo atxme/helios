@@ -235,6 +235,7 @@ reprises au registre en `fusionne`.
 | B19 | `TAM-00` (noyau Tamarin, Codex) | clos ; relu par Fable le 2026-12-23 (validé avec réserves, [R5-B19.md](../gov-review/HEBDO-2026-12-23/R5-B19.md)) et intégré à la branche dédiée ; aucune obligation prouvée | [B19.md](B19.md) |
 | B63 | `EXP-REEX` : rôles et attendus d'`EXP-01` à `EXP-05` à `e53942de` | fait (2026-12-28) ; deux lectures distinctes, « à corriger » puis « à corriger » sur trois points courts, toutes deux suivies ; dernière passe non relue, le relecteur n'en demandant pas d'autre ; aucun essai joué | [exp-reex-2026-12-28.md](../gov-review/exp-reex-2026-12-28.md) |
 | B16 | `PROP-ETAT`, `PROP-ENR` | clos le 2026-12-31 : 75 et 34 fiches, documents et cas invalides, aucun verdict ; les dernières corrections de relecture n’ont pas été relues | [B16.md](B16.md) |
+| B17 | `PROP-CLE`, `PROP-OBS` | clos le 2026-12-31 : `PROP-CLE` 32 fiches, énoncés sans cryptanalyse, aucun verdict | [B17.md](B17.md) |
 | Batches suivants | | non ouverts | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).

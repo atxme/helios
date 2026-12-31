@@ -51,7 +51,7 @@ def blocks(doc):
     if disclosed:
         rows = ["| Fiche | Revendiqué sous | Non revendiqué sous |", "| --- | --- | --- |"]
         rows += [
-            f"| {c['id']} | {', '.join(c['compromise']['claimed'])} | {', '.join(c['compromise']['not_claimed'])} |"
+            f"| {c['id']} | {', '.join(c['compromise'].get('claimed') or [])} | {', '.join(c['compromise'].get('not_claimed') or [])} |"
             for c in disclosed
         ]
         tables["divulgations"] = "\n".join(rows)
@@ -87,8 +87,11 @@ def check(doc, markdown, ref, numbers):
         with open(os.path.join(ROOT, spec["document"]), encoding="utf-8") as source:
             if flat(spec["clause"]) not in flat(source.read()):
                 errors.append(("E-02", f"{pid}: clause not found in {spec['document']}"))
-        compromise = card.get("compromise", {})
-        claimed, left = set(compromise.get("claimed", [])), set(compromise.get("not_claimed", []))
+        compromise = card.get("compromise") or {}
+        claimed, left = set(compromise.get("claimed") or []), set(compromise.get("not_claimed") or [])
+        secrecy = card["kind"] == "elementary" and "Secret" in card["obligation"]["natures"]
+        if doc["task"] == "PROP-CLE" and secrecy and not (claimed and left):
+            errors.append(("E-09", f"{pid}: a secrecy card states its disclosure profiles"))
         if (claimed | left) - profiles() or claimed & left:
             errors.append(("E-09", f"{pid}: unknown or doubly listed disclosure profile"))
         declared = {hypothesis["id"] for hypothesis in card.get("hypotheses", [])}
