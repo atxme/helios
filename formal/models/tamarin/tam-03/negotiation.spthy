@@ -108,10 +108,13 @@ rule Prepare:
   , Out(<t, chal, m, cwg, gwg, kem_ct(kpk, ~s, ~r), ~ng, ~to,
          sign(response_bytes(t, chal, m, cwg, gwg, kem_ct(kpk, ~s, ~r), ~ng, ~to), gsk)>) ]
 
-// Mutation: a connection's challenge serves again.
+// Mutation: a connection's challenge serves twice. Not a rule that puts it
+// back: that one loops and the proof does not end.
 #ifdef REUSE_CHALLENGE
-rule ReuseChallenge:
-  [ Prepared(gid, cid, t, chal) ] --> [ Awaiting(gid, cid, chal) ]
+rule ChallengeTwice:
+  [ !Gw(gid, gn, gwg), !Admitted(cid, cwg), Fr(~chal) ]
+  -->
+  [ Awaiting(gid, cid, ~chal), Awaiting(gid, cid, ~chal), Out(~chal) ]
 #endif
 
 // ------------------------------------------------------ client: verification
@@ -145,7 +148,7 @@ rule Commit:
 
 rule VerifyCommit:
   [ Answered(cid, t, chal, ksk, no, ts, m), !Profile(cid, csk, cwg, gid, gn, gwg), In(sig) ]
-  --[ Eq(verify(sig, <'commit', t, chal>, gid), true)
+  --[ CommitSignature(verify(sig, <'commit', t, chal>, gid))
     , CommitVerified(cid, gid, t) ]->
   []
 
@@ -156,6 +159,9 @@ restriction mode_is_the_sent_one: "All x y #i. ModeAnswered(x,y)@i ==> x = y"
 #endif
 #ifdef not NO_RESPONSE_SIG
 restriction response_is_signed: "All x #i. ResponseSignature(x)@i ==> x = true"
+#endif
+#ifdef not NO_COMMIT_SIG
+restriction commit_is_signed: "All x #i. CommitSignature(x)@i ==> x = true"
 #endif
 #ifdef not NO_TARGET_CHECK
 restriction gateway_is_the_target: "All x y #i. TargetsGateway(x,y)@i ==> x = y"
@@ -233,6 +239,13 @@ lemma aut_01_response_mode_requested:
      & RequestSent(c,t,chal,kpk,g,no,ts,m,crt)@k
      & not (Ex #d. DisclosedGateway(g)@d & #d < #i)
      ==> m2 = m"
+
+// IDE-01-P11: with TLS in the adversary's hands, a commit Orion verifies was
+// made by the gateway of its profile.
+lemma ide_01_p11_commit_signed:
+  "All c g t #i. CommitVerified(c,g,t)@i
+     & not (Ex #d. DisclosedGateway(g)@d & #d < #i)
+     ==> (Ex #j. Committed(g,c,t)@j & #j < #i)"
 
 // Without that condition it does not hold (D-211).
 lemma reach_response_for_a_request_never_accepted: exists-trace

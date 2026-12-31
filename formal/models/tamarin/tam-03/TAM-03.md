@@ -5,8 +5,8 @@ repo_sha: f934f2fb
 inputs:
   - {path: docs/specification/NEGOCIATION-DE-CLE-V5.md, git_blob_or_sha256: d1e06b776b8724b1ff589d250bd7c4e33c54e112}
   - {path: formal/models/tamarin/tam-00/primitives.inc, git_blob_or_sha256: 0fa819431931d12b0a56fb2e3aff184bb84fc4a4}
-  - {path: formal/models/tamarin/tam-03/negotiation.spthy, git_blob_or_sha256: 558df225b4f52e5cfd9906e51c5937a87a7c1f81}
-  - {path: formal/models/tamarin/tam-03/check_negotiation.py, git_blob_or_sha256: 72dd59c7f288841cfb6bd0e36deb6744a9b3996e}
+  - {path: formal/models/tamarin/tam-03/negotiation.spthy, git_blob_or_sha256: 9018f5834a56993d8223822f52d26ac4687ba019}
+  - {path: formal/models/tamarin/tam-03/check_negotiation.py, git_blob_or_sha256: e33f3c6b410e726ecae2baa6cd25f0e15b4047c7}
   - {path: formal/models/tamarin/replay_strict.py, git_blob_or_sha256: 781fbb97fc59bcc723e565997f501f96bd304896}
   - {path: formal/properties/prop-ide/prop-ide.yaml, git_blob_or_sha256: 0c87eb35264ed230a14c348466da4531b4241ceb}
   - {path: formal/properties/prop-cle/prop-cle.yaml, git_blob_or_sha256: 1efd1e097fa739772d6765d14abd868764d5013e}
@@ -44,6 +44,7 @@ l'est pas.
 | `aut_01_p08_accepted_once` | `AUT-01-P08` | clé du client jamais divulguée | `NO_CHAL_SIG`, `REUSE_CHALLENGE` |
 | `aut_01_response_fields` | `AUT-01-P10` à `P14`, `P23` | clé de la gateway non divulguée avant | `NO_CT_SIG`, `NO_NG_SIG`, `NO_RMODE_SIG`, `NO_WG_SIG`, `NO_TIMEOUTS_SIG`, `NO_RESPONSE_SIG` |
 | `aut_01_response_mode_requested` | la réponse vérifiée a le mode demandé (§13, étape 7) | clé de la gateway non divulguée avant ; clé du client quelconque | `NO_MODE_CHECK` |
+| `ide_01_p11_commit_signed` | `IDE-01-P11`, en plus fort : le commit vérifié a été fait par la gateway du profil, pour ce même pair (la fiche n'exige qu'un pair) | clé ML-DSA de la gateway non divulguée avant | `NO_COMMIT_SIG`, `NO_RESPONSE_SIG`, `NO_WG_SIG` |
 | `aut_01_p18_one_response` | `AUT-01-P18` ; tient à ce que l'attente d'Orion est consommée | aucune | `KEEPS_TRANSACTION` |
 | `aut_01_p22_accepted_before` | `AUT-01-P22`, mode compris | clés du client et de la gateway non divulguées avant | `NO_KEM_SIG`, `NO_TS_SIG`, `NO_CERT_SIG`, `NO_WG_SIG`, `NO_RESPONSE_SIG`, `NO_RMODE_SIG` avec `NO_MODE_CHECK` |
 | `cle_01_p01_same_psk` | les deux bouts d'une transaction dérivent le même PSK | aucune divulgation | `NO_CHAL_SIG`, `NO_KEM_SIG`, `NO_CT_SIG`, `NO_TS_SIG`, `NO_NG_SIG`, `NO_RESPONSE_SIG`, `REUSE_CHALLENGE` |

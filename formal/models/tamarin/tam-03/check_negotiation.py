@@ -16,8 +16,9 @@ PSK = "cle_01_p01_same_psk"
 SIGNER = "aut_01_p17_targeted_signer"
 BEFORE = "aut_01_p22_accepted_before"
 ASKED = "aut_01_response_mode_requested"
+COMMIT = "ide_01_p11_commit_signed"
 LEMMAS = {"reach_agreement", "reach_commit_verified", "reach_disclosed_gateway_forgery",
-          "reach_response_for_a_request_never_accepted", SIGNER, BEFORE, ASKED,
+          "reach_response_for_a_request_never_accepted", SIGNER, BEFORE, ASKED, COMMIT,
           FIELDS, CHOSEN, ONCE, RESPONSE, ONE, PSK}
 # Mutation flags and the lemmas each one must falsify.
 MUTATIONS = [
@@ -33,8 +34,9 @@ MUTATIONS = [
     (("NO_NG_SIG",), {RESPONSE, PSK}),
     (("NO_RMODE_SIG",), {RESPONSE}),
     (("NO_TIMEOUTS_SIG",), {RESPONSE}),
-    (("NO_WG_SIG",), {RESPONSE, BEFORE}),
-    (("NO_RESPONSE_SIG",), {RESPONSE, PSK, BEFORE}),
+    (("NO_WG_SIG",), {RESPONSE, BEFORE, COMMIT}),
+    (("NO_COMMIT_SIG",), {COMMIT}),
+    (("NO_RESPONSE_SIG",), {RESPONSE, PSK, BEFORE, COMMIT}),
     # With the client's key intact the signature alone protects the mode; with
     # it disclosed only the client's comparison does.
     (("NO_MODE_CHECK",), {ASKED}),
