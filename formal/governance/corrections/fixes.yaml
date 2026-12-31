@@ -6725,3 +6725,19 @@ fixes:
   version: helios 6.13.2, orion 7.13.4
   merged_in: 73c56e0d
   reexamen: 'Deux relectures distinctes avant fusion, régression complète, CI Windows et essai du guichet (23 contrôles). Limites : POST /api/network et le fichier rétablissent la clé (D-209) ; une admission interrompue entre les deux écritures laisse une fiche.'
+- id: D-211
+  source: models/tamarin/tam-03/TAM-03.md (relecture de TAM-03, reproduit par reach_response_for_a_request_never_accepted, 2026-12-31)
+  nature: écart
+  status: a_classer
+  proposition: 'La réponse signée de la gateway (§8.3) ne couvre ni la clé ML-KEM ni le nonce de la requête. Avec la
+    clé ML-DSA du client et le contrôle du canal, clé de la gateway intacte, Orion vérifie une réponse à une requête
+    que la gateway n’a jamais acceptée : AUT-01-P22 ne tient pas sans condition sur le client. Aucune perte de secret
+    établie ; handshake et commit non modélisés. Deux voies : ajouter la condition à la fiche, ou faire signer à la
+    réponse une empreinte de la requête (change le format sur le fil).'
+  disposition: null
+  decided_by: null
+  rationale: null
+  clauses:
+  - §8.3
+  adr: []
+  weakens_guarantee: null

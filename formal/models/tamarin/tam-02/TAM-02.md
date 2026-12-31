@@ -7,7 +7,7 @@ inputs:
   - {path: formal/properties/prop-ide/prop-ide.yaml, git_blob_or_sha256: 04191da0e2084ba1501c38dab6f1e264c3986cac}
   - {path: formal/models/tamarin/tam-02/admission.spthy, git_blob_or_sha256: 9ff5a3a1096ed7af8e7b5f8c9ac2491642c3adf4}
   - {path: formal/models/tamarin/tam-02/check_admission.py, git_blob_or_sha256: 8359b41ab8296b78863ba03633ccf3466f98856a}
-  - {path: formal/models/tamarin/replay_strict.py, git_blob_or_sha256: 98beb83195d36d1987802523f9ac892e456e1948}
+  - {path: formal/models/tamarin/replay_strict.py, git_blob_or_sha256: 781fbb97fc59bcc723e565997f501f96bd304896}
 tool:
   name: tamarin-prover
   version: "1.12.0"

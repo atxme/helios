@@ -8,6 +8,12 @@ from tempfile import mkdtemp
 
 
 def replay_all(model: Path, lemmas: set[str], variants, seconds: int = 200) -> None:
+    # A misspelled flag would silently run the base model.
+    text = model.read_text()
+    unknown = sorted({flag for flags, _ in variants for flag in flags
+                      if not re.search(rf"^#ifdef .*\b{flag}\b", text, re.MULTILINE)})
+    if unknown:
+        raise SystemExit(f"{model.name}: no such mutation flag: {unknown}")
     logs = Path(mkdtemp(prefix=f"helios-{model.parent.name}-"))
     print(f"Proof logs: {logs}", flush=True)
     for flags, negative in variants:
