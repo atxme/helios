@@ -1704,7 +1704,7 @@ legacy:
     task: TAM-03
     batch: B20
     verdict: établie sous hypothèses
-    reviewer: relecteur distinct, une passe ; corrections non relues
+    reviewer: relecteur distinct, une passe sur la première tranche ; corrections et ajouts non relus
     tools:
     - name: tamarin-prover
       version: 1.12.0

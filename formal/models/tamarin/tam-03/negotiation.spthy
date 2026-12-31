@@ -7,39 +7,48 @@ begin
 
 #include "../tam-00/primitives.inc"
 
-// The signed bytes; a mutation replaces one of these definitions.
-#ifdef not NO_CHAL_SIG & not NO_KEM_SIG & not NO_TARGET_SIG & not NO_TS_SIG
-macros:
-  request_bytes(t,no,chal,kpk,g,w,n,cwg,ts) = <'request', t, no, chal, kpk, g, w, n, cwg, ts>
-#endif
+// Each signed field goes through its own free function, so the signature covers
+// it; a mutation adds the equation that erases it. No nested macros: Tamarin
+// 1.12 did not substitute them reliably.
+functions: q_chal/1, q_kem/1, q_target/1, q_ts/1, q_mode/1, q_cert/1, a_ct/1, a_ng/1, a_mode/1, a_wg/1, a_to/1, omitted/0
 #ifdef NO_CHAL_SIG
-macros:
-  request_bytes(t,no,chal,kpk,g,w,n,cwg,ts) = <'request', t, no, kpk, g, w, n, cwg, ts>
+equations: q_chal(x) = omitted
 #endif
 #ifdef NO_KEM_SIG
-macros:
-  request_bytes(t,no,chal,kpk,g,w,n,cwg,ts) = <'request', t, no, chal, g, w, n, cwg, ts>
+equations: q_kem(x) = omitted
 #endif
 #ifdef NO_TARGET_SIG
-macros:
-  request_bytes(t,no,chal,kpk,g,w,n,cwg,ts) = <'request', t, no, chal, kpk, cwg, ts>
+equations: q_target(x) = omitted
 #endif
 #ifdef NO_TS_SIG
-macros:
-  request_bytes(t,no,chal,kpk,g,w,n,cwg,ts) = <'request', t, no, chal, kpk, g, w, n, cwg>
+equations: q_ts(x) = omitted
 #endif
-#ifdef not NO_CT_SIG & not NO_NG_SIG
-macros:
-  response_bytes(t,chal,cwg,gwg,ct,ng) = <'response', t, chal, cwg, gwg, ct, ng>
+#ifdef NO_MODE_SIG
+equations: q_mode(x) = omitted
+#endif
+#ifdef NO_CERT_SIG
+equations: q_cert(x) = omitted
 #endif
 #ifdef NO_CT_SIG
-macros:
-  response_bytes(t,chal,cwg,gwg,ct,ng) = <'response', t, chal, cwg, gwg, ng>
+equations: a_ct(x) = omitted
 #endif
 #ifdef NO_NG_SIG
-macros:
-  response_bytes(t,chal,cwg,gwg,ct,ng) = <'response', t, chal, cwg, gwg, ct>
+equations: a_ng(x) = omitted
 #endif
+#ifdef NO_RMODE_SIG
+equations: a_mode(x) = omitted
+#endif
+#ifdef NO_WG_SIG
+equations: a_wg(x) = omitted
+#endif
+#ifdef NO_TIMEOUTS_SIG
+equations: a_to(x) = omitted
+#endif
+macros:
+  request_bytes(t,no,chal,kpk,g,w,n,cwg,ts,m,crt) =
+    <'request', t, no, q_chal(chal), q_kem(kpk), q_target(<g, w, n>), cwg, q_ts(ts), q_mode(m), q_cert(crt)>,
+  response_bytes(t,chal,m,cwg,gwg,ct,ng,to) =
+    <'response', t, chal, a_mode(m), a_wg(<cwg, gwg>), a_ct(ct), a_ng(ng), a_to(to)>
 
 // ---------------------------------------------------------------- identities
 // A gateway: its PQ signing key, its server name and its WireGuard key.
@@ -54,6 +63,12 @@ rule Client:
   -->
   [ !Admitted(pk(~csk), pk(~cwg)), !Profile(pk(~csk), ~csk, pk(~cwg), gid, gn, gwg)
   , Out(<pk(~csk), pk(~cwg)>) ]
+
+// The PQ certificates a client holds (active and next).
+rule ClientCertificate:
+  [ !Profile(cid, csk, cwg, gid, gn, gwg), Fr(~crt) ]
+  -->
+  [ !Cert(cid, ~crt), Out(~crt) ]
 
 rule DiscloseClient:
   [ !Profile(cid, csk, cwg, gid, gn, gwg) ] --[ DisclosedClient(cid) ]-> [ Out(csk) ]
@@ -71,25 +86,27 @@ rule Challenge:
 
 // ---------------------------------------------------------------- client
 rule SendRequest:
-  [ !Profile(cid, csk, cwg, gid, gn, gwg), In(chal), Fr(~t), Fr(~no), Fr(~ksk), Fr(~ts) ]
-  --[ RequestSent(cid, ~t, chal, kem_pk(~ksk), gid, ~no, ~ts) ]->
-  [ Sent(cid, ~t, chal, ~ksk, ~no, ~ts)
-  , Out(<~t, ~no, chal, kem_pk(~ksk), gid, gwg, gn, ~ts,
-         sign(request_bytes(~t, ~no, chal, kem_pk(~ksk), gid, gwg, gn, cwg, ~ts), csk)>) ]
+  [ !Profile(cid, csk, cwg, gid, gn, gwg), !Cert(cid, crt), In(chal)
+  , Fr(~t), Fr(~no), Fr(~ksk), Fr(~ts), Fr(~m) ]
+  --[ RequestSent(cid, ~t, chal, kem_pk(~ksk), gid, ~no, ~ts, ~m, crt) ]->
+  [ Sent(cid, ~t, chal, ~ksk, ~no, ~ts, ~m), Out(~m)
+  , Out(<~t, ~no, chal, kem_pk(~ksk), gid, gwg, gn, ~ts, ~m, crt,
+         sign(request_bytes(~t, ~no, chal, kem_pk(~ksk), gid, gwg, gn, cwg, ~ts, ~m, crt), csk)>) ]
 
 // ------------------------------------------------------ gateway: preparation
 rule Prepare:
   [ Awaiting(gid, cid, chal)
   , !Gw(gid, gn, gwg), !GwKey(gid, gsk), !Admitted(cid, cwg)
-  , In(<t, no, chal, kpk, tgid, tgwg, tgn, ts, sig>), Fr(~s), Fr(~r), Fr(~ng) ]
-  --[ Eq(verify(sig, request_bytes(t, no, chal, kpk, tgid, tgwg, tgn, cwg, ts), cid), true)
+  , In(<t, no, chal, kpk, tgid, tgwg, tgn, ts, m, crt, sig>)
+  , !Cert(cid, crt), Fr(~s), Fr(~r), Fr(~ng), Fr(~to) ]
+  --[ Eq(verify(sig, request_bytes(t, no, chal, kpk, tgid, tgwg, tgn, cwg, ts, m, crt), cid), true)
     , TargetsGateway(<tgid, tgwg, tgn>, <gid, gwg, gn>)
-    , RequestAccepted(cid, t, chal, kpk, gid, no, ts)
+    , RequestAccepted(cid, t, chal, kpk, gid, no, ts, m, crt)
     , CandidateAtGateway(gid, cid, t, negotiated(~s, chal, t, no, ~ng, ts, gn, cwg, gwg))
-    , ResponseSigned(gid, t, chal, kem_ct(kpk, ~s, ~r), ~ng) ]->
+    , ResponseSigned(gid, t, chal, m, cwg, gwg, kem_ct(kpk, ~s, ~r), ~ng, ~to) ]->
   [ Prepared(gid, cid, t, chal)
-  , Out(<t, chal, cwg, gwg, kem_ct(kpk, ~s, ~r), ~ng,
-         sign(response_bytes(t, chal, cwg, gwg, kem_ct(kpk, ~s, ~r), ~ng), gsk)>) ]
+  , Out(<t, chal, m, cwg, gwg, kem_ct(kpk, ~s, ~r), ~ng, ~to,
+         sign(response_bytes(t, chal, m, cwg, gwg, kem_ct(kpk, ~s, ~r), ~ng, ~to), gsk)>) ]
 
 // Mutation: a connection's challenge serves again.
 #ifdef REUSE_CHALLENGE
@@ -99,25 +116,44 @@ rule ReuseChallenge:
 
 // ------------------------------------------------------ client: verification
 rule VerifyResponse:
-  [ Sent(cid, t, chal, ksk, no, ts), !Profile(cid, csk, cwg, gid, gn, gwg)
-  , In(<t, chal, cwg, gwg, ct, ng, sig>) ]
-  --[ ResponseSignature(verify(sig, response_bytes(t, chal, cwg, gwg, ct, ng), gid))
-    , ResponseVerified(cid, gid, t, chal, ct, ng)
+  [ Sent(cid, t, chal, ksk, no, ts, m), !Profile(cid, csk, cwg, gid, gn, gwg)
+  , In(<t, chal, m2, cwg, gwg, ct, ng, to, sig>) ]
+  --[ ResponseSignature(verify(sig, response_bytes(t, chal, m2, cwg, gwg, ct, ng, to), gid))
+    , ModeAnswered(m2, m)
+    , ResponseVerified(cid, gid, t, chal, m2, cwg, gwg, ct, ng, to)
     , CandidateAtOrion(gid, cid, t, negotiated(decap(ct, ksk), chal, t, no, ng, ts, gn, cwg, gwg)) ]->
-  [ Out(sign(<'confirm', t, chal>, csk)), Answered(cid, t, chal, ksk, no, ts) ]
+  [ Out(sign(<'confirm', t, chal>, csk)), Answered(cid, t, chal, ksk, no, ts, m) ]
 
 // Mutation: the client still accepts a second response for the same request.
 #ifdef KEEPS_TRANSACTION
 rule VerifyAgain:
-  [ Answered(cid, t, chal, ksk, no, ts), !Profile(cid, csk, cwg, gid, gn, gwg)
-  , In(<t, chal, cwg, gwg, ct, ng, sig>) ]
-  --[ ResponseSignature(verify(sig, response_bytes(t, chal, cwg, gwg, ct, ng), gid))
-    , ResponseVerified(cid, gid, t, chal, ct, ng) ]->
+  [ Answered(cid, t, chal, ksk, no, ts, m), !Profile(cid, csk, cwg, gid, gn, gwg)
+  , In(<t, chal, m2, cwg, gwg, ct, ng, to, sig>) ]
+  --[ ResponseSignature(verify(sig, response_bytes(t, chal, m2, cwg, gwg, ct, ng, to), gid))
+    , ModeAnswered(m2, m)
+    , ResponseVerified(cid, gid, t, chal, m2, cwg, gwg, ct, ng, to) ]->
   []
 #endif
 
+// ------------------------------------------------- confirmation and commit
+// The handshake proof the gateway also requires is not modelled.
+rule Commit:
+  [ Prepared(gid, cid, t, chal), !GwKey(gid, gsk), In(sig) ]
+  --[ Eq(verify(sig, <'confirm', t, chal>, cid), true)
+    , Committed(gid, cid, t) ]->
+  [ Out(sign(<'commit', t, chal>, gsk)) ]
+
+rule VerifyCommit:
+  [ Answered(cid, t, chal, ksk, no, ts, m), !Profile(cid, csk, cwg, gid, gn, gwg), In(sig) ]
+  --[ Eq(verify(sig, <'commit', t, chal>, gid), true)
+    , CommitVerified(cid, gid, t) ]->
+  []
+
 // ------------------------------------------------------------ restrictions
 restriction equality: "All x y #i. Eq(x,y)@i ==> x = y"
+#ifdef not NO_MODE_CHECK
+restriction mode_is_the_sent_one: "All x y #i. ModeAnswered(x,y)@i ==> x = y"
+#endif
 #ifdef not NO_RESPONSE_SIG
 restriction response_is_signed: "All x #i. ResponseSignature(x)@i ==> x = true"
 #endif
@@ -130,39 +166,44 @@ lemma reach_agreement: exists-trace
   "Ex g c t k #i #j. CandidateAtGateway(g,c,t,k)@i & CandidateAtOrion(g,c,t,k)@j
      & not (Ex x #d. DisclosedClient(x)@d) & not (Ex x #d. DisclosedGateway(x)@d)"
 
+lemma reach_commit_verified: exists-trace
+  "Ex g c t k #i #j #l #n. CandidateAtGateway(g,c,t,k)@i & CandidateAtOrion(g,c,t,k)@j
+     & Committed(g,c,t)@l & CommitVerified(c,g,t)@n
+     & not (Ex x #d. DisclosedClient(x)@d) & not (Ex x #d. DisclosedGateway(x)@d)"
+
 lemma reach_disclosed_gateway_forgery: exists-trace
-  "Ex c g t chal ct ng #i #d. ResponseVerified(c,g,t,chal,ct,ng)@i & DisclosedGateway(g)@d
-     & not (Ex #j. ResponseSigned(g,t,chal,ct,ng)@j)"
+  "Ex c g t chal m cwg gwg ct ng to #i #d. ResponseVerified(c,g,t,chal,m,cwg,gwg,ct,ng,to)@i & DisclosedGateway(g)@d
+     & not (Ex #j. ResponseSigned(g,t,chal,m,cwg,gwg,ct,ng,to)@j)"
 
 // ------------------------------------------------------------- properties
 // AUT-01-P01 to P07: the accepted request is the one the client signed.
 lemma aut_01_request_fields:
-  "All c t chal kpk g no ts #i. RequestAccepted(c,t,chal,kpk,g,no,ts)@i
+  "All c t chal kpk g no ts m crt #i. RequestAccepted(c,t,chal,kpk,g,no,ts,m,crt)@i
      & not (Ex #d. DisclosedClient(c)@d & #d < #i)
-     ==> (Ex g0 #j. RequestSent(c,t,chal,kpk,g0,no,ts)@j & #j < #i)"
+     ==> (Ex g0 #j. RequestSent(c,t,chal,kpk,g0,no,ts,m,crt)@j & #j < #i)"
 
 // AUT-01-P09: the accepting gateway is the one the client chose.
 lemma aut_01_p09_chosen_gateway:
-  "All c t chal kpk g no ts #i. RequestAccepted(c,t,chal,kpk,g,no,ts)@i
+  "All c t chal kpk g no ts m crt #i. RequestAccepted(c,t,chal,kpk,g,no,ts,m,crt)@i
      & not (Ex #d. DisclosedClient(c)@d & #d < #i)
-     ==> (Ex chal0 kpk0 no0 ts0 #j. RequestSent(c,t,chal0,kpk0,g,no0,ts0)@j & #j < #i)"
+     ==> (Ex chal0 kpk0 no0 ts0 m0 crt0 #j. RequestSent(c,t,chal0,kpk0,g,no0,ts0,m0,crt0)@j & #j < #i)"
 
 // AUT-01-P08: a request is accepted once.
 lemma aut_01_p08_accepted_once:
-  "All c t chal kpk g no ts chal2 kpk2 g2 no2 ts2 #i #k.
-     RequestAccepted(c,t,chal,kpk,g,no,ts)@i & RequestAccepted(c,t,chal2,kpk2,g2,no2,ts2)@k
+  "All c t chal kpk g no ts m crt chal2 kpk2 g2 no2 ts2 m2 crt2 #i #k.
+     RequestAccepted(c,t,chal,kpk,g,no,ts,m,crt)@i & RequestAccepted(c,t,chal2,kpk2,g2,no2,ts2,m2,crt2)@k
      & not (Ex #d. DisclosedClient(c)@d) ==> #i = #k"
 
-// AUT-01-P10, P13, P17, P23: the verified response is the target's.
+// AUT-01-P10 to P14, P23: the verified response is the one signed.
 lemma aut_01_response_fields:
-  "All c g t chal ct ng #i. ResponseVerified(c,g,t,chal,ct,ng)@i
+  "All c g t chal m cwg gwg ct ng to #i. ResponseVerified(c,g,t,chal,m,cwg,gwg,ct,ng,to)@i
      & not (Ex #d. DisclosedGateway(g)@d & #d < #i)
-     ==> (Ex #j. ResponseSigned(g,t,chal,ct,ng)@j & #j < #i)"
+     ==> (Ex #j. ResponseSigned(g,t,chal,m,cwg,gwg,ct,ng,to)@j & #j < #i)"
 
 // AUT-01-P18
 lemma aut_01_p18_one_response:
-  "All c g t chal ct ng g2 chal2 ct2 ng2 #i #k.
-     ResponseVerified(c,g,t,chal,ct,ng)@i & ResponseVerified(c,g2,t,chal2,ct2,ng2)@k
+  "All c g t chal m cwg gwg ct ng to g2 chal2 m2 cwg2 gwg2 ct2 ng2 to2 #i #k.
+     ResponseVerified(c,g,t,chal,m,cwg,gwg,ct,ng,to)@i & ResponseVerified(c,g2,t,chal2,m2,cwg2,gwg2,ct2,ng2,to2)@k
      ==> #i = #k"
 
 // CLE-01-P01: the two ends of one transaction derive the same PSK.
@@ -171,25 +212,33 @@ lemma cle_01_p01_same_psk:
      & not (Ex x #d. DisclosedClient(x)@d) & not (Ex x #d. DisclosedGateway(x)@d)
      ==> k = k2"
 
-// AUT-01-P17, by construction: a client has one profile, hence one gateway.
+// AUT-01-P15, P17, by construction: the client matches its own challenge and
+// has one profile, hence one gateway.
 lemma aut_01_p17_targeted_signer:
-  "All c g t chal ct ng #i. ResponseVerified(c,g,t,chal,ct,ng)@i
-     ==> (Ex kpk no ts #j. RequestSent(c,t,chal,kpk,g,no,ts)@j & #j < #i)"
+  "All c g t chal m cwg gwg ct ng to #i. ResponseVerified(c,g,t,chal,m,cwg,gwg,ct,ng,to)@i
+     ==> (Ex kpk no ts m0 crt #j. RequestSent(c,t,chal,kpk,g,no,ts,m0,crt)@j & #j < #i)"
 
-// AUT-01-P22 with a condition on the client that the card does not have.
+// AUT-01-P22, for a client whose ML-DSA key is not disclosed.
 lemma aut_01_p22_accepted_before:
-  "All c g t chal ct ng kpk no ts #i #k. ResponseVerified(c,g,t,chal,ct,ng)@i
-     & RequestSent(c,t,chal,kpk,g,no,ts)@k
+  "All c g t chal m2 cwg gwg ct ng to kpk no ts m crt #i #k. ResponseVerified(c,g,t,chal,m2,cwg,gwg,ct,ng,to)@i
+     & RequestSent(c,t,chal,kpk,g,no,ts,m,crt)@k
      & not (Ex #d. DisclosedGateway(g)@d & #d < #i)
      & not (Ex #d. DisclosedClient(c)@d & #d < #i)
-     ==> (Ex #j. RequestAccepted(c,t,chal,kpk,g,no,ts)@j & #j < #i)"
+     ==> m2 = m & (Ex #j. RequestAccepted(c,t,chal,kpk,g,no,ts,m,crt)@j & #j < #i)"
 
-// Without that condition it does not hold: with the client's ML-DSA key, the
-// client verifies a response to a request the gateway never accepted.
+// The response has the requested mode, even with the client's key disclosed.
+lemma aut_01_response_mode_requested:
+  "All c g t chal m2 cwg gwg ct ng to kpk no ts m crt #i #k.
+     ResponseVerified(c,g,t,chal,m2,cwg,gwg,ct,ng,to)@i
+     & RequestSent(c,t,chal,kpk,g,no,ts,m,crt)@k
+     & not (Ex #d. DisclosedGateway(g)@d & #d < #i)
+     ==> m2 = m"
+
+// Without that condition it does not hold (D-211).
 lemma reach_response_for_a_request_never_accepted: exists-trace
-  "Ex c g t chal ct ng kpk no ts #i #k. ResponseVerified(c,g,t,chal,ct,ng)@i
-     & RequestSent(c,t,chal,kpk,g,no,ts)@k
+  "Ex c g t chal m cwg gwg ct ng to kpk no ts crt #i #k. ResponseVerified(c,g,t,chal,m,cwg,gwg,ct,ng,to)@i
+     & RequestSent(c,t,chal,kpk,g,no,ts,m,crt)@k
      & not (Ex #d. DisclosedGateway(g)@d)
-     & not (Ex #j. RequestAccepted(c,t,chal,kpk,g,no,ts)@j)"
+     & not (Ex #j. RequestAccepted(c,t,chal,kpk,g,no,ts,m,crt)@j)"
 
 end

@@ -15851,8 +15851,6 @@ properties:
     claimed:
     - profile: ADV-C-TLS
       reading: 'les clés du client ne signent pas la réponse de la gateway : revendiqué'
-    - profile: ADV-C-MLDSA
-      reading: idem
     - profile: ADV-C-WG
       reading: idem
     - profile: ADV-C-GEN-MIX
@@ -15862,6 +15860,8 @@ properties:
     - profile: ADV-G-MLDSA
       reading: 'garde datée de la formule : aucune divulgation de la clé TLS de la gateway avant l''instant'
     not_claimed:
+    - profile: ADV-C-MLDSA
+      reason: 'convention honnete : un poste dont la clé ML-DSA est divulguée n''émet aucun événement d''Orion, l''énoncé ne dit rien de lui'
     - profile: ADV-C-TLS-MLDSA
       reason: 'clés ML-DSA et TLS du client divulguées : avec la clé TLS de la gateway, la réponse vérifiée peut répondre à une autre requête (§17.3, D-211) ; la convention honnete ne restreint déjà l''énoncé qu''à un poste dont la clé ML-DSA n''est pas divulguée'
     - profile: ADV-G-TLS-MLDSA
