@@ -1,20 +1,20 @@
 ---
 task: TAM-02
 batch: B20
-repo_sha: 6ca04c6187e96eeac0aba886361f2915922fa8a0
+repo_sha: ec219d1c
 inputs:
   - {path: docs/specification/NEGOCIATION-DE-CLE-V5.md, git_blob_or_sha256: dec0681ad59e4d22bbed5e60218f5ce0701fd872}
   - {path: formal/properties/prop-ide/prop-ide.yaml, git_blob_or_sha256: 04191da0e2084ba1501c38dab6f1e264c3986cac}
-  - {path: formal/models/tamarin/tam-02/admission.spthy, git_blob_or_sha256: f828b0225e707dfbeaa4405f8db690626d8b4037}
-  - {path: formal/models/tamarin/tam-02/check_admission.py, git_blob_or_sha256: f9d4b43dc69fac486c103ae7df6d7382388fc57a}
+  - {path: formal/models/tamarin/tam-02/admission.spthy, git_blob_or_sha256: 154ffab7965aec51ceea24098cbd1638387c822f}
+  - {path: formal/models/tamarin/tam-02/check_admission.py, git_blob_or_sha256: 5f2eb5f8ee2e1fe2ac1e341354b59e928c5bfc2e}
 tool:
   name: tamarin-prover
   version: "1.12.0"
 command: python3 -B formal/models/tamarin/tam-02/check_admission.py
-bounds: 90 s par variante, +RTS -N2 -M2G -RTS, sans borne de sessions ; hôte WSL2
-verdict: établie sous hypothèses
-limits: Abstraction d’admission et d’identité seulement ; voir les sections Abstractions et Limites. Aucune correspondance Rust.
-reviewer: à désigner
+bounds: 150 s par variante, vérification de dérivation 80 s, +RTS -N2 -M2G -RTS, sans borne de sessions ; hôte WSL2
+verdict: établie sous hypothèses  # pour les seuls lemmes contredits par une mutation
+limits: Abstraction d’admission et d’identité seulement ; voir les sections. Aucune correspondance Rust.
+reviewer: relecteur distinct, une passe sur la première version
 artifacts: journaux non conservés ; la commande les régénère
 ---
 
@@ -24,66 +24,62 @@ Auteur : session hôte (Claude Sonnet 5.6).
 
 ## Ce qui est vérifié
 
-Douze lemmes et trois traces d'atteignabilité. Un lemme porte le nom de la fiche
-de `PROP-IDE` dont il est la projection ; la projection est plus faible que la
-fiche (abstractions ci-dessous). Il ne clôt pas la fiche.
+Un lemme porte le nom de la fiche de `PROP-IDE` dont il est la projection. La
+projection est partielle : elle ne clôt aucune fiche.
 
-| Lemme | Projection de la fiche |
-| --- | --- |
-| `ide_01_p05_trust_read` | un canal ouvert porte l'empreinte d'un pair admis |
-| `ide_01_p06_revoked_no_channel` | aucun canal après la révocation |
-| `ide_01_p13_tls_key_needed` | sans divulgation de la clé TLS, le canal vient du client |
-| `ide_02_p01_resolve_first` | résolution avant challenge |
-| `ide_02_p07_resolve_owner` | la résolution désigne le propriétaire de l'empreinte |
-| `ide_02_p08_wg_of_peer` | la clé WireGuard acceptée est celle du pair |
-| `ide_02_p09_commit_owner` | un commit suit une empreinte TLS de ce pair |
-| `ide_03_p01_same_admission` | TLS et PQ d'une même admission |
-| `ide_03_p05_commit_trust` | aucun commit après la révocation |
-| `ide_03_p11_targeted_leaf` | Orion n'accepte que la feuille visée |
-| `ide_04_p05_cert_wg` | le certificat accepté porte la clé WireGuard d'un pair admis |
-| `ide_04_p11_pq_admitted` | l'empreinte PQ acceptée est admise |
+| Lemme | Ce qu'il dit | Écart avec la fiche | Contredit par |
+| --- | --- | --- | --- |
+| `ide_01_p06_read_at_open` | une lecture de confiance de la connexion précède le canal et ne porte pas la révocation | ce qu'une lecture voit est supposé (restriction `reading_is_current`) ; le lemme porte sur la place de la lecture | `STALE_OPEN` |
+| `ide_02_p07_resolve_owner` | la résolution désigne le seul propriétaire de l'empreinte | aucun | `RESOLVE_BY_WG` |
+| `ide_02_p08_wg_of_peer` | la clé WireGuard acceptée est celle d'un pair admis sous cette identité | la résolution n'est pas répétée dans l'énoncé | `NO_WG_CHECK` avec `ANY_PQ`, `SPLIT_SETS` ou `NO_CERT_WG` |
+| `ide_02_p09_commit_owner` | un commit suit une empreinte TLS de ce pair | sans la requête intermédiaire | `RESOLVE_BY_WG` avec `NO_PEER_RECHECK` |
+| `ide_03_p01_same_admission` | TLS et PQ d'une même admission | sans génération cliente : une admission par pair | `ANY_PQ` |
+| `ide_03_p05_read_before_commit` | une lecture de confiance sépare l'acceptation du commit | même réserve que `ide_01_p06` ; l'horloge n'y est pas | `NO_RECHECK` |
+| `ide_03_p11_targeted_leaf` | Orion n'accepte que la feuille visée | aucune feuille frauduleuse : CA-PQ honnête | `NO_TARGET` avec `NO_GW_TARGET` |
+| `ide_04_p05_certificate_key` | la clé du certificat est celle de la requête, et son empreinte est admise | moitié cliente seulement | `ANY_PQ`, `NO_CERT_WG` avec `NO_WG_CHECK` |
+| `ide_04_p11_pq_admitted` | l'empreinte PQ acceptée est admise pour ce pair | sans rotation | `ANY_PQ` |
 
-## Mutations
+Cinq traces d'atteignabilité, dont une requête acceptée sur une connexion
+ouverte par l'adversaire et un commit après une révocation survenue entre la
+dernière lecture et la signature : la course que les fiches admettent.
 
-| Mutation | Lemmes contredits |
-| --- | --- |
-| `NO_REVOKE_AT_OPEN` | `ide_01_p06` |
-| `NO_RECHECK` | `ide_03_p05` |
-| `NO_TARGET` | `ide_03_p11` |
-| `RESOLVE_BY_WG` | `ide_02_p07` |
-| `ANY_PQ` | `ide_03_p01`, `ide_04_p11` |
-| `NO_WG_CHECK` seule | aucun |
-| `SPLIT_SETS` seule | aucun |
-| `NO_WG_CHECK` et `ANY_PQ` | `ide_02_p08`, `ide_03_p01`, `ide_04_p05`, `ide_04_p11` |
-| `NO_WG_CHECK` et `SPLIT_SETS` | `ide_02_p08`, `ide_03_p01`, `ide_04_p05` |
+### Tenus par construction
 
-### Contrôles redondants
+`ide_01_p05_trust_read`, `ide_01_p13_tls_key_needed` et
+`ide_02_p01_resolve_first` sont vrais par la forme des règles : aucune mutation
+ne les atteint. Ils décrivent l'abstraction du canal et ne sont **pas** des
+résultats. La mutation de `IDE-01-P05` (vérificateur périmé après rotation de la
+CA) ne s'exprime pas dans ce modèle.
 
-`PROP-IDE` attend qu'`IDE-02-P08` tombe quand la comparaison de la clé WireGuard
-déclarée est retirée. Ici elle ne tombe pas : l'empreinte admise est celle du
-certificat, et ce certificat fixe déjà la clé WireGuard. De même, des ensembles
-TLS et PQ indépendants ne suffisent pas tant que la clé WireGuard est comparée.
-Les deux contrôles se couvrent ; le modèle ne permet pas de dire lequel est de
-trop. La mutation de la fiche est à relire par `REV-TAM` : elle suppose une
-admission qui ne fixe pas le certificat.
+## Contrôles redondants
 
-## Abstractions
+Retirés seuls, `NO_TARGET`, `NO_PEER_RECHECK`, `NO_WG_CHECK`, `NO_CERT_WG` et
+`SPLIT_SETS` ne contredisent rien : un autre contrôle tient le même fait. Cela
+dépend du modèle, où `Admit` prend la clé WireGuard et le certificat d'un même
+enrôlement et où l'empreinte admise est celle du certificat. Les mutations des
+fiches qui visent l'un de ces contrôles seul sont à relire par `REV-TAM`.
+
+`NO_GW_TARGET` seule ne termine pas en 150 s : ouverte, hors de la commande.
+
+## Abstractions et adversaire
 
 - Canal : authentifié et privé pour qui détient la clé TLS du client (HYP-01).
-  Il remplace `channel.inc` de TAM-00, qui ne donne pas l'empreinte cliente à la
-  gateway après l'ouverture. Ni TLS, ni nom de serveur, ni épinglage gateway.
-- Signatures parfaites (HYP-02) ; une seule CA-PQ, jamais divulguée.
-- Une admission par pair, sans renouvellement d'identité ; révocation
-  définitive.
-- La confiance est lue à l'ouverture et au commit : deux restrictions sur la
-  révocation.
+  Ni TLS, ni nom de serveur, ni épinglage de la gateway.
+- La réponse n'est pas protégée par le canal : l'adversaire peut en présenter
+  une à Orion ; seules la signature et la feuille comptent.
+- Signatures parfaites (HYP-02) ; une CA-PQ, jamais divulguée ; aucune clé de
+  gateway divulguée.
+- L'adversaire obtient : la clé TLS ou PQ d'un client, les identités enrôlées
+  non admises, un certificat réémis pour la clé WireGuard d'un pair. Une
+  identité non admise n'ouvre aucun canal : seuls son certificat et sa clé PQ
+  lui servent. Aucune clé privée WireGuard n'est divulguée ni employée.
+- Une admission par pair, sans renouvellement ; révocation définitive.
+- Plus permissif que le contrat : l'admission n'est pas relue à l'acceptation de
+  la requête (§13 étape 4), seulement à l'ouverture et au commit.
 - Ni ML-KEM, ni dérivation, ni slot, ni horloge : TAM-03 et les blocs `TLA`.
 
-## Limites
+## Fiches portées et non modélisées
 
-- Fiches IDE portées par TAM-02 et non modélisées ici : `IDE-01-P07` à `P12`
-  (nom, état de confiance et épinglage d'Orion, usurpation de gateway),
-  `IDE-03-P10`, `IDE-04-P04` et `P10`.
-- Aucun profil adverse complet : divulgation des clés TLS et PQ d'un client et
-  certificat réémis seulement ; pas de divulgation de la gateway ni de la CA.
-- HYP-20 : la preuve de possession à l'enrôlement n'est pas modélisée.
+`IDE-01-P07` à `P12` (nom, état de confiance et épinglage d'Orion, usurpation de
+gateway), `IDE-03-P10`, `IDE-04-P04` et `P10`. HYP-20 (preuve de possession à
+l'enrôlement) n'est pas modélisée.

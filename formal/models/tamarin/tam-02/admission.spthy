@@ -55,40 +55,51 @@ rule DisclosePq:
   [ !Client(p, tls, pq, wg) ] --[ DisclosedPq(p) ]-> [ Out(pq) ]
 
 // ---------------------------------------------------------------- channel
-// The gateway reads its trust state before it authenticates a connection.
+// The gateway reads its trust state, then decides on it: a revocation may land
+// between the two, as the cards allow.
+rule ReadAtOpen:
+  [ !Admitted(p, ft, fp, wg), Fr(~c) ]
+  --[ GatewayTrustStateRead(~c, 'open', p), SeenUnrevoked(p) ]->
+  [ SnapshotAtOpen(~c, p, ft) ]
+
+// Mutation: the decision rests on what was read when the peer was admitted.
+#ifdef STALE_OPEN
+rule OpenFromStartup:
+  [ !Admitted(p, ft, fp, wg), Fr(~c) ]
+  --> [ SnapshotAtOpen(~c, p, ft) ]
+#endif
+
 rule OpenHonest:
-  [ !Client(p, tls, pq, wg), !Admitted(p, h(pk(tls)), fp, wg), Fr(~c) ]
-  --[ GatewayTrustStateRead(~c)
-    , ChannelAuthenticatedAtGateway(~c, h(pk(tls)))
-    , ClientOpened(~c, h(pk(tls)))
-    , NotRevokedAtOpen(p)
-    ]->
-  [ ConnAtGateway(~c, h(pk(tls))), !HonestConn(~c, p), Out(~c) ]
+  [ SnapshotAtOpen(c, p, ft), !Client(p, tls, pq, wg), !Admitted(p, ft, fp, wg) ]
+  --[ ChannelAuthenticatedAtGateway(c, ft), ClientOpened(c, ft) ]->
+  [ ConnAtGateway(c, ft), !HonestConn(c, p), Out(c) ]
 
 rule OpenByKeyHolder:
-  [ !TlsHeldByAdversary(ft), !Admitted(p, ft, fp, wg), Fr(~c) ]
-  --[ GatewayTrustStateRead(~c)
-    , ChannelAuthenticatedAtGateway(~c, ft)
-    , NotRevokedAtOpen(p)
-    ]->
-  [ ConnAtGateway(~c, ft), !AdversaryConn(~c), Out(~c) ]
+  [ !TlsHeldByAdversary(ft), SnapshotAtOpen(c, p, ft) ]
+  --[ ChannelAuthenticatedAtGateway(c, ft), OpenedByAdversary(c) ]->
+  [ ConnAtGateway(c, ft), !AdversaryConn(c), Out(c) ]
 
 // ---------------------------------------------------------------- gateway
 // The peer is resolved from the authenticated fingerprint, then challenged.
 #ifdef not RESOLVE_BY_WG
-rule Challenge:
-  [ ConnAtGateway(c, ft), !Admitted(p, ft, fp, wg), Fr(~chal) ]
-  --[ TlsFingerprintResolved(c, ft, p), ChallengeIssued(c, ~chal, p) ]->
-  [ Challenged(c, ft, p, ~chal) ]
+rule Resolve:
+  [ ConnAtGateway(c, ft), !Admitted(p, ft, fp, wg) ]
+  --[ TlsFingerprintResolved(c, ft, p) ]->
+  [ Resolved(c, ft, p) ]
 #endif
 
 // Mutation: the peer comes from the WireGuard key the caller declares.
 #ifdef RESOLVE_BY_WG
-rule Challenge:
-  [ ConnAtGateway(c, ft), In(wg), !Admitted(p, ft2, fp, wg), Fr(~chal) ]
-  --[ TlsFingerprintResolved(c, ft, p), ChallengeIssued(c, ~chal, p) ]->
-  [ Challenged(c, ft, p, ~chal) ]
+rule Resolve:
+  [ ConnAtGateway(c, ft), In(wg), !Admitted(p, ft2, fp, wg) ]
+  --[ TlsFingerprintResolved(c, ft, p) ]->
+  [ Resolved(c, ft, p) ]
 #endif
+
+rule Challenge:
+  [ Resolved(c, ft, p), Fr(~chal) ]
+  --[ ChallengeIssued(c, ~chal, p) ]->
+  [ Challenged(c, ft, p, ~chal) ]
 
 rule DeliverChallengeHonest:
   [ Challenged(c, ft, p, chal), !HonestConn(c, p2) ]
@@ -104,43 +115,57 @@ rule DeliverChallengeAdversary:
 // are compared by named restrictions, so that a mutation removes one of them.
 #ifdef not ANY_PQ
 rule AcceptRequest:
-  [ Awaiting(c, ft, p, chal), !Admitted(p, ft, fp0, wg), !Admitted(q, ft1, h(cert), wg1)
-  , RequestAtGateway(c, <t, wgreq, pkgw, pkpq, cert, sig>), !Ca(ca) ]
-  --[ Eq(verify(cert, <'cert','client',wgreq,pkpq>, pk(ca)), true)
+  [ Awaiting(c, ft, p, chal), !Admitted(p, ftp, fp0, wg), !Admitted(q, ftq, h(cert), wg1)
+  , RequestAtGateway(c, <t, wgreq, pkgw, pkpq, wgcert, cert, sig>), !Ca(ca) ]
+  --[ Eq(verify(cert, <'cert','client',wgcert,pkpq>, pk(ca)), true)
     , Eq(verify(sig, <'request',c,chal,t,wgreq,pkgw>, pkpq), true)
+    , PeerFingerprint(ft, ftp)
     , SameAdmission(p, q)
+    , CertificateKey(wgcert, wgreq)
     , DeclaredWg(wgreq, wg)
     , RequestAccepted(p, c, t, ft, h(cert), wgreq)
-    , CertificateAccepted(p, h(cert), wgreq) ]->
+    , CertificateAccepted(p, h(cert), wgcert, wgreq) ]->
   [ Accepted(c, p, t, ft, pkpq, wgreq, pkgw, chal) ]
 #endif
 
 // Mutation: any certificate valid under CA-PQ, no admitted PQ fingerprint.
 #ifdef ANY_PQ
 rule AcceptRequest:
-  [ Awaiting(c, ft, p, chal), !Admitted(p, ft, fp0, wg)
-  , RequestAtGateway(c, <t, wgreq, pkgw, pkpq, cert, sig>), !Ca(ca) ]
-  --[ Eq(verify(cert, <'cert','client',wgreq,pkpq>, pk(ca)), true)
+  [ Awaiting(c, ft, p, chal), !Admitted(p, ftp, fp0, wg)
+  , RequestAtGateway(c, <t, wgreq, pkgw, pkpq, wgcert, cert, sig>), !Ca(ca) ]
+  --[ Eq(verify(cert, <'cert','client',wgcert,pkpq>, pk(ca)), true)
     , Eq(verify(sig, <'request',c,chal,t,wgreq,pkgw>, pkpq), true)
+    , PeerFingerprint(ft, ftp)
+    , CertificateKey(wgcert, wgreq)
     , DeclaredWg(wgreq, wg)
     , RequestAccepted(p, c, t, ft, h(cert), wgreq)
-    , CertificateAccepted(p, h(cert), wgreq) ]->
+    , CertificateAccepted(p, h(cert), wgcert, wgreq) ]->
   [ Accepted(c, p, t, ft, pkpq, wgreq, pkgw, chal) ]
 #endif
 
 rule Respond:
   [ Accepted(c, p, t, ft, pkpq, wg, pkgw, chal), !Gw(gsk) ]
-  --[ ResponseSigned(t, pk(gsk)) ]->
+  --[ GatewayNamed(pkgw, pk(gsk)), ResponseSigned(t, pk(gsk)) ]->
   [ Prepared(c, p, t, ft, pkpq), ResponseAtClient(c, <t, pk(gsk), sign(<'response',c,chal,t,wg,pk(gsk)>, gsk)>)
   , Out(sign(<'response',c,chal,t,wg,pk(gsk)>, gsk)) ]
 
-// The trust state is read again before the commit is signed.
+// The trust state is read again, after acceptance, before the commit is signed.
+rule ReadAtCommit:
+  [ Prepared(c, p, t, ft, pkpq) ]
+  --[ GatewayTrustStateRead(c, 'commit', p), SeenUnrevoked(p) ]->
+  [ SnapshotAtCommit(c, p, t, ft, pkpq) ]
+
+// Mutation: the commit rests on the reading made at the opening.
+#ifdef NO_RECHECK
+rule CommitFromOpening:
+  [ Prepared(c, p, t, ft, pkpq) ] --> [ SnapshotAtCommit(c, p, t, ft, pkpq) ]
+#endif
+
 rule Commit:
-  [ Prepared(c, p, t, ft, pkpq), ConfirmationAtGateway(c, sig), !Admitted(p, ft, fp, wg) ]
+  [ SnapshotAtCommit(c, p, t, ft, pkpq), ConfirmationAtGateway(c, sig), !Admitted(p, ftp, fp, wg) ]
   --[ Eq(verify(sig, <'confirm',c,t>, pkpq), true)
-    , CommitSigned(p, c, t)
-    , NotRevokedAtCommit(p)
-    ]->
+    , PeerFingerprint(ft, ftp)
+    , CommitSigned(p, c, t) ]->
   []
 
 // ---------------------------------------------------------------- client
@@ -148,7 +173,7 @@ rule ClientRequest:
   [ !HonestConn(c, p), ChallengeAtClient(c, chal), !Client(p, tls, pq, wg)
   , !Cert(pk(pq), wg, cert), !GwLeaf(pkgw), Fr(~t) ]
   --[ RequestSent(c, ~t, pkgw), ClientSigned(p, c, ~t) ]->
-  [ RequestAtGateway(c, <~t, wg, pkgw, pk(pq), cert, sign(<'request',c,chal,~t,wg,pkgw>, pq)>)
+  [ RequestAtGateway(c, <~t, wg, pkgw, pk(pq), wg, cert, sign(<'request',c,chal,~t,wg,pkgw>, pq)>)
   , ClientWaits(c, ~t, p, pkgw, chal, wg) ]
 
 // Over a connection it controls, the adversary chooses the request.
@@ -157,6 +182,12 @@ rule AdversaryRequest:
 
 rule AdversaryConfirmation:
   [ !AdversaryConn(c), In(m) ] --> [ ConfirmationAtGateway(c, m) ]
+
+// The response is not protected by the channel: only its signature counts.
+rule AdversaryResponse:
+  [ ClientWaits(c, t, p, target, chal, wg), In(<leaf, sig>) ]
+  -->
+  [ ClientWaits(c, t, p, target, chal, wg), ResponseAtClient(c, <t, leaf, sig>) ]
 
 rule ClientVerify:
   [ ClientWaits(c, t, p, target, chal, wg), ResponseAtClient(c, <t, leaf, sig>)
@@ -169,13 +200,17 @@ rule ClientVerify:
 // ------------------------------------------------------------ restrictions
 restriction equality: "All x y #i. Eq(x,y)@i ==> x = y"
 restriction one_ca: "All #i #j. Once('ca')@i & Once('ca')@j ==> #i = #j"
-#ifdef not NO_REVOKE_AT_OPEN
-restriction revocation_seen_at_open:
-  "All p #i #r. NotRevokedAtOpen(p)@i & Revoked(p)@r ==> #i < #r"
+// A reading made after a revocation carries it. This is the meaning of a
+// reading, assumed; the lemmas are about where the readings are made.
+restriction reading_is_current:
+  "All p #i #r. SeenUnrevoked(p)@i & Revoked(p)@r ==> #i < #r"
+#ifdef not NO_PEER_RECHECK
+restriction fingerprint_is_the_peers:
+  "All x y #i. PeerFingerprint(x,y)@i ==> x = y"
 #endif
-#ifdef not NO_RECHECK
-restriction revocation_seen_at_commit:
-  "All p #i #r. NotRevokedAtCommit(p)@i & Revoked(p)@r ==> #i < #r"
+#ifdef not NO_CERT_WG
+restriction certificate_key_is_the_requests:
+  "All x y #i. CertificateKey(x,y)@i ==> x = y"
 #endif
 #ifdef not NO_WG_CHECK
 restriction declared_wg_is_the_peers:
@@ -184,6 +219,10 @@ restriction declared_wg_is_the_peers:
 #ifdef not SPLIT_SETS
 restriction one_admission:
   "All p q #i. SameAdmission(p,q)@i ==> p = q"
+#endif
+#ifdef not NO_GW_TARGET
+restriction request_names_this_gateway:
+  "All x y #i. GatewayNamed(x,y)@i ==> x = y"
 #endif
 #ifdef not NO_TARGET
 restriction targeted_leaf:
@@ -202,32 +241,41 @@ lemma reach_revocation_after_channel: exists-trace
 lemma reach_disclosed_tls_channel: exists-trace
   "Ex c ft #i #d. DisclosedTls(ft)@d & ChannelAuthenticatedAtGateway(c,ft)@i & #d < #i"
 
-// ------------------------------------------------------------- properties
-// IDE-01-P05
+lemma reach_adversary_request_accepted: exists-trace
+  "Ex p c t ft cfp wg #i #j. OpenedByAdversary(c)@j & RequestAccepted(p,c,t,ft,cfp,wg)@i"
+
+// The race the cards allow: revoked after the last reading, still committed.
+lemma reach_revocation_between_reading_and_commit: exists-trace
+  "Ex p c t #j #r #i. GatewayTrustStateRead(c,'commit',p)@j & Revoked(p)@r
+     & CommitSigned(p,c,t)@i & #j < #r & #r < #i"
+
+// ------------------------------------------- held by construction of the model
+// No mutation reaches these three: they restate the channel abstraction.
 lemma ide_01_p05_trust_read:
   "All c ft #i. ChannelAuthenticatedAtGateway(c,ft)@i ==>
      (Ex p fp wg #a. PeerAdmitted(p,ft,fp,wg)@a & #a < #i)"
 
-// IDE-01-P06
-lemma ide_01_p06_revoked_no_channel:
-  "All c ft p fp wg #a #i #r. PeerAdmitted(p,ft,fp,wg)@a
-     & ChannelAuthenticatedAtGateway(c,ft)@i & Revoked(p)@r ==> #i < #r"
-
-// IDE-01-P13
 lemma ide_01_p13_tls_key_needed:
   "All c ft #i. ChannelAuthenticatedAtGateway(c,ft)@i
      & not (Ex #d. DisclosedTls(ft)@d & #d < #i)
      ==> (Ex #j. ClientOpened(c,ft)@j)"
 
-// IDE-02-P01
 lemma ide_02_p01_resolve_first:
   "All c chal p #i. ChallengeIssued(c,chal,p)@i ==>
-     (Ex ft #j. TlsFingerprintResolved(c,ft,p)@j & (#j < #i | #j = #i))"
+     (Ex ft #j. TlsFingerprintResolved(c,ft,p)@j & #j < #i)"
 
-// IDE-02-P07
+// ------------------------------------------------------------- properties
+// IDE-01-P06: a reading for this connection, before it, without the revocation.
+lemma ide_01_p06_read_at_open:
+  "All c ft #i. ChannelAuthenticatedAtGateway(c,ft)@i ==>
+     (Ex p #j. GatewayTrustStateRead(c,'open',p)@j & #j < #i
+        & not (Ex #r. Revoked(p)@r & #r < #j))"
+
+// IDE-02-P07: the only owner.
 lemma ide_02_p07_resolve_owner:
   "All c ft p #i. TlsFingerprintResolved(c,ft,p)@i ==>
-     (Ex fp wg #a. PeerAdmitted(p,ft,fp,wg)@a)"
+     (Ex fp wg #a. PeerAdmitted(p,ft,fp,wg)@a)
+     & (All q fp wg #b. PeerAdmitted(q,ft,fp,wg)@b ==> q = p)"
 
 // IDE-02-P08
 lemma ide_02_p08_wg_of_peer:
@@ -244,23 +292,25 @@ lemma ide_03_p01_same_admission:
   "All p c t ft cfp wg #i. RequestAccepted(p,c,t,ft,cfp,wg)@i ==>
      (Ex wg2 #a. PeerAdmitted(p,ft,cfp,wg2)@a & #a < #i)"
 
-// IDE-03-P05
-lemma ide_03_p05_commit_trust:
-  "All p c t #i #r. CommitSigned(p,c,t)@i & Revoked(p)@r ==> #i < #r"
+// IDE-03-P05: a reading after the acceptance and before the commit.
+lemma ide_03_p05_read_before_commit:
+  "All p c t ft cfp wg #i #k. CommitSigned(p,c,t)@i & RequestAccepted(p,c,t,ft,cfp,wg)@k ==>
+     (Ex #j. GatewayTrustStateRead(c,'commit',p)@j & #k < #j & #j < #i
+        & not (Ex #r. Revoked(p)@r & #r < #j))"
 
 // IDE-03-P11
 lemma ide_03_p11_targeted_leaf:
   "All c t target leaf #i #j. RequestSent(c,t,target)@j & ResponseVerifiedByOrion(c,t,leaf)@i
      ==> leaf = target"
 
-// IDE-04-P05
-lemma ide_04_p05_cert_wg:
-  "All p cfp wg #i. CertificateAccepted(p,cfp,wg)@i ==>
-     (Ex ft fp #a. PeerAdmitted(p,ft,fp,wg)@a)"
+// IDE-04-P05, client half
+lemma ide_04_p05_certificate_key:
+  "All p cfp wgcert wgreq #i. CertificateAccepted(p,cfp,wgcert,wgreq)@i ==>
+     wgcert = wgreq & (Ex ft wg2 #a. PeerAdmitted(p,ft,cfp,wg2)@a)"
 
 // IDE-04-P11
 lemma ide_04_p11_pq_admitted:
   "All p c t ft cfp wg #i. RequestAccepted(p,c,t,ft,cfp,wg)@i ==>
-     (Ex q ft2 wg2 #a. PeerAdmitted(q,ft2,cfp,wg2)@a & #a < #i)"
+     (Ex ft2 wg2 #a. PeerAdmitted(p,ft2,cfp,wg2)@a & #a < #i)"
 
 end
