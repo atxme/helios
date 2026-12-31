@@ -3,7 +3,7 @@ kind: property_registry
 example: false
 task: PROP-ENR
 batch: B16
-repo_sha: 421baff6d51dc0743580c51e961300ca15e12190
+repo_sha: 1be1dfe6eaf555d63c8588400a9c2bdb46315b82
 obligations:
 - ENR-01
 - ENR-02
@@ -253,7 +253,7 @@ properties:
     quantifiers: universel sur les traces
     scope: deux gateways d’un même opérateur
     statement: ∀ r,v,g,l,i. EnrollmentDocumentImported(r,succès,_)@i ∧ demande(r) nomme v ∧ EnrollmentInvitationIssued(v,g,l,…) ⇒ clé_gateway(profil(r)) = g ∧ feuille_gateway(profil(r)) est l, ou une feuille
-      atteinte depuis l par des transitions valides.
+      atteinte depuis l par des transitions valides ; sur le parcours par code d’appareil, sauf code connu de l’adversaire avant i.
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
@@ -263,6 +263,9 @@ properties:
     conditions_result: true
   - id: HYP-12
     parameters: empreintes sans collision dans le modèle
+    conditions_result: true
+  - id: HYP-10
+    parameters: la confirmation hors bande identifie l’ancre attendue indépendamment du canal de fichiers
     conditions_result: true
   id: ENR-02-P02
   kind: elementary
@@ -314,13 +317,16 @@ properties:
     quantifiers: universel sur les traces
     scope: invitation altérée en transit
     statement: ∀ r,v,i. EnrollmentRequestCreated(r,v,…)@i ∧ producteur(r) honnête ⇒ ∃ j<i,g,l,w,m,ra. EnrollmentInvitationIssued(v,g,l,w,m,ra)@j ∧ Orion emploie exactement g, l, w, m, ra et le nom de service
-      signés, à un instant dans w, sauf SecretDisclosed ou SigningCapabilityGranted de la clé CA-PQ avant i.
+      signés, à un instant dans w, sauf SecretDisclosed ou SigningCapabilityGranted de la clé CA-PQ avant i ; sur le parcours par code d’appareil, sauf code connu de l’adversaire avant i.
   hypotheses:
   - id: HYP-02
     parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
     conditions_result: true
   - id: HYP-07
     parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  - id: HYP-10
+    parameters: la confirmation hors bande identifie l’ancre attendue indépendamment du canal de fichiers
     conditions_result: true
   id: ENR-02-P03
   kind: elementary
@@ -699,12 +705,14 @@ properties:
     - SnapshotRestored
     - PowerLost
     - ProcessStopped
+    - InvitationConsumeSyncReturned
     form: implication
     nominal_trace: InvitationMarkedConsumed(v,r) une fois.
     quantifiers: universel sur les traces
     scope: deux demandes pour la même invitation, pannes
-    statement: ∀ v,r,s,i,k. InvitationMarkedConsumed(v,r)@i ∧ InvitationMarkedConsumed(v,s)@k ∧ i<k ∧ aucun SnapshotRestored entre i et k ⇒ une panne (PowerLost, ProcessStopped) survient entre i et k ∧
-      aucun InvitationConsumeDurable(v,c) de classe couvrant cette panne ne la précède depuis i.
+    statement: ∀ v,r,s,i,k. InvitationMarkedConsumed(v,r)@i ∧ InvitationMarkedConsumed(v,s)@k ∧ i<k ∧ aucun SnapshotRestored entre i et k ⇒ (une panne (PowerLost, ProcessStopped) survient entre i et k ∧
+      aucun InvitationConsumeDurable(v,c) de classe couvrant cette panne ne la précède depuis i) ∨ (InvitationConsumeSyncReturned(v,erreur) survient entre i et k, sans InvitationConsumeDurable(v,_) entre
+      i et cette erreur).
   hypotheses:
   - id: HYP-05
     parameters: une écriture reconnue durable survit au redémarrage
@@ -875,8 +883,8 @@ properties:
     nominal_trace: PeerAdmitted(p,…) par une admission valide.
     quantifiers: universel sur les traces
     scope: admissions forgées, d’une autre gateway ou expirées
-    statement: ∀ p,i. PeerAdmitted(p,…)@i par le guichet ⇒ une admission signée sous la CA-PQ en vigueur, pour ce domaine, cette époque et cette gateway, dans sa fenêtre, nomme p et ses deux feuilles, et
-      p n’est pas admin, sauf SecretDisclosed ou SigningCapabilityGranted de la clé CA-PQ avant i.
+    statement: '∀ p,i. PeerAdmitted(p,…)@i par le guichet ⇒ ∃ j≤i : à j, le guichet a vérifié une admission signée sous la CA-PQ alors en vigueur, pour ce domaine, l’époque alors en vigueur et cette gateway,
+      dans sa fenêtre à j, qui nomme p et ses deux feuilles, et p n’est pas admin, sauf SecretDisclosed ou SigningCapabilityGranted de la clé CA-PQ avant j.'
   hypotheses:
   - id: HYP-02
     parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
@@ -930,12 +938,13 @@ properties:
     - InvitationConsumeDurable
     - CertificatesIssued
     - PeerAdmitted
+    - PeerRemoveIssued
     - SlotRevoked
     form: exists-trace
     nominal_trace: ''
     quantifiers: existence d’une trace
     scope: un pair
-    statement: ∃ v,r,p,a. InvitationMarkedConsumed(v,r), InvitationConsumeDurable(v,_), CertificatesIssued(r,_,_), PeerAdmitted(p,…) par a, puis SlotRevoked(p,…).
+    statement: ∃ v,r,p,a. InvitationMarkedConsumed(v,r), InvitationConsumeDurable(v,_), CertificatesIssued(r,_,_), PeerAdmitted(p,…) par a présentée au guichet, PeerRemoveIssued(p,_), puis SlotRevoked(p,…).
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
@@ -1090,13 +1099,14 @@ properties:
   formal:
     events:
     - PeerAdmitted
+    - PeerRemoveIssued
     - SlotRevoked
     - EnrollmentInvitationIssued
     form: exists-trace
     nominal_trace: ''
     quantifiers: existence d’une trace
     scope: un pair
-    statement: ∃ p. PeerAdmitted(p,…), SlotRevoked(p,…), EnrollmentInvitationIssued(_,…,oui) puis PeerAdmitted(p,…,oui).
+    statement: ∃ p,r,v. PeerAdmitted(p,…), PeerRemoveIssued(p,_), SlotRevoked(p,…), EnrollmentInvitationIssued(v,…,oui) puis PeerAdmitted(p,…,oui) avec admission_d’enrôlement(p,r,v,·).
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
@@ -1537,11 +1547,13 @@ properties:
     - EnrollmentRequestCreated
     - InvitationMarkedConsumed
     - EnrollmentDocumentImported
+    - InvitationConsumeDurable
     form: exists-trace
     nominal_trace: ''
     quantifiers: existence d’une trace
     scope: un appareil
-    statement: ∃ v,r. EnrollmentInvitationIssued(v,…), EnrollmentRequestCreated(r,v,…), InvitationMarkedConsumed(v,r) puis EnrollmentDocumentImported(r,succès,_), l’adversaire ayant lu les fichiers.
+    statement: ∃ v,r. EnrollmentInvitationIssued(v,…), EnrollmentRequestCreated(r,v,…), InvitationMarkedConsumed(v,r), InvitationConsumeDurable(v,_) puis EnrollmentDocumentImported(r,succès,_), l’adversaire
+      ayant lu les fichiers.
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
@@ -1811,3 +1823,4 @@ limits:
 - 'ENR-05 : le §15.2 dit qu’une clé retirée ne revient que par invitation, le §11.1 la fait revenir par peer add, l’API ou le fichier ; les fiches se bornent aux admissions d’enrôlement (D-209, à classer).'
 - 'ENR-05 : sur le parcours par fichiers, le refus d’une réadmission paraît ne reposer que sur le registre d’invitations de l’opérateur (D-210, à vérifier).'
 - La destruction de la clé éphémère à la révocation d’une invitation n’a ni fiche ni événement.
+- L’hypothèse propre au parcours par code (le code reste inconnu de tout autre que l’opérateur et l’appareil), qui y remplace HYP-10, n’est pas au registre des hypothèses.
