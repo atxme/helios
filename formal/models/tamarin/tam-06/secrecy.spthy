@@ -1,0 +1,183 @@
+theory Tam06Secrecy
+begin
+
+/* TAM-06: secrecy of the ML-KEM PSK. The adversary reads and writes every
+   message (TLS lost, so a recorded transcript is already in its hands), takes
+   long-term signature keys and the secrets of chosen transactions.
+   Primitives and derivation: TAM-00. */
+
+#include "../tam-00/primitives.inc"
+
+// Signed fields a mutation can erase (see TAM-03).
+functions: q_kem/1, a_ct/1, omitted/0
+#ifdef NO_KEM_SIG
+equations: q_kem(x) = omitted
+#endif
+#ifdef NO_CT_SIG
+equations: a_ct(x) = omitted
+#endif
+
+// ---------------------------------------------------------------- identities
+rule Gateway:
+  [ Fr(~gsk), Fr(~gwg) ]
+  --> [ !Gw(pk(~gsk), pk(~gwg)), !GwKey(pk(~gsk), ~gsk), !Wg(~gwg), Out(<pk(~gsk), pk(~gwg)>) ]
+
+rule Client:
+  [ Fr(~csk), Fr(~cwg), !Gw(gid, gwg) ]
+  -->
+  [ !Admitted(pk(~csk), pk(~cwg)), !Profile(pk(~csk), ~csk, pk(~cwg), gid, gwg), !Wg(~cwg)
+  , Out(<pk(~csk), pk(~cwg)>) ]
+
+rule DiscloseClient:
+  [ !Profile(cid, csk, cwg, gid, gwg) ] --[ DisclosedClient(cid) ]-> [ Out(csk) ]
+
+rule DiscloseGateway:
+  [ !GwKey(gid, gsk) ] --[ DisclosedGateway(gid) ]-> [ Out(gsk) ]
+
+rule DiscloseWireGuard:
+  [ !Wg(x) ] --> [ Out(x) ]
+
+// Secrets of one transaction, taken by the adversary. A transaction is named by
+// its identifier and the connection's challenge.
+rule RevealEphemeral:
+  [ !Ephemeral(t, ksk) ] --[ Revealed(t) ]-> [ Out(ksk) ]
+
+rule RevealShared:
+  [ !Shared(t, s) ] --[ Revealed(t) ]-> [ Out(s) ]
+
+rule RevealPsk:
+  [ !Psk(t, k) ] --[ Revealed(t) ]-> [ Out(k) ]
+
+// Mutation: the shared secret travels with the response, unrecorded as a leak.
+#ifdef SEND_SHARED
+rule LeakShared:
+  [ !Shared(t, s) ] --> [ Out(s) ]
+#endif
+
+// ---------------------------------------------------------------- client
+#ifdef not REUSE_KEM
+rule SendRequest:
+  [ !Profile(cid, csk, cwg, gid, gwg), In(chal), Fr(~t), Fr(~ksk) ]
+  --[ RequestSent(cid, ~t) ]->
+  [ Sent(cid, ~t, chal, ~ksk), !Ephemeral(<~t, chal>, ~ksk)
+  , Out(<~t, chal, kem_pk(~ksk), sign(<'request', ~t, chal, q_kem(kem_pk(~ksk)), gid, cwg>, csk)>) ]
+#endif
+
+// Mutation: one ML-KEM pair per client, used again by each transaction.
+#ifdef REUSE_KEM
+rule LongLivedPair:
+  [ !Profile(cid, csk, cwg, gid, gwg), Fr(~ksk) ] --> [ !Pair(cid, ~ksk) ]
+
+rule SendRequest:
+  [ !Profile(cid, csk, cwg, gid, gwg), !Pair(cid, ksk), In(chal), Fr(~t) ]
+  --[ RequestSent(cid, ~t) ]->
+  [ Sent(cid, ~t, chal, ksk), !Ephemeral(<~t, chal>, ksk)
+  , Out(<~t, chal, kem_pk(ksk), sign(<'request', ~t, chal, q_kem(kem_pk(ksk)), gid, cwg>, csk)>) ]
+#endif
+
+// ---------------------------------------------------------------- gateway
+rule Challenge:
+  [ !Gw(gid, gwg), !Admitted(cid, cwg), Fr(~chal) ]
+  --> [ Awaiting(gid, cid, ~chal), Out(~chal) ]
+
+#ifdef not NONCE_ONLY
+rule Prepare:
+  let k = negotiated(~s, chal, t, 'no', 'ng', 'ts', 'name', cwg, gwg) in
+  [ Awaiting(gid, cid, chal), !Gw(gid, gwg), !GwKey(gid, gsk), !Admitted(cid, cwg)
+  , In(<t, chal, kpk, sig>), Fr(~s), Fr(~r) ]
+  --[ Eq(verify(sig, <'request', t, chal, q_kem(kpk), gid, cwg>, cid), true)
+    , CandidateAtGateway(gid, cid, <t, chal>, k) ]->
+  [ !Shared(<t, chal>, ~s), !Psk(<t, chal>, k), !Encapsulated(kpk, kem_ct(kpk, ~s, ~r))
+  , Out(<t, chal, kem_ct(kpk, ~s, ~r), sign(<'response', t, chal, cwg, gwg, a_ct(kem_ct(kpk, ~s, ~r))>, gsk)>)
+  ]
+#endif
+
+// Mutation: the PSK does not depend on the shared secret.
+#ifdef NONCE_ONLY
+rule Prepare:
+  let k = negotiated('none', chal, t, 'no', 'ng', 'ts', 'name', cwg, gwg) in
+  [ Awaiting(gid, cid, chal), !Gw(gid, gwg), !GwKey(gid, gsk), !Admitted(cid, cwg)
+  , In(<t, chal, kpk, sig>), Fr(~s), Fr(~r) ]
+  --[ Eq(verify(sig, <'request', t, chal, q_kem(kpk), gid, cwg>, cid), true)
+    , CandidateAtGateway(gid, cid, <t, chal>, k) ]->
+  [ !Shared(<t, chal>, ~s), !Psk(<t, chal>, k), !Encapsulated(kpk, kem_ct(kpk, ~s, ~r))
+  , Out(<t, chal, kem_ct(kpk, ~s, ~r), sign(<'response', t, chal, cwg, gwg, a_ct(kem_ct(kpk, ~s, ~r))>, gsk)>) ]
+#endif
+
+// ------------------------------------------------------ client: verification
+#ifdef not NONCE_ONLY
+rule VerifyResponse:
+  let k = negotiated(decap(ct, ksk), chal, t, 'no', 'ng', 'ts', 'name', cwg, gwg) in
+  [ Sent(cid, t, chal, ksk), !Profile(cid, csk, cwg, gid, gwg), In(<t, chal, ct, sig>) ]
+  --[ Eq(verify(sig, <'response', t, chal, cwg, gwg, a_ct(ct)>, gid), true)
+    , CandidateAtOrion(gid, cid, <t, chal>, k) ]->
+  [ !Psk(<t, chal>, k) ]
+#endif
+
+#ifdef NONCE_ONLY
+rule VerifyResponse:
+  let k = negotiated('none', chal, t, 'no', 'ng', 'ts', 'name', cwg, gwg) in
+  [ Sent(cid, t, chal, ksk), !Profile(cid, csk, cwg, gid, gwg), In(<t, chal, ct, sig>) ]
+  --[ Eq(verify(sig, <'response', t, chal, cwg, gwg, a_ct(ct)>, gid), true)
+    , CandidateAtOrion(gid, cid, <t, chal>, k) ]->
+  [ !Psk(<t, chal>, k) ]
+#endif
+
+// Mutation: a ciphertext made for another key yields a predictable value.
+// ML-KEM's implicit rejection yields a secret one, which the stuck term of the
+// base model stands for.
+#ifdef PREDICTABLE_REJECTION
+rule VerifyRejected:
+  let k = negotiated('reject', chal, t, 'no', 'ng', 'ts', 'name', cwg, gwg) in
+  [ Sent(cid, t, chal, ksk), !Profile(cid, csk, cwg, gid, gwg)
+  , !Encapsulated(kpk, ct), In(<t, chal, ct, sig>) ]
+  --[ Eq(verify(sig, <'response', t, chal, cwg, gwg, a_ct(ct)>, gid), true)
+    , Differ(kpk, kem_pk(ksk))
+    , CandidateAtOrion(gid, cid, <t, chal>, k) ]->
+  [ !Psk(<t, chal>, k) ]
+#endif
+
+restriction difference: "All x #i. Differ(x,x)@i ==> F"
+restriction equality: "All x y #i. Eq(x,y)@i ==> x = y"
+
+// ---------------------------------------------------------- non-vacuity
+// CLE-01-E01
+lemma reach_same_psk: exists-trace
+  "Ex g c t k #i #j. CandidateAtGateway(g,c,t,k)@i & CandidateAtOrion(g,c,t,k)@j
+     & not (Ex x #d. Revealed(x)@d) & not (Ex x #d. DisclosedClient(x)@d)
+     & not (Ex x #d. DisclosedGateway(x)@d)"
+
+// Part of CLE-02-E02: another transaction's secrets taken after both.
+lemma reach_other_transaction_revealed: exists-trace
+  "Ex g c t u k k2 #i #j #r. CandidateAtOrion(g,c,t,k)@i & CandidateAtOrion(g,c,u,k2)@j
+     & Revealed(u)@r & #i < #r & #j < #r & not (t = u)
+     & not (Ex #d. Revealed(t)@d) & not (Ex x #d. DisclosedGateway(x)@d)"
+
+lemma reach_gateway_key_taken_afterwards: exists-trace
+  "Ex g c t k #i #d. CandidateAtOrion(g,c,t,k)@i & DisclosedGateway(g)@d & #i < #d
+     & not (Ex x #r. Revealed(x)@r) & not (Ex #e. DisclosedGateway(g)@e & #e < #i)"
+
+// ------------------------------------------------------------- properties
+// CLE-02-P01, P02, P03: Orion's PSK stays unknown.
+lemma cle_02_orion_psk_secret:
+  "All g c t k #i. CandidateAtOrion(g,c,t,k)@i
+     & not (Ex #d. Revealed(t)@d)
+     & not (Ex #d. DisclosedGateway(g)@d & #d < #i)
+     ==> not (Ex #x. K(k)@x)"
+
+// The same without relying on implicit rejection: client key intact too.
+lemma orion_psk_secret_client_intact:
+  "All g c t k #i. CandidateAtOrion(g,c,t,k)@i
+     & not (Ex #d. Revealed(t)@d)
+     & not (Ex #d. DisclosedGateway(g)@d & #d < #i)
+     & not (Ex #d. DisclosedClient(c)@d & #d < #i)
+     ==> not (Ex #x. K(k)@x)"
+
+// Not a card: the gateway's PSK, while the client's signature key is intact.
+lemma gateway_psk_secret:
+  "All g c t k #i. CandidateAtGateway(g,c,t,k)@i
+     & not (Ex #d. Revealed(t)@d)
+     & not (Ex #d. DisclosedClient(c)@d & #d < #i)
+     ==> not (Ex #x. K(k)@x)"
+
+end
