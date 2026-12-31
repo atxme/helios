@@ -6624,3 +6624,93 @@ fixes:
   version: Helios 6.11.37 / Orion 7.11.29
   merged_in: 00b1b014
   reexamen: 'corrections/reviews/B62-vague-47.md, passe 3 : le nouveau §4.2 ne relâche que la révocation de la gateway.'
+- id: D-207
+  source: properties/prop-enr/prop-enr.yaml (relecture de PROP-ENR, 2026-12-31)
+  nature: écart
+  status: a_classer
+  proposition: 'Constat de lecture d’un relecteur distinct, non reproduit. La CSR TLS d’une demande d’enrôlement
+    ne nomme ni l’invitation ni la demande : une CSR copiée de la demande d’un tiers passe, et le demandeur ne prouve
+    pas détenir la clé TLS qu’il fait certifier (ENR-03, catalogue l.239).'
+  disposition: null
+  decided_by: null
+  rationale: null
+  clauses:
+  - §15.2
+  adr: []
+  weakens_guarantee: null
+  classification_review: null
+  batch: null
+  branch: null
+  commits: []
+  tests: []
+  version: null
+  merged_in: null
+  reexamen: null
+- id: D-208
+  source: properties/prop-enr/prop-enr.yaml (relecture de PROP-ENR, 2026-12-31)
+  nature: écart
+  status: a_classer
+  proposition: 'Constat de lecture d’un relecteur distinct, non reproduit. La demande d’amorçage de la gateway n’est
+    pas authentifiée à l’opérateur : une demande substituée, signée par une autre clé ML-DSA et nommant la clé wg
+    de la vraie gateway, obtient une feuille sous CA-PQ ; seul init-trust-domain la refuse.'
+  disposition: null
+  decided_by: null
+  rationale: null
+  clauses:
+  - §15.4
+  - ROTATION §13.1
+  adr: []
+  weakens_guarantee: null
+  classification_review: null
+  batch: null
+  branch: null
+  commits: []
+  tests: []
+  version: null
+  merged_in: null
+  reexamen: null
+- id: D-209
+  source: properties/prop-enr/prop-enr.yaml (relecture de PROP-ENR, 2026-12-31)
+  nature: écart
+  status: a_classer
+  proposition: 'Constat de lecture d’un relecteur distinct, non reproduit. Contradiction : le §15.2 dit qu’une clé
+    retirée ne revient que par une invitation avec allow_readmission ; le §11.1 la fait revenir par peer add, POST
+    /api/network ou le fichier.'
+  disposition: null
+  decided_by: null
+  rationale: null
+  clauses:
+  - §15.2
+  - §11.1
+  adr: []
+  weakens_guarantee: null
+  classification_review: null
+  batch: null
+  branch: null
+  commits: []
+  tests: []
+  version: null
+  merged_in: null
+  reexamen: null
+- id: D-210
+  source: properties/prop-enr/prop-enr.yaml (relecture de PROP-ENR, 2026-12-31)
+  nature: écart
+  status: a_classer
+  proposition: 'Constat de lecture d’un relecteur distinct, non reproduit. À vérifier : sur le parcours par fichiers,
+    peer add n’interroge pas le registre de la gateway ; une clé retirée, admise la première fois par une autre
+    voie, reviendrait sans allow_readmission.'
+  disposition: null
+  decided_by: null
+  rationale: null
+  clauses:
+  - §15.2
+  adr: []
+  weakens_guarantee: null
+  classification_review: null
+  batch: null
+  branch: null
+  commits: []
+  tests: []
+  version: null
+  merged_in: null
+  reexamen: null

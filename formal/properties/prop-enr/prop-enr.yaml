@@ -3,7 +3,7 @@ kind: property_registry
 example: false
 task: PROP-ENR
 batch: B16
-repo_sha: 42966887cfd1d9d5e6a0db1fe4cc6398917a6eb7
+repo_sha: 421baff6d51dc0743580c51e961300ca15e12190
 obligations:
 - ENR-01
 - ENR-02
@@ -30,8 +30,8 @@ properties:
     nominal_trace: OperatorAnchorPinned(f,d,v), EnrollmentRequestCreated(r,v,…).
     quantifiers: universel sur les traces
     scope: un appareil, les deux parcours d’enrôlement
-    statement: '∀ r,v,wg,tls,pq,n,i. EnrollmentRequestCreated(r,v,wg,tls,pq,n)@i ⇒ ∃ j<i,f,d. OperatorAnchorPinned(f,d,v)@j ∧ confirmée(f,v,j) ; confirmée : comparaison hors bande de l’empreinte, ou MAC
-      du code d’appareil vérifié (§15.6), fait de modèle proposé.'
+    statement: '∀ r,v,wg,tls,pq,n,i. EnrollmentRequestCreated(r,v,wg,tls,pq,n)@i ∧ producteur(r) honnête ⇒ ∃ j<i,f,d. OperatorAnchorPinned(f,d,v)@j ∧ confirmée(f,v,j) ; confirmée : comparaison hors bande
+      de l’empreinte, MAC du code d’appareil vérifié (§15.6), ou ancre lue dans le coffre ouvert sur ce poste (§15.5) ; fait de modèle proposé.'
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
@@ -143,7 +143,8 @@ properties:
     nominal_trace: ''
     quantifiers: existence d’une trace
     scope: un appareil
-    statement: ∃ r,v. OperatorAnchorPinned(_,_,v), EnrollmentRequestCreated(r,v,…), puis EnrollmentDocumentImported(r,succès,_).
+    statement: '∃ r,v. OperatorAnchorPinned(_,_,v), EnrollmentRequestCreated(r,v,…), puis EnrollmentDocumentImported(r,succès,_) ; une exécution par voie de confirmation : empreinte comparée, code d’appareil,
+      coffre local.'
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
@@ -251,7 +252,8 @@ properties:
     nominal_trace: EnrollmentInvitationIssued(v,g,l), EnrollmentDocumentImported(r,succès,non).
     quantifiers: universel sur les traces
     scope: deux gateways d’un même opérateur
-    statement: ∀ r,v,g,l,i. EnrollmentDocumentImported(r,succès,non)@i ∧ demande(r) nomme v ∧ EnrollmentInvitationIssued(v,g,l,…) ⇒ clé_gateway(profil(r)) = g ∧ feuille_gateway(profil(r)) = l.
+    statement: ∀ r,v,g,l,i. EnrollmentDocumentImported(r,succès,_)@i ∧ demande(r) nomme v ∧ EnrollmentInvitationIssued(v,g,l,…) ⇒ clé_gateway(profil(r)) = g ∧ feuille_gateway(profil(r)) est l, ou une feuille
+      atteinte depuis l par des transitions valides.
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
@@ -293,6 +295,65 @@ properties:
   tool_symbols:
     tla: ENR_02_P02
     tamarin: ENR_02_P02
+- antecedent:
+  - EnrollmentRequestCreated
+  carriers:
+  - TLA-06
+  - TAM-01
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - EnrollmentRequestCreated
+    - EnrollmentInvitationIssued
+    - SecretDisclosed
+    - SigningCapabilityGranted
+    form: implication
+    nominal_trace: EnrollmentInvitationIssued(v,…), EnrollmentRequestCreated(r,v,…).
+    quantifiers: universel sur les traces
+    scope: invitation altérée en transit
+    statement: ∀ r,v,i. EnrollmentRequestCreated(r,v,…)@i ∧ producteur(r) honnête ⇒ ∃ j<i,g,l,w,m,ra. EnrollmentInvitationIssued(v,g,l,w,m,ra)@j ∧ Orion emploie exactement g, l, w, m, ra et le nom de service
+      signés, à un instant dans w, sauf SecretDisclosed ou SigningCapabilityGranted de la clé CA-PQ avant i.
+  hypotheses:
+  - id: HYP-02
+    parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-02-P03
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Retirer un champ des octets signés.
+    expected: ENR-02-P03 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.3
+    clause: Les octets signés de l'invitation sont
+  obligation:
+    id: ENR-02
+    objective: L’invitation signée lie la gateway, sa fenêtre, le plancher et la réadmission ; seule une invitation valide et non révoquée autorise l’émission.
+    natures:
+    - Authentification
+  reachability:
+  - ENR-02-E01
+  refutation: Une demande fondée sur un champ altéré.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Orion n’emploie que les champs signés de l’invitation.
+  threats:
+  - MEN-01
+  tool_symbols:
+    tla: ENR_02_P03
+    tamarin: ENR_02_P03
 - antecedent:
   - EnrollmentInvitationIssued
   carriers:
@@ -359,8 +420,8 @@ properties:
     nominal_trace: EnrollmentRequestCreated(r), EnrollmentRequestChecked(r,acceptée).
     quantifiers: universel sur les traces
     scope: demandes composées de preuves et de clés de tiers
-    statement: ∀ r,i. EnrollmentRequestChecked(r,acceptée)@i ⇒ le producteur de la demande r détient les clés privées de wg(r), tls(r) et pq(r), sauf SecretDisclosed de la clé manquante ou de la clé éphémère
-      de l’invitation avant i.
+    statement: ∀ r,i. EnrollmentRequestChecked(r,acceptée)@i ⇒ le producteur de la demande r détient les clés privées de wg(r) et pq(r), et le titulaire de tls(r) a signé la CSR de r, sauf SecretDisclosed
+      de la clé manquante ou de la clé éphémère de l’invitation avant i.
   hypotheses:
   - id: HYP-02
     parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
@@ -379,7 +440,7 @@ properties:
   modes:
   - ml_kem
   mutation:
-    custom: Omettre la clé WireGuard ou les empreintes du HMAC.
+    custom: Omettre les empreintes de la CSR et de la clé ML-DSA du HMAC.
     expected: ENR-03-P01 contredite.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -402,7 +463,7 @@ properties:
     tests: []
     gaps: Non relu.
     validations_remaining: RUST-09.
-  summary: Une demande acceptée prouve la possession de ses trois clés.
+  summary: Une demande acceptée prouve la possession des clés wg et ML-DSA ; la CSR prouve seulement qu’elle a été signée par la clé TLS.
   threats: &id003
   - MEN-02
   tool_symbols:
@@ -472,11 +533,13 @@ properties:
   formal:
     events:
     - EnrollmentRequestCreated
+    - EnrollmentRequestChecked
     form: implication
     nominal_trace: EnrollmentRequestCreated(r,v).
     quantifiers: universel sur les traces
     scope: une invitation portant un point d’ordre faible
-    statement: ∀ r,v,…,i. EnrollmentRequestCreated(r,v,…)@i ∧ producteur(r) honnête ⇒ la signature de l’invitation v a été vérifiée avant i ∧ X25519(wg_privée, clé_de_preuve(v)) ≠ 0.
+    statement: ∀ r,v,i. (EnrollmentRequestCreated(r,v,…)@i ∧ producteur(r) honnête ⇒ la signature de l’invitation v a été vérifiée avant i ∧ X25519(wg_privée, clé_de_preuve(v)) ≠ 0) ∧ (EnrollmentRequestChecked(r,acceptée)@i
+      ⇒ X25519(clé_de_preuve_privée(v), wg(r)) ≠ 0).
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
@@ -512,7 +575,7 @@ properties:
     tests: []
     gaps: Non relu.
     validations_remaining: RUST-09.
-  summary: Orion vérifie l’invitation avant d’employer sa clé WireGuard et refuse un secret nul.
+  summary: Orion et l’opérateur refusent un secret X25519 nul ; Orion vérifie d’abord l’invitation.
   threats: *id003
   tool_symbols:
     tla: ENR_03_P03
@@ -632,12 +695,16 @@ properties:
   formal:
     events:
     - InvitationMarkedConsumed
+    - InvitationConsumeDurable
     - SnapshotRestored
+    - PowerLost
+    - ProcessStopped
     form: implication
     nominal_trace: InvitationMarkedConsumed(v,r) une fois.
     quantifiers: universel sur les traces
     scope: deux demandes pour la même invitation, pannes
-    statement: ∀ v,r,s,i,k. InvitationMarkedConsumed(v,r)@i ∧ InvitationMarkedConsumed(v,s)@k ∧ aucun SnapshotRestored entre i et k ⇒ r = s ∧ i = k.
+    statement: ∀ v,r,s,i,k. InvitationMarkedConsumed(v,r)@i ∧ InvitationMarkedConsumed(v,s)@k ∧ i<k ∧ aucun SnapshotRestored entre i et k ⇒ une panne (PowerLost, ProcessStopped) survient entre i et k ∧
+      aucun InvitationConsumeDurable(v,c) de classe couvrant cette panne ne la précède depuis i.
   hypotheses:
   - id: HYP-05
     parameters: une écriture reconnue durable survit au redémarrage
@@ -744,12 +811,13 @@ properties:
   formal:
     events:
     - PeerAdmitted
-    - SlotRevoked
+    - PeerRemoveIssued
+    - SnapshotRestored
     form: implication
     nominal_trace: PeerAdmitted par a, retrait, a rejouée et refusée.
     quantifiers: universel sur les traces
     scope: rejeu d’une admission après retrait, redémarrages compris
-    statement: ∀ p,a,i,k. PeerAdmitted(p,…)@i par l’admission signée a ∧ SlotRevoked(p,…) ou retrait de p entre i et k ⇒ ¬PeerAdmitted(p,…)@k par la même admission a.
+    statement: ∀ p,a,i,j,k. PeerAdmitted(p,…)@i par l’admission signée a ∧ PeerRemoveIssued(p,_)@j ∧ i<j<k ∧ aucun SnapshotRestored entre i et k ⇒ ¬PeerAdmitted(p,…)@k par la même admission a.
   hypotheses:
   - id: HYP-05
     parameters: une écriture reconnue durable survit au redémarrage
@@ -791,6 +859,64 @@ properties:
   tool_symbols:
     tla: ENR_04_P04
     tamarin: ENR_04_P04
+- antecedent:
+  - PeerAdmitted
+  carriers:
+  - TLA-06
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - PeerAdmitted
+    - SecretDisclosed
+    - SigningCapabilityGranted
+    form: implication
+    nominal_trace: PeerAdmitted(p,…) par une admission valide.
+    quantifiers: universel sur les traces
+    scope: admissions forgées, d’une autre gateway ou expirées
+    statement: ∀ p,i. PeerAdmitted(p,…)@i par le guichet ⇒ une admission signée sous la CA-PQ en vigueur, pour ce domaine, cette époque et cette gateway, dans sa fenêtre, nomme p et ses deux feuilles, et
+      p n’est pas admin, sauf SecretDisclosed ou SigningCapabilityGranted de la clé CA-PQ avant i.
+  hypotheses:
+  - id: HYP-02
+    parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
+    conditions_result: true
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  id: ENR-04-P05
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Ne pas vérifier la fenêtre ou la clé de gateway de l’admission.
+    expected: ENR-04-P05 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.5
+    clause: "La gateway vérifie la signature, le domaine, l'époque, sa clé, la fenêtre et\n   le certificat PQ du poste"
+  obligation:
+    id: ENR-04
+    objective: La consommation est atomique et durable avant émission ou admission ; un échec ne rouvre pas l’invitation.
+    natures:
+    - État
+  reachability:
+  - ENR-04-E01
+  refutation: Un pair admis au guichet sans admission applicable.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: non examinée
+    tests: []
+    gaps: Non relu.
+    validations_remaining: RUST-09.
+  summary: Le guichet n’admet que sur une admission signée et applicable.
+  threats:
+  - MEN-02
+  - MEN-03
+  tool_symbols:
+    tla: ENR_04_P05
+    tamarin: ENR_04_P05
 - antecedent:
   - InvitationMarkedConsumed
   carriers:
@@ -857,8 +983,8 @@ properties:
     nominal_trace: EnrollmentInvitationIssued(v,…,oui), PeerAdmitted(p,…,oui).
     quantifiers: universel sur les traces
     scope: console, API et guichet
-    statement: '∀ p,i. PeerAdmitted(p,…)@i ∧ retirée(p,i) ⇒ ∃ j<i,v. EnrollmentInvitationIssued(v,…,oui)@j ∧ l’admission de p à i découle de v ; retirée(p,i) : p a été retiré et pas réadmis depuis (fait
-      de modèle).'
+    statement: '∀ p,r,v,i. PeerAdmitted(p,…)@i ∧ admission_d’enrôlement(p,r,v,i) ∧ retirée(p,i) ⇒ ∃ j<i. EnrollmentInvitationIssued(v,…,oui)@j ; retirée(p,i) : p a été retiré et pas réadmis depuis ; faits
+      de modèle proposés.'
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
@@ -916,7 +1042,8 @@ properties:
     nominal_trace: PeerAdmitted(p,…,ml_kem,…).
     quantifiers: universel sur les traces
     scope: les trois voies d’admission
-    statement: ∀ p,tls,q,g,f,ka,ra,i. PeerAdmitted(p,tls,q,g,f,ka,ra)@i ⇒ q ≠ aucun ∧ f = ml_kem.
+    statement: ∀ p,tls,q,g,f,ka,ra,i. PeerAdmitted(p,tls,q,g,f,ka,ra)@i par un écrivain d’admission (peer add, API d’admission, guichet), p n’étant pas un pair déclaré à la main dans la table ⇒ q ≠ aucun
+      ∧ f = ml_kem.
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
@@ -1012,12 +1139,13 @@ properties:
     - EnrollmentDocumentImported
     - EnrollmentDocumentIssued
     - SecretDisclosed
+    - SigningCapabilityGranted
     form: implication
     nominal_trace: EnrollmentDocumentIssued, EnrollmentDocumentImported(r,succès,_).
     quantifiers: universel sur les traces
     scope: documents modifiés, champs inconnus ou dupliqués
     statement: ∀ r,i. EnrollmentDocumentImported(r,succès,_)@i ⇒ ∃ j<i. le titulaire de la CA-PQ épinglée (ou d’une ancre atteinte par transitions) a signé, sous le domaine du document, la forme JCS de
-      tous les champs importés, sauf SecretDisclosed de sa clé avant i.
+      tous les champs importés, sauf SecretDisclosed ou SigningCapabilityGranted de sa clé avant i.
   hypotheses:
   - id: HYP-02
     parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
@@ -1132,12 +1260,14 @@ properties:
     events:
     - EnrollmentDocumentImported
     - OrionTrustStateUpdated
+    - SecretDisclosed
+    - SigningCapabilityGranted
     form: implication
     nominal_trace: EnrollmentDocumentImported avec transition valide.
     quantifiers: universel sur les traces
     scope: réimport sur un profil existant
-    statement: ∀ r,i. EnrollmentDocumentImported(r,succès,_)@i change la clé wg de la gateway ou la feuille PQ connues du profil ⇒ une transition signée par la CA déjà épinglée, de génération consécutive,
-      l’autorise ; la clé wg ne change par aucune transition de feuille.
+    statement: ∀ r,i. EnrollmentDocumentImported(r,succès,_)@i sur un profil existant ⇒ la clé wg de la gateway du profil ne change pas ∧ sa feuille PQ ne change que par une transition de génération consécutive
+      signée par la CA déjà épinglée (sauf SecretDisclosed ou SigningCapabilityGranted de sa clé).
   hypotheses:
   - id: HYP-02
     parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
@@ -1169,7 +1299,7 @@ properties:
     revision: null
     correspondence: non examinée
     tests: []
-    gaps: Non relu.
+    gaps: 'Non relu ; match_document exige la feuille exacte de l’invitation : aucun import n’y appliquerait de transition, et ENR-06-E01 y paraît inatteignable.'
     validations_remaining: RUST-09.
   summary: Un réimport ne change pas silencieusement l’identité de la gateway.
   threats:
@@ -1252,7 +1382,7 @@ properties:
   modes:
   - ml_kem
   mutation:
-    custom: Écrire la clé ML-DSA privée dans le document.
+    custom: Écrire la clé ML-DSA privée dans la demande.
     expected: ENR-07-P01 contredite.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -1296,8 +1426,9 @@ properties:
     form: secrecy
     nominal_trace: Enrôlement complet sous observation.
     quantifiers: universel sur les traces
-    scope: les fichiers des deux parcours
-    statement: ∀ v,i. EnrollmentInvitationIssued(v,…)@i ∧ aucun SecretDisclosed des clés de l’opérateur ⇒ ni la clé privée CA-PQ ni la clé privée X25519 de v ne figurent dans un fichier échangé.
+    scope: les fichiers des deux parcours, la demande d’amorçage de la gateway et l’export d’enrôlement
+    statement: ∀ v,i. EnrollmentInvitationIssued(v,…)@i ∧ aucun SecretDisclosed des clés concernées ⇒ aucun fichier échangé (invitation, demande, admission, export, document, demande d’amorçage) ne contient
+      de clé privée CA-PQ, CA-TLS, X25519 de v, ni de clé privée wg, TLS ou ML-DSA de la gateway.
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
@@ -1336,7 +1467,7 @@ properties:
     tla: ENR_07_P02
     tamarin: ENR_07_P02
 - antecedent:
-  - InvitationMarkedConsumed
+  - InvitationConsumeDurable
   carriers:
   - TAM-01
   current_result:
@@ -1344,12 +1475,14 @@ properties:
     reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
   formal:
     events:
-    - InvitationMarkedConsumed
+    - InvitationConsumeDurable
+    - SnapshotRestored
     form: secrecy
     nominal_trace: InvitationMarkedConsumed(v,r), registre sans clé.
     quantifiers: universel sur les traces
     scope: un registre d’invitations
-    statement: ∀ v,r,i,k. InvitationMarkedConsumed(v,r)@i ∧ k>i, après la fin de l’opération de consommation ⇒ la clé privée X25519 de v n’existe plus au registre.
+    statement: ∀ v,c,i,k. InvitationConsumeDurable(v,c)@i ∧ k>i, après la fin de l’opération de consommation, ∧ aucun SnapshotRestored entre i et k, les pannes intermédiaires étant couvertes par c ⇒ la
+      clé privée X25519 de v n’existe plus au registre.
   hypotheses:
   - id: HYP-05
     parameters: une écriture reconnue durable survit au redémarrage
@@ -1454,8 +1587,8 @@ properties:
     nominal_trace: GatewayBootstrapRequestProduced, GatewayLeafIssued.
     quantifiers: universel sur les traces
     scope: demandes composées d’identités distinctes
-    statement: ∀ q,a,i. GatewayLeafIssued(q,a)@i ⇒ ∃ j<i,tls,pq,wg. GatewayBootstrapRequestProduced(tls,pq,wg)@j ∧ la feuille q certifie pq et wg ∧ la preuve de possession de la demande se vérifie sous
-      pq et lie wg.
+    statement: '∀ q,a,i. GatewayLeafIssued(q,a)@i ⇒ ∃ d. la feuille q certifie pq(d) et wg(d) ∧ la preuve de possession de la demande présentée d se vérifie sous pq(d) et lie wg(d) ; d : demande lue par
+      l’opérateur, fait de modèle proposé.'
   hypotheses:
   - id: HYP-02
     parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
@@ -1491,7 +1624,7 @@ properties:
     tests: []
     gaps: Non relu.
     validations_remaining: RUST-09.
-  summary: La feuille gateway certifie la clé qui a signé la demande, liée à la bonne clé WireGuard.
+  summary: La feuille gateway certifie la clé qui a signé la demande présentée, liée à la clé wg que cette demande nomme.
   threats: &id006
   - MEN-05
   tool_symbols:
@@ -1564,12 +1697,15 @@ properties:
   formal:
     events:
     - TrustDomainInitialized
-    - GatewayLeafIssued
+    - GatewayBootstrapRequestProduced
+    - SecretDisclosed
+    - SigningCapabilityGranted
     form: implication
     nominal_trace: GatewayLeafIssued(q), TrustDomainInitialized(d,1).
     quantifiers: universel sur les traces
     scope: une feuille auto-signée ou d’une autre CA
-    statement: ∀ d,e,i. TrustDomainInitialized(d,e)@i ⇒ ∃ j<i,q,a. GatewayLeafIssued(q,a)@j ∧ la feuille installée est q, vérifiée sous l’ancre fournie, non auto-signée.
+    statement: ∀ d,e,i. TrustDomainInitialized(d,e)@i ⇒ ∃ j<i,tls,pq,wg. GatewayBootstrapRequestProduced(tls,pq,wg)@j par cette gateway ∧ la feuille installée certifie pq et wg, est signée sous l’ancre
+      fournie et n’est pas auto-signée, sauf SecretDisclosed ou SigningCapabilityGranted de la clé CA-PQ avant i.
   hypotheses:
   - id: HYP-02
     parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
@@ -1670,3 +1806,8 @@ limits:
 - 'La révocation et l’expiration d’une invitation n’ont pas d’événement : révoquée est un fait de modèle.'
 - 'La destruction de la clé éphémère à l’expiration n’a lieu qu’à la commande suivante qui ouvre le registre (§15.2) : ENR-07-P03 ne l’énonce que pour la consommation.'
 - La copie scellée du coffre envoyée à la gateway n’est pas un fichier d’enrôlement ; son secret relève des rotations.
+- 'ENR-03 : la CSR TLS ne nomme ni l’invitation ni la demande ; une CSR copiée d’une autre demande est acceptée. La possession de la clé TLS par le demandeur n’est pas énoncée (D-207, à classer).'
+- 'ENR-08 : l’origine de la demande d’amorçage n’est pas authentifiée à l’opérateur (§15.4) ; une feuille peut être émise sur une clé étrangère, refusée ensuite par init-trust-domain (D-208, à classer).'
+- 'ENR-05 : le §15.2 dit qu’une clé retirée ne revient que par invitation, le §11.1 la fait revenir par peer add, l’API ou le fichier ; les fiches se bornent aux admissions d’enrôlement (D-209, à classer).'
+- 'ENR-05 : sur le parcours par fichiers, le refus d’une réadmission paraît ne reposer que sur le registre d’invitations de l’opérateur (D-210, à vérifier).'
+- La destruction de la clé éphémère à la révocation d’une invitation n’a ni fiche ni événement.
