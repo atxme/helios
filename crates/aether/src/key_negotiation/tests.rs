@@ -293,6 +293,24 @@ fn a_request_naming_another_gateway_is_refused() {
 }
 
 #[test]
+fn an_all_zero_nonce_is_refused_on_reception() {
+    let honest = request(ProtectionMode::StaticPsk);
+    assert!(honest.validate().is_ok());
+
+    let mut zero_client = honest.clone();
+    zero_client.client_nonce = [0; KEY_NEGOTIATION_NONCE_LEN];
+    assert_eq!(zero_client.validate(), Err(KeyNegotiationError::ZeroNonce));
+
+    let mut zero_gateway = response(&honest, ProtectionMode::StaticPsk);
+    assert!(zero_gateway.validate_for(&honest, GATEWAY_WG_KEY).is_ok());
+    zero_gateway.gateway_nonce = [0; KEY_NEGOTIATION_NONCE_LEN];
+    assert_eq!(
+        zero_gateway.validate_for(&honest, GATEWAY_WG_KEY),
+        Err(KeyNegotiationError::ZeroNonce)
+    );
+}
+
+#[test]
 fn response_refuses_mode_downgrade_transaction_and_challenge_replay() {
     let mut plain = request(ProtectionMode::MlKem);
     plain.kem_public_key = Some(vec![0; crate::pq::PUBLIC_KEY_LEN]);

@@ -486,6 +486,9 @@ impl KeyNegotiationRequest {
         if self.transaction_id.iter().all(|byte| *byte == 0) {
             return Err(KeyNegotiationError::ZeroTransaction);
         }
+        if self.client_nonce.iter().all(|byte| *byte == 0) {
+            return Err(KeyNegotiationError::ZeroNonce);
+        }
         if self.timestamp_unix == 0 {
             return Err(KeyNegotiationError::MissingTimestamp);
         }
@@ -659,6 +662,9 @@ impl KeyNegotiationResponse {
         }
         if self.selected_mode != request.mode {
             return Err(KeyNegotiationError::ModeDowngrade);
+        }
+        if self.gateway_nonce.iter().all(|byte| *byte == 0) {
+            return Err(KeyNegotiationError::ZeroNonce);
         }
         if self.client_wg_public_key != request.client_wg_public_key {
             return Err(KeyNegotiationError::TransactionMismatch);

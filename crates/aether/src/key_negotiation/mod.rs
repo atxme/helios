@@ -216,6 +216,8 @@ pub enum KeyNegotiationError {
     ZeroTransaction,
     #[error("server challenge must not be all zeroes")]
     ZeroChallenge,
+    #[error("negotiation nonce must not be all zeroes")]
+    ZeroNonce,
     #[error("response challenge does not match the request")]
     ChallengeMismatch,
     #[error("request carries no signing timestamp")]
