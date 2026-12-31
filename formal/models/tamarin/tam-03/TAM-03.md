@@ -44,7 +44,7 @@ l'est pas.
 | `aut_01_p08_accepted_once` | `AUT-01-P08` | clé du client jamais divulguée | `NO_CHAL_SIG`, `REUSE_CHALLENGE` |
 | `aut_01_response_fields` | `AUT-01-P10` à `P14`, `P23` | clé de la gateway non divulguée avant | `NO_CT_SIG`, `NO_NG_SIG`, `NO_RMODE_SIG`, `NO_WG_SIG`, `NO_TIMEOUTS_SIG`, `NO_RESPONSE_SIG` |
 | `aut_01_response_mode_requested` | la réponse vérifiée a le mode demandé (§13, étape 7) | clé de la gateway non divulguée avant ; clé du client quelconque | `NO_MODE_CHECK` |
-| `ide_01_p11_commit_signed` | `IDE-01-P11`, en plus fort : le commit vérifié a été fait par la gateway du profil, pour ce même pair (la fiche n'exige qu'un pair) | clé ML-DSA de la gateway non divulguée avant | `NO_COMMIT_SIG`, `NO_RESPONSE_SIG`, `NO_WG_SIG` |
+| `ide_01_p11_commit_signed` | `IDE-01-P11`, en plus fort : le commit vérifié a été fait par la gateway du profil, pour ce même pair (la fiche n'exige qu'un pair) ; part du commit vérifié, sans montrer qu'Orion ne se déclare connecté qu'après lui ; le challenge n'est pas dans les événements | clé ML-DSA de la gateway non divulguée avant | `NO_COMMIT_SIG`, `NO_RESPONSE_SIG`, `NO_WG_SIG` |
 | `aut_01_p18_one_response` | `AUT-01-P18` ; tient à ce que l'attente d'Orion est consommée | aucune | `KEEPS_TRANSACTION` |
 | `aut_01_p22_accepted_before` | `AUT-01-P22`, mode compris | clés du client et de la gateway non divulguées avant | `NO_KEM_SIG`, `NO_TS_SIG`, `NO_CERT_SIG`, `NO_WG_SIG`, `NO_RESPONSE_SIG`, `NO_RMODE_SIG` avec `NO_MODE_CHECK` |
 | `cle_01_p01_same_psk` | les deux bouts d'une transaction dérivent le même PSK | aucune divulgation | `NO_CHAL_SIG`, `NO_KEM_SIG`, `NO_CT_SIG`, `NO_TS_SIG`, `NO_NG_SIG`, `NO_RESPONSE_SIG`, `REUSE_CHALLENGE` |

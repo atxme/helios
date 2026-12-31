@@ -1,0 +1,190 @@
+theory TamFra02Challenge
+begin
+
+/* TAM-FRA-02: one challenge per connection, spent by the first request.
+   The adversary reads and injects on every connection (TLS keys lost); only
+   signatures and the connection's own state protect. */
+
+builtins: signing
+
+// ---------------------------------------------------------------- set-up
+rule Gateway:
+  [ Fr(~g) ] --> [ !Gw(~g), Out(~g) ]
+
+// A process of the gateway starts, the first one or a restart. Not a chain of
+// boots: the proof of one would not end.
+rule Start:
+  [ !Gw(g), Fr(~b) ] --[ ProcessStarted(g, ~b) ]-> [ !Boot(g, ~b) ]
+
+rule Client:
+  [ Fr(~k) ] --> [ !Client(pk(~k), ~k), Out(pk(~k)) ]
+
+rule DiscloseClient:
+  [ !Client(p, k) ] --[ Disclosed(p) ]-> [ Out(k) ]
+
+// ---------------------------------------------------------------- gateway
+// mTLS names the peer, then the connection asks for its single challenge.
+rule Issue:
+  [ !Boot(g, b), !Client(p, k), Fr(~s), Fr(~c) ]
+  --[ ChallengeIssued(g, ~s, ~c, b, p), Alive(g, b) ]->
+  [ Issued(g, ~s, b, p, ~c), Out(<~s, ~c>) ]
+
+// Mutation: the challenge is read and left in place, so it serves twice.
+#ifdef KEEPS_CHALLENGE
+rule IssueTwice:
+  [ !Boot(g, b), !Client(p, k), Fr(~s), Fr(~c) ]
+  --[ ChallengeIssued(g, ~s, ~c, b, p), Alive(g, b) ]->
+  [ Issued(g, ~s, b, p, ~c), Issued(g, ~s, b, p, ~c), Out(<~s, ~c>) ]
+#endif
+
+#ifdef not LATE_CONSUME
+// consume_challenge: the first request spends the challenge, then it is
+// compared. Every later check works on what this step produced.
+rule Consume:
+  [ Issued(g, s, b, p, c), In(<t, creq, tgt, sig>) ]
+  --[ RequestReceived(s, <t, creq, tgt, sig>), ChallengeConsumed(s, c, t), Alive(g, b) ]->
+  [ Consumed(g, s, b, p, c, t, creq, tgt, sig) ]
+
+rule Accept:
+  [ Consumed(g, s, b, p, c, t, creq, tgt, sig) ]
+  --[ ChallengeCompared(creq, c)
+    , TargetCompared(tgt, g)
+    , Eq(verify(sig, <'request', t, creq, tgt>, p), true)
+    , RequestAccepted(g, p, s, creq, t, tgt, <t, creq, tgt, sig>)
+    , AcceptedOn(s, c, creq)
+    , Alive(g, b) ]->
+  []
+#endif
+
+#ifdef LATE_CONSUME
+// Mutation: the challenge is spent only after the request is accepted.
+rule Consume:
+  [ Issued(g, s, b, p, c), In(<t, creq, tgt, sig>) ]
+  --[ RequestReceived(s, <t, creq, tgt, sig>), Alive(g, b) ]->
+  [ Consumed(g, s, b, p, c, t, creq, tgt, sig) ]
+
+rule Accept:
+  [ Consumed(g, s, b, p, c, t, creq, tgt, sig) ]
+  --[ ChallengeCompared(creq, c)
+    , TargetCompared(tgt, g)
+    , Eq(verify(sig, <'request', t, creq, tgt>, p), true)
+    , RequestAccepted(g, p, s, creq, t, tgt, <t, creq, tgt, sig>)
+    , AcceptedOn(s, c, creq)
+    , Alive(g, b) ]->
+  [ Spend(g, s, b, c, t) ]
+
+rule SpendAfter:
+  [ Spend(g, s, b, c, t) ] --[ ChallengeConsumed(s, c, t), Alive(g, b) ]-> []
+#endif
+
+rule RefuseChallenge:
+  [ Consumed(g, s, b, p, c, t, creq, tgt, sig) ]
+  --[ Differ(creq, c), RefusedAtChallenge(s, <t, creq, tgt, sig>), Alive(g, b) ]->
+  []
+
+rule RefuseTarget:
+  [ Consumed(g, s, b, p, c, t, c, tgt, sig) ]
+  --[ Differ(tgt, g), RefusedAtTarget(g, s, <t, c, tgt, sig>), Alive(g, b) ]->
+  []
+
+// ---------------------------------------------------------------- client
+// Orion signs the challenge it was given, for the gateway of its profile.
+rule Send:
+  [ !Client(p, k), !Boot(tgt, b), In(c), Fr(~t) ]
+  --[ RequestSent(p, ~t, c, tgt)
+    , SignedRequest(p, <~t, c, tgt, sign(<'request', ~t, c, tgt>, k)>) ]->
+  [ Out(<~t, c, tgt, sign(<'request', ~t, c, tgt>, k)>) ]
+
+// ------------------------------------------------------------ restrictions
+restriction equality: "All x y #i. Eq(x,y)@i ==> x = y"
+restriction difference: "All x #i. Differ(x,x)@i ==> F"
+#ifdef not NO_CHALLENGE_CHECK
+restriction challenge_is_the_connections:
+  "All x y #i. ChallengeCompared(x,y)@i ==> x = y"
+#endif
+#ifdef not NO_TARGET_CHECK
+restriction target_is_this_gateway:
+  "All x y #i. TargetCompared(x,y)@i ==> x = y"
+#endif
+// Only the last process started acts: the challenge lives in a connection task
+// and dies with its process.
+#ifdef not SURVIVES_RESTART
+restriction only_the_last_process_acts:
+  "All g b b2 #i #j #k.
+     Alive(g,b)@i & ProcessStarted(g,b)@j & ProcessStarted(g,b2)@k & #k < #i
+     ==> #k < #j | #k = #j"
+#endif
+
+// ---------------------------------------------------------- non-vacuity
+// FRA-02-E01
+lemma e01_nominal: exists-trace
+  "Ex g p s c b t tgt req #i #j #k #l.
+     ChallengeIssued(g,s,c,b,p)@i & RequestSent(p,t,c,tgt)@j
+     & ChallengeConsumed(s,c,t)@k & RequestAccepted(g,p,s,c,t,tgt,req)@l
+     & #i < #j & #j < #k & not (Ex #d. Disclosed(p)@d)"
+
+// FRA-02-E02: an accepted request replayed on a connection opened afterwards.
+lemma e02_replay_refused: exists-trace
+  "Ex g p p2 s s2 c c2 b2 t tgt req #j #i #r #x.
+     RequestAccepted(g,p,s,c,t,tgt,req)@j & ChallengeIssued(g,s2,c2,b2,p2)@i
+     & RequestReceived(s2,req)@r & RefusedAtChallenge(s2,req)@x
+     & #j < #i & #i < #r & not (Ex #d. Disclosed(p)@d)"
+
+// FRA-02-E03
+lemma e03_accepted_after_restart: exists-trace
+  "Ex g p s s2 c c2 t t2 a b b0 b2 #h #i #k #m #l.
+     ChallengeIssued(g,s,c,b0,p)@h & RequestAccepted(g,p,s,c,t,g,a)@i
+     & ProcessStarted(g,b2)@k & ChallengeIssued(g,s2,c2,b2,p)@m
+     & RequestAccepted(g,p,s2,c2,t2,g,b)@l & #i < #k & #k < #m & #m < #l
+     & not (b0 = b2) & not (Ex #d. Disclosed(p)@d)"
+
+// FRA-02-E04: Orion targets g1, is handed g2's challenge; g2 refuses.
+lemma e04_relay_refused: exists-trace
+  "Ex g1 g2 p s t c b req #a #i #r.
+     ChallengeIssued(g2,s,c,b,p)@a & RequestSent(p,t,c,g1)@i & SignedRequest(p,req)@i
+     & RefusedAtTarget(g2,s,req)@r & not (g1 = g2) & not (Ex #d. Disclosed(p)@d)"
+
+// ------------------------------------------------------------- properties
+// FRA-02-P01
+lemma fra_02_p01_consumed_once:
+  "All s c t t2 #i #j. ChallengeConsumed(s,c,t)@i & ChallengeConsumed(s,c,t2)@j
+     ==> #i = #j"
+
+// FRA-02-P02
+lemma fra_02_p02_accepted_once:
+  "All g p p2 s s2 c t t2 a a2 r r2 #i #j.
+     RequestAccepted(g,p,s,c,t,a,r)@i & RequestAccepted(g,p2,s2,c,t2,a2,r2)@j
+     ==> #i = #j"
+
+// FRA-02-P03
+lemma fra_02_p03_issued_before:
+  "All g p s c t a r #i. RequestAccepted(g,p,s,c,t,a,r)@i ==>
+     (Ex b #j. ChallengeIssued(g,s,c,b,p)@j & #j < #i)"
+
+// FRA-02-P04
+lemma fra_02_p04_target:
+  "All g p s c t a r #i. RequestAccepted(g,p,s,c,t,a,r)@i ==> a = g"
+
+// FRA-02-P05
+lemma fra_02_p05_issued_since_restart:
+  "All g p s c t a r b #i #k. RequestAccepted(g,p,s,c,t,a,r)@i
+     & ProcessStarted(g,b)@k & #k < #i ==>
+     (Ex b2 #j. ChallengeIssued(g,s,c,b2,p)@j & #k < #j & #j < #i)"
+
+// FRA-02-P06
+lemma fra_02_p06_issue_consume_accept:
+  "All g p s c t a r #i. RequestAccepted(g,p,s,c,t,a,r)@i ==>
+     (Ex b #j #k. ChallengeIssued(g,s,c,b,p)@j & ChallengeConsumed(s,c,t)@k
+        & #j < #k & #k < #i)"
+
+// FRA-02-P07
+lemma fra_02_p07_request_once:
+  "All g g2 p p2 s s2 c c2 t t2 a a2 r #i #j.
+     RequestAccepted(g,p,s,c,t,a,r)@i & RequestAccepted(g2,p2,s2,c2,t2,a2,r)@j
+     ==> #i = #j"
+
+// FRA-02-P08
+lemma fra_02_p08_connections_challenge:
+  "All s c creq #i. AcceptedOn(s,c,creq)@i ==> creq = c"
+
+end

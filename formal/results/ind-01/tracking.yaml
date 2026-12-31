@@ -44,7 +44,7 @@ counts:
   property_cards: 0
   obligations: 51
   obligations_with_result: 0
-  legacy_importable: 36
+  legacy_importable: 37
   legacy_not_importable: 17
 obligations:
   ENR-01:
@@ -1705,6 +1705,15 @@ legacy:
     batch: B20
     verdict: établie sous hypothèses
     reviewer: relecteur distinct, une passe sur la première tranche ; corrections et ajouts non relus
+    tools:
+    - name: tamarin-prover
+      version: 1.12.0
+  - path: formal/models/tamarin/tam-fra-02/TAM-FRA-02.md
+    importable: true
+    task: TAM-FRA-02
+    batch: B21
+    verdict: établie sous hypothèses
+    reviewer: relecteur distinct, une passe ; retouches non relues
     tools:
     - name: tamarin-prover
       version: 1.12.0
