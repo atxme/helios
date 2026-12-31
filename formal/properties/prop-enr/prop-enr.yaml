@@ -1810,6 +1810,69 @@ properties:
   tool_symbols:
     tla: ENR_08_E01
     tamarin: ENR_08_E01
+- antecedent:
+  - PeerAdmitted
+  carriers:
+  - TAM-01
+  - TLA-08
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-ENR ; aucun modèle exécuté.
+  formal:
+    events:
+    - PeerAdmitted
+    form: implication
+    nominal_trace: Retrait, puis peer add avec --allow-readmission, PeerAdmitted.
+    quantifiers: universel sur les traces
+    scope: admissions par peer add et par l’API d’admission, gateway à domaine de confiance
+    statement: '∀ p,i. PeerAdmitted(p,…)@i par peer add ou par l’API d’admission ∧ retirée(p,i) ⇒ réadmission_demandée(p,i)
+      ; retirée(p,i) : le registre de certificats a une fiche de p (ou la console une admission en attente) et la table ne
+      le déclare pas ; faits de modèle proposés.'
+  hypotheses:
+  - id: HYP-07
+    parameters: adversaire actif sur le canal des fichiers et le réseau ; pannes et demandes concurrentes entrelacées
+    conditions_result: true
+  - id: HYP-02
+    parameters: signatures ML-DSA-87 non forgeables sans la clé, dans le modèle et la fenêtre retenus
+    conditions_result: true
+  - id: HYP-05
+    parameters: une écriture reconnue durable survit au redémarrage
+    conditions_result: true
+  id: ENR-05-P03
+  kind: elementary
+  modes:
+  - ml_kem
+  mutation:
+    custom: Admettre une clé retirée comme une clé neuve.
+    expected: ENR-05-P03 contredite.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §15.2
+    clause: '`heliosd peer add` et `POST /api/peers` la refusent sauf demande explicite'
+  obligation:
+    id: ENR-05
+    objective: La réadmission d’une clé révoquée exige une invitation qui l’autorise ; toute admission exige un certificat
+      PQ et le plancher ml_kem.
+    natures:
+    - État
+  reachability:
+  - ENR-05-E01
+  refutation: Une clé retirée admise par peer add ou par l’API sans demande de réadmission.
+  rust:
+    correspondence: returns_removed_key (crates/helios-provisioning/src/admission.rs), appelée par commands/peer.rs, routes/peers.rs
+      et le guichet.
+    gaps: POST /api/network et le fichier rétablissent la clé, voie laissée à l’administrateur (D-209). Une admission interrompue
+      entre ses deux écritures laisse une fiche.
+    revision: null
+    status: correspondance_proposée
+    tests: []
+    validations_remaining: Revue Rust.
+  summary: La console et l’API d’admission ne réadmettent une clé retirée que sur demande explicite.
+  threats:
+  - MEN-03
+  tool_symbols:
+    tla: ENR_05_P03
+    tamarin: ENR_05_P03
 limits:
 - Aucun modèle exécuté ; les énoncés ne sont pas évalués sur des traces.
 - 'Aucune fiche n’a été confrontée au Rust : correspondance non examinée partout.'
@@ -1820,7 +1883,6 @@ limits:
 - La copie scellée du coffre envoyée à la gateway n’est pas un fichier d’enrôlement ; son secret relève des rotations.
 - 'ENR-03 : la CSR TLS ne nomme ni l’invitation ni la demande ; une CSR copiée d’une autre demande est acceptée. La possession de la clé TLS par le demandeur n’est pas énoncée (D-207, à classer).'
 - 'ENR-08 : l’origine de la demande d’amorçage n’est pas authentifiée à l’opérateur (§15.4) ; une feuille peut être émise sur une clé étrangère, refusée ensuite par init-trust-domain (D-208, à classer).'
-- 'ENR-05 : le §15.2 dit qu’une clé retirée ne revient que par invitation, le §11.1 la fait revenir par peer add, l’API ou le fichier ; les fiches se bornent aux admissions d’enrôlement (D-209, à classer).'
-- 'ENR-05 : sur le parcours par fichiers, le refus d’une réadmission paraît ne reposer que sur le registre d’invitations de l’opérateur (D-210, à vérifier).'
 - La destruction de la clé éphémère à la révocation d’une invitation n’a ni fiche ni événement.
 - L’hypothèse propre au parcours par code (le code reste inconnu de tout autre que l’opérateur et l’appareil), qui y remplace HYP-10, n’est pas au registre des hypothèses.
+- 'ENR-05 : POST /api/network et le fichier rétablissent une clé retirée sous les certificats de sa fiche, voie de réparation laissée à l’administrateur (§15.2, D-209) ; aucune fiche ne la borne.'

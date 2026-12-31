@@ -1,0 +1,10 @@
+# One invalid case per rule of registry_check.py (B14 rules, shown by C-02, and E-02 to E-06). Patches apply to
+# prop-enr.yaml ("/"-separated, list items by id or index), md_replace to PROP-ENR.md.
+cases:
+- {id: INV-C02, expect: C-02, message: "registry needs", patch: [{set: kind, value: autre}]}
+- {id: INV-E02, expect: E-02, message: "clause not found", patch: [{set: properties/ENR-05-P01/normative_spec/clause, value: "clause absente du document"}]}
+- {id: INV-E03, expect: E-03, message: "unknown event", patch: [{set: properties/ENR-05-P01/formal/statement, value: "EvenementInconnuTotal"}]}
+- {id: INV-E04, expect: E-04, message: "absent from formal.events", patch: [{set: properties/ENR-05-P01/formal/events, value: []}]}
+- {id: INV-E05, expect: E-05, message: "must split", patch: [{append: pending, value: ENR-01}]}
+- {id: INV-E06a, expect: E-06, message: "differs from the registry", md_replace: ["| Obligation | Objectif | Fiches |", "| Obligation | Objectif |"]}
+- {id: INV-E06b, expect: E-06, message: "missing markers", md_replace: ["<!-- END:limites -->", ""]}
