@@ -3641,20 +3641,24 @@ properties:
     verdict: ouverte
     reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
   formal:
-    events: &id003
+    events:
     - StartupSyncPeersEffectApplied
     - InstallEffectApplied
     - RestoreEffectApplied
     - SlotClearEffectApplied
     - SlotRevoked
     - PeerRemovedFromDataPlane
+    - ProcessStopped
+    - PowerLost
+    - ProcessStarted
     form: implication
     nominal_trace: 'StartupSyncPeersEffectApplied(b,_) : le PSK configuré est posé.'
     quantifiers: universel sur les traces
     scope: un pair de PSK statique configuré
-    statement: '∀ p,j,k,b. StartupSyncPeersEffectApplied(b,_)@j ∧ j<k ∧ aucun InstallEffectApplied(p,…), RestoreEffectApplied(p,…), SlotClearEffectApplied(p,…), SlotRevoked(p,…) ni PeerRemovedFromDataPlane(p,_)
-      entre j et k, ni psk_operateur(p), ∧ statique_au_démarrage(p,b) défini ⇒ psk_du_slot(p,k) = statique_au_démarrage(p,b) ; statique_au_démarrage(p,b) : le PSK que le démarrage b prend dans network.toml,
-      sinon dans la table scellée, indéfini dans les cas de refus du §11.1 ; psk_operateur : PSK neuf de l’opérateur publié (faits de modèle proposés).'
+    statement: '∀ p,j,k,b. StartupSyncPeersEffectApplied(b,_)@j ∧ j<k ∧ aucun ProcessStopped(gateway,…), PowerLost(_,_) ni ProcessStarted(gateway,_) entre j et k, aucun InstallEffectApplied(p,…), RestoreEffectApplied(p,…),
+      SlotClearEffectApplied(p,…), SlotRevoked(p,…) ni PeerRemovedFromDataPlane(p,_) entre j et k, ni psk_operateur(p), ∧ statique_au_démarrage(p,b) défini ⇒ psk_du_slot(p,k) = statique_au_démarrage(p,b)
+      ; statique_au_démarrage(p,b) : le PSK que le démarrage b prend dans network.toml, sinon dans la table scellée, indéfini dans les cas de refus du §11.1 ; psk_operateur : PSK neuf de l’opérateur publié
+      (faits de modèle proposés).'
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
@@ -3708,13 +3712,22 @@ properties:
     verdict: ouverte
     reason: Énoncé fixé par PROP-ETAT ; aucun modèle exécuté.
   formal:
-    events: *id003
+    events:
+    - StartupSyncPeersEffectApplied
+    - InstallEffectApplied
+    - RestoreEffectApplied
+    - SlotClearEffectApplied
+    - SlotRevoked
+    - PeerRemovedFromDataPlane
+    - ProcessStopped
+    - PowerLost
+    - ProcessStarted
     form: implication
     nominal_trace: 'StartupSyncPeersEffectApplied(b,_) : clé aléatoire posée.'
     quantifiers: universel sur les traces
     scope: un pair de plancher ml_kem avant sa renégociation
-    statement: ∀ p,j,k,b. StartupSyncPeersEffectApplied(b,_)@j ∧ j<k ∧ aucun InstallEffectApplied(p,…), RestoreEffectApplied(p,…), SlotClearEffectApplied(p,…), SlotRevoked(p,…) ni PeerRemovedFromDataPlane(p,_)
-      entre j et k ∧ plancher(p,j) = ml_kem ⇒ psk_du_slot(p,k) ∉ {aucun, nul}.
+    statement: ∀ p,j,k,b. StartupSyncPeersEffectApplied(b,_)@j ∧ j<k ∧ aucun ProcessStopped(gateway,…), PowerLost(_,_) ni ProcessStarted(gateway,_) entre j et k, aucun InstallEffectApplied(p,…), RestoreEffectApplied(p,…),
+      SlotClearEffectApplied(p,…), SlotRevoked(p,…) ni PeerRemovedFromDataPlane(p,_) entre j et k ∧ plancher(p,j) = ml_kem ⇒ psk_du_slot(p,k) ∉ {aucun, nul}.
   hypotheses:
   - id: HYP-07
     parameters: adversaire actif sur le réseau ; pairs, révocations, rechargements et pannes entrelacés
@@ -3916,7 +3929,7 @@ properties:
     - NV-01
     - NV-02
   summary: La gateway n’accepte aucune requête sous le plancher du pair, ni pour un pair sans plancher.
-  threats: &id004
+  threats: &id003
   - MEN-10
   - MEN-11
   - MEN-29
@@ -4039,7 +4052,7 @@ properties:
     - NV-01
     - NV-02
   summary: Orion n’envoie aucune requête sous le plancher de son profil.
-  threats: *id004
+  threats: *id003
   tool_symbols:
     tla: ETAT_09_P03
 - antecedent:
@@ -4150,7 +4163,7 @@ properties:
     - NV-01
     - NV-02
   summary: Un pair au plancher ml_kem négocie et commite.
-  threats: *id004
+  threats: *id003
   tool_symbols:
     tla: ETAT_09_E01
 - antecedent:
@@ -4200,7 +4213,7 @@ properties:
     - NV-01
     - NV-02
   summary: Le refus sous le plancher est observable.
-  threats: *id004
+  threats: *id003
   tool_symbols:
     tla: ETAT_09_E02
 - antecedent:
@@ -4251,7 +4264,7 @@ properties:
     - NV-01
     - NV-02
   summary: Un profil importé négocie au mode fort.
-  threats: *id004
+  threats: *id003
   tool_symbols:
     tla: ETAT_09_E03
 limits:
