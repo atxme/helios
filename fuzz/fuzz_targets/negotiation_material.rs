@@ -27,8 +27,10 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     transaction_id[0] |= 1;
     let mut server_challenge = bytes::<32>(data, 17);
     server_challenge[0] |= 1;
-    let client_nonce = bytes::<16>(data, 49);
-    let gateway_nonce = bytes::<16>(data, 65);
+    let mut client_nonce = bytes::<16>(data, 49);
+    client_nonce[0] |= 1;
+    let mut gateway_nonce = bytes::<16>(data, 65);
+    gateway_nonce[0] |= 1;
     let static_psk = STANDARD.encode(bytes::<32>(data, 81));
     let mode = if data.first().copied().unwrap_or_default() & 1 == 0 {
         ProtectionMode::StaticPsk
@@ -97,13 +99,14 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     }
 
     let mut invalid = request;
-    match data.get(115).copied().unwrap_or_default() % 7 {
+    match data.get(115).copied().unwrap_or_default() % 8 {
         0 => invalid.protocol_version = KEY_NEGOTIATION_VERSION.saturating_add(1),
         1 => invalid.transaction_id = [0; 16],
         2 => invalid.server_challenge = [0; 32],
         3 => invalid.client_wg_public_key.clear(),
         4 => invalid.server_name.clear(),
         5 => invalid.gateway_certificate_fingerprint = "invalid".into(),
+        6 => invalid.client_nonce = [0; 16],
         _ => match invalid.mode {
             ProtectionMode::StaticPsk => invalid.static_psk_commitment = None,
             ProtectionMode::MlKem => invalid.kem_public_key = None,
