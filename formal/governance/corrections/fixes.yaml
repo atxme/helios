@@ -6696,9 +6696,14 @@ fixes:
   source: properties/prop-enr/prop-enr.yaml (relecture de PROP-ENR, 2026-12-31)
   nature: écart
   status: a_classer
-  proposition: 'Constat de lecture d’un relecteur distinct, non reproduit. À vérifier : sur le parcours par fichiers,
-    peer add n’interroge pas le registre de la gateway ; une clé retirée, admise la première fois par une autre
-    voie, reviendrait sans allow_readmission.'
+  proposition: >-
+    Confirmé par lecture par la session hôte à 7151e690, non reproduit. Sur le parcours par fichiers, le
+    refus d’une réadmission repose sur les seules invitations consommées du poste opérateur
+    (`InvitationRegistry::readmits`, astra-operator/src/enrollment.rs), et `heliosd peer add` ne consulte
+    pas le registre de la gateway (`|_| Ok(())`, commands/peer.rs), à la différence du guichet
+    (enrolment_door.rs). Une clé admise à la console, ou par un autre poste opérateur, puis retirée,
+    revient par une invitation sans allow_readmission. L’opérateur doit accepter la demande et lancer
+    `peer add`. Lié à D-209 : la décision appartient au responsable.
   disposition: null
   decided_by: null
   rationale: null
