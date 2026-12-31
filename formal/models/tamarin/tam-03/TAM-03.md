@@ -8,7 +8,7 @@ inputs:
   - {path: formal/models/tamarin/tam-03/negotiation.spthy, git_blob_or_sha256: 6c46837bcf99eab6190be5c6961dd57b2bb874b2}
   - {path: formal/models/tamarin/tam-03/check_negotiation.py, git_blob_or_sha256: d299b65aba4416d3b723421c78d573e0c31927a1}
   - {path: formal/models/tamarin/replay_strict.py, git_blob_or_sha256: 781fbb97fc59bcc723e565997f501f96bd304896}
-  - {path: formal/properties/prop-ide/prop-ide.yaml, git_blob_or_sha256: 04191da0e2084ba1501c38dab6f1e264c3986cac}
+  - {path: formal/properties/prop-ide/prop-ide.yaml, git_blob_or_sha256: 263ab1218b8a011016538ccfeb1614181f6c168a}
   - {path: formal/properties/prop-cle/prop-cle.yaml, git_blob_or_sha256: 1efd1e097fa739772d6765d14abd868764d5013e}
 tool:
   name: tamarin-prover
@@ -44,7 +44,7 @@ l'est pas.
 | `aut_01_p08_accepted_once` | une requête acceptée au plus une fois | clé du client jamais divulguée | `NO_CHAL_SIG`, `REUSE_CHALLENGE` |
 | `aut_01_response_fields` | `AUT-01-P10`, `P13`, `P23` | clé de la gateway non divulguée avant | `NO_CT_SIG`, `NO_NG_SIG`, `NO_RESPONSE_SIG` |
 | `aut_01_p18_one_response` | au plus une réponse acceptée par requête ; tient à ce que l'attente d'Orion est consommée | aucune | `KEEPS_TRANSACTION` |
-| `aut_01_p22_accepted_before` | `AUT-01-P22`, **avec en plus** la condition d'une clé client intacte | clés du client et de la gateway non divulguées avant | `NO_KEM_SIG`, `NO_TS_SIG`, `NO_RESPONSE_SIG` |
+| `aut_01_p22_accepted_before` | `AUT-01-P22`, sous la condition de poste honnête : clé client intacte | clés du client et de la gateway non divulguées avant | `NO_KEM_SIG`, `NO_TS_SIG`, `NO_RESPONSE_SIG` |
 | `cle_01_p01_same_psk` | les deux bouts d'une transaction dérivent le même PSK | aucune divulgation | `NO_CHAL_SIG`, `NO_KEM_SIG`, `NO_CT_SIG`, `NO_TS_SIG`, `NO_NG_SIG`, `NO_RESPONSE_SIG`, `REUSE_CHALLENGE` |
 
 `aut_01_p17_targeted_signer` (`AUT-01-P17`) est tenu par construction : un
@@ -56,16 +56,22 @@ la fois la signer et la comparer.
 Trois traces : un accord sans divulgation, une réponse forgée acceptée après
 divulgation de la clé de la gateway, et le constat ci-dessous.
 
-## Constat : `AUT-01-P22` ne tient pas telle qu'écrite (D-211)
+## Limite de `AUT-01-P22` (D-211)
 
 `reach_response_for_a_request_never_accepted` : avec la clé ML-DSA du client et
-le contrôle du canal, clé de la gateway intacte, Orion vérifie une réponse à une
+le contrôle du réseau, clé de la gateway intacte, Orion vérifie une réponse à une
 requête que la gateway n'a jamais acceptée. La réponse signée (§8.3) couvre la
-transaction et le challenge, ni la clé ML-KEM ni le nonce du client : la gateway
-accepte une autre requête de même transaction et de même challenge. La fiche n'a
-aucune condition sur le client et revendique le profil `ADV-C-TLS-MLDSA`. Ni
-handshake ni commit ne sont modélisés ; aucune perte de secret n'est établie ici.
-La fiche n'est pas modifiée avant la décision du responsable.
+transaction et le challenge, ni la clé ML-KEM ni le nonce du client.
+
+Le modèle donne tout le réseau à l'adversaire. Dans le protocole, le challenge
+est propre à la connexion : il faut s'interposer, donc tenir aussi la clé TLS du
+client et celle de la gateway. C'est un raisonnement, pas un résultat du modèle,
+qui n'a pas de canal. La convention `honnete` de `PROP-IDE`
+restreint déjà la fiche à un poste dont la clé ML-DSA n'est pas divulguée ; elle
+ne revendique plus le profil `ADV-C-TLS-MLDSA`. Décision du responsable : la
+limite est écrite (§17.3), le protocole ne change pas. Le lemme
+`aut_01_p22_accepted_before` suppose la clé du client intacte, ce qui est la
+condition de la fiche.
 
 ## Abstractions
 
