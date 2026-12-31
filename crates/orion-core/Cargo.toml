@@ -1,6 +1,6 @@
 [package]
 name = "orion-core"
-version = "4.8.1"
+version = "4.8.2"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
