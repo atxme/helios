@@ -42,11 +42,27 @@ def blocks(doc):
             for c in own
         ]
         listed.append("")
-    return {
+    tables = {
         "couverture": "\n".join(coverage),
         "proprietes": "\n".join(listed).rstrip(),
         "limites": "\n".join(f"- {' '.join(limit.split())}" for limit in doc["limits"]),
     }
+    disclosed = [card for card in cards if "compromise" in card]
+    if disclosed:
+        rows = ["| Fiche | Revendiqué sous | Non revendiqué sous |", "| --- | --- | --- |"]
+        rows += [
+            f"| {c['id']} | {', '.join(c['compromise']['claimed'])} | {', '.join(c['compromise']['not_claimed'])} |"
+            for c in disclosed
+        ]
+        tables["divulgations"] = "\n".join(rows)
+    return tables
+
+
+def profiles():
+    """The identifiers of adversary.yaml a card may claim or leave out."""
+    path = os.path.join(ROOT, "formal/specification/reference/spec-adversary/adversary.yaml")
+    with open(path, encoding="utf-8") as source:
+        return set(re.findall(r"\bid: (ADV-[A-Z0-9-]+)", source.read()))
 
 
 def render(doc, text):
@@ -71,6 +87,10 @@ def check(doc, markdown, ref, numbers):
         with open(os.path.join(ROOT, spec["document"]), encoding="utf-8") as source:
             if flat(spec["clause"]) not in flat(source.read()):
                 errors.append(("E-02", f"{pid}: clause not found in {spec['document']}"))
+        compromise = card.get("compromise", {})
+        claimed, left = set(compromise.get("claimed", [])), set(compromise.get("not_claimed", []))
+        if (claimed | left) - profiles() or claimed & left:
+            errors.append(("E-09", f"{pid}: unknown or doubly listed disclosure profile"))
         declared = {hypothesis["id"] for hypothesis in card.get("hypotheses", [])}
         for name in sorted(set(re.findall(r"HYP-\d+", card["formal"]["statement"])) - declared):
             errors.append(("E-08", f"{pid}: the statement relies on {name}, absent from hypotheses"))
@@ -98,6 +118,8 @@ def replay(folder, doc, markdown, ref, numbers):
     with open(os.path.join(folder, "invalid-cases.yaml"), encoding="utf-8") as source:
         cases = yaml.safe_load(source)["cases"]
     wanted = {"C-02", "E-02", "E-03", "E-04", "E-05", "E-06", "E-08"}
+    if any("compromise" in card for card in doc["properties"]):
+        wanted.add("E-09")
     failures = [
         ("E-07", f"no invalid case for {rule}")
         for rule in sorted(wanted - {case["expect"] for case in cases})
