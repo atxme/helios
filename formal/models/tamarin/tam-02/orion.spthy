@@ -1,0 +1,219 @@
+theory Tam02Orion
+begin
+
+/* TAM-02, Orion side: what Orion requires before it takes its peer for the
+   gateway of its profile. TLS possession is a signature over the
+   attempt's nonce (TAM-02.md); the adversary controls the network. */
+
+builtins: signing, hashing
+
+// ---------------------------------------------------------------- set-up
+rule Cas:
+  [ Fr(~pca) ] --[ Once('cas') ]-> [ !PqCa(~pca), Out(pk(~pca)) ]
+
+// A TLS leaf and a PQ leaf of the gateway a profile designates. The TLS leaf is
+// self-signed (§3.3): its fingerprint is the hash of the whole certificate, and
+// the adversary can make one of its own for any name.
+rule GatewayIdentity:
+  let cert = sign(<'tls', n, pk(~k)>, ~k) in
+  [ !PqCa(pca), !Name(s, n), Fr(~k), Fr(~q) ]
+  --[ PqIssued(h(pk(~q))), GatewayLeafOf(s, h(cert)) ]->
+  [ !TlsLeaf(~k, n, cert)
+  , !PqLeaf(~q, sign(<'pq', pk(~q)>, pca))
+  , Identity(s, h(cert), h(pk(~q)))
+  , Out(<pk(~k), cert, pk(~q), sign(<'pq', pk(~q)>, pca)>) ]
+
+rule ProfileName:
+  [ Fr(~s), Fr(~n) ] --[ NameOf(~s, ~n) ]-> [ !Name(~s, ~n), Fresh(~s), Out(~n) ]
+
+// A profile with a trust state: its roots, its PQ leaf, not revoked.
+rule ProfileWithState:
+  [ Fresh(s), Identity(s, t, p) ]
+  --[ HasState(s), Enrolled(s, t) ]->
+  [ !State(s, t, p, 'ok', 'first'), !Pinned(s, t, p), !WithState(s) ]
+
+rule ProfileEnrolmentOnly:
+  [ Fresh(s), Identity(s, t, p) ]
+  --[ NoState(s), Enrolled(s, t) ]->
+  [ !Pinned(s, t, p), !WithoutState(s) ]
+
+// One rotation: the state moves to a new pair of leaves. A state is persistent;
+// once superseded, no later reading returns it (restriction below).
+rule Rotate:
+  [ !State(s, t, p, 'ok', 'first'), Identity(s, t2, p2) ]
+  --[ Rotated(s, t, t2), Superseded(s, t, p, 'ok', 'first') ]->
+  [ !State(s, t2, p2, 'ok', 'second') ]
+
+rule Revoke:
+  [ !State(s, t, p, 'ok', g) ]
+  --[ Revoked(s, t), Superseded(s, t, p, 'ok', g) ]->
+  [ !State(s, t, p, 'revoked', g) ]
+
+rule DiscloseTls:
+  [ !TlsLeaf(k, n, cert) ] --[ DisclosedTls(h(cert)) ]-> [ Out(k) ]
+
+rule ServeTls:
+  [ !TlsLeaf(k, n, cert), In(att) ]
+  --[ Served(h(cert), att) ]->
+  [ Out(<n, pk(k), cert, sign(<'hs', att>, k)>) ]
+
+// ---------------------------------------------------------------- attempts
+rule AttemptWithState:
+  [ !WithState(s), !State(s, t, p, r, g), Fr(~att) ]
+  --[ TrustStateRead(s, ~att, t, p, r), CurrentReading(s, t, p, r, g) ]->
+  [ Reading(s, ~att, t, p, r), Out(~att) ]
+
+// Mutation: the reading returns a state that may have been superseded.
+#ifdef STALE_STATE
+rule AttemptReadsOldState:
+  [ !WithState(s), !State(s, t, p, r, g), Fr(~att) ]
+  --[ TrustStateRead(s, ~att, t, p, r) ]->
+  [ Reading(s, ~att, t, p, r), Out(~att) ]
+#endif
+
+// Mutation: the attempt does not read the state at all.
+#ifdef NO_READ
+rule AttemptFromMemory:
+  [ !State(s, t, p, r, g), Fr(~att) ] --> [ Reading(s, ~att, t, p, r), Out(~att) ]
+#endif
+
+rule AuthenticateWithState:
+  [ Reading(s, att, t, p, r), !Name(s, n), In(<m, k, cert, hs>) ]
+  --[ Eq(verify(cert, <'tls', m, k>, k), true)
+    , PossessionChecked(verify(hs, <'hs', att>, k))
+    , NameChecked(m, n)
+    , AcceptedName(s, att, m)
+    , RootChecked(h(cert), t)
+    , RevocationChecked(r, 'ok')
+    , Authenticated(s, att, h(cert)) ]->
+  [ Channel(s, att, p) ]
+
+// Mutation: the enrolment pin still counts beside the trust state.
+#ifdef PIN_WITH_STATE
+rule AuthenticateByPinDespiteState:
+  [ Reading(s, att, t, p, r), !Pinned(s, pin, q), !Name(s, n), In(<m, k, cert, hs>) ]
+  --[ Eq(verify(cert, <'tls', m, k>, k), true)
+    , PossessionChecked(verify(hs, <'hs', att>, k))
+    , NameChecked(m, n)
+    , AcceptedName(s, att, m)
+    , PinChecked(h(cert), pin)
+    , Authenticated(s, att, h(cert)) ]->
+  [ Channel(s, att, p) ]
+#endif
+
+rule AttemptWithoutState:
+  [ !WithoutState(s), Fr(~att) ] --> [ Pending(s, ~att), Out(~att) ]
+
+rule AuthenticateByPin:
+  [ Pending(s, att), !Pinned(s, pin, q), !Name(s, n), In(<m, k, cert, hs>) ]
+  --[ Eq(verify(cert, <'tls', m, k>, k), true)
+    , PossessionChecked(verify(hs, <'hs', att>, k))
+    , NameChecked(m, n)
+    , AcceptedName(s, att, m)
+    , PinChecked(h(cert), pin)
+    , Authenticated(s, att, h(cert)) ]->
+  [ Channel(s, att, q) ]
+
+// ------------------------------------------------------------- PQ leaf
+// The PQ leaf of the response: chained to CA-PQ and authorised for the attempt.
+rule VerifyPqLeaf:
+  [ Channel(s, att, p), In(<q, cert>), !PqCa(pca) ]
+  --[ PqChain(verify(cert, <'pq', q>, pk(pca)))
+    , PqAuthorised(h(q), p)
+    , PqVerified(s, att, h(q)) ]->
+  []
+
+// ------------------------------------------------------------ restrictions
+restriction equality: "All x y #i. Eq(x,y)@i ==> x = y"
+restriction one_set_of_cas: "All #i #j. Once('cas')@i & Once('cas')@j ==> #i = #j"
+restriction superseded_once:
+  "All s t p r g #i #j. Superseded(s,t,p,r,g)@i & Superseded(s,t,p,r,g)@j ==> #i = #j"
+// The meaning of a reading, assumed; the lemmas are about where it is made.
+restriction reading_is_current:
+  "All s t p r g #i #j. CurrentReading(s,t,p,r,g)@i & Superseded(s,t,p,r,g)@j ==> #i < #j"
+#ifdef not NO_POSSESSION
+restriction key_is_possessed: "All x #i. PossessionChecked(x)@i ==> x = true"
+#endif
+#ifdef not NO_NAME
+restriction name_is_the_profiles: "All x y #i. NameChecked(x,y)@i ==> x = y"
+#endif
+#ifdef not NO_ROOT
+restriction leaf_is_a_root: "All x y #i. RootChecked(x,y)@i ==> x = y"
+#endif
+#ifdef not NO_REVOCATION
+restriction leaf_is_not_revoked: "All x y #i. RevocationChecked(x,y)@i ==> x = y"
+#endif
+#ifdef not NO_PIN
+restriction leaf_is_the_pin: "All x y #i. PinChecked(x,y)@i ==> x = y"
+#endif
+#ifdef not NO_PQ_CHAIN
+restriction pq_leaf_is_chained: "All x #i. PqChain(x)@i ==> x = true"
+#endif
+#ifdef not NO_PQ_AUTHORISED
+restriction pq_leaf_is_authorised: "All x y #i. PqAuthorised(x,y)@i ==> x = y"
+#endif
+
+// ---------------------------------------------------------- non-vacuity
+lemma reach_with_state: exists-trace
+  "Ex s a f q #i #j #k. HasState(s)@j & Authenticated(s,a,f)@i & PqVerified(s,a,q)@k
+     & not (Ex g #d. DisclosedTls(g)@d)"
+
+lemma reach_without_state: exists-trace
+  "Ex s a f q #i #j #k. NoState(s)@j & Authenticated(s,a,f)@i & PqVerified(s,a,q)@k
+     & not (Ex g #d. DisclosedTls(g)@d)"
+
+lemma reach_after_rotation: exists-trace
+  "Ex s a t t2 #r #i. Rotated(s,t,t2)@r & Authenticated(s,a,t2)@i & #r < #i"
+
+lemma reach_disclosed_gateway_tls_key: exists-trace
+  "Ex s a f #j #d #i. GatewayLeafOf(s,f)@j & DisclosedTls(f)@d
+     & Authenticated(s,a,f)@i"
+
+// The race the cards allow: revoked between the reading and the authentication.
+lemma reach_revocation_after_reading: exists-trace
+  "Ex s a f p #j #r #i. TrustStateRead(s,a,f,p,'ok')@j & Revoked(s,f)@r
+     & Authenticated(s,a,f)@i & #j < #r & #r < #i"
+
+// ------------------------------------------------------------- properties
+// IDE-01-P07
+lemma ide_01_p07_profile_name:
+  "All s a m #i. AcceptedName(s,a,m)@i ==> (Ex #j. NameOf(s,m)@j)"
+
+// IDE-01-P08
+lemma ide_01_p08_root_of_the_read_state:
+  "All s a f #i #h. Authenticated(s,a,f)@i & HasState(s)@h ==>
+     (Ex p r #j. TrustStateRead(s,a,f,p,r)@j & #j < #i)"
+
+// IDE-01-P09
+lemma ide_01_p09_not_revoked:
+  "All s a f #i #h. Authenticated(s,a,f)@i & HasState(s)@h ==>
+     (Ex p #j. TrustStateRead(s,a,f,p,'ok')@j & #j < #i
+        & not (Ex #r. Revoked(s,f)@r & #r < #j))"
+
+// IDE-01-P10
+lemma ide_01_p10_enrolment_pin:
+  "All s a f #i #h. Authenticated(s,a,f)@i & NoState(s)@h ==>
+     (Ex #j. Enrolled(s,f)@j)"
+
+// IDE-01-P12: no TLS key of the profile's gateway disclosed.
+lemma ide_01_p12_gateway_leaf:
+  "All s a f #i. Authenticated(s,a,f)@i
+     & not (Ex g #j #d. GatewayLeafOf(s,g)@j & DisclosedTls(g)@d & #d < #i)
+     ==> (Ex #k. GatewayLeafOf(s,f)@k)"
+
+// and the holder of that leaf's key answered this attempt.
+lemma ide_01_p12_possession:
+  "All s a f #i #g. Authenticated(s,a,f)@i & GatewayLeafOf(s,f)@g
+     & not (Ex #d. DisclosedTls(f)@d & #d < #i)
+     ==> (Ex #j. Served(f,a)@j & #j < #i)"
+
+// IDE-03-P10
+lemma ide_03_p10_pq_leaf_of_the_read_state:
+  "All s a q #i #h. PqVerified(s,a,q)@i & HasState(s)@h ==>
+     (Ex t r #j. TrustStateRead(s,a,t,q,r)@j & #j < #i)"
+
+// IDE-04-P04
+lemma ide_04_p04_pq_leaf_issued:
+  "All s a q #i. PqVerified(s,a,q)@i ==> (Ex #j. PqIssued(q)@j)"
+
+end

@@ -1695,7 +1695,7 @@ legacy:
     task: TAM-02
     batch: B20
     verdict: établie sous hypothèses
-    reviewer: relecteur distinct, deux passes
+    reviewer: relecteur distinct, deux passes sur l’admission, une sur le côté Orion ; corrections non relues
     tools:
     - name: tamarin-prover
       version: 1.12.0
