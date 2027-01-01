@@ -725,20 +725,27 @@ fn replace_peer_on_adapter(ifname: &str, peer: &Peer) -> anyhow::Result<()> {
     // Opened, not created: closing this handle leaves the adapter in place.
     let adapter = wireguard_nt::Adapter::open(&wireguard, ifname)
         .map_err(|e| anyhow::anyhow!("ouverture de l'adaptateur {ifname} : {e}"))?;
-    adapter
-        .set_config(&wireguard_nt::SetInterface {
-            listen_port: None,
-            public_key: None,
-            private_key: None,
-            peers: vec![wireguard_nt::SetPeer {
-                public_key: Some(peer.public_key.as_array()),
-                preshared_key: peer.preshared_key.as_ref().map(Key::as_array),
-                keep_alive: peer.persistent_keepalive_interval,
-                endpoint,
-                allowed_ips,
-            }],
-        })
-        .map_err(|e| anyhow::anyhow!("réinscription du pair : {e}"))
+    // The PSK copy this call makes is erased as soon as the library has
+    // read it, whatever the outcome: it is a plain array, not a secret type.
+    let mut interface = wireguard_nt::SetInterface {
+        listen_port: None,
+        public_key: None,
+        private_key: None,
+        peers: vec![wireguard_nt::SetPeer {
+            public_key: Some(peer.public_key.as_array()),
+            preshared_key: peer.preshared_key.as_ref().map(Key::as_array),
+            keep_alive: peer.persistent_keepalive_interval,
+            endpoint,
+            allowed_ips,
+        }],
+    };
+    let configured = adapter
+        .set_config(&interface)
+        .map_err(|e| anyhow::anyhow!("réinscription du pair : {e}"));
+    for set_peer in &mut interface.peers {
+        zeroize::Zeroize::zeroize(&mut set_peer.preshared_key);
+    }
+    configured
 }
 
 /// The prefixes the routing table sends through the adapter named `ifname`.

@@ -289,6 +289,39 @@ fn negotiating(mode: ProtectionMode, minimum_mode: ProtectionMode) -> ClientProf
     }
 }
 
+/// An import may not move a profile to another gateway.
+///
+/// The same stable name with a new WireGuard key, server name, CA or PQ leaf
+/// is a different gateway: it is refused, and the operator deletes the old
+/// profile first. A new endpoint alone stays allowed.
+#[test]
+fn an_import_cannot_change_the_gateway_identity_of_an_existing_profile() {
+    let known = negotiating(ProtectionMode::MlKem, ProtectionMode::MlKem);
+    let mut same_gateway = negotiating(ProtectionMode::MlKem, ProtectionMode::MlKem);
+    same_gateway.key_negotiation.as_mut().unwrap().endpoint = "autre.example.net:51821".into();
+    assert!(same_gateway
+        .check_gateway_identity_unchanged(&known)
+        .is_ok());
+
+    let mut other_wg = negotiating(ProtectionMode::MlKem, ProtectionMode::MlKem);
+    other_wg.peer_public_key = "autre-cle-wireguard".into();
+    assert!(other_wg.check_gateway_identity_unchanged(&known).is_err());
+
+    for change in [
+        |block: &mut KeyNegotiationSettings| block.server_name = "autre.example.net".into(),
+        |block: &mut KeyNegotiationSettings| block.gateway_ca_der = "QUJD".into(),
+        |block: &mut KeyNegotiationSettings| block.gateway_pq_certificate = "e3t9".into(),
+    ] {
+        let mut other = negotiating(ProtectionMode::MlKem, ProtectionMode::MlKem);
+        change(other.key_negotiation.as_mut().unwrap());
+        let error = other
+            .check_gateway_identity_unchanged(&known)
+            .expect_err("a different gateway is refused")
+            .to_string();
+        assert!(error.contains("Supprimez d'abord ce profil"), "{error}");
+    }
+}
+
 /// Saving a profile must never reopen a weaker negotiation.
 ///
 /// The scenario is ordinary: a screen left open before the floor was
