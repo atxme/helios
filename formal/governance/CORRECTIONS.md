@@ -822,6 +822,12 @@ bornes qui en découlent, les lots qui citent les §11.1, §11.2 et §13. Relect
   trois clés dont la fuite ensemble fait cesser la garantie.
 - `AUT-01-P22` ne revendique plus `ADV-C-TLS-MLDSA`.
 
+### D-212
+
+- Un nonce entièrement nul est refusé à la réception (requête et réponse), comme
+  l'identifiant et le challenge.
+- Reste hors de cette fiche : les nonces de `POST /api/provision`.
+
 ### Textes de gouvernance
 
 - `ETAT.md`, « Résultats à connaître avant de modéliser » : la ligne sur `ETAT-03` décrivait le code de `fced071d` ; mise à jour avec ce document.

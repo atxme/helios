@@ -6751,3 +6751,36 @@ fixes:
   version: aucune, texte seul
   merged_in: a7ccee42
   reexamen: 'Puce du §17.3 ; AUT-01-P22 ne revendique plus ADV-C-TLS-MLDSA. Régression complète, et CI verte après relance d’un essai instable du pilote WireGuard.'
+- id: D-212
+  source: properties/prop-cle/prop-cle.yaml (CLE-04-P01, lecture du code du 2026-12-31)
+  nature: écart
+  status: fusionne
+  proposition: 'Le §4.3 refuse à la réception un identifiant, nonce ou challenge entièrement nul. L’identifiant et le
+    challenge l’étaient ; le nonce client d’une requête et le nonce gateway d’une réponse ne l’étaient pas.'
+  disposition: code
+  decided_by: hote
+  rationale: >-
+    Écart direct à la clause, correction sans changement de format ni de compatibilité : un acteur honnête tire
+    ces valeurs au hasard.
+  clauses:
+  - §4.3
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/D-212.md
+  batch: null
+  branch: fix/formal-D-212
+  commits: [cf019b2c, fe4352fb, 86755ce6]
+  tests: [crates/aether/src/key_negotiation/tests.rs::an_all_zero_nonce_is_refused_on_reception]
+  version: helios 6.13.3, orion 7.13.5
+  merged_in: 63aa5ee4
+  reexamen: 'Relecture distincte (la cible de fuzz negotiation_material aurait signalé de faux plantages : corrigée, compilée,
+    non exécutée), régression complète et CI Windows vertes. Non traité : les nonces de POST /api/provision (enroll.rs),
+    hors négociation V5, restent acceptés nuls (D-213).'
+- id: D-213
+  source: governance/corrections/reviews/D-212.md
+  nature: écart
+  status: a_classer
+  proposition: 'POST /api/provision (enroll.rs) accepte un client_nonce et un gateway_nonce entièrement nuls, et un essai
+    unitaire en accepte un. Le §4.3 vise « tout matériel aléatoire du protocole » ; cette route est hors négociation V5
+    et répond 409 aux pairs porteurs d’une identité ou d’un plancher v5. Proposition (hôte, non relue) : refuser les
+    nonces nuls, ou écrire que la route est hors de la clause.'
