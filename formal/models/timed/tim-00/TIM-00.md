@@ -35,9 +35,10 @@ Auteur : producteur de B36 (Claude Sonnet 5.6). UPPAAL n’est pas utilisé
 | `dense_instant_between_45_and_46` | le temps dense atteint un instant strictement entre 45 et 46 |
 | `ticks_*` | le temps discret à pas de 1 s atteint 45 et 46, et aucun instant entre les deux |
 
-Conséquences. Un saut d’horloge murale ne s’écrit pas sur une horloge
-d’automate : l’écart doit vivre dans une variable entière à valeurs finies, ou
-dans un modèle TLA+. Une garde stricte telle que `now > deadline` n’a sa zone
+Conséquences. Un saut relatif d’horloge murale ne s’écrit pas sur une horloge
+d’automate. Une remise à une valeur entière est acceptée
+(`reset_to_integer_expression`) : un saut vers des écarts finis, tenus dans une
+variable entière, reste exprimable ; les autres cas vont en TLA+. Une garde stricte telle que `now > deadline` n’a sa zone
 de dépassement exacte qu’en temps dense ; en temps discret à la seconde, un
 dépassement de moins d’une seconde disparaît.
 
@@ -54,6 +55,12 @@ Appliqués dans l’ordre ; le premier qui s’applique décide.
 | C5 | elle dépend d’un volume ou d’un compteur non borné | TLA+ |
 | C6 | elle compare des durées écoulées depuis des événements à des constantes | automates temporisés (TChecker) |
 
+**Exception à C2.** Quand la valeur mémorisée ou transmise ne sert qu’à une
+comparaison équivalente à un temps écoulé contre une constante, C2 ne
+s’applique pas et C6 décide. C’est le cas de l’échéance du challenge (origine
+plus 45 s) et de l’horodatage signé de `FRA-04-P01` : avec un écart d’horloge
+constant, `now - ts` est le temps écoulé depuis la signature moins cet écart.
+
 ## Choix par tâche et par propriété
 
 | Tâche | Propriétés ou objet | Critère | Représentation |
@@ -61,7 +68,7 @@ Appliqués dans l’ordre ; le premier qui s’applique décide.
 | TIM-01 | `FRA-01-P04`, `P05`, `P08`, `ETAT-05-P05` : 45 s, 90 s, 10 s | C6 | TChecker |
 | TIM-01 | `FRA-04-P01` : ±30 s, écart d’horloge constant | C6, écart en entier fini | TChecker |
 | TIM-02 | `FIL-03-P01`, `P06`, délais de confirmation et de commit | C6 | TChecker |
-| TIM-03 | `VIE-03` : début et échéance de la durée de vie de 24 h | C6 ; C2 si l’échéance mémorisée est lue | TChecker, TLA+ pour la valeur mémorisée |
+| TIM-03 | `VIE-03` : début et échéance de la durée de vie de 24 h | C6 par l’exception ; C2 si la valeur mémorisée sert à autre chose | TChecker, TLA+ pour la valeur mémorisée |
 | TIM-04 | premier seuil temps ou volume | C5 | TLA+ à temps et volume discrets |
 | TIM-05 | franchissement, observation, retrait | C6 | TChecker |
 | TIM-06 | retard d’observation borné | C6 | TChecker |
@@ -75,7 +82,12 @@ l’alternative ouverte : TIM-07 et TIM-09 vont en temps discret.
 
 ## Hypothèses
 
-Les versions d’outils ci-dessus ; un refus est celui de cette version.
+| ID | Hypothèse | État |
+| --- | --- | --- |
+| `H-TOOL` | un refus ou une acceptation est celui des versions d’outils ci-dessus | constaté par les sondes, sans portée sur d’autres versions |
+
+Les résultats temporels que ce choix prépare se déclarent sous le contrat
+`IFC-06` ; les sondes, qui portent sur les outils, ne l’importent pas.
 
 ## Limites
 

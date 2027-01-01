@@ -62,32 +62,50 @@ fiches de `PROP-IDE`.
 
 ## Écarts et observations
 
-- **Écart entre le texte et le code (§4.5).** Le texte dit qu’Orion ferme s’il
-  n’a pas reçu le commit cinq secondes après sa confirmation et qu’« une preuve
-  plus tardive ne trouve donc plus de candidat à valider ». Dans le modèle, la
-  fermeture est un message qui peut tarder ou se perdre : la gateway continue
-  de lire jusqu’à 45 s après la pose et committe sur un handshake enregistré
-  après l’abandon d’Orion. La conclusion ne vaut que sous ce retard. La
-  divergence de verdict est celle que le §11.5 tolère ; la phrase du §4.5 la
-  dit impossible. Noté, non corrigé.
+- **Écart de classement `contrat` (§4.5 contre §11.2, §11.3 et §13).** Le §4.5
+  dit qu’Orion ferme s’il n’a pas reçu le commit cinq secondes après sa
+  confirmation et qu’« une preuve plus tardive ne trouve donc plus de candidat à
+  valider ». Les §11.2, §11.3 et §13, que le code suit, bornent la preuve par le
+  délai de confirmation et par la fermeture observée par la gateway, non par
+  l’attente d’Orion. Dans le modèle, la fermeture est un message qui peut tarder
+  ou se perdre : la gateway lit jusqu’à 45 s après la pose et committe sur un
+  handshake enregistré après l’abandon d’Orion. La conclusion ne vaut que sous
+  ce retard. La divergence de verdict est celle que le §11.5 tolère. Noté, non
+  corrigé ; `DEC-18` demande une fiche de correction, non ouverte par ce lot.
 - **Commit au-delà de 45 s après la pose** (`commit-later-than-45s-after-pose`,
   atteint). La lecture de la confirmation compte depuis l’envoi de la réponse,
   postérieur à la pose, et une dernière lecture suit toujours la confirmation.
   Le §4.5 ne nomme pas l’origine des 45 s (question Q-11, ouverte).
 - **La gateway expire avant Orion** (`gateway-expires-while-orion-still-waits`,
   atteint). Orion compte depuis sa pose, plus tardive. La gateway restaure et
-  refuse : échec fermé. `IMP-23` (pose d’Orion et délai sous les délais de la
-  gateway) n’est garanti par aucune borne du protocole.
+  refuse : échec fermé.
+- **`IMP-23` ouverte.** Elle porte sur l’idle timeout QUIC de 50 s entre la
+  réception de la réponse par Orion et l’envoi de sa confirmation. Le modèle
+  exclut cet idle ; `AUD-GATE` la donne vérifiable par TIM-02.
 
 ## Hypothèses
 
-- Les minuteries `tokio` expirent à l’échéance (HYP-16) ; temps monotone, sans
-  suspension (TIM-07).
-- La référence de handshake est connue et postérieure à la pose des deux côtés ;
-  une lecture voit le handshake dès qu’il est enregistré.
-- La signature de la confirmation et celle du commit sont correctes ; leur
-  vérification n’a pas de durée.
-- La gateway enregistre le handshake après Orion, à un instant libre.
+Le résultat temporel se déclare sous le contrat `IFC-06`, restreint : source de
+temps écoulé monotone (`IFC-06.c1`), aucun saut d’horloge murale. Le contrat
+permissif (`IFC-06.c2`) n’est pas instruit ici. Les états sont ceux de
+`SPEC-HYPOTHESES` ; `H-*` désigne une hypothèse propre au modèle, absente du
+catalogue.
+
+| ID | Hypothèse | État |
+| --- | --- | --- |
+| `HYP-15` | horloges dans les bornes du modèle : les échéances d’`Instant` et de `tokio` sont atteintes à temps, sans suspension de l’hôte (TIM-07) | mesure sur cible requise |
+| `HYP-18` | la référence de handshake est connue et postérieure à la pose des deux côtés ; une lecture voit le handshake dès qu’il est enregistré | mesure sur cible requise |
+| `HYP-02` | les signatures de la confirmation et du commit ne sont pas forgées | non justifiée |
+| `H-SCHED` | la tâche est ordonnancée à l’échéance, sans retard (`IFC-06.c4` ne le garantit pas) | non justifiée |
+| `H-PROOF-SIGN` | aucun temps ne s’écoule entre la lecture de la preuve et la signature du commit ; la vérification des signatures n’a pas de durée | non justifiée |
+| `H-GW-AFTER` | la gateway enregistre le handshake après Orion, à un instant libre | non justifiée |
+
+`H-PROOF-SIGN` porte `BOUND-commit-45s-after-response` et
+`BOUND-commit-90s-of-connection` : dans le modèle, le commit est l’instant de la
+preuve. Le code attend entre les deux le verrou de `network.toml`, par un appel
+bloquant sans délai (`heliosd`, `key_negotiation/transaction.rs:1715-1735`), et
+le §11.2 place une synchronisation disque avant la signature. Sans cette
+hypothèse, les deux bornes ne valent que pour la lecture de la preuve.
 
 ## Limites
 

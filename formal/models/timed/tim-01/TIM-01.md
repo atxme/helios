@@ -21,7 +21,7 @@ tool:
   version: "TChecker 0.8 (tck-reach sha256 43cc6f58…c464)"
 command: python3 -B formal/models/timed/tim-01/check_tim01.py
 bounds: une connexion (trois successives dans relay.tck), un pair ; temps dense en secondes ; écart d’horloge client dans {-31, -30, 0, 30, 31}, constant ; 2 Gio et 120 s par exécution
-verdict: établie sous hypothèses
+verdict: ouverte
 limits: sans suspension ni saut d’horloge ; authentification abstraite ; FRA-04-P04 ouverte ; voir « Limites »
 reviewer: aucune relecture à ce stade
 artifacts: journaux non conservés ; la commande les régénère
@@ -54,6 +54,9 @@ mutation : les propriétés se mesurent sur elles seules.
 
 ## Verdicts
 
+Le verdict d’ensemble est ouvert, parce que `FRA-04-P04` l’est
+(`ACCEPTANCE-CRITERIA.md`). Les verdicts par propriété sont ceux du tableau.
+
 | Propriété | Énoncé vérifié | Mutation qui la contredit | Verdict |
 | --- | --- | --- | --- |
 | `FRA-01-P04` | acceptation seulement si consommation à 45 s au plus de l’acceptation du flux | `no_deadline`, `rearm_at_request` | établie sous hypothèses |
@@ -73,14 +76,18 @@ hypothèse imposerait le résultat : elle reste ouverte ici et revient à TAM-05
 
 ## Hypothèses
 
-- Les minuteries `tokio` et les lectures d’`Instant` expirent à l’échéance
-  (HYP-16) : l’invariant à 90 s n’a pas de retard d’ordonnancement.
-- Le temps est monotone et sans suspension de l’hôte (TIM-07).
-- L’écart entre les horloges murales client et gateway est constant pendant la
-  connexion (sauts : TIM-09).
-- La lecture de l’horloge de fraîcheur a lieu à l’arrivée de la requête.
-- Une signature lie la requête à son challenge ; la comparaison de challenge est
-  exacte.
+Le résultat temporel se déclare sous le contrat `IFC-06`, restreint : source de
+temps écoulé monotone (`IFC-06.c1`), aucun saut d’horloge murale. Le contrat
+permissif (`IFC-06.c2`) n’est pas instruit ici. Les états sont ceux de
+`SPEC-HYPOTHESES` ; `H-*` désigne une hypothèse propre au modèle, absente du
+catalogue.
+
+| ID | Hypothèse | État |
+| --- | --- | --- |
+| `HYP-15` | horloges dans les bornes du modèle : les échéances d’`Instant` et de `tokio` sont atteintes à temps, sans suspension de l’hôte (TIM-07), et l’écart entre horloges murales client et gateway est constant pendant la connexion (TIM-09) | mesure sur cible requise |
+| `HYP-02` | la signature lie la requête à son challenge ; la comparaison de challenge est exacte | non justifiée |
+| `H-SCHED` | la tâche est ordonnancée à l’échéance, sans retard (`IFC-06.c4` ne le garantit pas) | non justifiée |
+| `H-READ` | la lecture de l’horloge de fraîcheur a lieu à l’arrivée de la requête | non justifiée |
 
 ## Limites
 
