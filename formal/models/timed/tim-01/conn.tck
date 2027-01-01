@@ -1,0 +1,59 @@
+# TIM-01: one gateway negotiation connection. Time unit: 1 s.
+# code_* clocks are the clocks the gateway reads; mon_* are never reset by a
+# mutation and measure what the specification measures.
+system:tim01_conn
+event:a
+process:G
+clock:1:code_life
+clock:1:code_challenge
+clock:1:mon_life
+clock:1:mon_stream
+clock:1:mon_issue
+clock:1:signed
+int:1:-31:31:0:offset
+location:G:init{initial: : committed:}
+location:G:handshake{invariant: code_life<=90}
+location:G:stream{invariant: code_life<=90}
+location:G:issued{invariant: code_life<=90}
+location:G:in_flight{invariant: code_life<=90}
+location:G:arrived{committed:}
+location:G:consumed{committed:}
+location:G:accepted{committed:}
+location:G:waiting{invariant: code_life<=90}
+location:G:confirmed{committed:}
+location:G:done{labels: FRA_01_E05}
+location:G:rejected_expired{labels: rejected_expired}
+location:G:rejected_fresh{labels: rejected_fresh}
+location:G:issued_after_expiry{labels: issued_dead}
+location:G:accepted_at_bound{labels: accepted_at_45}
+location:G:bad_p04{labels: bad_FRA_01_P04}
+location:G:bad_p05{labels: bad_FRA_01_P05}
+location:G:bad_p08{labels: bad_FRA_01_P08}
+location:G:bad_p01{labels: bad_FRA_04_P01}
+# Client wall clock minus gateway wall clock, constant during a connection.
+edge:G:init:handshake:a{do: offset=-31}
+edge:G:init:handshake:a{do: offset=-30}
+edge:G:init:handshake:a{do: offset=0}
+edge:G:init:handshake:a{do: offset=30}
+edge:G:init:handshake:a{do: offset=31}
+edge:G:handshake:stream:a{do: code_challenge=0; mon_stream=0}
+edge:G:stream:issued:a{do: mon_issue=0}
+edge:G:issued:issued_after_expiry:a{provided: mon_stream>45}
+edge:G:issued:in_flight:a{do: signed=0}
+edge:G:in_flight:arrived:a
+edge:G:arrived:consumed:a{provided: code_challenge<=45}
+edge:G:arrived:rejected_expired:a{provided: code_challenge>45}
+edge:G:consumed:accepted:a{provided: signed<=30+offset && signed>=offset-30}
+edge:G:consumed:rejected_fresh:a{provided: signed>30+offset}
+edge:G:consumed:rejected_fresh:a{provided: signed<offset-30}
+edge:G:accepted:bad_p04:a{provided: mon_stream>45}
+edge:G:accepted:bad_p05:a{provided: mon_issue>45}
+edge:G:accepted:bad_p08:a{provided: mon_life>90}
+edge:G:accepted:bad_p01:a{provided: signed>30+offset}
+edge:G:accepted:bad_p01:a{provided: signed<offset-30}
+edge:G:accepted:accepted_at_bound:a{provided: mon_stream>=45 && mon_stream<=45}
+edge:G:accepted:waiting:a
+edge:G:waiting:waiting:a
+edge:G:waiting:confirmed:a
+edge:G:confirmed:bad_p08:a{provided: mon_life>90}
+edge:G:confirmed:done:a{provided: mon_life<=90}
