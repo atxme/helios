@@ -916,6 +916,21 @@ pub(super) struct ActiveIdentityFiles {
     pub(super) private_keystore: std::path::PathBuf,
 }
 
+/// The name of the identity being replaced: its served leaf, otherwise its
+/// bootstrap request. An unreadable file carries no name.
+fn carried_server_name(files: &ActiveIdentityFiles) -> Option<String> {
+    let leaf = std::fs::read(&files.pq_certificate)
+        .ok()
+        .and_then(|encoded| serde_json::from_slice::<PqCertificate>(&encoded).ok())
+        .map(|certificate| certificate.subject);
+    leaf.or_else(|| {
+        read_gateway_bootstrap_request(&files.bootstrap_request)
+            .ok()
+            .flatten()
+            .map(|request| request.server_name)
+    })
+}
+
 pub(super) fn initialize_at(
     server_name: &str,
     gateway_wg_public_key: &str,
@@ -941,6 +956,15 @@ pub(super) fn initialize_at(
         rotate || !already_initialized,
         "a key-negotiation identity already exists; use --rotate to replace it explicitly"
     );
+    // A rotation may keep the name its identity already carries, whatever its
+    // form: the trust domain and every client profile are bound to it. Any
+    // other name is a new one.
+    if !(rotate && carried_server_name(files).as_deref() == Some(server_name.trim())) {
+        aether::certificates::validate_new_gateway_name(server_name.trim()).context(
+            "--server-name must be a lowercase DNS name, never an IP address; clients dial the \
+             endpoint, so the name does not have to resolve",
+        )?;
+    }
     let secret = boot
         .secret()
         .context("TPM secret unavailable: cannot seal the key-negotiation identity")?;
