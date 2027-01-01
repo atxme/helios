@@ -76,6 +76,7 @@ TESTS = {
                     "every_response_field_is_signed",
                     "every_certificate_field_is_signed_and_fingerprinted",
                     "transaction_objects_are_signed_field_by_field",
+                    "names_outside_the_canonical_form_are_currently_accepted",
                 )
             ]
             + [
@@ -92,6 +93,7 @@ TESTS = {
             [
                 "tests::framing_bound::rust01_the_frame_length_is_judged_before_the_payload",
                 "tests::framing_bound::rust01_the_envelope_refuses_unknown_and_duplicated_members",
+                "tests::framing_bound::rust01_the_public_error_currently_accepts_an_unknown_member",
                 "tests::transport::a_negotiation_ends_with_a_commit_and_a_closed_connection",
                 "tests::session_rules::a_signed_commit_for_another_transaction_or_challenge_is_refused",
             ],

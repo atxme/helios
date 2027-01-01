@@ -67,3 +67,11 @@ fn rust01_the_envelope_refuses_unknown_and_duplicated_members() {
         );
     }
 }
+
+/// Gap recorded as it stands: `PublicError` does not refuse unknown members,
+/// against spec §4.1, although its envelope does.
+#[test]
+fn rust01_the_public_error_currently_accepts_an_unknown_member() {
+    let nested = r#"{"type":"error","error":{"code":"rejected","extra":1}}"#;
+    assert!(serde_json::from_str::<ServerMessage>(nested).is_ok());
+}

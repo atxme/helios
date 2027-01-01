@@ -715,3 +715,41 @@ fn rust02_a_stale_request_is_refused_before_any_cryptography() {
         Err(KeyNegotiationError::StaleRequest { .. })
     ));
 }
+
+/// FIL-01-P08, gap recorded as it stands: spec §4.1 refuses these names, but
+/// neither the certificate verification nor the request validation does. A
+/// change of behaviour must update this test and the RUST-01 sheet.
+#[cfg(feature = "key-negotiation-signing")]
+#[test]
+fn rust01_names_outside_the_canonical_form_are_currently_accepted() {
+    let signer = LenientSigner::new();
+    // Not NFC, over 255 bytes, uppercase with a final dot.
+    for subject in [
+        "e\u{301}".to_string(),
+        "a".repeat(300),
+        "Gateway.Example.".into(),
+    ] {
+        let certificate = resigned(&signer, |c| c.subject = subject.clone());
+        assert_eq!(
+            certificate.verify(
+                &signer.ca_public,
+                PqCertificateRole::Client,
+                None,
+                CLIENT_WG_KEY,
+                test_now(),
+            ),
+            Ok(()),
+            "{subject:?}"
+        );
+    }
+    // Uppercase with a final dot, over 253 bytes, not ASCII.
+    for name in [
+        "Gateway.Example.".to_string(),
+        "a".repeat(300),
+        "\u{e9}".into(),
+    ] {
+        let mut edited = request(ProtectionMode::StaticPsk);
+        edited.server_name = name.clone();
+        assert_eq!(edited.validate(), Ok(()), "{name:?}");
+    }
+}

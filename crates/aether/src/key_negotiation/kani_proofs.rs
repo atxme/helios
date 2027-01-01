@@ -52,8 +52,8 @@ fn rust01_optional_fields_are_unambiguous() {
     }
 }
 
-/// Confirmation and commit: injective for one domain, and never equal across
-/// the two domains, over every version, challenge and transaction.
+/// Confirmation and commit: each injective under its domain, and never equal
+/// across the two domains, over every version, challenge and transaction.
 #[kani::proof]
 #[kani::unwind(100)]
 fn rust01_transaction_signed_bytes_are_injective() {
@@ -63,7 +63,11 @@ fn rust01_transaction_signed_bytes_are_injective() {
     let confirmation = pq_transaction_signing_bytes(PQ_CONFIRMATION_DOMAIN, v, &c, &t);
     let other = pq_transaction_signing_bytes(PQ_CONFIRMATION_DOMAIN, w, &d, &u);
     let commit = pq_transaction_signing_bytes(PQ_COMMIT_DOMAIN, w, &d, &u);
+    let first_commit = pq_transaction_signing_bytes(PQ_COMMIT_DOMAIN, v, &c, &t);
     if confirmation == other {
+        assert!(v == w && c == d && t == u);
+    }
+    if first_commit == commit {
         assert!(v == w && c == d && t == u);
     }
     assert!(confirmation != commit);
