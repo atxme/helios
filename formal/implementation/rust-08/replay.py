@@ -209,6 +209,10 @@ def run_tests(groups):
 
 
 def main():
+    arguments = sys.argv[1:]
+    if arguments not in ([], ["--static"]):
+        print(f"usage: replay.py [--static]; unknown arguments: {arguments}", file=sys.stderr)
+        sys.exit(2)
     text = SHEET.read_text("utf-8")
     pinned = check_inputs(text)
     rows = parse_rows(text)
@@ -223,7 +227,7 @@ def main():
     names = {name for row in rows.values() for name in row["tests"]}
     groups = locate_tests(names, pinned)
     print(computed)
-    if "--static" in sys.argv[1:]:
+    if arguments:
         print("RUST-08: sheet consistent with its inputs; no test run, no verdict")
         return
     run_tests(groups)

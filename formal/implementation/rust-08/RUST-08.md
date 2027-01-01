@@ -1,7 +1,7 @@
 ---
 task: RUST-08
 batch: B40
-repo_sha: 3c03389f
+repo_sha: 323e59cb
 inputs:
   - {path: docs/specification/NEGOCIATION-DE-CLE-V5.md, git_blob_or_sha256: 2e5d836a83e3c894145c2338956b8567b4633412}
   - {path: formal/specification/reference/spec-events/events.yaml, git_blob_or_sha256: 3ea7634f4e0cb48e5617b6421431aeffda1d4504}
@@ -76,7 +76,7 @@ inputs:
   - {path: crates/orion-core/src/trust_update.rs, git_blob_or_sha256: 40254ff0dfec4b5fad98061afc6adfd87ab534e9}
   - {path: crates/orion-engine/src/service/connection.rs, git_blob_or_sha256: 564e1493bc8e3086530b2499f46e67911d57f9d3}
   - {path: crates/orion-engine/src/service/connection/tests.rs, git_blob_or_sha256: 4ac8bb05b9e398cc28eb93d4df8347b2c49cbd61}
-  - {path: formal/implementation/rust-08/replay.py, git_blob_or_sha256: 8874acbd703743674b3355978d7c4deea8ccbdbc}
+  - {path: formal/implementation/rust-08/replay.py, git_blob_or_sha256: 6cf3daa4d556630ad67925dec6e2d91874ccf311}
 tool:
   name: python3 + PyYAML ; cargo test
   version: "cargo 1.100.0"
@@ -84,7 +84,7 @@ command: python3 -B -I formal/implementation/rust-08/replay.py
 bounds: tests nommés sur hôte WSL2, sans noyau WireGuard réel, TPM ni WireGuard-NT ; aucune trace d'exécution confrontée à un modèle
 verdict: ouverte
 limits: correspondance établie par lecture du code et par le nom des tests, dont le corps n'a été relu que pour les lignes « testée », souvent sur une doublure du plan de données ; les états sont un jugement du producteur, le rejeu n'en contrôle que la forme ; événements hors code non observés ; les tests réservés à Windows (création et import d'enrôlement) ne sont ni cités ni exécutés
-reviewer: relecteur indépendant de B40, sur 3c03389f, un point bloquant sur les tests cités, corrigé ensuite ; contre-relecture non faite
+reviewer: relecteur indépendant de B40, sur 3c03389f, un point bloquant sur les tests cités, corrigé ensuite ; contre-relecture de 323e59cb faite, sans point bloquant
 artifacts: journaux non conservés ; la commande les régénère
 ---
 # RUST-08 : correspondance des événements
@@ -200,7 +200,7 @@ cas nominal. États :
 | `HandshakePublished` | `D/orchestrator/observation.rs:spawn_handshake_poller` | aucun | aucun | hors code | - |
 | `HandshakeReadByGateway` | `H/transaction.rs:observe_peer`, `H/protocol.rs:confirm_unless_departed` | «handshake proof read from the data plane» | `a_handshake_recorded_one_round_trip_late_is_proven_without_a_full_tick` | testée | - |
 | `HandshakeReadByOrion` | `O/backend/negotiation.rs:wait_for_new_handshake`, `O/backend/wireguard.rs:last_handshake` | aucun | `only_a_handshake_later_than_the_reference_confirms_negotiation` | testée | - |
-| `ConfirmationSent` | `O/key_negotiation.rs:confirm`, `N/client.rs:confirm` | «key negotiation: sending the confirmation over the QUIC session» | `a_negotiation_ends_with_a_commit_and_a_closed_connection` | testée | - |
+| `ConfirmationSent` | `O/key_negotiation.rs:confirm`, `N/client.rs:confirm` | «key negotiation: sending the confirmation over the QUIC session» | `a_negotiation_ends_with_a_commit_and_a_closed_connection`, `a_lost_confirmation_is_repaired_up_to_a_verified_commit` | testée | - |
 | `ConfirmationReceived` | `N/server.rs:handle_connection` | aucun | `a_negotiation_ends_with_a_commit_and_a_closed_connection` | testée | - |
 | `ConfirmationAccepted` | `H/protocol.rs:confirm_unless_departed` | «confirmation refused: its signature is not the client's» | `a_commit_names_the_peer_the_mode_and_the_generation` | testée | - |
 | `HandshakeProofEvaluated` | `H/protocol.rs:confirm_unless_departed` | «handshake proof read from the data plane» | `same_or_older_handshake_cannot_confirm_but_a_newer_one_can`, `a_confirmation_without_a_fresh_handshake_is_refused` | testée | - |
@@ -221,7 +221,7 @@ cas nominal. États :
 | `OrionDeclaredUp` | `O/backend/negotiation.rs:negotiate_and_mount` | «négociation confirmée ({mode:?}) — un handshake WireGuard a réussi » | `a_lost_confirmation_is_repaired_up_to_a_verified_commit` | testée | - |
 | `OrionReceiptStored` | `O/backend/controller.rs:posed`, `O/backend/negotiation.rs:negotiate_and_mount` | aucun | `a_lost_confirmation_is_repaired_up_to_a_verified_commit` | testée | - |
 | `OrionFloorElevationDispatched` | `E/service/connection.rs:raise_key_negotiation_floor` | «unable to persist the raised key-negotiation floor» | `mlkem_observation_raises_a_static_floor_in_memory_and_in_the_vault` | testée | - |
-| `QuicConnectionClosed` | `N/server.rs:drain_then_close`, `N/client.rs:confirm`, `N/server.rs:refuse` | aucun | `a_wrong_challenge_is_refused_then_the_connection_is_closed` | testée | - |
+| `QuicConnectionClosed` | `N/server.rs:drain_then_close`, `N/client.rs:confirm`, `N/server.rs:refuse` | aucun | `a_wrong_challenge_is_refused_then_the_connection_is_closed` (le test ne couvre que la fermeture après un refus, pas celle qui suit un commit) | testée | - |
 | `OrionNegotiationStarted` | `O/backend/negotiation.rs:negotiate_and_mount` | «: ouverture vers {endpoint}» | `temporary_identity_failures_reach_every_attempt` | testée | - |
 | `OrionNegotiationEnded` | `O/backend/negotiation.rs:negotiate_and_mount` | aucun | `a_failed_negotiation_releases_the_promotion` | testée | - |
 | `NegotiationAttemptFailed` | `O/backend/negotiation.rs:negotiate_and_mount` | «key negotiation: attempt failed, nothing installed on the data plane» | `transient_identity_failures_use_the_bounded_negotiation_retries` | testée | - |
@@ -296,7 +296,7 @@ cas nominal. États :
 | `ClockRead` | `H/mod.rs:unix_time_now` | aucun | `an_unreadable_clock_at_the_commit_is_an_internal_failure` | lue | - |
 | `WallClockStepped` | aucun | aucun | `a_backward_wall_clock_jump_does_not_reclaim` | hors code | - |
 | `HostSuspended` | aucun | aucun | `a_suspend_counts_toward_the_lifetime_without_the_wall_clock` | hors code | - |
-| `TimerExpired` | `N/server.rs:handle_connection`, `N/transaction.rs:clamp` | aucun | `each_unusable_confirmation_names_its_cause` | testée | - |
+| `TimerExpired` | `N/server.rs:handle_connection`, `N/transaction.rs:clamp` | aucun | `each_unusable_confirmation_names_its_cause` (délai de confirmation seul ; ni la durée absolue de la connexion ni la validité du challenge) | testée | - |
 | `SlotAdmissionReconciled` | `H/transaction.rs:settle_admission`, `H/transaction.rs:revoke_unadmitted` | aucun | `periodic_reclaimer_revokes_a_peer_removed_from_admission` | testée | - |
 | `StaleOperationRefused` | `H/transaction.rs:install_candidate`, `D/orchestrator/data_plane.rs:install_peer_psk` | «PSK request refused: the peer's admission was retired since it was decided» | `a_candidate_of_a_retired_admission_is_refused`, `a_rolled_back_preparation_cannot_install_its_candidate_late` | testée | - |
 
@@ -442,7 +442,7 @@ Aucun n'est corrigé ici ; aucun code ni contrat n'est modifié.
   `prepare`. La ligne et le compteur de la console annoncent donc une
   restauration qui peut ne pas avoir eu lieu, y compris après une écriture
   refusée. `RollbackTriggered` et `SlotRestoredLogically` ne peuvent pas être
-  observés par là. Aucun effet sur le slot n'est allégué.
+  distingués d'un appel sans effet. Aucun effet sur le slot n'est allégué.
 - `E4`, catalogue contre contrat et code. Le catalogue décrit une échéance
   constatée pendant `preparing`, mémorisée comme événement différé. Aucun
   événement différé n'est mémorisé : `reclaimable` ignore le slot, et
