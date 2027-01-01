@@ -110,7 +110,20 @@ if [ ! -f "$TARGET_CONFIG" ]; then
     SERVER_NAME="${HELIOS_SERVER_NAME:-$TARGET_HOST}"
     WG_PORT="${HELIOS_WG_PORT:-51820}"
     KEY_PORT="${HELIOS_KEY_NEGOTIATION_PORT:-51821}"
-    WG_ENDPOINT="${HELIOS_WG_ENDPOINT:-$SERVER_NAME:$WG_PORT}"
+    # A gateway name is never an address (spec V5 §4.1), and it need not
+    # resolve: the endpoint defaults to the host actually reached.
+    case "$SERVER_NAME" in
+        *:*) bare_name="" ;;
+        *) bare_name="${SERVER_NAME##*.}" ;;
+    esac
+    case "$bare_name" in
+        *[!0-9]*) ;;
+        *)
+            echo "set HELIOS_SERVER_NAME to a DNS name: an IP address cannot name the gateway" >&2
+            exit 1
+            ;;
+    esac
+    WG_ENDPOINT="${HELIOS_WG_ENDPOINT:-$TARGET_HOST:$WG_PORT}"
     DEFAULT_CLIENT="${HELIOS_DEPLOY_CLIENT_NAME:-poste-windows}"
     {
         printf 'target=%s\n' "$TARGET"

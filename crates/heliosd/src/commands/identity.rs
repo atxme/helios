@@ -20,6 +20,12 @@ pub(crate) fn init_key_negotiation(
     client_pq_ca: &std::path::Path,
     rotate: bool,
 ) -> anyhow::Result<()> {
+    // Before the vault is touched: this name is signed into the identity and
+    // can only be changed by creating another one.
+    aether::certificates::validate_new_gateway_name(server_name).context(
+        "--server-name must be a lowercase DNS name, never an IP address; clients dial the \
+         endpoint, so the name does not have to resolve",
+    )?;
     let tpm = TpmSettings::default();
     let boot = unlock_tpm_for_offline_command(&tpm)
         .context("unlocking the TPM vault for key-negotiation identity creation")?;

@@ -60,11 +60,12 @@ usage() {
     cat >&2 <<'EOF'
 Usage : ./scripts/key-negotiation-setup.sh [hôte-ssh] [options]
 
-  --server-name N    Nom/IP que le certificat gateway authentifie
+  --server-name N    Nom DNS que le certificat gateway authentifie
                      (défaut : l'hôte SSH). C'est une IDENTITÉ, pas une
                      adresse : le client la vérifie dans le certificat sans
-                     jamais s'y connecter. Elle peut donc rester l'IP LAN
-                     alors que les endpoints du profil sont publics.
+                     jamais s'y connecter, elle n'a donc pas à se résoudre.
+                     Une nouvelle identité refuse une adresse IP : un hôte SSH
+                     donné par son IP impose cette option.
   --port-nego P      Port UDP de négociation (défaut : 51821)
   --gateway-only     Accepté pour compatibilité : le script ne fait plus que ça
   --skip-network     Keep network.toml unchanged

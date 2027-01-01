@@ -175,8 +175,8 @@ pub use approval::{
 };
 pub use capability::{CapabilityGrant, CapabilityRequirement, CapabilityScope, CapabilityTokens};
 pub use encoding::{
-    verify_ml_dsa_87, DerCertificate, Fingerprint, Id16, MlDsa87PublicKey, MlDsa87Signature,
-    TrustDomainId, WireGuardKey,
+    validate_new_gateway_name, verify_ml_dsa_87, DerCertificate, Fingerprint, Id16,
+    MlDsa87PublicKey, MlDsa87Signature, TrustDomainId, WireGuardKey,
 };
 pub use webauthn::WebAuthnAssertion;
 pub use window::{
