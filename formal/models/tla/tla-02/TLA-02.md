@@ -8,17 +8,17 @@ inputs:
   - {path: formal/properties/prop-schema/mutation-lot.yaml, git_blob_or_sha256: 9d2c0f05d27aa80b170c9ce5f8339b318983128e}
   - {path: crates/aether-key-negotiation/src/server.rs, git_blob_or_sha256: 8c363a7ddb661dba57bbb6935e58f8a99b35e845}
   - {path: crates/heliosd/src/key_negotiation/protocol.rs, git_blob_or_sha256: 15e7a86cf5ad390c684708d20013ad37c63510cf}
-  - {path: formal/models/tla/tla-02/Challenge.tla, git_blob_or_sha256: aa53193999ddcbfac888e97239da741556c0adc9}
-  - {path: formal/models/tla/tla-02/check_challenge.py, git_blob_or_sha256: cdb72648f8473ebf98a74357a8a662051c7a6de5}
+  - {path: formal/models/tla/tla-02/Challenge.tla, git_blob_or_sha256: 95f356df637740d74427f43674847e6ca887e659}
+  - {path: formal/models/tla/tla-02/check_challenge.py, git_blob_or_sha256: 75aabb9e410ad794306f00aad2c8a28e79f4f06c}
   - {path: formal/models/tla/replay_tla.py, git_blob_or_sha256: 952be066a5f3dd688ce6bc3c46deb5ab9f2ebac8}
 tool:
   name: tlc
   version: "TLC2 2.19 (rev 5a47802) ; tla2tools.jar sha256 936a2620…0e88"
 command: python3 -B formal/models/tla/tla-02/check_challenge.py
-bounds: 3 connexions (2 vers la gateway 1, 1 vers la gateway 2), 2 requêtes signées, 1 redémarrage ; second passage à 4 connexions (2 par gateway), 1 requête, sans redémarrage ; 8 fils TLC ; 3600 s par variante ; hôte WSL2
+bounds: 3 connexions (2 vers la gateway 1, 1 vers la gateway 2), 2 requêtes signées, 1 redémarrage ; second passage à 4 connexions (2 par gateway), 1 requête, sans redémarrage ; 4 fils TLC ; TLC_JAVA_OPTS=-Xmx3g ; 3600 s par variante ; hôte WSL2
 verdict: établie sous hypothèses
 limits: un pair, deux gateways, aucun mode ni temps ; voir « Abstractions et limites »
-reviewer: à désigner (relecteur distinct de B29) ; non relu
+reviewer: relecteur distinct, une passe sur a5725524 ; retouches non relues
 artifacts: journaux non conservés ; la commande les régénère
 ---
 
@@ -35,20 +35,34 @@ n'importe quelle gateway.
 
 ## Ce qui est vérifié
 
-Les variantes fidèles vérifient `TypeOK` et les quatorze invariants.
+Les variantes fidèles vérifient `TypeOK` et les quatorze invariants :
+10 417 221 états distincts à 3 connexions, 12 999 003 à 4 connexions.
 
-| Fiche | Contredit par | Retire ou change |
-| --- | --- | --- |
-| `FRA-01-P03` | `replace_challenge` | le refus de la seconde demande |
-| `FRA-01-P04` | `no_expiry_check` | l'échéance à la consommation |
-| `FRA-01-P06` (*) | `refusal_keeps_open` | la fermeture après refus |
-| `FRA-02-P01` | `nonatomic_consume` | la lecture unique et le retrait atomique |
-| `FRA-02-P02` | `nonatomic_no_slot` | de plus, la réservation unique par pair |
-| `FRA-02-P03` | `global_table` | le challenge propre à la connexion |
-| `FRA-02-P04` | `no_target_check` | le contrôle de la gateway désignée |
-| `FRA-02-P06` | `consume_after_accept` | la consommation avant l'acceptation |
-| `FRA-02-P08` | `no_challenge_compare` | la comparaison du challenge présenté |
-| `FRA-02-P09` | `consume_at_reserve` | la consommation au rang 1 |
+La colonne « nature » dit ce que vaut le résultat. « Contrôle direct » :
+l'invariant tient par une garde du code que le modèle recopie. « Traitement
+séquentiel » : il tient par l'ordre des pas d'un lecteur unique. Comme pour
+`FRA-01-P02` plus bas, aucun de ces résultats ne va au-delà de la présence de
+cette garde ou de cet ordre ; TLC vérifie qu'aucun entrelacement, rejeu ou
+redémarrage exploré ne les contourne.
+
+| Fiche | Nature | Contredit par | Retire ou change |
+| --- | --- | --- | --- |
+| `FRA-01-P04` | contrôle direct | `no_expiry_check` | l'échéance à la consommation |
+| `FRA-01-P06` (*) | contrôle direct (un seul opérateur de refus) | `refusal_keeps_open` | la fermeture après refus |
+| `FRA-02-P01` | traitement séquentiel | `nonatomic_consume` | la lecture unique et le retrait atomique |
+| `FRA-02-P02` | deux défenses combinées | `nonatomic_no_slot`, `nonatomic_end_keeps_open` | voir ci-dessous |
+| `FRA-02-P03` | contrôle direct | `global_table` | le challenge propre à la connexion |
+| `FRA-02-P04` | contrôle direct | `no_target_check` | le contrôle de la gateway désignée |
+| `FRA-02-P06` | traitement séquentiel | `consume_after_accept` | la consommation avant l'acceptation |
+| `FRA-02-P08` | contrôle direct | `no_challenge_compare` | la comparaison du challenge présenté |
+| `FRA-02-P09` | traitement séquentiel | `consume_at_reserve` | la consommation au rang 1 |
+
+**`FRA-02-P02` sous lecture concurrente.** Elle tient encore
+(`nonatomic_slot_keeps_P02`) par deux faits réunis : une seule réservation par
+pair et par gateway, **et** toute fin de transaction ferme la connexion, donc
+détruit le second traitement. Retirer l'un ou l'autre la contredit : la
+réservation (`nonatomic_no_slot`), ou la fermeture, la première transaction
+libérant le slot sans fermer (`nonatomic_end_keeps_open`).
 
 **Vrais par la forme du modèle, non comptés comme résultats.** Le modèle
 recopie ici la structure du code ; la mutation change cette structure.
@@ -57,11 +71,12 @@ recopie ici la structure du code ; la mutation change cette structure.
 | --- | --- | --- |
 | `FRA-01-P01` | le challenge est un compteur (`HYP-04`) | `cached_challenge` |
 | `FRA-01-P02` | la consommation ne lit que l'état de la connexion | `global_table` |
+| `FRA-01-P03` | un compteur par connexion (`challenge_requests`) refuse la seconde demande | `replace_challenge` |
 | `FRA-01-P07` | la fermeture détruit l'état de la connexion | `survive_close` |
 | `FRA-02-P05` | le redémarrage détruit les connexions | `persist_challenge` |
 
-(*) `FRA-01-P06` est presque du même ordre : tous les refus passent par un seul
-opérateur qui ferme. Les branches du code ont été lues, non testées.
+(*) `FRA-01-P06` est presque du même ordre que ce second tableau : tous les refus
+passent par un seul opérateur qui ferme. Les branches du code ont été lues, non testées.
 
 **Non-vacuité.** TLC atteint `FRA-01-E01`, `E02`, `E03`, `E04`, `E06` et
 `FRA-02-E01` à `E05`. Ces témoins sont des formes affaiblies des énoncés : ils
@@ -81,8 +96,10 @@ périmètre. Trois attendus de mutation ne se vérifient pas tels qu'écrits
   qu'il reste atteint ;
 - `MUT-01` pris à la lettre (ne plus retirer le challenge) ne contredit rien
   (`removal_dropped_alone_is_inert`) : une connexion ne lit qu'une requête ;
-- avec lecture concurrente, `FRA-02-P01` tombe mais `FRA-02-P02` tient encore
-  grâce à la réservation unique (`nonatomic_slot_keeps_P02`).
+- avec lecture concurrente, `FRA-02-P01` tombe, comme la fiche l'attend, mais
+  `FRA-02-P02` tient encore tant que restent la réservation unique et la
+  fermeture à la fin de toute transaction : la fiche demande une précision, non
+  un renversement.
 
 ## Abstractions et limites
 
@@ -103,6 +120,10 @@ périmètre. Trois attendus de mutation ne se vérifient pas tels qu'écrits
   redémarrage n'est exploré qu'à 3 connexions.
 - La propriété du slot n'est pas revérifiée ici (TLA-01) ; le commit est une
   fin de transaction sans contrôle.
+- Le slot est libéré dans le même pas que la fermeture : ni rollback retardé ni
+  repos après rollback.
+- Pendant l'attente de confirmation, la seule trame fautive essayée est une
+  seconde requête.
 - Bornes : celles de l'en-tête ; rien au-delà. Interblocage non contrôlé,
   aucune équité, sûreté et atteignabilité seulement.
 - La correspondance Rust est une lecture ; aucun test n'a été exécuté.

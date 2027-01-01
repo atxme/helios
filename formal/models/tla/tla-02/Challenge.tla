@@ -35,7 +35,7 @@ VARIABLES
 
 vars == <<cx, signed, nextC, table, slot, restarts, h>>
 
-Idle == [st |-> "idle", chal |-> 0, expired |-> FALSE,
+Idle == [st |-> "idle", chal |-> 0, asked |-> FALSE, expired |-> FALSE,
          h1 |-> NoHandler, h2 |-> NoHandler]
 
 Init ==
@@ -146,8 +146,7 @@ Open(s) ==
 (* A challenge_request frame read before the request. *)
 ChallengeRequest(s) ==
   /\ cx[s].st = "open" /\ cx[s].h1.stage = "none"
-  /\ IF \E e \in h.issued : e.s = s
-        /\ Mutation \notin {"replace_challenge"}
+  /\ IF cx[s].asked /\ Mutation # "replace_challenge"   \* challenge_requests > 0
      THEN Refuse(s, 0, "protocol", NoReq, "second")
      ELSE LET cached == Mutation = "cached_challenge"
                         /\ \E e \in h.issued : GwOf(e.s) = GwOf(s)
@@ -155,7 +154,7 @@ ChallengeRequest(s) ==
                    THEN (CHOOSE e \in h.issued : GwOf(e.s) = GwOf(s)).c
                    ELSE nextC
           IN /\ nextC <= MaxChal
-             /\ cx' = [cx EXCEPT ![s].chal = c]
+             /\ cx' = [cx EXCEPT ![s].chal = c, ![s].asked = TRUE]
              /\ nextC' = IF cached THEN nextC ELSE nextC + 1
              /\ table' = table \cup {c}
              /\ h' = EvIssued(h, s, c)
@@ -177,7 +176,8 @@ Expected(s, r) ==
 Matches(s, r) ==
   Mutation = "no_challenge_compare" \/ Expected(s, r) = r.chal
 
-Nonatomic == Mutation \in {"nonatomic_consume", "nonatomic_no_slot"}
+Nonatomic == Mutation \in {"nonatomic_consume", "nonatomic_no_slot",
+                           "nonatomic_end_keeps_open"}
 Deferred == Mutation \in {"consume_at_reserve", "consume_after_accept"}
 
 Receivable(s) ==
@@ -271,6 +271,14 @@ Commit(s) ==
   /\ h' = [h EXCEPT !.closed = @ \cup {s}]
   /\ UNCHANGED <<signed, nextC, table, restarts>>
 
+\* Mutation: the first transaction ends and frees the reservation without
+\* closing the connection, so the second reader goes on.
+EndWithoutClose(s, n) ==
+  /\ Mutation = "nonatomic_end_keeps_open" /\ Handle(s, n).stage = "accepted"
+  /\ cx' = With(s, n, [Handle(s, n) EXCEPT !.stage = "ended"])
+  /\ slot' = Free(GwOf(s), s)
+  /\ UNCHANGED <<signed, nextC, table, restarts, h>>
+
 -----------------------------------------------------------------------------
 Close(s) ==
   /\ cx[s].st = "open"
@@ -317,6 +325,7 @@ Next ==
   \/ \E s \in Conns : \/ Open(s) \/ ChallengeRequest(s) \/ Commit(s) \/ Close(s)
                       \/ Expire(s) \/ TakeAfterAccept(s) \/ InjectOnClosed(s)
                       \/ \E n \in {1, 2} : Take(s, n) \/ Check(s, n) \/ Reserve(s, n)
+                                        \/ EndWithoutClose(s, n)
                       \/ \E r \in signed : \/ SecondFrame(s, r)
                                            \/ Receive(s, 1, r) \/ Receive(s, 2, r)
   \/ \E r \in Requests : Sign(r)

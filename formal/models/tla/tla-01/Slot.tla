@@ -7,13 +7,17 @@
 (* write made under that lock is part of the section.                 *)
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS Tx,        \* transaction identifiers (distinct draws, HYP-04)
+CONSTANTS Tx,        \* one negotiation per connection: identifier and challenge
+          Twins,     \* members of Tx that present the same identifier
           MaxGen,    \* bounded generation counter (HYP-15)
           MaxRestarts,
           Mutation   \* "none" or the name of one injected defect
 
 None == "none"
 NoSnap == MaxGen + 1
+\* The identifier the client chose. The challenge is the connection's own, so
+\* comparing it amounts to comparing the member of Tx itself.
+Tid(t) == IF t \in Twins THEN Twins ELSE t
 
 VARIABLES
   g,     \* the gateway state of one peer, as a record
@@ -33,7 +37,7 @@ Init ==
   /\ g = InitGateway
   /\ tk = [t \in Tx |-> [pc |-> "new", gen |-> 0, rb |-> None]]
   /\ h = [open |-> {}, gen |-> [t \in Tx |-> 0], last |-> 0,
-          exhausted |-> FALSE, bad |-> {}, seen |-> {}]
+          exhausted |-> FALSE, bad |-> {}, seen |-> {}, refused |-> {}]
 
 -----------------------------------------------------------------------------
 (* Events. Each one updates the ghosts and records the violations it causes. *)
@@ -86,7 +90,7 @@ Put(r) == g' = r.g /\ h' = r.h
 -----------------------------------------------------------------------------
 (* prepare: the reservation section (protocol.rs). *)
 Free(gg, t) ==
-  /\ gg.slot # "revoked" /\ t \notin gg.replay
+  /\ gg.slot # "revoked" /\ \A u \in gg.replay : Tid(u) # Tid(t)
   /\ gg.reserved = {} /\ ~gg.rest
 
 \* The two checked_add of prepare.
@@ -130,7 +134,8 @@ ReserveAfterTest(t) ==
 (* Ownership guards. The mutation names say which comparison is removed; the *)
 (* test that the slot is `preparing` is never removed.                       *)
 Preparing(gg) == gg.slot = "preparing"
-OwnerOk(gg, t) == gg.owner = t
+OwnerOk(gg, t) == Tid(gg.owner) = Tid(t)          \* the code compares identifiers
+Recorded(gg, t) == \E u \in gg.active : Tid(u) = Tid(t)  \* `active` is keyed by them
 GenOk(gg, t) == gg.gen = tk[t].gen
 
 InstallGuard(gg, t) ==
@@ -153,13 +158,13 @@ Install(t) ==
                                 !.active = IF ok THEN @ \cup {t} ELSE @]
             /\ h' = EvOwnerCall(r.h, t, tk[t].gen)
             /\ tk' = IF ok THEN [tk EXCEPT ![t].pc = "installed"]
-                     ELSE Fail(t, "unknown")
+                     ELSE Fail(t, "known")
      ELSE /\ g' = r.g /\ h' = See(r.h, "staleInstallRefused")
-          /\ tk' = Fail(t, "unknown")
+          /\ tk' = Fail(t, "known")
 
 (* confirm, first and second sections: owned and still ours. *)
 CheckGuard(gg, t) ==
-  /\ t \in gg.active
+  /\ Recorded(gg, t)
   /\ GenOk(gg, t) /\ Preparing(gg) /\ OwnerOk(gg, t)
   /\ gg.gen < MaxGen \/ Mutation = "late_exhaustion"
 
@@ -172,7 +177,7 @@ Check(t) ==
 
 (* confirm, last section: signature and transition (point of no return). *)
 SignGuard(gg, t) ==
-  /\ (Mutation \notin {"sign_no_active", "sign_no_gen_no_active"}) => t \in gg.active
+  /\ (Mutation \notin {"sign_no_active", "sign_no_gen_no_active"}) => Recorded(gg, t)
   /\ (Mutation \notin {"sign_no_gen", "sign_no_gen_no_active"}) => GenOk(gg, t)
   /\ gg.gen < MaxGen \/ Mutation = "late_exhaustion"
 
@@ -188,8 +193,10 @@ Sign(t) ==
           /\ g' = [r.g EXCEPT !.gen = a, !.slot = mode,
                               !.owner = IF mode = "committed" THEN t ELSE None,
                               !.prevSlot = "empty", !.prevOwner = None,
-                              !.active = @ \ {t}, !.reserved = @ \ {t}]
-          /\ h' = See(EvEnded(h1, t, a), "E01")
+                              !.active = {u \in @ : Tid(u) # Tid(t)},
+                              !.reserved = @ \ {t}]
+          /\ h' = LET h2 == See(EvEnded(h1, t, a), "E01")
+                  IN IF t \in h.refused THEN See(h2, "commitAfterRefusedRestore") ELSE h2
           /\ tk' = [tk EXCEPT ![t].pc = "committed"]
      ELSE /\ g' = r.g /\ h' = See(r.h, "staleSignRefused")
           /\ tk' = Fail(t, "known")
@@ -202,11 +209,15 @@ Drop(t) ==
   /\ tk' = Fail(t, IF tk[t].pc = "reserved" THEN "unknown" ELSE "known")
   /\ UNCHANGED <<g, h>>
 
-\* A rollback guard that fires for a transaction already committed: an
-\* over-approximation of a late or duplicated rollback.
-LateGuard(t) ==
-  /\ tk[t].pc = "committed" /\ tk[t].rb = None
-  /\ tk' = [tk EXCEPT ![t].rb = "known"]
+(* Any further rollback a connection may ask, while its process lives:      *)
+(* the guard after prepare already called abandon, the guard of a refused   *)
+(* reservation, a rollback while the owner can still confirm, or a late one *)
+(* after the commit. Over-approximation: the generation may be known or not. *)
+ExtraRollback(t) ==
+  /\ tk[t].pc \in {"installed", "checked", "committed", "done"} /\ tk[t].rb = None
+  /\ \E k \in {"known", "unknown"} :
+       /\ k = "known" => tk[t].gen > 0
+       /\ tk' = [tk EXCEPT ![t].rb = k]
   /\ UNCHANGED <<g, h>>
 
 (* abandon: one section; the restore write is acknowledged or refused. *)
@@ -215,13 +226,18 @@ Abandon(t) ==
       genRead == Mutation \notin {"restore_no_gen", "restore_no_gen_no_owner"}
       ownerRead == Mutation \notin {"restore_no_owner", "restore_no_gen_no_owner"}
       genStale == genRead /\ tk[t].rb = "known" /\ ~GenOk(r.g, t)
-      mine == Preparing(r.g) /\ (ownerRead => OwnerOk(r.g, t))
+      \* transaction identifier and challenge; the mutation drops the challenge
+      same == IF Mutation = "restore_no_challenge"
+              THEN OwnerOk(r.g, t) ELSE r.g.owner = t
+      mine == Preparing(r.g) /\ (ownerRead => same)
       done == [tk EXCEPT ![t].rb = None]
   IN
   /\ tk[t].rb # None
   /\ IF genStale \/ ~mine
      THEN /\ g' = [r.g EXCEPT !.active = IF genStale THEN @ ELSE @ \ {t}]
-          /\ h' = See(r.h, "staleRollbackRefused")
+          /\ h' = LET h1 == See(r.h, "staleRollbackRefused")
+                  IN IF Preparing(r.g) /\ r.g.owner # t /\ OwnerOk(r.g, t)
+                     THEN See(h1, "twinRollbackRefused") ELSE h1
           /\ tk' = done
      ELSE IF r.g.gen = MaxGen
      THEN /\ Put(r) /\ tk' = done
@@ -231,8 +247,11 @@ Abandon(t) ==
               h2 == IF t \in r.h.open THEN See(h1, "E02") ELSE h1
           IN
           IF ~ok
-          THEN \* refused write: the slot stays preparing, asked again later
-               /\ g' = r.g /\ h' = See(h2, "restoreRefused") /\ UNCHANGED tk
+          THEN \* refused write: the slot stays preparing; the reclaimer asks
+               \* again with no generation (resume_refused_restores)
+               /\ g' = r.g
+               /\ h' = [See(h2, "restoreRefused") EXCEPT !.refused = @ \cup {t}]
+               /\ tk' = [tk EXCEPT ![t].rb = "unknown"]
           ELSE /\ g' = [r.g EXCEPT !.gen = a, !.slot = r.g.prevSlot,
                                    !.owner = r.g.prevOwner,
                                    !.prevSlot = "empty", !.prevOwner = None,
@@ -289,12 +308,12 @@ Restart ==
   /\ g.restarts < MaxRestarts
   /\ g' = [InitGateway EXCEPT !.restarts = g.restarts + 1, !.admitted = g.admitted]
   /\ tk' = [t \in Tx |-> IF tk[t].pc = "new" THEN tk[t]
-                          ELSE [pc |-> "done", gen |-> tk[t].gen, rb |-> None]]
+                          ELSE [pc |-> "dead", gen |-> tk[t].gen, rb |-> None]]
   /\ h' = See([h EXCEPT !.open = {}, !.last = 0, !.exhausted = FALSE], "restart")
 
 Next ==
   \/ \E t \in Tx : Reserve(t) \/ TestFree(t) \/ ReserveAfterTest(t) \/ Install(t)
-                   \/ Check(t) \/ Sign(t) \/ Drop(t) \/ LateGuard(t)
+                   \/ Check(t) \/ Sign(t) \/ Drop(t) \/ ExtraRollback(t)
                    \/ Abandon(t) \/ Release(t)
   \/ RestEnds \/ Observe \/ Reclaim \/ Remove \/ Readmit \/ Sweep \/ Restart
 
@@ -326,6 +345,8 @@ Not_StaleInstallRefused == "staleInstallRefused" \notin h.seen
 Not_StaleSignRefused == "staleSignRefused" \notin h.seen
 Not_StaleRollbackRefused == "staleRollbackRefused" \notin h.seen
 Not_RestoreRefused == "restoreRefused" \notin h.seen
+Not_CommitAfterRefusedRestore == "commitAfterRefusedRestore" \notin h.seen
+Not_TwinRollbackRefused == "twinRollbackRefused" \notin h.seen
 \* A transaction committed after the peer was revoked and admitted again.
 Not_CommitAfterRevival == ~("revived" \in h.seen /\ "E01" \in h.seen)
 =============================================================================

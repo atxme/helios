@@ -47,6 +47,7 @@ VARIANTS = (
         broken("survive_close", "FRA_01_P07"),
         broken("nonatomic_consume", "FRA_02_P01"),
         broken("nonatomic_no_slot", "FRA_02_P02"),
+        broken("nonatomic_end_keeps_open", "FRA_02_P02"),
         broken("global_table", "FRA_02_P03"),
         broken("no_target_check", "FRA_02_P04"),
         broken("persist_challenge", "FRA_02_P05"),
@@ -72,4 +73,4 @@ VARIANTS = (
 
 if __name__ == "__main__":
     sys.exit(replay(Path(__file__).with_name("Challenge.tla"), VARIANTS, CONSTANTS, SAFETY,
-                    workers=8, timeout=3600))
+                    workers=4, timeout=3600))
