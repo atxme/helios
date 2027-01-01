@@ -172,6 +172,36 @@ def check_doors():
             fail(f"callers of {pattern} differ: {sorted(found)}")
 
 
+def check_public_key_callers():
+    """E1: the one production call of defguard's Key::public_key.
+
+    Looked for in the files that name defguard_wireguard_rs and in their
+    submodules. A fix or a new caller changes the count and fails the replay.
+    """
+    sources = [
+        path
+        for base in ("crates", "apps", "tools")
+        for path in (ROOT / base).rglob("*.rs")
+        if "target" not in path.relative_to(ROOT).parts
+    ]
+    users = [p for p in sources if "defguard_wireguard_rs" in p.read_text(encoding="utf-8")]
+    scope = set(users)
+    for path in users:
+        scope.update(p for p in sources if path.with_suffix("") in p.parents)
+    found = {}
+    for path in scope:
+        if re.search(r"(/tests/|tests\.rs$)", str(path)):
+            continue
+        count = sum(
+            len(re.findall(r"\.public_key\(\)|\bKey::public_key\b", line.split("//")[0]))
+            for line in path.read_text(encoding="utf-8").splitlines()
+        )
+        if count:
+            found[str(path.relative_to(ROOT))] = count
+    if found != {"crates/orion-core/src/backend/wireguard.rs": 1}:
+        fail(f"callers of defguard Key::public_key differ from E1: {found}")
+
+
 def cargo(arguments):
     env = dict(os.environ, RUSTUP_TOOLCHAIN="1.100.0", CARGO_INCREMENTAL="0")
     env.setdefault("CARGO_BUILD_JOBS", "2")
@@ -229,6 +259,7 @@ def main():
     check_dependencies(text)
     check_anchors(text)
     check_doors()
+    check_public_key_callers()
     if static:
         print(f"{TASK}: inputs, cards, dependencies and anchors consistent; no cargo, no verdict")
         return

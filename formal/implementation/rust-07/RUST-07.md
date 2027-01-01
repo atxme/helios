@@ -20,7 +20,7 @@ inputs:
   - {path: crates/aether/src/key_negotiation/tests/rust01.rs, git_blob_or_sha256: 5305e045bccd69279e4f9b396724e6b32676ad2f}
   - {path: crates/orion-core/src/backend/wireguard.rs, git_blob_or_sha256: 7b7123aef3185420408590c665bdee948de72f14}
   - {path: crates/heliosd/src/key_negotiation/tests/interop.rs, git_blob_or_sha256: c46de510fe5e3e907ed4d11dd11354c1a2e3eb1f}
-  - {path: formal/implementation/rust-07/replay.py, git_blob_or_sha256: 6b2fdf0d980ef0d8735f7011832a13f4273cfa08}
+  - {path: formal/implementation/rust-07/replay.py, git_blob_or_sha256: 19cdb32c204088a2378e219d390800253eb0142e}
 external_inputs:
   - {crate_file: aws-lc-sys-0.48.0/aws-lc/include/openssl/base.h, git_blob_or_sha256: 143f9e5c3094291e0ecd037125a25e62d12f95bc3037301786cb2335fb19e9f9}
   - {crate_file: aws-lc-sys-0.48.0/aws-lc/crypto/fipsmodule/ml_kem/mlkem/kem.c, git_blob_or_sha256: 3922156826521429eb250ccb3d54d7beacce14adce26bb3be6d1ef7864342dd3}
@@ -36,7 +36,7 @@ command: python3 -B -I formal/implementation/rust-07/replay.py
 bounds: Cargo.lock de l'espace de travail ; graphe pour Windows x86-64, Linux x86-64 et toutes les cibles ; tests nommés sur l'hôte WSL2
 verdict: ouverte
 limits: écart E1 (X25519 d'Orion hors d'AWS-LC) ; aucune preuve externe ni validation FIPS importée ; ce que FIPS 203 et 204 exigent n'est pas vérifiable dans le dépôt ; cryptographie du noyau Linux, de WireGuard-NT, du TPM et de Windows non inventoriée au-delà de sa version ; fuzz/Cargo.lock et dépendances npm hors inventaire ; aucune évaluation des primitives
-reviewer: aucune relecture indépendante à la remise
+reviewer: une relecture indépendante de 3dc84440, sans point bloquant ; les retouches qui la suivent ne sont pas relues
 artifacts: journaux non conservés ; la commande les régénère
 ---
 
@@ -180,6 +180,10 @@ tête de fiche.
 | A18 | `tools/xtask/src/orion_deps.rs:13` | `WIREGUARD_NT_VERSION: &str = "1.1"` |
 | A19 | `tools/xtask/src/orion_deps.rs:18` | `WIREGUARD_NT_SHA256` |
 | A20 | `docs/adr/ADR-009-FOURNISSEUR-CRYPTOGRAPHIQUE.md:50` | `Nous ne l'appelons pas` |
+| A21 | `docs/adr/ADR-009-FOURNISSEUR-CRYPTOGRAPHIQUE.md:30` | `Tout y passe` |
+| A22 | `docs/adr/ADR-009-FOURNISSEUR-CRYPTOGRAPHIQUE.md:42` | `X25519 a sa porte` |
+| A23 | `docs/adr/ADR-009-FOURNISSEUR-CRYPTOGRAPHIQUE.md:43` | `unique, ` |
+| A24 | `deny.toml:75` | `jamais appelé` |
 
 ## Hypothèses
 
@@ -195,9 +199,10 @@ tête de fiche.
   (`crates/orion-core/src/backend/wireguard.rs:192`) appelle `Key::public_key`
   de `defguard_wireguard_rs` sur la clé privée WireGuard du profil ; cette
   méthode calcule avec `x25519-dalek` (A16, A17). ADR-009 dit que tout X25519
-  passe par AWS-LC, que `aether::x25519` en est la seule porte, et que ces
-  caisses ne sont pas appelées (A20) ; la documentation de `x25519.rs` le
-  répète. `cargo deny` ne peut pas voir un appel : il ne contrôle que qui
+  passe par AWS-LC (`:30`, A21), que `aether::x25519` en est la seule porte
+  (`:42-43`, A22 et A23), et que ces caisses ne sont pas appelées (`:50`,
+  A20) ; le commentaire de `deny.toml:75` (A24) et la documentation de
+  `x25519.rs` le répètent. `cargo deny` ne peut pas voir un appel : il ne contrôle que qui
   dépend de qui. Le type `Key` ne s'efface pas à la libération (`derive(Clone,
   Default)`, sans `Drop`), ce qui relève aussi de l'effacement suivi par
   RUST-06. Classement proposé : `code`. Aucune correction dans ce lot, et le
@@ -213,6 +218,6 @@ contrôles d'entrée reposent sur H1 et H2.
 
 `python3 -B -I formal/implementation/rust-07/replay.py` vérifie les entrées et
 les sources de dépendances, les lignes du verrou, les ancres, les portes ML-KEM
-et ML-DSA, le graphe de `ring`, `cargo deny`, `cargo audit` et les tests nommés.
+et ML-DSA, l'unique appel de `Key::public_key` (E1), le graphe de `ring`, `cargo deny`, `cargo audit` et les tests nommés.
 `--static` ne lance pas cargo et ne rend aucun verdict. Tout autre argument est
 refusé avant toute action.

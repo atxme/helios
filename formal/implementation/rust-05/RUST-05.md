@@ -35,6 +35,9 @@ inputs:
   - {path: fuzz/README.md, git_blob_or_sha256: 47e7db4e3a1c8f8a53fbe41f2f34e80ebd15444a}
   - {path: .github/workflows/fuzz.yml, git_blob_or_sha256: 48a468a14b3330bc6f468b8c42e7fffa25c73432}
   - {path: formal/implementation/rust-05/replay.py, git_blob_or_sha256: 76f1bbc6a166675c55ed9266477ff10adfe9b4e0}
+  - {path: tools/helios/src/api.rs, git_blob_or_sha256: b21ef6148ff510c1ba8e80d78f8a4c05f826f417}
+  - {path: tools/helios/src/app_update.rs, git_blob_or_sha256: 45deea164303312b69262628211f697d77121cbb}
+  - {path: tools/helios/src/campaign.rs, git_blob_or_sha256: 469b994d60a5d1013bf723497f5ed38b2978a294}
 tool:
   name: tests cargo ciblés et contrôles de lecture
   version: "cargo 1.100.0"
@@ -42,7 +45,7 @@ command: python3 -B -I formal/implementation/rust-05/replay.py
 bounds: tests nommés sur l'hôte WSL2 ; aucune exécution de fuzzing, de Kani ni de Miri dans ce lot
 verdict: ouverte
 limits: aucune campagne libFuzzer ni AddressSanitizer exécutée par ce lot ; Miri n'est pas retenu par TOOLS-PIN ; harnais Kani de RUST-01 non rejoués ; deux surfaces de négociation sans cible de fuzzing (corps du release, lecture de trame et transport QUIC) ; paramètres QUIC lus et non observés ; écarts E2 et E4 de RUST-01 toujours présents ; lints de panique et d'unsafe non rejoués (clippy non lancé)
-reviewer: aucune relecture indépendante à la remise
+reviewer: une relecture indépendante de 3dc84440, sans point bloquant ; les retouches qui la suivent ne sont pas relues
 artifacts: journaux non conservés ; la commande les régénère
 ---
 
@@ -75,7 +78,7 @@ par le rejeu.
 | `FIL-01-E02` | requête mal formée refusée avant réservation | aucun | non couverte par un test |
 | `OBS-04-P01` | longueur jugée avant allocation, 0 et plus de 65 536 refusés | A1, A2 ; `rust01_the_frame_length_…` | établie côté lecture gateway |
 | `OBS-04-P02` | corps du release borné à 32 Kio avant désérialisation | A7, A8, A9 ; `a_body_the_api_cannot_use_never_reaches_the_state_machine` | établie pour le gestionnaire (413 sans appel) ; la borne de route A7 est lue |
-| `OBS-04-P03` | un flux bidirectionnel, aucun unidirectionnel, fenêtres de 196 620, datagrammes de 1 200 | A10 à A15 | **partielle** : configuration lue aux deux bouts, aucun test ne l'observe |
+| `OBS-04-P03` | un flux bidirectionnel, aucun unidirectionnel, fenêtres de 196 620, datagrammes de 1 200 | A10 à A15, A22, A23 | **partielle** : configuration lue aux deux bouts, aucun test ne l'observe |
 | `OBS-04-P05` | pire message valide sous les bornes | `the_worst_case_frame_fits_the_bound` | **partielle** : la requête seule, avec un nom court ; ni la réponse ni le corps du release |
 | `OBS-04-E01` | déroulement au pire cas | `a_negotiation_ends_with_a_commit_…` | non couverte au pire cas : atteignabilité de modèle ou de mesure |
 
@@ -104,6 +107,14 @@ par le rejeu.
 | A19 | `crates/helios-api/src/speedtest/udp.rs:51` | `socket.recv_from(&mut buffer)` |
 | A20 | `crates/astra-operator/src/origin.rs:403` | `response.bytes()` |
 | A21 | `crates/astra-operator/src/tunnel.rs:349` | `response.bytes()` |
+| A22 | `crates/aether-key-negotiation/src/endpoint.rs:66` | `stream_receive_window(RECEIVE_WINDOW.into())` |
+| A23 | `crates/aether-key-negotiation/src/endpoint.rs:37` | `min_mtu(SAFE_UDP_PAYLOAD)` |
+| A24 | `crates/astra-operator/src/origin.rs:251` | `response.bytes()` |
+| A25 | `crates/astra-operator/src/tunnel.rs:484` | `response.bytes()` |
+| A26 | `crates/astra-operator/src/tunnel.rs:956` | `response.bytes()` |
+| A27 | `tools/helios/src/api.rs:102` | `response.text()` |
+| A28 | `tools/helios/src/app_update.rs:221` | `response.text()` |
+| A29 | `tools/helios/src/campaign.rs:428` | `r.json().await` |
 
 ## Surfaces d'entrée
 
@@ -128,6 +139,7 @@ appels de chaque cible ; la couverture atteinte n'est pas mesurée ici.
 | S11 | réponses HTTP lues par Orion, `crates/orion-core/src/certificate_http.rs`, `crates/orion-core/src/gateway_admin.rs`, `crates/orion-core/src/operator_rotations.rs` | aucune | bornées au fil de la réception (A16 à A18) ; ces trois lectures seulement ont été relevées |
 | S12 | datagrammes du test de débit, `crates/helios-api/src/speedtest/udp.rs` | aucune | tampon de réception fixe (A19) ; analyse des trames non relue |
 | S13 | réponses HTTP lues par l'outil opérateur, `crates/astra-operator/src/origin.rs`, `crates/astra-operator/src/tunnel.rs` | aucune | constat O1 |
+| S14 | réponses HTTP de la gateway lues par la CLI `helios`, `tools/helios/src/api.rs`, `tools/helios/src/app_update.rs`, `tools/helios/src/campaign.rs` | aucune | constat O2 |
 
 Ne sont pas inventoriées : les interfaces web (cibles `fuzz/frontend/`), les
 sorties de commandes et d'API système lues par Orion et heliosd, les variables
@@ -182,9 +194,15 @@ clippy non rejouée ici.
   sans `deny_unknown_fields`) sont toujours dans le code. Ce lot ne les corrige
   pas.
 - `O1`, constat, pas un écart de carte : l'outil opérateur lit la réponse
-  entière (`response.bytes()`, A20, A21) puis compare sa taille. La borne ne
-  précède pas l'allocation. Aucune clause de FIL-01 ni d'OBS-04 ne couvre ces
-  lectures ; le pair est l'autorité ou la gateway.
+  entière (`response.bytes()`) puis compare sa taille, en cinq endroits :
+  `origin.rs:251` (A24) et `:403` (A20), `tunnel.rs:349` (A21), `:484` (A25) et
+  `:956` (A26). La borne ne précède pas l'allocation. Aucune clause de FIL-01
+  ni d'OBS-04 ne couvre ces lectures ; le pair est l'autorité ou la gateway.
+- `O2`, constat, pas un écart de carte : la CLI `helios` lit les réponses de la
+  gateway sans aucune borne de taille, par `response.text()`
+  (`tools/helios/src/api.rs:102` et suivantes, A27 ; `app_update.rs:221`, A28)
+  et par `r.json()` (`campaign.rs:428`, A29). Aucune clause de FIL-01 ni
+  d'OBS-04 ne les couvre.
 
 ## Verdict
 
