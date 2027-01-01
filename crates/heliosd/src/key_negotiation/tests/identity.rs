@@ -573,6 +573,32 @@ fn gateway_initialization_seals_the_keys_and_installs_only_a_matching_ca_issued_
 }
 
 #[test]
+fn an_address_is_refused_as_a_new_name_and_kept_only_by_a_rotation_that_carries_it() {
+    let fixture = BootstrapPaths::new();
+    let files = fixture.files();
+    let (tls_ca, pq_ca) = fixture.input_anchors();
+    let Some(boot) = super::isolated_boot(fixture.directory.path()) else {
+        return;
+    };
+    let initialize = |name: &str, rotate| {
+        initialize_at(name, GATEWAY_KEY, &tls_ca, &pq_ca, &boot, rotate, &files).map(|_| ())
+    };
+    assert!(initialize("192.168.1.44", false).is_err());
+    assert!(!files.bootstrap_request.exists());
+
+    // An identity created before the rule: its request names an address.
+    initialize("gateway.example", false).expect("initialize gateway identity");
+    let mut request: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&files.bootstrap_request).unwrap()).unwrap();
+    request["server_name"] = "192.168.1.44".into();
+    std::fs::write(&files.bootstrap_request, request.to_string()).unwrap();
+
+    assert!(initialize("10.0.0.1", true).is_err());
+    initialize("192.168.1.44", true).expect("a rotation keeps the carried name");
+    initialize("gateway.example", true).expect("a rotation takes a canonical name");
+}
+
+#[test]
 fn gateway_initialization_refuses_missing_secret_and_invalid_anchors_before_persisting() {
     let fixture = BootstrapPaths::new();
     let files = fixture.files();

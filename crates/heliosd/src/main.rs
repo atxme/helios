@@ -138,7 +138,8 @@ enum Command {
     },
     /// Creates and seals the gateway's key-negotiation TLS identity.
     InitKeyNegotiation {
-        /// DNS name or IP address clients use to authenticate this gateway.
+        /// DNS name clients use to authenticate this gateway; never an IP
+        /// address for a new identity. It does not have to resolve.
         #[arg(long)]
         server_name: String,
         /// DER certificate of the CA authorized to issue Orion certificates.

@@ -434,6 +434,34 @@ pub fn validate_server_name(value: &str) -> Result<(), CertificateError> {
     Ok(())
 }
 
+/// The rule for a gateway name being **created**: the canonical form of V5
+/// §4.1, and never an IP address.
+///
+/// Stricter than [`validate_server_name`], which still accepts the names that
+/// identities created before this rule already carry.
+pub fn validate_new_gateway_name(value: &str) -> Result<(), CertificateError> {
+    validate_server_name(value)?;
+    let canonical = value.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    });
+    // No top-level domain is numeric: a name whose last label is a number is an
+    // IPv4 address in one of its spellings.
+    let numeric = value
+        .rsplit('.')
+        .next()
+        .is_some_and(|last| last.bytes().all(|byte| byte.is_ascii_digit()));
+    if !canonical || numeric {
+        return Err(CertificateError::InvalidServerName);
+    }
+    Ok(())
+}
+
 /// Accumulator for a canonical signed transcript.
 ///
 /// Every object in this module builds its signed bytes here, so the encoding
@@ -768,6 +796,31 @@ mod tests {
         for invalid in ["", " gateway.example", "gateway example", "gateway/example"] {
             assert!(
                 validate_server_name(invalid).is_err(),
+                "accepted: {invalid:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_new_gateway_name_is_a_canonical_dns_name_and_never_an_address() {
+        for valid in ["gateway.example", "helios-gw", "gw.home.arpa", "a1.b2"] {
+            assert!(validate_new_gateway_name(valid).is_ok(), "refused: {valid}");
+        }
+        for invalid in [
+            "192.168.1.44",
+            "100.72.220.76",
+            "10.1",
+            "fd00::1",
+            "Gateway.example",
+            "gateway.example.",
+            "gate_way",
+            "-gateway",
+            "gateway-",
+            "a..b",
+            "",
+        ] {
+            assert!(
+                validate_new_gateway_name(invalid).is_err(),
                 "accepted: {invalid:?}"
             );
         }

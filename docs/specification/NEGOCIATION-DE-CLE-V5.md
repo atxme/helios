@@ -617,7 +617,8 @@ allouer la valeur annoncée.
 Les représentations filaires sont canoniques : base64 RFC 4648 standard avec
 padding, sans espace ni variante URL ; hexadécimal minuscule ; clés WireGuard
 décodées de 32 octets et réencodées canoniquement ; `server_name` sous forme
-DNS ASCII minuscule, sans point final, long de 1 à 253 octets. Les noms humains
+DNS ASCII minuscule, sans point final, long de 1 à 253 octets, jamais une adresse
+IP ; une identité créée avant cette règle garde son nom. Les noms humains
 des certificats sont UTF-8 NFC et bornés à 255 octets. Toute représentation
 différente est refusée, même si un décodeur permissif pourrait produire les
 mêmes octets.

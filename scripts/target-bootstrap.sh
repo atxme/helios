@@ -110,7 +110,9 @@ if [ ! -f "$TARGET_CONFIG" ]; then
     SERVER_NAME="${HELIOS_SERVER_NAME:-$TARGET_HOST}"
     WG_PORT="${HELIOS_WG_PORT:-51820}"
     KEY_PORT="${HELIOS_KEY_NEGOTIATION_PORT:-51821}"
-    WG_ENDPOINT="${HELIOS_WG_ENDPOINT:-$SERVER_NAME:$WG_PORT}"
+    # The name need not resolve: the endpoint defaults to the host actually
+    # reached. heliosd refuses an address if it has to create the identity.
+    WG_ENDPOINT="${HELIOS_WG_ENDPOINT:-$TARGET_HOST:$WG_PORT}"
     DEFAULT_CLIENT="${HELIOS_DEPLOY_CLIENT_NAME:-poste-windows}"
     {
         printf 'target=%s\n' "$TARGET"
@@ -122,7 +124,8 @@ if [ ! -f "$TARGET_CONFIG" ]; then
     } > "$TARGET_CONFIG"
     chmod 600 "$TARGET_CONFIG"
 else
-    SERVER_NAME="$(read_setting server_name)"
+    # An explicit name wins, so that a refused one can be corrected.
+    SERVER_NAME="${HELIOS_SERVER_NAME:-$(read_setting server_name)}"
     WG_ENDPOINT="$(read_setting wireguard_endpoint)"
     WG_PORT="$(read_setting wireguard_port)"
     KEY_PORT="$(read_setting key_negotiation_port)"
