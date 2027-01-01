@@ -1,6 +1,8 @@
 use super::*;
 use crate::pq::{Kem, MlKem1024Kem};
 
+mod rust01;
+
 const CLIENT_WG_KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 const GATEWAY_WG_KEY: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
 const SERVER_NAME: &str = "gateway.example";

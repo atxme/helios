@@ -293,3 +293,6 @@ pub enum KeyNegotiationError {
 
 #[cfg(test)]
 mod tests;
+// Proof harnesses, compiled by `cargo kani` only.
+#[cfg(kani)]
+mod kani_proofs;

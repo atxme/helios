@@ -14,6 +14,8 @@ const ED25519_PUBLIC_KEY_LEN: usize = 32;
 const ML_DSA_65_PUBLIC_KEY_LEN: usize = 1_952;
 
 fn main() {
+    // Set by `cargo kani` only, for the proof harnesses.
+    println!("cargo::rustc-check-cfg=cfg(kani)");
     println!("cargo:rerun-if-env-changed=HELIOS_PUBLISHER_KEYRING_PATH");
 
     let configured = env::var_os("HELIOS_PUBLISHER_KEYRING_PATH").map(PathBuf::from);
