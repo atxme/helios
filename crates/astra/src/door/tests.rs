@@ -1246,17 +1246,11 @@ async fn gateway_channel(dir: &Path, fake: FakeGateway) -> crate::gateway::Gatew
         .await
         .expect("bind");
     let address = listener.local_addr().expect("address");
-    drop(listener);
     let router = astra_channel::router(Arc::new(fake));
     tokio::spawn(async move {
-        let _ = astra_channel::serve(address, config, router, astra_channel::INTERNAL_PREFIX).await;
+        let _ =
+            astra_channel::serve_on(listener, config, router, astra_channel::INTERNAL_PREFIX).await;
     });
-    for _ in 0..100 {
-        if tokio::net::TcpStream::connect(address).await.is_ok() {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
     crate::gateway::GatewayChannel::open(dir, address, &gateway_certificate).expect("channel opens")
 }
 
