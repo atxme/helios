@@ -20,8 +20,8 @@ tool:
   version: "0.68.0 (CBMC 6.11.0), toolchain nightly-2026-08-21 ; tests cargo 1.100.0"
 command: python3 -B formal/implementation/rust-02/replay.py
 bounds: délais et durées sur tout u32, horodatages sur tout u64 ; clés WireGuard fixes ; unwind 70 ; hôte WSL2
-verdict: établie sous hypothèses au niveau des fonctions ; les atteignabilités E01 à E03 sont partielles
-limits: règle de texte des clés supposée dans le harnais de réponse ; chemins Orion et gateway complets non rejoués ; aucune installation observée
+verdict: ouverte
+limits: Détail du verdict : établie sous hypothèses au niveau des fonctions ; les atteignabilités E01 à E03 sont partielles. règle de texte des clés supposée dans le harnais de réponse ; chemins Orion et gateway complets non rejoués ; aucune installation observée
 reviewer: une relecture indépendante de 12d8efca ; les retouches qui la suivent ne sont pas relues
 artifacts: journaux non conservés ; la commande les régénère
 ---

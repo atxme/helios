@@ -44,8 +44,8 @@ counts:
   property_cards: 0
   obligations: 51
   obligations_with_result: 0
-  legacy_importable: 39
-  legacy_not_importable: 17
+  legacy_importable: 41
+  legacy_not_importable: 19
 obligations:
   ENR-01:
     natures:
@@ -1735,6 +1735,24 @@ legacy:
     tools:
     - name: tamarin-prover
       version: 1.12.0
+  - path: formal/models/tla/tla-01/TLA-01.md
+    importable: true
+    task: TLA-01
+    batch: B29
+    verdict: établie sous hypothèses
+    reviewer: relecteur distinct, une passe sur a5725524 ; retouches non relues
+    tools:
+    - name: tlc
+      version: TLC2 2.19 (rev 5a47802) ; tla2tools.jar sha256 936a2620…0e88
+  - path: formal/models/tla/tla-02/TLA-02.md
+    importable: true
+    task: TLA-02
+    batch: B29
+    verdict: établie sous hypothèses
+    reviewer: relecteur distinct, une passe sur a5725524 ; retouches non relues
+    tools:
+    - name: tlc
+      version: TLC2 2.19 (rev 5a47802) ; tla2tools.jar sha256 936a2620…0e88
   - path: formal/properties/prop-fra/PROP-FRA.md
     importable: true
     task: PROP-FRA
@@ -2020,6 +2038,16 @@ legacy:
     - name: python3 + PyYAML
       version: 3.14.4 / 6.0.3 (relevé sur l'hôte ; TOOLS-PIN §1.2 consigne 3.12.3 / 6.0.1 pour le conteneur)
   not_importable:
+  - path: formal/implementation/rust-01/RUST-01.md
+    importable: false
+    kind: en-tête illisible
+    motif: 'en-tête YAML illisible (mapping values are not allowed here,   in "<unicode string>", line 32, column 27:     limits:
+      Détail du verdict : établie sous hypothèses pour l ...                                ^)'
+  - path: formal/implementation/rust-02/RUST-02.md
+    importable: false
+    kind: en-tête illisible
+    motif: 'en-tête YAML illisible (mapping values are not allowed here,   in "<unicode string>", line 23, column 27:     limits:
+      Détail du verdict : établie sous hypothèses au niv ...                                ^)'
   - path: formal/properties/prop-schema/REVIEW-B14-PROP-SCHEMA.md
     importable: false
     kind: revue

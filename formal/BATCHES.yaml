@@ -523,7 +523,7 @@ batches:
   reads: PROP-ETAT, PROP-FRA, référentiel d’état.
   runs: TLC sur petites instances.
   note: Désigner l’intégrateur du noyau TLA+.
-  status: planned
+  status: partial
 - id: B30
   title: Pose backend, confirmation et commit
   tasks:
@@ -715,7 +715,7 @@ batches:
   - Relecteur Sonnet indépendant
   reads: Carte du code, PROP-IDE, PROP-CLE, PROP-FRA.
   runs: Kani ou tests ciblés, builds via les règles du dépôt.
-  status: planned
+  status: partial
 - id: B42
   title: Invariants et annulations
   tasks:

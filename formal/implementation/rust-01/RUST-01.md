@@ -29,8 +29,8 @@ tool:
   version: "0.68.0 (CBMC 6.11.0), toolchain nightly-2026-08-21 ; tests cargo 1.100.0"
 command: python3 -B formal/implementation/rust-01/replay.py
 bounds: champs préfixés de 0 à 4 octets et suffixe de 0 à 4 octets ; unwind 16 à 100 selon le harnais ; Kani sous prlimit 8 Gio pour la production ; hôte WSL2
-verdict: établie sous hypothèses pour les cartes marquées « établie » ; FIL-01-P02 et P08 en écart ; les autres partielles ou non couvertes
-limits: ML-DSA, ML-KEM, SHA-256, HKDF et HMAC ne sont pas traversés par Kani ; l'injectivité des encodages est un argument appuyé sur les tests et les harnais des préfixes, pas une preuve sur la fonction entière
+verdict: ouverte
+limits: Détail du verdict : établie sous hypothèses pour les cartes marquées « établie » ; FIL-01-P02 et P08 en écart ; les autres partielles ou non couvertes. ML-DSA, ML-KEM, SHA-256, HKDF et HMAC ne sont pas traversés par Kani ; l'injectivité des encodages est un argument appuyé sur les tests et les harnais des préfixes, pas une preuve sur la fonction entière
 reviewer: une relecture indépendante de 12d8efca ; les retouches qui la suivent ne sont pas relues
 artifacts: journaux non conservés ; la commande les régénère
 ---

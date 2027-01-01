@@ -6779,8 +6779,77 @@ fixes:
 - id: D-213
   source: governance/corrections/reviews/D-212.md
   nature: écart
-  status: a_classer
+  status: fusionne
   proposition: 'POST /api/provision (enroll.rs) accepte un client_nonce et un gateway_nonce entièrement nuls, et un essai
     unitaire en accepte un. Le §4.3 vise « tout matériel aléatoire du protocole » ; cette route est hors négociation V5
     et répond 409 aux pairs porteurs d’une identité ou d’un plancher v5. Proposition (hôte, non relue) : refuser les
     nonces nuls, ou écrire que la route est hors de la clause.'
+  disposition: code
+  decided_by: responsable
+  rationale: >-
+    Décidé par le responsable le 2027-01-01 : les nonces nuls sont aussi refusés sur cette route, lecture stricte
+    du §4.3.
+  clauses:
+  - §4.3
+  adr: []
+  weakens_guarantee: false
+  classification_review: null
+  batch: null
+  branch: fix/astra-test-port
+  commits: [f40eb746]
+  tests: [crates/aether/src/enroll.rs::an_all_zero_nonce_is_refused_by_both_ends]
+  version: helios 6.13.4, orion 7.13.6
+  merged_in: a158060e
+  reexamen: 'Relecture distincte, régression complète et CI Windows vertes. Fusionné avec la réparation d’un essai Astra et
+    la mise à jour de zbus (RUSTSEC-2026-0752).'
+- id: D-214
+  source: implementation/rust-01/RUST-01.md (E2, relu)
+  nature: écart
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  proposition: 'Le §4.1 demande des noms canoniques ; KeyNegotiationRequest::validate et PqCertificate::verify
+    acceptent majuscules, point final, NFD ou 300 octets dans un server_name ou un sujet. Gravité basse : la
+    gateway exige l’égalité exacte, Orion l’égalité avec le nom du profil, l’admission se fait par empreinte
+    et clé WireGuard. Resserrer refuserait des identités déjà émises, dont une gateway nommée par son IP
+    (scripts/key-negotiation-setup.sh). Décision à prendre : le §4.1 admet-il une adresse IP ? Proposition
+    (hôte, non relue) : imposer la règle à la création des noms, avertir au démarrage, ne refuser à la
+    réception qu’après inventaire.'
+  rationale: >-
+    Décidé par le responsable le 2027-01-01 : une adresse IP n'est jamais un nom de gateway. La règle vaut à la
+    création d'une identité et à la rotation qui change de nom ; une rotation qui garde le nom actuel est admise,
+    et la réception reste inchangée.
+  clauses:
+  - §4.1
+  weakens_guarantee: false
+  branch: fix/formal-D-214
+  commits: [b9b03515, 800cc99f]
+  version: helios 6.13.6, orion 7.13.8
+  merged_in: f6fe20f3
+  tests: [crates/aether/src/certificates/encoding.rs::a_new_gateway_name_is_a_canonical_dns_name_and_never_an_address, crates/heliosd/src/key_negotiation/tests/identity.rs::an_address_is_refused_as_a_new_name_and_kept_only_by_a_rotation_that_carries_it]
+  reexamen: 'Relecture distincte du lot et de sa correction (rotation) : aucun bloquant ; non bloquants relevés et non traités : message d’erreur de rotation, tests des cas fichier absent et fichier corrompu, notation hexadécimale acceptée.'
+- id: D-215
+  source: implementation/rust-01/RUST-01.md (E4, relu)
+  nature: écart
+  status: a_classer
+  proposition: 'PublicError (aether-key-negotiation/src/error.rs) n’a pas deny_unknown_fields : un membre
+    inconnu est accepté dans une trame d’erreur, contre le §4.1. Aucun effet de sécurité relevé. Proposition
+    (hôte, non relue) : refuser les membres inconnus, après avoir vérifié la compatibilité entre versions.'
+- id: D-216
+  source: models/tla/tla-01/TLA-01.md et tla-02/TLA-02.md (relus)
+  nature: écart
+  status: a_classer
+  proposition: 'Attendus de mutation inexacts ou imprécis dans les fiches : PROP-FRA (E01 devient
+    inatteignable sous challenge mis en cache ; MUT-01 est sans effet avec un seul lecteur, et P02 tient aussi
+    par la fermeture de la connexion avec la transaction) ; PROP-ETAT (à la restauration le propriétaire porte
+    seul la garde quand la génération est inconnue ; à la signature l’enregistrement actif en est une
+    troisième). Proposition (hôte, non relue) : corriger les cartes, sans changer de garantie.'
+- id: D-217
+  source: implementation/rust-01/RUST-01.md (E1, E3, relu)
+  nature: écart
+  status: a_classer
+  proposition: 'Textes en retard sur le contrat ou le code : IDE-04-P04 exige issuer différent de subject pour
+    toute leaf gateway alors que le §3.4 garde la leaf auto-signée d’un profil sans ancre ; les §7.1 et §7.2
+    disent « absent » là où les versions courantes écrivent null ; CLE-01 est une obligation de RUST-01
+    qu’aucune carte CLE-01 ne lui attribue ; champs rust de IDE-04-P04 et P06 antérieurs à D-65 et D-66.
+    Proposition (hôte, non relue) : corriger les cartes et préciser le contrat.'

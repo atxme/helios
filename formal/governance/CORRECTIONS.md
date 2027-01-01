@@ -828,6 +828,17 @@ bornes qui en découlent, les lots qui citent les §11.1, §11.2 et §13. Relect
   l'identifiant et le challenge.
 - Reste hors de cette fiche : les nonces de `POST /api/provision`.
 
+### D-213
+
+- `POST /api/provision` refuse aussi un nonce nul, à la réception côté gateway
+  et côté Orion.
+
+### D-214
+
+- Une adresse IP n'est jamais un nom de gateway : refusée à la création d'une
+  identité, et à une rotation qui change de nom. Une rotation qui garde le nom
+  actuel reste admise. La réception est inchangée.
+
 ### Textes de gouvernance
 
 - `ETAT.md`, « Résultats à connaître avant de modéliser » : la ligne sur `ETAT-03` décrivait le code de `fced071d` ; mise à jour avec ce document.
