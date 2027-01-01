@@ -1,0 +1,109 @@
+# TIM-02: confirmation delay and order, one gateway and one Orion. Time unit:
+# 1 s. Message flags are set by the sender and read at any later instant, so
+# every network delay, loss included, is free.
+system:tim02_confirm
+event:a
+process:G
+process:O
+process:N
+clock:1:life
+clock:1:pose
+clock:1:sent
+clock:1:orion_wait
+clock:1:orion_commit
+int:1:0:46:45:cto
+int:1:0:46:0:to
+int:1:0:1:0:posed
+int:1:0:1:0:resp_sent
+int:1:0:1:0:verified
+int:1:0:1:0:installed
+int:1:0:1:0:hs_orion
+int:1:0:1:0:hs_gateway
+int:1:0:1:0:conf_sent
+int:1:0:1:0:commit_sent
+int:1:0:1:0:close_sent
+int:1:0:1:0:close_seen
+int:1:0:1:0:gave_up
+int:1:0:1:0:late_proof
+int:1:0:1:0:orion_waiting
+
+# Gateway.
+location:G:idle{initial: : invariant: life<=90}
+location:G:posed{invariant: life<=90}
+location:G:wait_conf{invariant: sent<=45 && life<=90}
+location:G:read{committed:}
+location:G:poll{invariant: pose<=45 && life<=90}
+location:G:commit{committed:}
+location:G:done{labels: committed}
+location:G:rolled_back{}
+location:G:timed_out_early{labels: gateway_expires_while_orion_waits}
+location:G:bad_proof{labels: bad_commit_without_proof}
+location:G:bad_conf{labels: bad_commit_without_confirmation}
+location:G:bad_sent{labels: bad_commit_after_45_of_response}
+location:G:bad_life{labels: bad_commit_after_90}
+location:G:late_pose{labels: commit_after_45_of_pose}
+location:G:late_proof{labels: commit_on_proof_after_orion_gave_up}
+edge:G:idle:posed:a{do: posed=1; pose=0}
+edge:G:posed:wait_conf:a{do: resp_sent=1; sent=0}
+edge:G:wait_conf:read:a{provided: conf_sent==1}
+edge:G:wait_conf:rolled_back:a{provided: sent>=45 && orion_waiting==0 : do: posed=0}
+edge:G:wait_conf:timed_out_early:a{provided: sent>=45 && orion_waiting==1 : do: posed=0}
+edge:G:wait_conf:rolled_back:a{provided: life>=90 : do: posed=0}
+edge:G:wait_conf:rolled_back:a{provided: close_seen==1 : do: posed=0}
+edge:G:read:commit:a{provided: hs_gateway==1}
+edge:G:read:rolled_back:a{provided: hs_gateway==0 && pose>=45 : do: posed=0}
+edge:G:read:poll:a{provided: hs_gateway==0 && pose<45}
+edge:G:poll:commit:a{provided: hs_gateway==1}
+edge:G:poll:rolled_back:a{provided: hs_gateway==0 && pose>=45 : do: posed=0}
+edge:G:poll:rolled_back:a{provided: hs_gateway==0 && close_seen==1 : do: posed=0}
+edge:G:commit:bad_proof:a{provided: hs_gateway==0}
+edge:G:commit:bad_conf:a{provided: conf_sent==0}
+edge:G:commit:bad_sent:a{provided: sent>45}
+edge:G:commit:bad_life:a{provided: life>90}
+edge:G:commit:late_pose:a{provided: pose>45}
+edge:G:commit:late_proof:a{provided: late_proof==1}
+edge:G:commit:done:a{do: commit_sent=1}
+
+# Orion. It verifies the signed delay before it installs.
+location:O:wait_resp{initial:}
+location:O:check{committed:}
+location:O:installing{}
+location:O:waiting{invariant: orion_wait<=to}
+location:O:confirming{committed:}
+location:O:wait_commit{invariant: orion_commit<=5}
+location:O:ok{labels: orion_committed}
+location:O:refused_46{labels: FIL_03_E02}
+location:O:refused{}
+location:O:failed{}
+location:O:bad_p01{labels: bad_FIL_03_P01}
+location:O:bad_p06{labels: bad_FIL_03_P06}
+location:O:bad_order{labels: bad_confirmation_before_handshake}
+location:O:nominal{labels: FIL_03_E01}
+edge:O:wait_resp:check:a{provided: resp_sent==1}
+edge:O:check:installing:a{provided: cto>=1 && cto<=45 : do: to=cto; verified=1}
+edge:O:check:refused:a{provided: cto<1}
+edge:O:check:refused:a{provided: cto>45 && cto!=46}
+edge:O:check:refused_46:a{provided: cto==46}
+edge:O:installing:bad_p01:a{provided: cto<1}
+edge:O:installing:bad_p01:a{provided: cto>45}
+edge:O:installing:bad_p01:a{provided: to!=cto}
+edge:O:installing:bad_p06:a{provided: verified==0}
+edge:O:installing:waiting:a{do: installed=1; orion_wait=0; orion_waiting=1}
+edge:O:waiting:confirming:a{provided: hs_orion==1}
+edge:O:waiting:failed:a{provided: orion_wait>=to && hs_orion==0 : do: close_sent=1; orion_waiting=0}
+edge:O:confirming:bad_order:a{provided: hs_orion==0}
+edge:O:confirming:wait_commit:a{do: conf_sent=1; orion_commit=0; orion_waiting=0}
+edge:O:wait_commit:ok:a{provided: commit_sent==1}
+edge:O:wait_commit:failed:a{provided: orion_commit>=5 && commit_sent==0 : do: close_sent=1; gave_up=1}
+edge:O:ok:nominal:a{provided: to==30}
+
+# Network and data plane.
+location:N:n{initial:}
+edge:N:n:n:a{provided: cto==45 && resp_sent==0 : do: cto=30}
+edge:N:n:n:a{provided: cto==45 && resp_sent==0 : do: cto=46}
+edge:N:n:n:a{provided: cto==45 && resp_sent==0 : do: cto=0}
+edge:N:n:n:a{provided: cto==45 && resp_sent==0 : do: cto=1}
+edge:N:n:n:a{provided: installed==1 && posed==1 && hs_orion==0 : do: hs_orion=1}
+edge:N:n:n:a{provided: hs_orion==1 && posed==1 && hs_gateway==0 && gave_up==0 : do: hs_gateway=1}
+edge:N:n:n:a{provided: hs_orion==1 && posed==1 && hs_gateway==0 && gave_up==1 : do: hs_gateway=1; late_proof=1}
+edge:N:n:n:a{provided: close_sent==1 && close_seen==0 : do: close_seen=1}

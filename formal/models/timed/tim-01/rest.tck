@@ -1,0 +1,19 @@
+# TIM-01: rest period after the rollback of an attempted pose (ETAT-05-P05).
+system:tim01_rest
+event:a
+process:G
+clock:1:code_rest
+clock:1:mon_rest
+location:G:free{initial:}
+location:G:installed{}
+location:G:resting{}
+location:G:again{committed:}
+location:G:bad{labels: bad_ETAT_05_P05}
+location:G:after_rest{labels: ETAT_05_E03}
+edge:G:free:installed:a
+edge:G:installed:resting:a{do: code_rest=0; mon_rest=0}
+edge:G:resting:again:a{provided: code_rest>=10}
+edge:G:again:bad:a{provided: mon_rest<10}
+edge:G:again:after_rest:a{provided: mon_rest>=10}
+# Revocation or restart clears the rest (exception of the property).
+edge:G:resting:free:a

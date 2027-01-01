@@ -1,0 +1,32 @@
+# TIM-01: timed reachability across successive connections. A challenge is
+# identified by its connection; a request signed elsewhere is refused.
+system:tim01_relay
+event:a
+process:G
+clock:1:code_life
+clock:1:code_challenge
+clock:1:old_request
+clock:1:new_request
+int:1:0:31:0:offset
+location:G:c1{initial: : invariant: code_life<=90}
+location:G:c1_signed{invariant: code_life<=90}
+location:G:c2{invariant: code_life<=90}
+location:G:c2_signed{invariant: code_life<=90}
+location:G:c2_replay_expired{labels: FRA_01_E02}
+location:G:c2_stale{labels: FRA_04_E01}
+location:G:c3{invariant: code_life<=90}
+location:G:c3_signed{invariant: code_life<=90}
+location:G:c3_accepted{labels: FRA_04_E02}
+# A first request is signed on connection 1 and held.
+edge:G:c1:c1_signed:a{provided: code_challenge<=45 : do: old_request=0}
+edge:G:c1_signed:c2:a{do: code_life=0; code_challenge=0}
+# Same request, second connection, after that connection's own deadline.
+edge:G:c2:c2_replay_expired:a{provided: code_challenge>45}
+# A second request, signed on connection 2, out of the freshness window.
+edge:G:c2:c2_signed:a{provided: code_challenge<=45 : do: new_request=0}
+edge:G:c2_signed:c2_stale:a{provided: code_challenge<=45 && new_request>30+offset}
+# Held request refused for its challenge, then a new honest one accepted whose
+# timestamp is within 30 s of the held one.
+edge:G:c2:c3:a{provided: code_challenge<=45 && old_request<=30 : do: code_life=0; code_challenge=0}
+edge:G:c3:c3_signed:a{provided: code_challenge<=45 && old_request<=30 : do: new_request=0}
+edge:G:c3_signed:c3_accepted:a{provided: code_challenge<=45 && new_request<=30+offset}
