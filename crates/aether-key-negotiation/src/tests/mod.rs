@@ -1,6 +1,7 @@
 mod door;
 mod dual_stack;
 pub(crate) mod fixtures;
+mod framing_bound;
 mod limits;
 mod material;
 mod protocol;
