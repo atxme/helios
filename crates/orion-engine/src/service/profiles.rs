@@ -362,6 +362,11 @@ impl EngineService {
             profile
                 .check_replacement_of(known)
                 .map_err(|error| error.to_string())?;
+            if pending.is_some() {
+                profile
+                    .check_gateway_identity_unchanged(known)
+                    .map_err(|error| error.to_string())?;
+            }
         }
         Ok(inspect_profile(&profile))
     }
@@ -546,6 +551,11 @@ impl EngineService {
             profile
                 .check_replacement_of(known)
                 .map_err(|error| error.to_string())?;
+            if pending.is_some() {
+                profile
+                    .check_gateway_identity_unchanged(known)
+                    .map_err(|error| error.to_string())?;
+            }
         }
         let selected = profile.name.clone();
         self.store

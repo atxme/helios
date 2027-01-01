@@ -701,6 +701,33 @@ impl ClientProfile {
         Ok(())
     }
 
+    /// Refuses an imported document that would change the gateway's identity
+    /// under a profile that already exists (spec §15.3, point 4).
+    ///
+    /// The WireGuard key, the server name, the gateway CA and its PQ leaf
+    /// identify the gateway. A replacement that changes any of them is not a
+    /// repair, so it is refused here: the operator deletes the old profile
+    /// first, then imports the new one under an explicit gesture. The endpoint
+    /// may change on a replacement.
+    pub fn check_gateway_identity_unchanged(&self, known: &Self) -> Result<()> {
+        let (Some(new), Some(old)) = (&self.key_negotiation, &known.key_negotiation) else {
+            return Ok(());
+        };
+        if self.peer_public_key != known.peer_public_key
+            || new.server_name != old.server_name
+            || new.gateway_ca_der != old.gateway_ca_der
+            || new.gateway_pq_certificate != old.gateway_pq_certificate
+        {
+            anyhow::bail!(
+                "l'import change l'identité de la gateway du profil « {} » (clé WireGuard, \
+                 nom, CA ou certificat). Supprimez d'abord ce profil, puis importez le \
+                 nouveau.",
+                known.name,
+            );
+        }
+        Ok(())
+    }
+
     pub fn validate(&self) -> Result<()> {
         self.check_kind()?;
         if self.endpoint.trim().is_empty() {
