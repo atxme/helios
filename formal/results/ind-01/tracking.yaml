@@ -44,7 +44,7 @@ counts:
   property_cards: 0
   obligations: 51
   obligations_with_result: 0
-  legacy_importable: 41
+  legacy_importable: 44
   legacy_not_importable: 19
 obligations:
   ENR-01:
@@ -1672,6 +1672,36 @@ legacy:
     tools:
     - name: verify-tools + smoke
       version: voir §1
+  - path: formal/implementation/rust-06/RUST-06.md
+    importable: true
+    task: RUST-06
+    batch: B44
+    verdict: ouverte
+    reviewer: une relecture indépendante de 72aeade7, sans point bloquant, verdict « ouverte » confirmé ; les retouches qui
+      la suivent ne sont pas relues
+    tools:
+    - name: cargo test
+      version: cargo 1.100.0
+  - path: formal/implementation/rust-08/RUST-08.md
+    importable: true
+    task: RUST-08
+    batch: B40
+    verdict: ouverte
+    reviewer: relecteur indépendant de B40, sur 3c03389f, un point bloquant sur les tests cités, corrigé ensuite ; contre-relecture
+      de 323e59cb faite, sans point bloquant
+    tools:
+    - name: python3 + PyYAML ; cargo test
+      version: cargo 1.100.0
+  - path: formal/implementation/rust-09/RUST-09.md
+    importable: true
+    task: RUST-09
+    batch: B44
+    verdict: ouverte
+    reviewer: une relecture indépendante de 72aeade7, sans point bloquant, verdict « ouverte » confirmé ; les retouches qui
+      la suivent ne sont pas relues
+    tools:
+    - name: cargo test
+      version: cargo 1.100.0
   - path: formal/models/composition/cmp-01/CORPUS.md
     importable: true
     task: CMP-01

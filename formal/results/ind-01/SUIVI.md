@@ -19,7 +19,7 @@ Le comptage `DEC-09` (obligation portée par un lot) est un contrôle de registr
 | Obligations du catalogue | 51 |
 | Obligations avec au moins un résultat | 0 |
 | Fiches de propriété importées | 0 |
-| Livrables hérités importés / non importables | 41 / 19 |
+| Livrables hérités importés / non importables | 44 / 19 |
 
 ## Obligations du catalogue
 
@@ -150,7 +150,7 @@ Aucune correspondance Rust examinée ou proposée dans les fiches importées.
 
 ## Livrables hérités
 
-41 en-têtes hérités importés (B02 à B13, `RESULT-HEADER.md`), non modifiés, listés dans `tracking.yaml`. 19 non importables :
+44 en-têtes hérités importés (B02 à B13, `RESULT-HEADER.md`), non modifiés, listés dans `tracking.yaml`. 19 non importables :
 
 - `formal/implementation/rust-01/RUST-01.md` : hérité, non importable : en-tête YAML illisible (mapping values are not allowed here,   in "<unicode string>", line 32, column 27:     limits: Détail du verdict : établie sous hypothèses pour l ...                                ^)
 - `formal/implementation/rust-02/RUST-02.md` : hérité, non importable : en-tête YAML illisible (mapping values are not allowed here,   in "<unicode string>", line 23, column 27:     limits: Détail du verdict : établie sous hypothèses au niv ...                                ^)

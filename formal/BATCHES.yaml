@@ -699,7 +699,7 @@ batches:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
   reads: Carte du code AUD-08, événements SPEC-EVENTS.
-  status: planned
+  status: partial
 - id: B41
   title: Encodages et calculs
   tasks:
@@ -763,7 +763,7 @@ batches:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
   reads: Carte du code (gateway, Orion, enrôlement).
-  status: planned
+  status: partial
 - id: B45
   title: Surface publique et intégration Rust
   tasks:
