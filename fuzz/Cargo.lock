@@ -1601,7 +1601,7 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "orion-core"
-version = "4.8.3"
+version = "4.8.4"
 dependencies = [
  "aether",
  "aether-fido",
@@ -1633,7 +1633,7 @@ dependencies = [
 
 [[package]]
 name = "orion-engine"
-version = "1.16.13"
+version = "1.16.14"
 dependencies = [
  "aether",
  "async-trait",
