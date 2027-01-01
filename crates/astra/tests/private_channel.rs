@@ -223,20 +223,11 @@ async fn listen(
         .await
         .expect("bind");
     let address = listener.local_addr().expect("address");
-    drop(listener);
     let router = astra_channel::router(handler);
     tokio::spawn(async move {
-        let _ = astra_channel::serve(address, config, router, astra_channel::INTERNAL_PREFIX).await;
+        let _ =
+            astra_channel::serve_on(listener, config, router, astra_channel::INTERNAL_PREFIX).await;
     });
-    // The listener is spawned; give it the moment it needs to bind before the
-    // first dial, rather than racing it and reporting a connection refusal as
-    // a pinning failure.
-    for _ in 0..100 {
-        if tokio::net::TcpStream::connect(address).await.is_ok() {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
     address
 }
 

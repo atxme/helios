@@ -1298,22 +1298,15 @@ mod tests {
             .await
             .expect("loopback port");
         let address = listener.local_addr().expect("address");
-        drop(listener);
         let server = tokio::spawn(async move {
-            let _ = astra_channel::serve(
-                address,
+            let _ = astra_channel::serve_on(
+                listener,
                 config,
                 astra_channel::router(ledger),
                 astra_channel::INTERNAL_PREFIX,
             )
             .await;
         });
-        for _ in 0..200 {
-            if tokio::net::TcpStream::connect(address).await.is_ok() {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        }
         let channel = astra::gateway::GatewayChannel::open(dir, address, &gateway_certificate)
             .expect("mutually pinned client");
         (channel, server)

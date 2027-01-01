@@ -405,11 +405,23 @@ pub async fn serve(
     router: Router,
     prefix: &'static str,
 ) -> std::io::Result<()> {
+    let listener = tokio::net::TcpListener::bind(bind).await?;
+    serve_on(listener, config, router, prefix).await
+}
+
+/// [`serve`] on a listener the caller has already bound: the address is held
+/// from that moment, with no window for another socket to take it.
+pub async fn serve_on(
+    listener: tokio::net::TcpListener,
+    config: rustls::ServerConfig,
+    router: Router,
+    prefix: &'static str,
+) -> std::io::Result<()> {
     use hyper_util::rt::TokioIo;
     use hyper_util::service::TowerToHyperService;
 
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
-    let listener = tokio::net::TcpListener::bind(bind).await?;
+    let bind = listener.local_addr()?;
     tracing::info!(
         %bind,
         alpn = %String::from_utf8_lossy(INTERNAL_ALPN),

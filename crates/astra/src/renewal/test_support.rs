@@ -1,6 +1,6 @@
 //! A disposable, mutually pinned private channel shared by lifecycle tests.
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{path::Path, sync::Arc};
 
 use aether::certificates::encoding::DerCertificate;
 use astra_channel::{AstraChannelHandler, ChannelIdentity};
@@ -40,23 +40,12 @@ pub(crate) async fn channel(
         .await
         .expect("loopback port");
     let address = listener.local_addr().expect("listener address");
-    drop(listener);
     let router = astra_channel::router(handler);
     let task = ServerTask(tokio::spawn(async move {
-        astra_channel::serve(address, config, router, astra_channel::INTERNAL_PREFIX)
+        astra_channel::serve_on(listener, config, router, astra_channel::INTERNAL_PREFIX)
             .await
             .expect("private listener");
     }));
-    tokio::time::timeout(Duration::from_secs(3), async {
-        loop {
-            if tokio::net::TcpStream::connect(address).await.is_ok() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .expect("private listener ready");
     let channel = crate::gateway::GatewayChannel::open(state_dir, address, &gateway_certificate)
         .expect("mutually pinned client");
     (channel, task)
