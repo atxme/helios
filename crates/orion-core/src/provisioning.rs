@@ -340,7 +340,7 @@ mod tests {
         let response = ProvisionResponse {
             protocol_version: PROTOCOL_VERSION,
             kem_ciphertext: ciphertext,
-            gateway_nonce: [0; NONCE_LEN],
+            gateway_nonce: [7; NONCE_LEN],
             assigned_address: "100.64.1.2/32".into(),
             assigned_address_v6: None,
             // A different identity than the one expected by the profile.
@@ -361,7 +361,7 @@ mod tests {
         let response = ProvisionResponse {
             protocol_version: PROTOCOL_VERSION,
             kem_ciphertext: vec![0u8; 10],
-            gateway_nonce: [0; NONCE_LEN],
+            gateway_nonce: [7; NONCE_LEN],
             assigned_address: "100.64.1.2/32".into(),
             assigned_address_v6: None,
             gateway_wg_public_key: GATEWAY_PUB.into(),

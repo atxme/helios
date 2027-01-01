@@ -67,6 +67,8 @@ pub enum EnrollError {
     BadKemCiphertext(usize),
     #[error("client WireGuard public key missing or empty")]
     MissingClientKey,
+    #[error("session nonce must not be all zeroes")]
+    ZeroNonce,
     #[error("unknown peer: out-of-band admission not performed")]
     UnknownPeer,
     /// The peer is admitted but `network.toml` holds no readable VIP for it.
@@ -138,6 +140,9 @@ impl ProvisionRequest {
         if self.kem_public_key.len() != crate::pq::PUBLIC_KEY_LEN {
             return Err(EnrollError::BadKemPublicKey(self.kem_public_key.len()));
         }
+        if self.client_nonce.iter().all(|byte| *byte == 0) {
+            return Err(EnrollError::ZeroNonce);
+        }
         Ok(())
     }
 }
@@ -152,6 +157,9 @@ impl ProvisionResponse {
         }
         if self.kem_ciphertext.len() != crate::pq::CIPHERTEXT_LEN {
             return Err(EnrollError::BadKemCiphertext(self.kem_ciphertext.len()));
+        }
+        if self.gateway_nonce.iter().all(|byte| *byte == 0) {
+            return Err(EnrollError::ZeroNonce);
         }
         Ok(())
     }
@@ -301,7 +309,7 @@ mod tests {
             protocol_version: PROTOCOL_VERSION,
             client_wg_public_key: "cGVlcg==".into(),
             kem_public_key: vec![0u8; crate::pq::PUBLIC_KEY_LEN],
-            client_nonce: [0; NONCE_LEN],
+            client_nonce: [1; NONCE_LEN],
         };
         assert!(req.validate().is_ok());
 
@@ -324,11 +332,37 @@ mod tests {
     }
 
     #[test]
+    fn an_all_zero_nonce_is_refused_by_both_ends() {
+        let mut request = ProvisionRequest {
+            protocol_version: PROTOCOL_VERSION,
+            client_wg_public_key: "cGVlcg==".into(),
+            kem_public_key: vec![0u8; crate::pq::PUBLIC_KEY_LEN],
+            client_nonce: [1; NONCE_LEN],
+        };
+        assert!(request.validate().is_ok());
+        request.client_nonce = [0; NONCE_LEN];
+        assert_eq!(request.validate(), Err(EnrollError::ZeroNonce));
+
+        let mut response = ProvisionResponse {
+            protocol_version: PROTOCOL_VERSION,
+            kem_ciphertext: vec![0u8; crate::pq::CIPHERTEXT_LEN],
+            gateway_nonce: [1; NONCE_LEN],
+            assigned_address: "100.64.1.2/32".into(),
+            assigned_address_v6: None,
+            gateway_wg_public_key: "Z3c=".into(),
+            psk_lifetime_secs: 3600,
+        };
+        assert!(response.validate().is_ok());
+        response.gateway_nonce = [0; NONCE_LEN];
+        assert_eq!(response.validate(), Err(EnrollError::ZeroNonce));
+    }
+
+    #[test]
     fn response_validates_the_ciphertext_length() {
         let mut resp = ProvisionResponse {
             protocol_version: PROTOCOL_VERSION,
             kem_ciphertext: vec![0u8; crate::pq::CIPHERTEXT_LEN],
-            gateway_nonce: [0; NONCE_LEN],
+            gateway_nonce: [1; NONCE_LEN],
             assigned_address: "100.64.1.2/32".into(),
             assigned_address_v6: None,
             gateway_wg_public_key: "Z3c=".into(),
