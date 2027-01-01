@@ -64,6 +64,8 @@ FACTS = [
     # Gap E1: nothing compares the imported profile with the one it replaces.
     ("E1 replacement judges the kind alone", OC + "config.rs", "pub fn check_replacement_of(",
      ["self.kind() != known.kind()"], ["peer_public_key", "gateway", "trust"]),
+    ("E1 amendment applies point 4 to the invitation", "docs/specification/NEGOCIATION-DE-CLE-V5.md", None,
+     ["le point 4 du [§15.3]", "strictement", "être ceux de l'invitation"], []),
     ("E1 import wins over the stored profile", OE + "service/profiles.rs", "pub fn profile_edit_base",
      ["pending_import.or(stored)"], []),
     ("E1 save replaces under the same name", OE + "service/profiles.rs", "pub async fn save_profile(",

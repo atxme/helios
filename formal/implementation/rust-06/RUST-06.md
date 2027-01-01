@@ -51,7 +51,7 @@ inputs:
   - {path: crates/orion-core/src/backend/tests/access.rs, git_blob_or_sha256: 909de435c126e86236e06625a4a1d0098d631a24}
   - {path: crates/orion-core/src/identity_store/tests.rs, git_blob_or_sha256: 7a135b547ec7b898829ef2da0dade558acb0cb65}
   - {path: crates/orion-core/src/enrollment/tests.rs, git_blob_or_sha256: 692c0a770fd6c3c0393de831b5cfe520fa32a17d}
-  - {path: formal/implementation/rust-06/replay.py, git_blob_or_sha256: 16a02cad0621775f45b6b6b1623f29b6b7aad54f}
+  - {path: formal/implementation/rust-06/replay.py, git_blob_or_sha256: 269d2802523765362ad0697bc9363b89104c4463}
 tool:
   name: cargo test
   version: "cargo 1.100.0"
@@ -59,7 +59,7 @@ command: python3 -B -I formal/implementation/rust-06/replay.py
 bounds: tests unitaires nommés, sans image mémoire ni lecture de disque ; plan de données simulé ; hôte WSL2
 verdict: ouverte
 limits: aucune image mémoire ni lecture de disque n'a été faite ; les effacements internes d'aws-lc-rs, la source d'entropie et le reseed après fork sont des propriétés de bibliothèque non vérifiées ; DPAPI, TPM, pilote WireGuard et pare-feu réels ne sont pas exercés ; aucune épreuve de mutation
-reviewer: aucune relecture indépendante à ce jour
+reviewer: une relecture indépendante de 72aeade7, sans point bloquant, verdict « ouverte » confirmé ; les retouches qui la suivent ne sont pas relues
 artifacts: journaux non conservés ; la commande les régénère
 ---
 
@@ -146,30 +146,50 @@ Aucun n'est corrigé ici.
 - **E1. Secret partagé ML-KEM effacé trop tard.** §16 demande l'effacement après
   `HKDF-Extract`, avant l'expansion. `derive_negotiated_psk` l'emprunte et fait
   les deux étapes ; chez Orion comme à la gateway, il n'est effacé qu'à la
-  sortie de la portée appelante. Le conteneur est bien à effacement.
+  sortie de la portée appelante. Confirmé par la relecture :
+  `derive_negotiated_psk` (`derivation.rs`, lignes 25 à 87) fait `Extract` et
+  `Expand` sur un secret emprunté, effacé à la fin de la branche appelante,
+  après l'encodage du PSK (`orion-core/src/key_negotiation.rs`, ligne 871 ;
+  `aether-key-negotiation/src/server.rs`, ligne 121). Le type s'efface de
+  lui-même (`aether/src/pq.rs`, ligne 36) : seul le moment est en défaut.
 - **E2. Tampons JSON non effacés.** §16, règle 3 : le tampon d'un message qui a
   porté un engagement ou du matériel de mode est effacé après envoi.
   `write_frame` et `read_frame` utilisent un `Vec<u8>` ordinaire ;
   `send_request` sérialise en plus la requête pour n'en journaliser que la
-  longueur.
+  longueur. La relecture confirme les `Vec<u8>` ordinaires (`framing.rs`,
+  lignes 53-54 et 93) ; elle n'a pas contrôlé la sérialisation supplémentaire
+  de `send_request`.
 - **E3. Type de clé du pilote.** Le PSK est copié dans
   `defguard_wireguard_rs::key::Key` (0.12.6), qui dérive `Clone` et ne
   s'efface pas, côté gateway (`helios-wireguard/src/kernel.rs`) et côté client
   (`orion-core/src/backend/wireguard.rs`). Contraire au tableau de §16 et à sa
-  règle 1.
+  règle 1. Confirmé par la relecture : `Key` dérive `Clone` sans `Drop` ni
+  `zeroize` ; les copies sont en `kernel.rs`, lignes 136 à 144, et
+  `backend/wireguard.rs`, lignes 465 à 467. Sous Windows, la ligne 735 de ce
+  dernier fichier en fait une copie de plus, en tableau ordinaire, pour
+  `wireguard_nt`.
 - **E4. Saisie libre d'un PSK statique.** §9.1 dit que l'exigence de génération
   est portée par l'outillage qui produit le PSK, jamais par une saisie libre
   dans une interface. `adopt_preshared_key` accepte une valeur collée et n'en
-  juge que la forme.
+  juge que la forme (`orion-engine/src/service/profiles.rs`, ligne 498). Le
+  commentaire de `validate_static_psk` (`derivation.rs`) affirme qu'aucune
+  interface n'offre de saisie libre pour ce champ : il est faux.
 - **E5. Secrets de l'opérateur en `Debug` et `Clone` dérivés.**
   `AuthoritySecrets` (`astra-operator/src/vault.rs`) porte des clés privées en
-  `String` et dérive `Debug`, `Clone` et `Serialize`. Il s'efface à la
-  destruction, mais §16, règle 2, demande un `Debug` écrit à la main qui
+  `String` et dérive `Debug`, `Clone` et `Serialize` (`vault.rs`, lignes 269
+  à 272). Il s'efface à la destruction, mais §16, règle 2, demande un `Debug` écrit à la main qui
   masque. Ces clés ne figurent pas dans le tableau de §16 : la portée de la
   règle pour elles est à trancher.
 
 Observation hors tableau de §16 : les clés privées que `KeyNegotiationClient`
 tient en `Vec<u8>` ne sont pas effacées sur les chemins d'erreur.
+
+## Portée de la relecture
+
+La relecture de 72aeade7 a porté sur les points des écarts, pas sur les autres
+lignes du tableau. Trois lignes touchent ces écarts, `CLE-05-P05` (E3),
+`OBS-05-P01` (E2, E5) et `OBS-05-P02` (E1, E3), et n'ont été relues que sur ces
+points. Les 42 autres lignes du tableau n'ont pas été auditées par elle.
 
 ## Hypothèses
 

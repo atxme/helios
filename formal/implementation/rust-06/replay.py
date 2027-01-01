@@ -162,6 +162,8 @@ FACTS = [
      ["shared_secret) =", "derive_negotiated_psk(&shared_secret"], ["drop(shared_secret)"]),
     ("E1 derivation only borrows it", AE + "key_negotiation/derivation.rs", "pub fn derive_negotiated_psk(",
      ["shared_secret: &SharedSecret", "salt.extract(", ".expand(&info"], []),
+    ("E1 shared secret type wipes itself", AE + "pq.rs", None,
+     ["pub type SharedSecret = Zeroizing<[u8; 32]>;"], []),
     # Gap E2: frame buffers are plain vectors.
     ("E2 sent frame not wiped", KN + "framing.rs", "pub(crate) async fn write_frame",
      ["serde_json::to_vec(message)"], ["zeroize", "Zeroizing"]),
@@ -174,10 +176,14 @@ FACTS = [
      ["Key::try_from(psk)", "peer.preshared_key = Some(psk);"], []),
     ("E3 client hands the PSK to the driver key", OC + "backend/wireguard.rs", None,
      ["let psk = Key::try_from(psk)", "peer.preshared_key = Some(psk);"], []),
+    ("E3 Windows copies the PSK once more", OC + "backend/wireguard.rs", None,
+     ["preshared_key: peer.preshared_key.as_ref().map(Key::as_array)"], []),
     ("E3 driver version", "Cargo.lock", None, ['name = "defguard_wireguard_rs"\nversion = "0.12.6"'], []),
     # Gap E4: a static PSK typed in the interface.
     ("E4 typed static PSK", OE + "service/profiles.rs", "pub async fn adopt_preshared_key(",
      ["aether::wg::validate_key(value.expose())", "wg genpsk", "StagedPsk { value }"], ["aether::random"]),
+    ("E4 comment denying any free entry", AE + "key_negotiation/derivation.rs", None,
+     ["no interface offers free-text entry", "pub fn validate_static_psk("], []),
     # Gap E5: operator secrets derive Debug and Clone.
     ("E5 authority secrets derive Debug", "crates/astra-operator/src/vault.rs", None,
      ["#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize)]\n#[serde(deny_unknown_fields)]\n#[zeroize(drop)]\npub struct AuthoritySecrets {"], []),

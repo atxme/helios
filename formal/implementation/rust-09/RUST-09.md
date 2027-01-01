@@ -23,8 +23,8 @@ inputs:
   - {path: crates/orion-core/src/profile_import/tests/json_document.rs, git_blob_or_sha256: 45c36a658d9b0b8ce61b8e0b12cefb0e9773223d}
   - {path: crates/astra-operator/tests/enrollment.rs, git_blob_or_sha256: 2cdbe80b39b2256f856ae6213437a9f4c4a6c05b}
   - {path: crates/astra-operator/src/enrollment/tests.rs, git_blob_or_sha256: 8ed43155262ed5c833256904048bfc902290a72e}
-  - {path: formal/implementation/rust-09/replay.py, git_blob_or_sha256: 657d61f91d39effe7a05522bee065dd2b2dde3f6}
-  - {path: formal/implementation/rust-06/replay.py, git_blob_or_sha256: 16a02cad0621775f45b6b6b1623f29b6b7aad54f}
+  - {path: formal/implementation/rust-09/replay.py, git_blob_or_sha256: ba02d655a73872ae59d98f352a562d2331e30eff}
+  - {path: formal/implementation/rust-06/replay.py, git_blob_or_sha256: 269d2802523765362ad0697bc9363b89104c4463}
 tool:
   name: cargo test
   version: "cargo 1.100.0"
@@ -32,7 +32,7 @@ command: python3 -B -I formal/implementation/rust-09/replay.py
 bounds: tests unitaires et d'intégration nommés ; noms des champs des huit structures échangées ; hôte WSL2
 verdict: ouverte
 limits: le scellement DPAPI et le parcours Windows ne sont pas exercés ; le code d'appareil (§15.6) et le guichet (§15.5) ne sont pas audités au-delà de leurs structures ; le contrôle des fichiers échangés porte sur les noms de champs et sur les tests, pas sur toute sérialisation possible ; aucune épreuve de mutation
-reviewer: aucune relecture indépendante à ce jour
+reviewer: une relecture indépendante de 72aeade7, sans point bloquant, verdict « ouverte » confirmé ; les retouches qui la suivent ne sont pas relues
 artifacts: journaux non conservés ; la commande les régénère
 ---
 
@@ -83,6 +83,29 @@ Aucun n'est corrigé ici.
   invitation a bien demandé la confirmation hors bande de l'empreinte de la
   CA ; un changement de gateway entre l'ancien et le nouveau profil n'est
   pourtant ni signalé ni refusé.
+
+  L'amendement de la V5 (lignes 150 à 154) dit que le point 4 est appliqué
+  strictement : les valeurs du document doivent être celles de l'invitation
+  confirmée. Le code fait exactement cela. L'écart porte sur le texte du point 4
+  du §15.3 (« changement silencieux », « un nouveau profil »). Le propriétaire
+  doit choisir : avertir ou refuser dans Orion, ou aligner le §15.3 sur
+  l'amendement.
+
+  Preuves : `orion-core/src/enrollment.rs`, ligne 415 (`match_document` ne
+  compare qu'à la nouvelle invitation) ; `orion-core/src/config.rs`, ligne 688
+  (`check_replacement_of` ne compare que le type) ;
+  `orion-engine/src/service/profiles.rs`, lignes 537 à 547 (l'import en attente
+  l'emporte, le type est contrôlé, puis le profil est enregistré) ;
+  `ProfilesView.tsx`, lignes 563 et 1018 (l'écran dit seulement que le
+  remplacement a lieu).
+
+  Gravité limitée : une gateway changée exige encore une invitation signée sous
+  une CA dont l'utilisateur a confirmé l'empreinte.
+
+## Portée de la relecture
+
+La relecture de 72aeade7 a porté sur E1, donc sur `ENR-06-P03`. Les onze autres
+lignes du tableau n'ont pas été auditées.
 
 ## Hypothèses
 
